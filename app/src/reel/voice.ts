@@ -1,4 +1,4 @@
-import { audioGain, getAudio, mixAudio, stopSound, waveSource } from '@/engine/audio';
+import { audioGain, getAudio, mixAudio, stopSound } from '@/engine/audio';
 import { paintPreview, sources } from '@/engine/compositor';
 import { pause, go } from '@/engine/transport';
 import { scene, L } from '@/state/access';
@@ -6,6 +6,7 @@ import { editor, readUI, workingProject, selectLayer, setFrame } from '@/state/e
 import { mutate } from '@/state/history';
 import { clamp, pad } from '@/model/math';
 import { saveSound, stopAudition } from './synth';
+import { prepareTake } from './nativeTake';
 import { touch } from './mix';
 import { insertClip, sourceLength } from './ops';
 import { laneId } from './timing';
@@ -13,7 +14,7 @@ import { MAX_FRAMES } from '@/timeline/duration';
 import type { Layer } from '@/model/types';
 import type { Sound } from '@/engine/types';
 
-export type Stage = 'Requesting' | 'Count in' | 'Lead-in' | 'Recording';
+export type Stage = 'Requesting' | 'Count in' | 'Lead-in' | 'Recording' | 'Saving';
 export interface Readout {
   stage: Stage;
   peak: number;
@@ -42,12 +43,18 @@ export function selectTake(layer: Layer, id: string) {
   layer.src = id;
   layer.srcLength = sourceLength(m, scene());
 }
-export function keepTake(t: Take, s: Sound, frames: number) {
+export function keepTake(t: Take, s: Sound, frames: number, bytes?: Uint8Array<ArrayBuffer>) {
   const last = L(t.target),
     index = (last?.reel?.takes?.length ?? 0) + 1;
   const name =
     last?.name ?? (t.name.trim() || 'Voice ' + pad(scene().layers.filter((l) => l.reel?.takes).length + 1));
-  const m = saveSound(s, name + ' · Take ' + pad(index), 'voice · take ' + index + ' · ' + name);
+  const m = saveSound(
+    s,
+    name + ' · Take ' + pad(index),
+    'voice · take ' + index + ' · ' + name,
+    undefined,
+    bytes
+  );
   if (last?.reel?.takes) {
     // An alternate recorded after trimming starts at the current edit,
     // not the head of the original media. Preserve both source offsets.
@@ -146,6 +153,8 @@ async function collector(ac: AudioContext, write: (data: Float32Array, when: num
  * take is committed exactly once and only after the input stream is closed. */
 export class VoiceSession {
   private closed = false;
+  private preparing = false;
+  private cancelled = false;
   private stream?: MediaStream;
   private tap?: Awaited<ReturnType<typeof collector>>;
   private input?: MediaStreamAudioSourceNode;
@@ -177,11 +186,17 @@ export class VoiceSession {
     } catch {}
   }
   cancel(message?: string, silent = false) {
-    if (this.closed) return;
+    if (this.closed) {
+      if (!this.preparing) return;
+      this.cancelled = true;
+      this.preparing = false;
+      if (!silent) this.update(null, message);
+      return;
+    }
     this.release();
     if (!silent) this.update(null, message);
   }
-  finish() {
+  async finish() {
     if (this.closed) return;
     const t = this.options,
       sc = this.shot;
@@ -194,13 +209,36 @@ export class VoiceSession {
       ? t.end - t.first
       : clamp(Math.round((this.captured / this.rate) * sc.fps), 1, t.end - t.first);
     const samples = this.data.slice(0, Math.round((frames * this.rate) / sc.fps));
-    const sound = waveSource([samples], this.rate);
-    let id = '';
-    mutate(() => {
-      id = keepTake(t, sound, frames).id;
-    }, 'Take saved · original kept');
-    go(t.first);
-    this.update(null, undefined, id);
+    this.preparing = true;
+    this.update({
+      stage: 'Saving',
+      peak: 0,
+      elapsed: frames / sc.fps,
+      remaining: 0,
+      frame: t.first,
+      first: t.first,
+      end: t.end,
+    });
+    try {
+      const { bytes, sound } = await prepareTake(samples, this.rate);
+      if (this.cancelled) return;
+      this.preparing = false;
+      if (sc !== scene() || this.revision !== editor().revision) {
+        this.update(null, 'The scene changed. Recording stopped.');
+        return;
+      }
+      let id = '';
+      mutate(() => {
+        id = keepTake(t, sound, frames, bytes).id;
+      }, 'Take saved · original kept');
+      go(t.first);
+      this.update(null, undefined, id);
+    } catch (error) {
+      if (this.cancelled) return;
+      this.preparing = false;
+      console.warn('Could not prepare recording.', error);
+      this.update(null, 'Could not save the recording.');
+    }
   }
   async start() {
     const { first, end, count, lead, monitor, target } = this.options;
@@ -298,7 +336,10 @@ export class VoiceSession {
         if (scene() !== sc || editor().revision !== this.revision || editor().playing || document.hidden)
           return this.cancel('Recording stopped because playback or the scene changed.');
         const now = ac.currentTime;
-        if (now >= finish + 0.075) return this.finish();
+        if (now >= finish + 0.075) {
+          void this.finish();
+          return;
+        }
         const stage: Stage = now < start ? 'Count in' : now < this.firstTime ? 'Lead-in' : 'Recording';
         const frame = clamp(from + Math.floor((now - start) * fps), from, end - 1);
         if (frame !== readUI().frame) {

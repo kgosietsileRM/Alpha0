@@ -41,7 +41,7 @@ export function waveSource(channels: Float32Array[], sr: number): Sound {
 /** Studio SFX and recorded takes are stored as uncomplicated PCM16 WAVs.
  * Read these at their original rate instead of resampling them on every
  * project reload according to the listener's current audio device. */
-export function localPCM(bytes: ArrayBuffer) {
+export function localPCMLayout(bytes: ArrayBuffer) {
   if (bytes.byteLength <= 44) return;
   const v = new DataView(bytes);
   const channels = v.getUint16(22, true),
@@ -62,6 +62,13 @@ export function localPCM(bytes: ArrayBuffer) {
     return;
   const count = (bytes.byteLength - 44) / channels / 2;
   if (!Number.isInteger(count)) return;
+  return { channels, rate, count };
+}
+export function localPCM(bytes: ArrayBuffer) {
+  const layout = localPCMLayout(bytes);
+  if (!layout) return;
+  const { channels, rate, count } = layout,
+    v = new DataView(bytes);
   const data = Array.from({ length: channels }, () => new Float32Array(count));
   for (let i = 0; i < count; i++)
     for (let c = 0; c < channels; c++) data[c][i] = v.getInt16(44 + (i * channels + c) * 2, true) / 32768;

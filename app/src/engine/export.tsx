@@ -1,3 +1,8 @@
+import { isTauri } from '@tauri-apps/api/core';
+import { createDesktopGif } from './nativeGif';
+import { mapGifPalette, quantizeGifPalette } from './gifPalette';
+import { exportWav, wavBytes } from './wav';
+import { exportArchive } from './archive';
 import { modes, type RenderMode } from '@/space/data';
 import { $, makeCanvas, waitFrame } from '@/app/dom';
 import { closeDialog, modal, say, type FormValues } from '@/app/overlays';
@@ -280,30 +285,12 @@ function ExportFields({ sc, formats, initial }: { sc: Scene; formats: string[][]
 }
 
 export function getAudioWav(sc: Scene, a: number, b: number, tap?: NodeAudioTap) {
-  let s = 32000,
-    arr = mixAudio(sc, a, b - a, 1, s, 0, tap),
-    size = arr[0].length * 4,
-    res = new ArrayBuffer(44 + size),
-    v = new DataView(res);
-  const str = (i: number, val: string) =>
-      Array.from(val).forEach((x, j) => v.setUint8(i + j, x.charCodeAt(0))),
-    v32 = (x: number, y: number) => v.setUint32(x, y, true),
-    v16 = (x: number, y: number) => v.setUint16(x, y, true);
-  str(0, 'RIFF');
-  v32(4, size + 36);
-  str(8, 'WAVEfmt ');
-  v32(16, 16);
-  v16(20, 1);
-  v16(22, 2);
-  v32(24, s);
-  v32(28, s * 4);
-  v16(32, 4);
-  v16(34, 16);
-  str(36, 'data');
-  v32(40, size);
-  for (let i = 0; i < arr[0].length; i++)
-    for (let j = 0; j < 2; j++) v.setInt16(44 + 4 * i + 2 * j, clamp(arr[j][i], -1, 1) * 32767, true);
-  return new Uint8Array(res);
+  const rate = 32000;
+  return wavBytes(mixAudio(sc, a, b - a, 1, rate, 0, tap), rate);
+}
+export async function getExportAudioWav(sc: Scene, a: number, b: number, tap?: NodeAudioTap) {
+  const rate = 32000;
+  return exportWav(mixAudio(sc, a, b - a, 1, rate, 0, tap), rate);
 }
 
 const useExportPanel = create<{ open: boolean; show: () => void; hide: () => void }>((set) => ({
@@ -513,7 +500,7 @@ async function renderOutput(v: FormValues) {
     await waitFrame();
     let blob: Blob | null = null,
       ext = fmt;
-    if (fmt === 'wav') blob = new Blob([getAudioWav(sc, a, b)], { type: 'audio/wav' });
+    if (fmt === 'wav') blob = new Blob([await getExportAudioWav(sc, a, b)], { type: 'audio/wav' });
     else if (fmt === 'png' || fmt === 'jpeg') {
       const frame = clamp(Math.round(+(v.frame ?? readUI().frame)), 0, sc.n - 1);
       await paint(frame);
@@ -530,7 +517,7 @@ async function renderOutput(v: FormValues) {
       file += '-' + pad(frame, 4);
     } else if (fmt === 'seq' || fmt === 'gif') {
       const GIF = fmt === 'gif' ? await import('gifenc') : undefined;
-      const gif = GIF?.GIFEncoder();
+      const gif = GIF ? (isTauri() ? createDesktopGif(GIF) : GIF.GIFEncoder()) : undefined;
       const zip: Record<string, Uint8Array> = {};
       let total = 0,
         palette: Palette | undefined;
@@ -542,9 +529,12 @@ async function renderOutput(v: FormValues) {
           let rgba = c
             .getContext('2d', { willReadFrequently: true })!
             .getImageData(0, 0, c.width, c.height).data;
-          if (!palette || f % 12 === 0) palette = GIF.quantize(rgba, 256);
-          let index = GIF.applyPalette(rgba, palette);
-          gif.writeFrame(index, c.width, c.height, { palette, delay: 1000 / sc.fps, repeat: 0 });
+          if (!palette || f % 12 === 0) palette = await quantizeGifPalette(rgba, GIF.quantize);
+          if (task.cancel) return;
+          let index = await mapGifPalette(rgba, palette, GIF.applyPalette);
+          if (task.cancel) return;
+          await gif.writeFrame(index, c.width, c.height, { palette, delay: 1000 / sc.fps, repeat: 0 });
+          if (task.cancel) return;
         } else {
           let png = new Uint8Array(await (await canvasBlob(c)).arrayBuffer());
           zip[`frames/${file}-${pad(f + sc.start, 5)}.png`] = png;
@@ -557,9 +547,8 @@ async function renderOutput(v: FormValues) {
         gif.finish();
         blob = new Blob([gif.bytes()], { type: 'image/gif' });
       } else {
-        const { zipSync } = await import('fflate');
-        if (v.sound) zip[file + '.wav'] = getAudioWav(sc, a, b);
-        blob = new Blob([new Uint8Array(zipSync(zip, { level: 0 }))], { type: 'application/zip' });
+        if (v.sound) zip[file + '.wav'] = await getExportAudioWav(sc, a, b);
+        blob = new Blob([await exportArchive(zip)], { type: 'application/zip' });
         ext = 'zip';
       }
     } else if (canEncode()) {

@@ -1035,7 +1035,7 @@ function applyMasks(c: HTMLCanvasElement, l: Layer, m: DOMMatrix, f: number, sc:
 
 /** Capture actual, undeformed layer alpha in the rig's rest plane. Hidden
  * areas, even-odd vector holes and imported image alpha come from paintObject. */
-export function artworkMask(l: Layer, sc: Scene, f: number, slot?: string) {
+export function artworkAlpha(l: Layer, sc: Scene, f: number, slot?: string) {
   const toRig = objectMatrix(l, f, sc).inverse();
   const art =
     l.type === 'group'
@@ -1094,7 +1094,11 @@ export function artworkMask(l: Layer, sc: Scene, f: number, slot?: string) {
     if (a.masks.length) applyMasks(buffer, a, m, f, { ...sc, w: W, h: H });
     ctx.drawImage(buffer, 0, 0);
   }
-  return { box, mask: packMask(W, H, ctx.getImageData(0, 0, W, H).data, 4) };
+  return { box, width: W, height: H, pixels: ctx.getImageData(0, 0, W, H).data };
+}
+export function artworkMask(l: Layer, sc: Scene, f: number, slot?: string) {
+  const { box, width, height, pixels } = artworkAlpha(l, sc, f, slot);
+  return { box, mask: packMask(width, height, pixels, 4) };
 }
 
 /** Bounds include overdraw on built-in sources. The same local skin serves

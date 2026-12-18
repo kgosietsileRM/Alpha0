@@ -1,6 +1,8 @@
 import { ids } from './model';
 import { normals, isolate, packScalar, type Lab } from './channels';
-import { zipSync, strToU8 } from 'fflate';
+import { exportIsolate, exportNormals, exportOrm, type OrmSource } from './nativeChannels';
+import { strToU8 } from 'fflate';
+import { exportArchive } from '@/engine/archive';
 import { makeCanvas } from '@/app/dom';
 import { say } from '@/app/overlays';
 import { download, safeName } from '@/engine/io';
@@ -80,7 +82,7 @@ export async function bakeCard(sc: Scene, l: Layer, f: number, m: Material) {
         2
       )
     );
-    const archive = zipSync(files, { level: 0 });
+    const archive = await exportArchive(files);
     download(
       new Blob([new Uint8Array(archive)], { type: 'application/zip' }),
       safeName(l.name) + '-maps.zip'
@@ -135,7 +137,40 @@ const suffix: Record<MapID, string> = {
 };
 export async function saveLab(sc: Scene, l: Layer, f: number, m: Material, k: MapID, lab: Lab) {
   try {
-    const c = labTile(sc, l, f, m, k, lab);
+    let c: HTMLCanvasElement;
+    if (lab.pass === 'Normal') {
+      c = mappedTile(sc, l, f, m, k);
+      const ctx = c.getContext('2d')!,
+        image = ctx.getImageData(0, 0, m.size, m.size);
+      await exportNormals(image.data, m.size, lab.relief, lab.directX);
+      ctx.putImageData(image, 0, 0);
+    } else if (lab.pass === 'ORM') {
+      c = makeCanvas(m.size, m.size);
+      const ctx = c.getContext('2d')!,
+        image = ctx.getImageData(0, 0, m.size, m.size);
+      const { mt_rough, mt_metal } = values(l, sc, f);
+      const sources = (
+        [
+          ['ao', 0],
+          ['rough', mt_rough],
+          ['metal', mt_metal],
+        ] as const
+      ).map(([key, bias]) => {
+        const map = m.maps[key],
+          tile = map.enabled ? mappedTile(sc, l, f, m, key) : undefined;
+        const data = tile?.getContext('2d')!.getImageData(0, 0, m.size, m.size).data;
+        if (tile) tile.width = 1;
+        return { data, strength: map.strength, bias };
+      }) as [OrmSource, OrmSource, OrmSource];
+      await exportOrm(image.data, sources);
+      ctx.putImageData(image, 0, 0);
+    } else if (lab.pass !== 'RGBA') {
+      c = mappedTile(sc, l, f, m, k);
+      const ctx = c.getContext('2d')!,
+        image = ctx.getImageData(0, 0, m.size, m.size);
+      await exportIsolate(image.data, lab.pass);
+      ctx.putImageData(image, 0, 0);
+    } else c = labTile(sc, l, f, m, k, lab);
     const name =
       lab.pass === 'ORM'
         ? 'ORM'
@@ -171,7 +206,7 @@ export async function tileArchive(sc: Scene, l: Layer, f: number, m: Material) {
       )
     );
     download(
-      new Blob([new Uint8Array(zipSync(files, { level: 0 }))], { type: 'application/zip' }),
+      new Blob([await exportArchive(files)], { type: 'application/zip' }),
       safeName(m.name) + '-tiles.zip'
     );
   } catch {

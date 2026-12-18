@@ -36,6 +36,10 @@ export function detect(
   gap: number
 ) {
   const beats = onsets(l, sc, s, signal, sensitivity, gap);
+  return installBeats(sc, l, beats);
+}
+/** Replace cues only after analysis has finished and its project is still current. */
+export function installBeats(sc: Scene, l: Layer, beats: number[]) {
   sc.markers = sc.markers.filter((m) => m.sync !== 'Beat' || m.layer !== l.id);
   for (const [i, f] of beats.entries()) stamp(sc, f, 'Beat', l.id, `Beat ${i + 1}`);
   return beats.length;

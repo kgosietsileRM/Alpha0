@@ -6,7 +6,7 @@ import { say } from '@/app/overlays';
 import { layerFromMedia } from '@/commands/edit';
 import { graphEdit, graphDocument } from '@/commands/nodes';
 import { paintPicture } from '@/engine/compositor';
-import { exportDialog, getAudioWav } from '@/engine/export';
+import { exportDialog, getExportAudioWav } from '@/engine/export';
 import { renderSamples } from '@/engine/footage';
 import { download, importFiles, safeName } from '@/engine/io';
 import { inChildTree } from '@/engine/shapes';
@@ -180,7 +180,7 @@ export async function writeFile(view: GraphLayer, node: GraphNode) {
     } else if (port === 'audio') {
       if ((sc.work[1] - sc.work[0]) / sc.fps > 600)
         return say('Choose a shorter work area (up to 10 minutes)', 'Info');
-      const bytes = getAudioWav(sc, sc.work[0], sc.work[1], { group: groupId, node: path });
+      const bytes = await getExportAudioWav(sc, sc.work[0], sc.work[1], { group: groupId, node: path });
       download(new Blob([bytes], { type: 'audio/wav' }), name + '.wav');
     } else {
       const rows = ['frame,value'];

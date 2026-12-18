@@ -8,7 +8,8 @@ import { drawCache } from '@/engine/cache';
 import { instanceScene, loadImg, localTime, renderScene, sources } from '@/engine/compositor';
 import { db, store } from '@/engine/io';
 import { type Samples } from '@/engine/types';
-import { clamp, mix } from '@/model/math';
+import { clamp } from '@/model/math';
+import { motionField, warpMotion } from './motion';
 import { type Layer, type Scene } from '@/model/types';
 import { media, scene } from '@/state/access';
 import { readUI, workingProject } from '@/state/editor';
@@ -47,48 +48,13 @@ export function footageSettings(id: string) {
   );
 }
 
-function estimateMotion(a: HTMLCanvasElement, b: HTMLCanvasElement) {
-  let w = a.width,
-    ht = a.height,
-    block = 8,
-    cols = Math.ceil(w / block) + 1,
-    rows = Math.ceil(ht / block) + 1;
-  let lum = (img: HTMLCanvasElement) => {
-    let pixels = img.getContext('2d')!.getImageData(0, 0, w, ht).data,
-      out = new Uint8Array(w * ht);
-    for (let i = 0; i < w * ht; i++)
-      out[i] = (pixels[i * 4] * 3 + pixels[i * 4 + 1] * 6 + pixels[i * 4 + 2]) / 10;
-    return out;
-  };
-  let A = lum(a),
-    B = lum(b),
-    X = new Int8Array(cols * rows),
-    Y = new Int8Array(cols * rows);
-  for (let row = 0, i = 0; row < rows; row++)
-    for (let col = 0; col < cols; col++, i++) {
-      let x = clamp(col * block, 10, w - 11),
-        y = clamp(row * block, 10, ht - 11),
-        best = Infinity;
-      for (let dy = -6; dy <= 6; dy++)
-        for (let dx = -6; dx <= 6; dx++) {
-          let score = 2 * (dx * dx + dy * dy),
-            off = dy * w + dx;
-          for (let v = -4; v <= 4 && score < best; v += 2)
-            for (let u = -4; u <= 4; u += 2) {
-              let p = (v + y) * w + x + u;
-              score += Math.abs(A[p] - B[p + off]);
-            }
-          if (score < best) {
-            best = score;
-            X[i] = dx;
-            Y[i] = dy;
-          }
-        }
-    }
-  return { X, Y, cols, block, w, ht };
-}
-
-function intermediateFrame(a: HTMLCanvasElement, b: HTMLCanvasElement, mixAmount: number, motion: boolean) {
+async function intermediateFrame(
+  a: HTMLCanvasElement,
+  b: HTMLCanvasElement,
+  mixAmount: number,
+  motion: boolean,
+  stopped?: () => boolean
+) {
   let w = a.width,
     ht = a.height,
     c = makeCanvas(w, ht),
@@ -108,29 +74,20 @@ function intermediateFrame(a: HTMLCanvasElement, b: HTMLCanvasElement, mixAmount
     small.getContext('2d', { willReadFrequently: true })!.drawImage(im, 0, 0, small.width, small.height);
     return small;
   };
-  let field = estimateMotion(low(a), low(b)),
-    { X, Y, cols, block } = field;
-  let A = a.getContext('2d')!.getImageData(0, 0, w, ht).data,
+  const smallA = low(a),
+    smallB = low(b);
+  const width = smallA.width,
+    height = smallA.height;
+  const pixelsA = smallA.getContext('2d')!.getImageData(0, 0, width, height).data;
+  const pixelsB = smallB.getContext('2d')!.getImageData(0, 0, width, height).data;
+  smallA.width = smallB.width = 1;
+  const field = await motionField(pixelsA, pixelsB, width, height);
+  if (stopped?.()) throw Error('Superseded');
+  const A = a.getContext('2d')!.getImageData(0, 0, w, ht).data,
     B = b.getContext('2d')!.getImageData(0, 0, w, ht).data;
-  let image = ctx.createImageData(w, ht),
-    D = image.data,
-    scaleX = w / field.w,
-    scaleY = ht / field.ht;
-  for (let y = 0; y < ht; y++)
-    for (let x = 0; x < w; x++) {
-      let xx = x / scaleX / block,
-        yy = y / scaleY / block,
-        u = xx % 1,
-        v = yy % 1,
-        i = (yy | 0) * cols + (xx | 0);
-      let dx = scaleX * mix(mix(X[i], X[i + 1], u), mix(X[i + cols], X[i + cols + 1], u), v),
-        dy = scaleY * mix(mix(Y[i], Y[i + 1], u), mix(Y[i + cols], Y[i + cols + 1], u), v);
-      let i1 = 4 * (clamp(Math.round(y - dy * t), 0, ht - 1) * w + clamp(Math.round(x - dx * t), 0, w - 1));
-      let i2 =
-        4 *
-        (clamp(Math.round(y + dy * (1 - t)), 0, ht - 1) * w + clamp(Math.round(x + dx * (1 - t)), 0, w - 1));
-      for (let j = 0; j < 4; j++) D[(y * w + x) * 4 + j] = mix(A[i1 + j], B[i2 + j], t);
-    }
+  const image = ctx.createImageData(w, ht);
+  image.data.set(await warpMotion(A, B, w, ht, t, field));
+  if (stopped?.()) throw Error('Superseded');
   ctx.putImageData(image, 0, 0);
   return c;
 }
@@ -208,7 +165,7 @@ async function sampleFootage(
   let a = await get(interpolated ? left : Math.round(f));
   if (!interpolated || u < 0.001 || left + 1 >= m.duration * fps) return a;
   let b = await get(left + 1);
-  return intermediateFrame(a, b, u, mode === 'Motion estimate');
+  return intermediateFrame(a, b, u, mode === 'Motion estimate', proof?.stopped);
 }
 
 export async function renderSamples(

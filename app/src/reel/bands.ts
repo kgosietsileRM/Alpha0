@@ -58,10 +58,9 @@ export function spectrum(s: Sound, t: number, span = 1 / 30): Power {
   map.set(key, result);
   return result;
 }
-export function clipBand(l: Layer, f: number, sc: Scene, s: Partial<Sound> | undefined, band: Band) {
-  if (!s?.sr || !s.channels?.[0] || f < l.in || f >= l.out) return 0;
-  // Video tracks can have a fractional frame at the end. Use the decoded
-  // duration, like the compositor, rather than the rounded-up trim limit.
+/** Resolve clip timing before either the portable or native spectrum calculation. */
+export function clipSampleTime(l: Layer, f: number, sc: Scene, s: Partial<Sound> | undefined) {
+  if (!s?.sr || !s.channels?.[0] || f < l.in || f >= l.out) return;
   const duration =
     (s.duration && s.duration * sc.fps) || l.srcLength || (s.channels[0].length / s.sr) * sc.fps;
   let frame = l.remap && l.props.source ? rawValue(l.props.source, f) : (l.freeze ?? sourceAt(l, f));
@@ -69,7 +68,12 @@ export function clipBand(l: Layer, f: number, sc: Scene, s: Partial<Sound> | und
   if (l.cycle === 'Loop') frame = mod(frame, duration);
   if (l.cycle === 'Ping-pong')
     frame = duration - 1 - Math.abs(mod(frame, 2 * Math.max(1, duration - 1)) - (duration - 1));
-  return spectrum(s as Sound, frame / sc.fps, Math.min(0.08, 1 / sc.fps))[band];
+  return frame / sc.fps;
+}
+export function clipBand(l: Layer, f: number, sc: Scene, s: Partial<Sound> | undefined, band: Band) {
+  const time = clipSampleTime(l, f, sc, s);
+  if (time === undefined) return 0;
+  return spectrum(s as Sound, time, Math.min(0.08, 1 / sc.fps))[band];
 }
 export function response(a: Reaction, l: Layer, f: number, sc: Scene, s: Partial<Sound> | undefined) {
   let total = 0,
