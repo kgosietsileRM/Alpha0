@@ -1,0 +1,92 @@
+.xsheet {
+  display: none;
+  background: #17181c;
+  min-width: 0;
+}
+.xs-table,
+.xs-body {
+  position: relative;
+}
+.xs-grid {
+  display: grid;
+  grid-template-columns: var(--xcols);
+  width: 100%;
+  left: 0;
+  border-bottom: 1px solid #303138;
+}
+.xs-grid > * {
+  min-width: 0;
+  padding: 0 5px;
+  display: flex;
+  align-items: center;
+  border-right: 1px solid #32333b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 0;
+}
+.xs-head {
+  background-color: #24252a;
+  position: sticky;
+  height: 37px;
+  top: 0;
+  z-index: 2;
+  font-size: var(--sm);
+  font-weight: 560;
+}
+.xs-head b {
+  padding-left: 12px;
+}
+.xs-layer {
+  border-top: 2px solid var(--tint);
+  gap: 5px;
+}
+.xs-layer > :global(.ic) {
+  color: var(--tint);
+}
+.xs-row {
+  composes: global(xs-row);
+  position: absolute;
+  height: var(--xsz);
+  align-items: stretch;
+  font-size: var(--sm);
+}
+.xs-row.second {
+  border-top: 1px solid #63656c;
+}
+.xs-row:global(.on) {
+  background-color: #ff85402e;
+  border-block: 1px solid #ff885591;
+}
+.xs-grid > :first-child {
+  position: sticky;
+  left: 0;
+  background-color: #222328;
+  z-index: 1;
+}
+.xs-row:global(.on) > :first-child {
+  color: var(--accent);
+  font-weight: 650;
+}
+.xs-row button {
+  color: var(--tint, #9a9ba8);
+  font-family: var(--mono);
+}
+.xs-cell > :global(.ic):global(.lit) {
+  color: var(--tint);
+}
+.xs-cell:hover,
+.xs-grid .highlight {
+  background: color-mix(in srgb, var(--tint) 9%, transparent);
+}
+.xs-row input {
+  background: #ffffff02;
+  min-height: 0;
+  border-width: 0 1px 0 0;
+}
+.hold-line {
+  height: 80%;
+  width: 1px;
+  background: var(--tint);
+  opacity: 0.45;
+}

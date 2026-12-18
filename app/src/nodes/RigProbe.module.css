@@ -1,0 +1,250 @@
+.probe,
+.routes {
+  min-width: 0;
+  margin: 9px 12px 7px;
+  font-size: 11px;
+  color: #aeb6c5;
+  line-height: 1.4;
+}
+.probe {
+  background: #191b21;
+  border: 1px solid #373c44;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.stage,
+.envelope {
+  display: block;
+  width: 100%;
+  background-color: #14171c;
+  background-image: radial-gradient(#92adba25 0.9px, transparent 1px);
+  background-size: 12px 12px;
+  background-position: center;
+}
+.stage {
+  height: 148px;
+  touch-action: none;
+  user-select: none;
+}
+.stage[data-large='true'] {
+  height: 246px;
+}
+.envelope {
+  height: 64px;
+}
+.joint,
+.handle {
+  outline: none;
+}
+.joint[aria-disabled='false'] {
+  cursor: var(--cur-pointer, pointer);
+}
+.joint[aria-disabled='false']:hover,
+.joint:focus-visible {
+  stroke: #fff3cb;
+}
+.handle[data-active='true'] {
+  cursor: var(--cur-move, move);
+}
+.handle[data-active='true'][data-probe-grip='angle'] {
+  cursor: var(--cur-grab, grab);
+}
+.handle[data-active='true']:hover {
+  stroke: #fff2c7;
+}
+.head,
+.foot,
+.picker,
+.status,
+.routes button,
+.wire {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+.head,
+.foot,
+.picker,
+.probe p,
+.wire,
+.routes button,
+.routes p,
+.status {
+  padding: 5px 8px;
+}
+.head {
+  background: #22282f;
+  border-bottom: 1px solid #333a42;
+  min-height: 30px;
+  padding-block: 3px;
+  gap: 4px;
+}
+.head > svg {
+  color: #91dfcd;
+}
+.head strong,
+.foot strong,
+.routes button span,
+.route > span,
+.wire span,
+.status span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #d8deea;
+  font-weight: 540;
+  margin-right: auto;
+}
+.head strong {
+  color: #bceade;
+}
+.head span {
+  font-size: 10px;
+  color: #a3b3c2;
+  white-space: nowrap;
+}
+.head button {
+  width: 21px;
+  height: 22px;
+  flex: none;
+  color: #9aa4b2;
+  border-radius: 3px;
+}
+.head button[aria-pressed='true'] {
+  color: #99e4cf;
+  background: #39574f77;
+}
+.head button:hover,
+.routes button:not(:disabled):hover,
+.wire:hover {
+  background: #343d47;
+  color: white;
+}
+.foot {
+  justify-content: space-between;
+  gap: 7px;
+  padding-block: 4px;
+}
+.foot span {
+  color: #c2c9d2;
+  font: 10px var(--mono);
+  flex: none;
+}
+.picker {
+  padding: 6px 8px 2px;
+  border-top: 1px solid #31343d;
+}
+.picker select,
+.routes select {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 18px 3px 5px;
+  height: 25px;
+  font-size: 11px;
+}
+.picker .short {
+  flex: 0 0 68px;
+}
+.picker span {
+  color: #b5bfcc;
+}
+.probe p,
+.routes p {
+  color: #a7b0be;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.probe p {
+  padding-top: 3px;
+  font-size: 10.5px;
+}
+.probe .warning,
+.probe .foot .warning,
+.routes .warning,
+.routes .warning span,
+.route[data-rig-route='blocked'] .status span {
+  color: #ffc47c;
+}
+.routes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.routes button,
+.wire {
+  min-height: 25px;
+  border-radius: 4px;
+  font-weight: 520;
+  font-size: 11px;
+  color: #a4b6ca;
+  background: #292b33;
+  justify-content: flex-start;
+  text-align: left;
+}
+.wire {
+  border-radius: 0;
+  width: 100%;
+  background: #252932;
+}
+.routes button span,
+.wire span {
+  font-size: 11px;
+  color: #c2cdda;
+}
+.routes button > svg,
+.wire svg,
+.status > svg {
+  flex: none;
+}
+.routes button:disabled {
+  opacity: 0.55;
+}
+.status {
+  padding-block: 4px;
+  min-height: 25px;
+}
+.status span {
+  color: inherit;
+  font-size: 11px;
+}
+.status button {
+  padding: 2px 4px;
+  min-height: 22px;
+  font-size: 10px;
+  gap: 2px;
+}
+.status > svg {
+  color: inherit;
+}
+.route {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 2px;
+  background: #181b21;
+  border: 1px solid #343841;
+  border-radius: 5px;
+}
+.route select {
+  margin: 0 3px 2px;
+}
+.route > span {
+  margin: 0 8px 6px;
+}
+.route[data-rig-route='connected'] .status {
+  color: #8fe5c5;
+}
+.route[data-rig-route='preview'] .status {
+  color: #ffce9c;
+}
+.route[data-rig-route='preview'] > button {
+  background: #2c3938;
+  color: #a8e3d6;
+}
+.route[data-rig-route='preview'] p {
+  padding-top: 0;
+  font-size: 10.7px;
+}

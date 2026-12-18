@@ -1,0 +1,815 @@
+import { shaderNodes } from '@/surface/shaderNodes';
+import { fieldNodes } from './fieldCatalog';
+import type { GraphNode, NodeSpec } from './types';
+import { surfaceNodes } from '@/surface/nodes';
+import { mediaNodes } from '@/reel/nodes';
+import { rigNodes } from './rigCatalog';
+import { drawingNodes } from './draw/catalog';
+import { spaceNodes } from './spaceCatalog';
+import { blends } from '@/model/constants';
+import { color, field, number, option, socket, spec } from './schema';
+import { geometryOutput, geometryProperties, paintGeometry } from './appearance';
+import { physicsNodes, fluidNodes, volumeNodes, audioNodes } from './dynamicsCatalog';
+export { categories, portColors } from './schema';
+
+const channel = field('key', 'Property', 'property');
+const layer = socket('layer', 'Layer', 'layer'),
+  image = socket('image', 'Image', 'image'),
+  sound = socket('audio', 'Audio', 'audio'),
+  path = socket('geometry', 'Geometry', 'geometry'),
+  time = socket('time', 'Time (s)'),
+  frame = socket('frame', 'Frame'),
+  value = socket('value', 'Value'),
+  result = socket('value', 'Result'),
+  X = number('x', 'X'),
+  Y = number('y', 'Y'),
+  rot = number('rotation', 'Rotation °'),
+  scale = number('scale', 'Scale', 1),
+  count = number('count', 'Count', 5),
+  A = number('a', 'A'),
+  B = number('b', 'B'),
+  t = number('factor', 'Factor', 0.5),
+  min = number('min', 'Min'),
+  max = number('max', 'Max', 1),
+  condition = socket('condition', 'Condition', 'boolean'),
+  flag = socket('value', 'Result', 'boolean'),
+  col = color('color', 'Color'),
+  paint = socket('color', 'Color', 'color'),
+  hz = number('frequency', 'Frequency', 1),
+  phase = number('phase', 'Phase'),
+  amp = number('amplitude', 'Amplitude', 50),
+  base = number('base', 'Offset'),
+  opacity = number('opacity', 'Opacity %', 100),
+  gain = number('gain', 'Gain (dB)'),
+  pan = number('pan', 'Pan %'),
+  routing = option('route', 'Routing', ['Replace sources', 'Add to scene']),
+  blend = option('blend', 'Blend', Object.keys(blends));
+/** The same typed catalog drives the add menu, editor fields, connection checks and file validation. */
+export const catalog = {
+  ref: spec(
+    'Input',
+    'Layer Ref',
+    'Read a group member’s original animation, image and sound.',
+    [{ ...layer, initial: '' }],
+    [layer, value, image, sound],
+    [channel],
+    'Layers2'
+  ),
+  read: spec(
+    'Input',
+    'Get Property',
+    'Sample any channel before node control, with an optional frame offset.',
+    [layer, number('delay', 'Frame offset')],
+    [value],
+    [channel],
+    'SlidersHorizontal'
+  ),
+  getColor: spec(
+    'Input',
+    'Get Color',
+    'Read a member’s original fill, stroke or effect color.',
+    [layer],
+    [paint],
+    [field('target', 'Source', 'colorTarget', 'fill')],
+    'Palette'
+  ),
+  getText: spec(
+    'Input',
+    'Get Text',
+    'Read the original text of a member layer.',
+    [layer],
+    [socket('text', 'Text', 'text')],
+    [],
+    'Type'
+  ),
+  value: spec(
+    'Input',
+    'Value',
+    'An editable number. Drag the field label to fine-tune.',
+    [number('number', 'Number', 1)],
+    [value],
+    [],
+    'Hash'
+  ),
+  scene: spec(
+    'Input',
+    'Scene Info',
+    'Resolution, aspect ratio and length of the current scene.',
+    [],
+    [
+      socket('width', 'Width'),
+      socket('height', 'Height'),
+      socket('aspect', 'Aspect'),
+      socket('length', 'Frames'),
+    ],
+    [],
+    'Frame'
+  ),
+  info: spec(
+    'Input',
+    'Layer Info',
+    'Clip bounds, local frame, active state and stack index.',
+    [layer],
+    [
+      socket('in', 'In'),
+      socket('out', 'Out'),
+      socket('duration', 'Duration'),
+      frame,
+      socket('active', 'Active', 'boolean'),
+      socket('index', 'Index'),
+    ],
+    [],
+    'Info'
+  ),
+  text: spec(
+    'Input',
+    'Text',
+    'Enter text or a prefix for a live label.',
+    [],
+    [socket('text', 'Text', 'text')],
+    [field('text', 'Text', 'text', 'Kinetic')],
+    'Type'
+  ),
+  format: spec(
+    'Input',
+    'Format Number',
+    'Make a caption or counter from a number.',
+    [number('value', 'Value'), number('decimals', 'Decimals')],
+    [socket('text', 'Text', 'text')],
+    [field('prefix', 'Prefix', 'text')],
+    'Text'
+  ),
+
+  set: spec(
+    'Output',
+    'Set Property',
+    'Connect a value to drive a member. Disconnect to restore the original animation.',
+    [layer, value, number('influence', 'Influence %', 100)],
+    [result],
+    [channel, option('mode', 'Operation', ['Replace', 'Add', 'Multiply', 'Minimum', 'Maximum'])],
+    'SlidersHorizontal'
+  ),
+  setColor: spec(
+    'Output',
+    'Set Color',
+    'Drive a fill, stroke or effect color without changing the source.',
+    [layer, paint],
+    [],
+    [field('target', 'Target', 'colorTarget', 'fill')],
+    'PaintBucket'
+  ),
+  setText: spec(
+    'Output',
+    'Set Text',
+    'Route a string into a text layer.',
+    [layer, socket('text', 'Text', 'text')],
+    [],
+    [],
+    'Type'
+  ),
+  setPath: spec(
+    'Output',
+    'Set Path',
+    'Follow a path in local space or replace a shape outline.',
+    [layer, path, number('progress', 'Progress %')],
+    [],
+    [option('mode', 'Mode', ['Motion path', 'Shape outline'])],
+    'Route'
+  ),
+  imageOut: spec(
+    'Output',
+    'Image Output',
+    'Composite the connected image at the graph layer’s position in the stack.',
+    [image, opacity],
+    [],
+    [routing, blend],
+    'Image'
+  ),
+  audioOut: spec(
+    'Output',
+    'Audio Output',
+    'Send a bus to playback and the exported mix.',
+    [sound, gain, pan],
+    [],
+    [routing],
+    'Volume2'
+  ),
+  geometryOut: geometryOutput,
+  viewer: spec(
+    'Output',
+    'Viewer',
+    'Inspect an evaluated number at the playhead.',
+    [value],
+    [result],
+    [],
+    'Eye'
+  ),
+
+  time: spec(
+    'Time',
+    'Scene Time',
+    'The shared timeline clock. Progress runs from 0 to 1.',
+    [],
+    [frame, time, socket('progress', 'Progress'), socket('fps', 'FPS'), socket('delta', 'Delta (s)')],
+    [],
+    'Timer'
+  ),
+  work: spec(
+    'Time',
+    'Work Area',
+    'The work range, normalized progress and active state.',
+    [],
+    [
+      socket('start', 'Start'),
+      socket('end', 'Last frame'),
+      socket('progress', 'Progress'),
+      socket('active', 'Active', 'boolean'),
+    ],
+    [],
+    'StretchHorizontal'
+  ),
+  wave: spec(
+    'Time',
+    'Oscillator',
+    'Periodic motion. An empty Time socket follows the playhead.',
+    [time, hz, amp, phase, base],
+    [value],
+    [option('wave', 'Waveform', ['Sine', 'Cosine', 'Triangle', 'Square', 'Sawtooth'])],
+    'Waves'
+  ),
+  remap: spec(
+    'Time',
+    'Time Remap',
+    'Scale, offset, reverse or loop a frame signal.',
+    [frame, number('speed', 'Speed', 1), base, number('length', 'Length', 48)],
+    [frame],
+    [option('mode', 'Repeat', ['None', 'Loop', 'Ping-pong', 'Clamp'])],
+    'TimerReset'
+  ),
+  beat: spec(
+    'Time',
+    'Beat Clock',
+    'Count beats and create a rhythmic ramp or trigger.',
+    [time, number('bpm', 'BPM', 120), phase],
+    [socket('beat', 'Beat'), socket('phase', 'Phase'), socket('pulse', 'Pulse', 'boolean')],
+    [],
+    'Activity'
+  ),
+  marker: spec(
+    'Time',
+    'Marker',
+    'Trigger at scene markers and measure time since the last one.',
+    [frame, number('duration', 'Hold frames', 1)],
+    [socket('index', 'Index'), socket('elapsed', 'Since marker'), socket('pulse', 'Pulse', 'boolean')],
+    [],
+    'Bookmark'
+  ),
+
+  math: spec(
+    'Math',
+    'Math',
+    'Arithmetic, trigonometry in radians and rounding.',
+    [A, B],
+    [result],
+    [
+      option('op', 'Operation', [
+        'Add',
+        'Subtract',
+        'Multiply',
+        'Divide',
+        'Power',
+        'Modulo',
+        'Minimum',
+        'Maximum',
+        'Atan2',
+        'Sine',
+        'Cosine',
+        'Tangent',
+        'Absolute',
+        'Square root',
+        'Floor',
+        'Ceil',
+        'Round',
+        'Fraction',
+        'Degrees',
+        'Radians',
+        'Sign',
+        'Logarithm',
+        'Exponential',
+      ]),
+    ]
+  ),
+  map: spec(
+    'Math',
+    'Map Range',
+    'Remap one numeric interval to another.',
+    [
+      number('value', 'Value'),
+      number('a', 'From min'),
+      number('b', 'From max', 1),
+      number('c', 'To min'),
+      number('d', 'To max', 100),
+    ],
+    [result],
+    [option('mode', 'Interpolation', ['Clamp', 'Linear', 'Smoothstep'])],
+    'ArrowLeftRight'
+  ),
+  mix: spec(
+    'Math',
+    'Mix',
+    'Interpolate between two numbers.',
+    [A, number('b', 'B', 1), t],
+    [result],
+    [],
+    'Blend'
+  ),
+  clamp: spec(
+    'Math',
+    'Clamp',
+    'Keep a value within bounds.',
+    [number('value', 'Value'), min, max],
+    [result],
+    [],
+    'Brackets'
+  ),
+  random: spec(
+    'Math',
+    'Random Value',
+    'Seeded randomness, held for a chosen number of frames.',
+    [frame, min, max, number('seed', 'Seed', 1), number('hold', 'Hold frames', 1)],
+    [value],
+    [],
+    'Dices'
+  ),
+  noise: spec(
+    'Math',
+    'Noise',
+    'Smooth deterministic one-dimensional value noise.',
+    [time, hz, amp, number('seed', 'Seed', 1)],
+    [value],
+    [],
+    'ChartSpline'
+  ),
+  distance: spec(
+    'Math',
+    'Distance & Angle',
+    'Distance and direction from A to B.',
+    [number('ax', 'A · X'), number('ay', 'A · Y'), number('bx', 'B · X', 100), number('by', 'B · Y', 100)],
+    [socket('distance', 'Distance'), socket('angle', 'Angle °')],
+    [],
+    'Ruler'
+  ),
+
+  compare: spec(
+    'Logic',
+    'Compare',
+    'Evaluate a comparison as a Boolean.',
+    [A, B, number('epsilon', 'Tolerance', 0.001)],
+    [flag],
+    [option('op', 'Comparison', ['Greater than', 'Less than', 'Equal', 'Not equal', 'At least', 'At most'])],
+    'Scale'
+  ),
+  boolean: spec(
+    'Logic',
+    'Boolean Math',
+    'Combine conditions. Zero is false.',
+    [socket('a', 'A', 'boolean'), socket('b', 'B', 'boolean')],
+    [flag],
+    [option('op', 'Operation', ['AND', 'OR', 'NOT', 'XOR', 'NAND', 'NOR'])]
+  ),
+  between: spec(
+    'Logic',
+    'In Range',
+    'Test whether a value is inside the inclusive range.',
+    [number('value', 'Value'), min, max],
+    [flag],
+    [],
+    'StretchHorizontal'
+  ),
+
+  switch: spec(
+    'Flow Control',
+    'Switch',
+    'Choose one of two values with a condition.',
+    [condition, number('a', 'False'), number('b', 'True', 1)],
+    [value]
+  ),
+  gate: spec(
+    'Flow Control',
+    'Gate',
+    'Route a value to one of two branches.',
+    [condition, number('value', 'Value', 1)],
+    [socket('yes', 'True'), socket('no', 'False')],
+    [],
+    'Split'
+  ),
+  sequence: spec(
+    'Flow Control',
+    'Sequence',
+    'Cycle through a four-step value sequence.',
+    [
+      frame,
+      number('length', 'Step frames', 6),
+      A,
+      number('b', 'B', 1),
+      number('c', 'C', 2),
+      number('d', 'D', 3),
+    ],
+    [value, socket('index', 'Index')],
+    [],
+    'Repeat'
+  ),
+  repeat: spec(
+    'Flow Control',
+    'Repeat',
+    'Produce a loop index, local frame and normalized progress.',
+    [frame, number('length', 'Loop length', 24), count],
+    [socket('index', 'Index'), frame, socket('progress', 'Progress'), socket('done', 'Done', 'boolean')],
+    [],
+    'Repeat2'
+  ),
+  hold: spec(
+    'Flow Control',
+    'Step & Hold',
+    'Quantize time or a signal to discrete steps.',
+    [frame, number('step', 'Step', 4), base],
+    [value],
+    [],
+    'ChartGantt'
+  ),
+  imageSwitch: spec(
+    'Flow Control',
+    'Switch Image',
+    'Choose one of two image streams.',
+    [condition, socket('a', 'False', 'image'), socket('b', 'True', 'image')],
+    [image]
+  ),
+
+  spring: spec(
+    'Physics',
+    'Spring',
+    'Analytic damped spring. Deterministic even when seeking backward.',
+    [
+      time,
+      number('start', 'Start', 100),
+      number('end', 'Target'),
+      number('frequency', 'Frequency', 2),
+      number('damping', 'Damping', 1.2),
+    ],
+    [socket('value', 'Position'), socket('speed', 'Velocity')],
+    [],
+    'Activity'
+  ),
+  gravity: spec(
+    'Physics',
+    'Gravity',
+    'Constant acceleration with an initial speed and offset.',
+    [time, number('start', 'Start'), number('speed', 'Velocity'), number('gravity', 'Acceleration', 98.1)],
+    [socket('value', 'Position'), socket('speed', 'Velocity')],
+    [],
+    'ArrowDown'
+  ),
+  bounce: spec(
+    'Physics',
+    'Bounce',
+    'Ballistic motion with an energy loss at each bounce.',
+    [
+      time,
+      number('height', 'Height', 180),
+      number('gravity', 'Gravity', 980),
+      number('bounce', 'Restitution', 0.72),
+    ],
+    [socket('value', 'Height'), socket('speed', 'Velocity')],
+    [],
+    'CircleDot'
+  ),
+  orbit: spec(
+    'Physics',
+    'Orbit',
+    'Circular motion around a pivot, in pixels.',
+    [time, number('radius', 'Radius', 120), number('frequency', 'Cycles / s', 0.5), phase, X, Y],
+    [socket('x', 'X'), socket('y', 'Y'), socket('angle', 'Angle °')]
+  ),
+  pendulum: spec(
+    'Physics',
+    'Pendulum',
+    'Oscillating arm with damping and gravity.',
+    [
+      time,
+      number('length', 'Length', 150),
+      number('gravity', 'Gravity', 980),
+      number('angle', 'Start angle °', 45),
+      number('damping', 'Damping', 0.2),
+    ],
+    [socket('x', 'X'), socket('y', 'Y'), socket('angle', 'Angle °')],
+    [],
+    'MoveDiagonal'
+  ),
+
+  ...spaceNodes,
+  ...physicsNodes,
+  ...fluidNodes,
+  ...volumeNodes,
+
+  ellipse: spec(
+    'Geometry',
+    'Ellipse',
+    'Make a circle or an elliptical path around the origin.',
+    [number('rx', 'Radius X', 90), number('ry', 'Radius Y', 90), number('segments', 'Segments', 64)],
+    [path],
+    [],
+    'Circle'
+  ),
+  polygon: spec(
+    'Geometry',
+    'Polygon / Star',
+    'Generate a polygon or star from two radii.',
+    [number('sides', 'Sides', 5), number('radius', 'Radius', 100), number('inner', 'Inner %', 45), rot],
+    [path],
+    [],
+    'Star'
+  ),
+  rectangle: spec(
+    'Geometry',
+    'Rectangle',
+    'Generate a rectangular path.',
+    [number('width', 'Width', 240), number('height', 'Height', 120)],
+    [path],
+    [],
+    'Square'
+  ),
+  spiral: spec(
+    'Geometry',
+    'Spiral',
+    'Generate a spiral path in local coordinates.',
+    [number('turns', 'Turns', 3), number('radius', 'Radius', 150), number('segments', 'Segments', 150), rot],
+    [path],
+    [],
+    'Orbit'
+  ),
+  line: spec(
+    'Geometry',
+    'Line',
+    'Connect two points with an open path.',
+    [X, Y, number('endX', 'End X', 200), number('endY', 'End Y')],
+    [path],
+    [],
+    'MoveUpRight'
+  ),
+  layerPath: spec(
+    'Geometry',
+    'Layer Path',
+    'Read a member’s motion path, shape, mask or drawing strokes. As is preserves shape and brush colors, widths and opacity.',
+    [layer],
+    [path],
+    [option('source', 'Source', ['Motion path', 'Shape', 'First mask', 'Drawing'])],
+    'PenTool'
+  ),
+  transform: spec(
+    'Geometry',
+    'Transform Geometry',
+    'Move, rotate and scale paths.',
+    [path, X, Y, rot, scale],
+    [path],
+    [],
+    'Move'
+  ),
+  array: spec(
+    'Geometry',
+    'Array',
+    'Instance a shape with incremental translation, rotation and scale.',
+    [path, count, number('x', 'Step X', 60), number('y', 'Step Y'), rot, scale],
+    [path],
+    [],
+    'Copy'
+  ),
+  join: spec(
+    'Geometry',
+    'Join Geometry',
+    'Combine paths into one geometry stream.',
+    [socket('a', 'A', 'geometry'), socket('b', 'B', 'geometry')],
+    [path],
+    [],
+    'Combine'
+  ),
+  sample: spec(
+    'Geometry',
+    'Sample Path',
+    'Get a position and tangent at a fraction of the first path.',
+    [path, t],
+    [socket('x', 'X'), socket('y', 'Y'), socket('angle', 'Angle °'), socket('length', 'Length')],
+    [],
+    'Spline'
+  ),
+  geometryProperties,
+  paint: paintGeometry,
+
+  color: spec(
+    'Color',
+    'Color',
+    'Choose a color.',
+    [],
+    [paint],
+    [field('color', 'Color', 'color', '#ff784b')]
+  ),
+  combine: spec(
+    'Color',
+    'Combine RGB',
+    'Create a color from red, green and blue (0–255).',
+    [number('r', 'Red', 255), number('g', 'Green', 132), number('b', 'Blue', 92)],
+    [paint],
+    [],
+    'SlidersHorizontal'
+  ),
+  split: spec(
+    'Color',
+    'Separate RGB',
+    'Split a color into three 8-bit values.',
+    [col],
+    [socket('r', 'Red'), socket('g', 'Green'), socket('b', 'Blue')],
+    [],
+    'Split'
+  ),
+  mixColor: spec(
+    'Color',
+    'Mix Color',
+    'Interpolate two colors.',
+    [color('a', 'A'), color('b', 'B', '#54d8cc'), t],
+    [paint],
+    [],
+    'Blend'
+  ),
+
+  volume: spec(
+    'Audio',
+    'Gain & Pan',
+    'Adjust stereo gain and pan of a sound bus.',
+    [sound, gain, pan],
+    [sound],
+    [],
+    'Volume2'
+  ),
+  ...audioNodes,
+  mixer: spec(
+    'Audio',
+    'Mix Audio',
+    'Crossfade or sum two sound buses.',
+    [socket('a', 'A', 'audio'), socket('b', 'B', 'audio'), t],
+    [sound],
+    [option('mode', 'Mode', ['Crossfade', 'Sum'])],
+    'SlidersHorizontal'
+  ),
+  envelope: spec(
+    'Audio',
+    'Audio Level',
+    'Sample a bus’s peaks to drive animation.',
+    [sound, number('window', 'Window (frames)', 1), gain],
+    [socket('value', 'Amplitude'), socket('db', 'Decibels')],
+    [],
+    'Activity'
+  ),
+  tone: spec(
+    'Audio',
+    'Tone Generator',
+    'Generate a phase-locked tone. Connect to Audio Output to hear it.',
+    [number('frequency', 'Hertz', 220), number('gain', 'Gain (dB)', -24), pan],
+    [sound],
+    [option('wave', 'Waveform', ['Sine', 'Square', 'Sawtooth', 'Triangle'])],
+    'Waves'
+  ),
+
+  composite: spec(
+    'Video',
+    'Mix Images',
+    'Blend image or video layers A and B in stack order.',
+    [socket('a', 'Background', 'image'), socket('b', 'Foreground', 'image'), t],
+    [image],
+    [blend],
+    'Blend'
+  ),
+  filter: spec(
+    'Video',
+    'Image Filter',
+    'Filter a frame using an animatable amount.',
+    [image, number('amount', 'Amount', 8)],
+    [image],
+    [
+      option('filter', 'Filter', [
+        'Blur (px)',
+        'Hue (°)',
+        'Brightness (%)',
+        'Contrast (%)',
+        'Saturation (%)',
+        'Grayscale (%)',
+        'Invert (%)',
+        'Sepia (%)',
+      ]),
+    ],
+    'Filter'
+  ),
+  moveImage: spec(
+    'Video',
+    'Transform Image',
+    'Transform film or generated images around the frame center.',
+    [image, X, Y, rot, scale, opacity],
+    [image],
+    [],
+    'Move'
+  ),
+  videoTime: spec(
+    'Video',
+    'Video Time',
+    'Convert seconds to a source frame for a Set Property time remap.',
+    [time, number('speed', 'Speed', 1), base],
+    [frame],
+    [],
+    'Clapperboard'
+  ),
+
+  media: spec(
+    'Import / Export',
+    'Import Media',
+    'Choose a local file or library item and add it to this graph group.',
+    [{ ...layer, initial: '' }],
+    [layer, image, sound],
+    [],
+    'FileInput'
+  ),
+  data: spec(
+    'Import / Export',
+    'Import Data',
+    'Load a CSV column or a JSON array of numbers, one sample per frame.',
+    [frame],
+    [value],
+    [option('mode', 'Repeat', ['Clamp', 'Loop'])],
+    'TableProperties'
+  ),
+  file: spec(
+    'Import / Export',
+    'File Output',
+    'Manually export the connected frame, audio or data. Scene export opens the full render dialog.',
+    [image, sound, value],
+    [],
+    [option('format', 'Format', ['PNG frame', 'WAV work area', 'CSV values', 'Scene export…'])],
+    'FileOutput'
+  ),
+  ...surfaceNodes,
+  ...shaderNodes,
+  ...fieldNodes,
+  ...mediaNodes,
+  ...rigNodes,
+  ...drawingNodes,
+  groupInput: spec(
+    'Custom',
+    'Group Input',
+    'The inputs of this group. Drag an input to the empty socket to expose it.',
+    [],
+    [],
+    [],
+    'ArrowRightToLine'
+  ),
+  groupOutput: spec(
+    'Custom',
+    'Group Output',
+    'The outputs of this group. Drag an output to the empty socket to expose it.',
+    [],
+    [],
+    [],
+    'ArrowUpRight'
+  ),
+  component: spec(
+    'Custom',
+    'Custom node',
+    'Linked project definition. Edit the network or make this instance unique.',
+    [],
+    [],
+    [],
+    'Component'
+  ),
+  relay: spec(
+    'Flow Control',
+    'Reroute',
+    'Pass the incoming socket through unchanged. Insert from a cable to inherit its type.',
+    [socket('in', 'In')],
+    [socket('out', 'Out')],
+    [],
+    'Cable'
+  ),
+};
+export type NodeKind = keyof typeof catalog;
+export const isBoundary = (n: GraphNode) => n.kind === 'groupInput' || n.kind === 'groupOutput';
+export const nodeKinds: NodeKind[] = (Object.keys(catalog) as NodeKind[]).filter(
+  (k) => k !== 'component' && k !== 'groupInput' && k !== 'groupOutput'
+);
+export function specFor(n: GraphNode): NodeSpec {
+  if (n.kind === 'component' && n.component) return { ...catalog.component, ...n.component };
+  if (n.kind === 'groupInput') return { ...catalog.groupInput, outputs: n.slots ?? [] };
+  if (n.kind === 'groupOutput') return { ...catalog.groupOutput, inputs: n.slots ?? [] };
+  if (n.kind === 'relay' && n.pipe)
+    return {
+      ...catalog.relay,
+      inputs: [socket('in', 'In', n.pipe)],
+      outputs: [socket('out', 'Out', n.pipe)],
+    };
+  return catalog[n.kind];
+}

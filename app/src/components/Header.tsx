@@ -1,0 +1,267 @@
+import { useAlpha, type AlphaMode } from '@/alpha/state';
+import { PreviewToggle } from '@/timeline/PreviewWindow';
+import { HeaderTools } from '@/studio/ToolBuilder';
+import { useLook } from '@/studio/settings';
+import { StudioDocks } from '@/studio/HeaderDocks';
+import { timelineVisible } from '@/state/view';
+import { useEditor } from '@/state/editor';
+import { useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { LOGO_PATH, LOGO_VIEWBOX } from '@/logo';
+import s from './Header.module.css';
+import { Btn, Chevron, Divider, Icon, cmd, tip } from './controls';
+import { WindowControls } from './WindowControls';
+
+const HOME_MODES: { mode: AlphaMode; phrase: string; icon: string }[] = [
+  { mode: 'Artist', phrase: 'Animate, edit and compose', icon: 'Clapperboard' },
+  { mode: 'Writer', phrase: 'Shape the story', icon: 'PenTool' },
+  { mode: 'Marketplace', phrase: 'Your content library', icon: 'LayoutGrid' },
+  { mode: 'Developer', phrase: 'Build with nodes', icon: 'Workflow' },
+];
+
+function LogoMark() {
+  return (
+    <svg className={s.logo} viewBox={LOGO_VIEWBOX} fill="currentColor" aria-hidden="true">
+      <path d={LOGO_PATH} />
+    </svg>
+  );
+}
+
+export function Header({ timeline }: { timeline: boolean }) {
+  const prefs = useLook();
+  const page = useAlpha((state) => state.page);
+  const go = useAlpha((state) => state.go);
+  const editing = useEditor((st) => st.ui.mode === 'edit' && timelineVisible(st.ui));
+  const { name, profile, dirty, failed, canUndo, canRedo } = useEditor(
+    useShallow((state) => ({
+      name: state.project.name,
+      profile: state.ui.profile,
+      dirty: state.dirty,
+      failed: state.ui.saveFailed,
+      canUndo: state.undoStack.length > 0,
+      canRedo: state.redoStack.length > 0,
+    }))
+  );
+  useEffect(() => {
+    document.title = `${name} — Alpha0`;
+  }, [name]);
+  if (page === 'Home') {
+    const user = profile || 'Local artist';
+    function openMode(next: AlphaMode) {
+      go(next);
+      window.dispatchEvent(new Event('resize'));
+    }
+    return (
+      <header id="topbar" className={`${s.topbar} ${s.homebar}`} data-tauri-drag-region>
+        <button
+          className={`${s.brand} ${s.homeBrand}`}
+          data-act="brand"
+          {...tip('Alpha0 menu|File · Edit · Layer · Animation · View · Help')}
+          aria-haspopup="menu"
+        >
+          <LogoMark />
+          <Chevron />
+        </button>
+        <nav className={s.workspaceNav} aria-label="Workspaces">
+          {HOME_MODES.map((item) => (
+            <button
+              key={item.mode}
+              type="button"
+              className={s.workspaceMode}
+              aria-label={`${item.mode} · ${item.phrase}`}
+              title={item.phrase}
+              onClick={() => openMode(item.mode)}
+            >
+              <Icon name={item.icon} size={15} />
+              <span>{item.mode}</span>
+            </button>
+          ))}
+        </nav>
+        <span className={s.homeSpacer} />
+        <div className={s.homeActions}>
+          <Btn
+            act="palette"
+            icon="Search"
+            label="Search commands|Ctrl K"
+            size={17}
+            className={s.homeTool}
+            hidden={!prefs.showFind}
+          />
+          <Btn
+            act="shortcuts"
+            icon="Keyboard"
+            label="Keyboard shortcuts|?"
+            size={18}
+            className={s.homeTool}
+            hidden={!prefs.showKeys}
+          />
+          <Btn
+            act="options"
+            value="prefs"
+            icon="Settings"
+            label="Studio preferences"
+            size={18}
+            className={s.homeTool}
+          />
+          <button
+            type="button"
+            className={s.profileChip}
+            data-act="profile"
+            aria-haspopup="menu"
+            aria-label={`Profile · ${user}`}
+            title="Profile menu"
+            hidden={!prefs.showUser}
+          >
+            <span className={s.profileAvatar} aria-hidden="true">
+              <Icon name="CircleUserRound" size={17} />
+            </span>
+            <span className={s.profileName}>{user}</span>
+            <Chevron />
+          </button>
+        </div>
+        <WindowControls />
+      </header>
+    );
+  }
+  return (
+    <header id="topbar" className={s.topbar} data-tauri-drag-region>
+      <button
+        className={s.brand}
+        data-act="brand"
+        {...tip('Alpha0 menu|File · Edit · Layer · Animation · View · Help')}
+        aria-haspopup="menu"
+      >
+        <LogoMark />
+        <Chevron />
+      </button>
+      <HeaderTools>
+        <Divider />
+        <Btn act="new" icon="FilePlus" label="New project|Ctrl N" className={s.extra} />
+        <Btn act="open" icon="FolderOpen" label="Open project|Ctrl O" className={s.extra} />
+        <Btn act="save" icon="Save" label="Save project|Ctrl S" />
+        <Btn act="import" icon="Import" label="Import media|Ctrl I" className={s.extra} />
+        <Divider />
+        {editing ? (
+          <Btn
+            act="mode"
+            value="timeline"
+            icon="ArrowLeft"
+            label="Back to animation editor"
+            className={s.leave}
+          >
+            Animate
+          </Btn>
+        ) : (
+          <>
+            <Btn act="new-layer" value="drawing" icon="Pencil" label="Add draw group" className={s.draw} />
+            <button type="button" className={s.drawing} {...cmd('ink-shelf')} {...tip('Open drawing tools')}>
+              Draw
+              <Chevron />
+            </button>
+            <Btn act="tool" value="shape" icon="Shapes" label="Draw shape|Q" className={s.extra} />
+            <Btn act="tool" value="text" icon="Type" label="Insert text|T" className={s.extra} />
+            <Btn
+              act="new-layer"
+              value="nodes"
+              icon="Workflow"
+              label="Add Node Graph layer"
+              className={s.wide}
+            />
+          </>
+        )}
+      </HeaderTools>
+      <div id="projectbar" className={s.projectbar} data-tauri-drag-region>
+        <button
+          type="button"
+          aria-label="Home"
+          title="Start screen"
+          onClick={() => go('Home')}
+          className="btn"
+        >
+          <Icon name="House" size={17} />
+        </button>
+        <button className={s.projectTitle} {...cmd('menu', 'Project')} {...tip('Project menu')}>
+          <span>{name}</span>
+          <Chevron />
+        </button>
+        <select
+          aria-label="Application mode"
+          value={page}
+          onChange={(e) => {
+            go(e.target.value as AlphaMode);
+            window.dispatchEvent(new Event('resize'));
+          }}
+          className={s.appMode}
+        >
+          <option>Artist</option>
+          <option>Writer</option>
+          <option>Marketplace</option>
+          <option>Developer</option>
+        </select>
+        <Btn
+          act="save-status"
+          icon={failed ? 'CloudOff' : dirty ? 'CloudUpload' : 'CloudCheck'}
+          label={failed ? 'In memory • Download a copy' : dirty ? 'Save project status' : 'Project status'}
+          hidden={!prefs.showStatus}
+          className={s.status}
+        />
+      </div>
+      <div id="appbuttons" className={s.actions} data-tauri-drag-region>
+        <Btn
+          hidden={!prefs.showUndo}
+          act="undo"
+          icon="Undo2"
+          label="Undo|Ctrl Z"
+          size={17}
+          disabled={!canUndo}
+        />
+        <Btn
+          hidden={!prefs.showUndo}
+          act="redo"
+          icon="Redo2"
+          label="Redo|Ctrl Shift Z"
+          size={17}
+          disabled={!canRedo}
+        />
+        <Divider />
+        <Btn
+          hidden={!prefs.showFind}
+          act="palette"
+          icon="Search"
+          label="Search commands|Ctrl K"
+          size={17}
+          className={s.find}
+        />
+        <Btn
+          hidden={!prefs.showKeys}
+          act="shortcuts"
+          icon="Keyboard"
+          label="Keyboard shortcuts|?"
+          size={18}
+          className={s.extra}
+        />
+        {editing && <PreviewToggle />}
+        <div id="dock-switcher" className={s.docks} role="group" aria-label="Docks and layout">
+          {!editing && <StudioDocks timeline={timeline} />}
+        </div>
+        <Divider />
+        <Btn act="options" value="prefs" icon="Settings" label="Studio preferences" size={18} />
+        {editing ? (
+          <Btn act="export" icon="ArrowUpFromLine" label="Export scene" className={s.export}>
+            <span>Export</span>
+          </Btn>
+        ) : (
+          <Btn
+            act="profile"
+            icon="CircleUserRound"
+            label={'Profile · ' + (profile || 'Local artist')}
+            hidden={!prefs.showUser}
+            className={s.profile}
+            size={21}
+          />
+        )}
+      </div>
+      <WindowControls />
+    </header>
+  );
+}

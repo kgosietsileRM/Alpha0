@@ -1,0 +1,395 @@
+.frame {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.studio {
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  grid-template-rows: var(--split) 1fr;
+  position: relative;
+}
+.workbench {
+  position: relative;
+  display: grid;
+  --strip: var(--rail-custom, clamp(40px, 3.32vw, 49px));
+  --bin: var(--left);
+  --props: var(--right);
+  grid-template-columns: var(--strip) var(--bin) minmax(0, 1fr) var(--props) var(--strip);
+  grid-row: 1;
+  min-height: 0;
+  min-width: 0;
+  background: var(--edge);
+  gap: 1px;
+}
+.hgrip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--split) - 2px);
+  height: 5px;
+  cursor: var(--cur-ns-resize, ns-resize);
+  z-index: 7;
+  touch-action: none;
+}
+.vgrip,
+.split-col {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  z-index: 6;
+  cursor: var(--cur-ew-resize, ew-resize);
+  touch-action: none;
+}
+.grip-left {
+  composes: vgrip;
+  left: calc(var(--strip) + var(--bin) - 1px);
+}
+.grip-right {
+  composes: vgrip;
+  right: calc(var(--strip) + var(--props) - 1px);
+}
+.split-col {
+  left: calc(var(--column) - 2px);
+}
+.hgrip:hover,
+.vgrip:hover,
+.split-col:hover {
+  background: #ff835561;
+  transition: background 0.2s 0.2s;
+}
+.dock {
+  background: var(--dock);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+  min-width: 0;
+}
+.dock-head {
+  height: var(--head);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--stroke);
+  padding: 0 var(--side-pad);
+}
+.dock-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  color: var(--white);
+  font-weight: 570;
+  font-size: var(--font);
+}
+.dock-name :global(.ic) {
+  color: #b2b5bf;
+}
+.frame[data-mode='time'] .workbench,
+.frame[data-mode='time'] .hgrip,
+.frame[data-timeline='false'] :global(#timeline),
+.frame[data-timeline='false'] .hgrip,
+.frame[data-mode='monitor'] .workbench > .vgrip {
+  display: none;
+}
+.frame[data-mode='time'] :global(#timeline),
+.frame[data-timeline='false'] .workbench {
+  grid-row: 1/3;
+}
+.workbench > :global(#monitor) {
+  grid-column: 3;
+  grid-row: 1;
+}
+.workbench > :global(#library) {
+  grid-column: 2;
+  grid-row: 1;
+}
+.workbench > :global(#inspector) {
+  grid-column: 4;
+  grid-row: 1;
+}
+.frame[data-left='false'] .workbench {
+  --bin: 0px;
+}
+.frame[data-right='false'] .workbench {
+  --props: 0px;
+}
+.frame[data-mode='monitor'] .workbench {
+  --bin: 0px;
+  --props: 0px;
+}
+@media (min-width: 880px) {
+  .frame[data-left='false'] :global(#library),
+  .frame[data-left='false'] .grip-left,
+  .frame[data-right='false'] :global(#inspector),
+  .frame[data-right='false'] .grip-right,
+  .frame[data-mode='monitor'] .dock {
+    display: none;
+  }
+}
+.mobile-dim {
+  display: none;
+}
+@media (max-width: 879px) {
+  .workbench {
+    grid-template-columns: var(--strip) 0 minmax(0, 1fr) 0 var(--strip);
+    --strip: clamp(34px, 9.2vw, 41px);
+    gap: 0;
+  }
+  .dock,
+  .vgrip {
+    display: none;
+  }
+  .frame[data-drawer] ~ .mobile-dim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 9;
+    background: #0007;
+  }
+  .frame[data-drawer='library'] :global(#library),
+  .frame[data-drawer='inspector'] :global(#inspector) {
+    display: flex;
+    position: fixed;
+    left: var(--strip);
+    top: 0;
+    bottom: 0;
+    z-index: 11;
+    width: min(316px, calc(100vw - var(--strip) - 9px));
+    box-shadow: 4px 0 20px #0005;
+  }
+  .frame[data-drawer='inspector'] :global(#inspector) {
+    left: auto;
+    right: var(--strip);
+    box-shadow: -4px 0 20px #0005;
+  }
+  .frame[data-drawer] .studio {
+    z-index: 10;
+    pointer-events: none;
+  }
+  .frame[data-drawer='library'] [data-rail='left'],
+  .frame[data-drawer='inspector'] [data-rail='right'] {
+    pointer-events: auto;
+    z-index: 12;
+  }
+  .frame[data-drawer] .dock {
+    pointer-events: auto;
+  }
+  .frame[data-drawer] :global(#inspector) {
+    --side-pad: 16px;
+  }
+}
+.grip-left:hover,
+.grip-right:hover {
+  transition-delay: 0.4s;
+}
+.vscroll-track {
+  position: absolute;
+  right: 0;
+  width: 5px;
+  height: 100%;
+  touch-action: none;
+  z-index: 8;
+  opacity: 0;
+  transition: opacity 0.15s;
+  cursor: var(--cur-ns-resize, ns-resize);
+}
+.vscroll-track i {
+  position: absolute;
+  width: 3px;
+  border-radius: 4px;
+  top: 0;
+  right: 1px;
+  background: #575965;
+  min-height: 9px;
+}
+.vscroll-track:hover i {
+  background: #aaaebb;
+}
+/* Keep the long-lived stage and its decoders in place. Only the room panels
+   intercept input; the middle of the work surface is the live monitor. */
+.frame[data-edit] {
+  --top: 46px;
+  --rooms: 44px;
+  --accent: #ff8052;
+  --hot: #ff936a;
+  --font: 12px;
+  --sm: 11.5px;
+  --bar: #1b1d22;
+}
+.frame[data-edit] .studio {
+  display: block;
+  position: relative;
+  background: #0d0e11;
+  overflow: hidden;
+  isolation: isolate;
+}
+.frame[data-edit] .workbench {
+  display: block;
+  background: #101114;
+  position: absolute;
+  top: var(--rooms);
+  height: var(--vh, 0px);
+  left: var(--vl, 0);
+  right: var(--vr, 0);
+  z-index: 0;
+}
+.frame[data-edit] .workbench > :not(:global(#monitor)),
+.frame[data-edit] .hgrip {
+  display: none !important;
+}
+.frame[data-edit] .workbench > :global(#monitor) {
+  height: 100%;
+  width: 100%;
+}
+.frame[data-edit] :global(#timeline) {
+  height: 100%;
+  pointer-events: none;
+  background: transparent;
+  border: 0;
+}
+.frame[data-edit] :global(#timeline) > :global(#modebar) {
+  pointer-events: auto;
+}
+.frame[data-edit] :global(#viewbar),
+.frame[data-edit] :global(#overlay),
+.frame[data-edit] :global(#canvas-extra),
+.frame[data-edit] :global(#liveinfo),
+.frame[data-edit] :global(#space-panel) {
+  display: none !important;
+}
+.frame[data-edit] :global(#transport) {
+  height: 38px;
+  min-height: 0;
+  border-top: 1px solid #27282d;
+}
+.frame[data-edit] :global(#transport) :global(.btn) {
+  height: 27px;
+  min-height: 0;
+}
+.frame[data-edit] :global(#transport) :global(.btn[data-act='play']) {
+  color: var(--hot);
+}
+.frame[data-edit] :global(#timecode) {
+  color: #ffd2be;
+  font-family: Mono, monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.frame[data-edit] :global(#stage) {
+  background: #0e0f12;
+}
+.frame[data-edit] :global(#stage),
+.frame[data-edit] :global(#paper) {
+  cursor: var(--cur-grab, grab) !important;
+}
+.frame[data-edit][data-drawer] .studio {
+  pointer-events: auto;
+}
+.frame[data-edit][data-drawer] ~ .mobileDim {
+  display: none;
+}
+.frame[data-edit] ~ :global(#tool-palette) {
+  display: none;
+}
+.frame[data-edit][data-mode='time'] .workbench {
+  display: none;
+}
+@media (max-width: 840px) {
+  .frame[data-edit] {
+    --rooms: 43px;
+    --top: 43px;
+  }
+}
+@media (max-width: 740px) {
+  .frame[data-edit] {
+    --rooms: 76px;
+  }
+}
+@media (max-height: 610px) {
+  .frame[data-edit] {
+    --top: 37px;
+    --rooms: 36px;
+  }
+  .frame[data-edit] :global(#transport) {
+    height: 31px;
+  }
+}
+@media (max-height: 610px) and (max-width: 740px) {
+  .frame[data-edit] {
+    --rooms: 65px;
+  }
+}
+@media (min-width: 568px) and (max-width: 740px) and (max-height: 500px) {
+  .frame[data-edit] {
+    --rooms: 39px;
+  }
+}
+@media (min-width: 880px) {
+  .frame[data-mode='studio'] .workbench[data-left='false'] {
+    --bin: 0px;
+  }
+  .frame[data-mode='studio'] .workbench[data-right='false'] {
+    --props: 0px;
+  }
+  .frame:not([data-edit])[data-mode='studio'] .workbench[data-left='true'] {
+    --bin: var(--left);
+  }
+  .frame:not([data-edit])[data-mode='studio'] .workbench[data-right='true'] {
+    --props: var(--right);
+  }
+  .workbench[data-left='false'] > .grip-left,
+  .workbench[data-right='false'] > .grip-right {
+    display: none !important;
+  }
+  .workbench[data-right='true'] > .grip-right,
+  .workbench[data-left='true'] > .grip-left {
+    display: block;
+  }
+}
+.frame[data-edit] .workbench {
+  top: var(--vy, 0px);
+}
+.frame[data-edit] :global(#timeline) > :global(#modebar) {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.frame[data-edit] {
+  --accent: inherit;
+  --hot: inherit;
+  --top: max(39px, calc(clamp(48px, 6.05vh, 56px) * var(--kn, 1) + var(--top-offset, 0px)));
+  --rooms: var(--tool);
+}
+@media (max-width: 740px) {
+  .frame[data-edit] {
+    --top: 43px;
+    --rooms: 76px;
+  }
+}
+@media (max-height: 610px) {
+  .frame[data-edit] {
+    --top: 37px;
+    --rooms: 36px;
+  }
+}
+@media (max-height: 610px) and (max-width: 567px) {
+  .frame[data-edit] {
+    --rooms: 65px;
+  }
+}
+@media (max-width: 879px) {
+  .frame[data-drawer] :is(:global(#library), :global(#inspector)) {
+    top: var(--top);
+  }
+  .frame[data-drawer] ~ .mobile-dim {
+    top: var(--top);
+  }
+}

@@ -1,0 +1,485 @@
+import { clamp, mix, mod } from '@/model/math';
+import type { Settings } from '@/reel/types';
+import type { LensKind } from './catalog';
+
+type Pixels = Uint8ClampedArray;
+const rad = Math.PI / 180;
+const unit = (v: number) => clamp(v, 0, 1);
+function color(h: number, s: number, l: number) {
+  const a = s * Math.min(l, 1 - l);
+  return [0, 8, 4].map((n) => {
+    const k = (n + h / 30) % 12;
+    return 255 * (l - a * clamp(Math.min(k - 3, 9 - k), -1, 1));
+  });
+}
+function luma(p: Pixels, i: number) {
+  return 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2];
+}
+
+// Inputs/outputs use straight RGBA like ImageData, interpolation and fades
+// are in associated color. RGB hidden under zero alpha cannot bleed into ink.
+function read(
+  src: Pixels,
+  w: number,
+  h: number,
+  out: Pixels,
+  i: number,
+  x: number,
+  y: number,
+  average: boolean
+) {
+  x = clamp(x, 0, w - 1);
+  y = clamp(y, 0, h - 1);
+  const u = Math.floor(x),
+    v = Math.floor(y),
+    dx = x - u,
+    dy = y - v;
+  const a = 4 * (u + v * w),
+    b = a + (u + 1 < w ? 4 : 0),
+    c = a + (v + 1 < h ? w * 4 : 0),
+    d = c + b - a;
+  const wa = (1 - dx) * (1 - dy) * src[a + 3],
+    wb = dx * (1 - dy) * src[b + 3],
+    wc = (1 - dx) * dy * src[c + 3],
+    wd = dx * dy * src[d + 3];
+  const w0 = average ? out[i + 3] : 0,
+    opacity = wa + wb + wc + wd + w0;
+  if (opacity < 0.5) {
+    out[i] = out[i + 1] = out[i + 2] = out[i + 3] = 0;
+    return;
+  }
+  for (let j = 0; j < 3; j++)
+    out[i + j] =
+      (out[i + j] * w0 + src[a + j] * wa + src[b + j] * wb + src[c + j] * wc + src[d + j] * wd) / opacity;
+  out[i + 3] = average ? opacity * 0.5 : opacity;
+}
+function crossfade(data: Pixels, before: Pixels, t: number) {
+  for (let i = 0; i < data.length; i += 4) {
+    const dry = before[i + 3] * (1 - t),
+      wet = data[i + 3] * t,
+      a = dry + wet;
+    if (!a) continue;
+    for (let j = 0; j < 3; j++) data[i + j] = (before[i + j] * dry + data[i + j] * wet) / a;
+    data[i + 3] = a;
+  }
+}
+function screen(data: Pixels, i: number, r: number, g: number, b: number) {
+  const a = data[i + 3] / 255,
+    l = unit(Math.max(r, g, b)),
+    opacity = a + (1 - a) * l;
+  if (!l || opacity < 1 / 510) return;
+  data[i] = (data[i] * a * (1 - unit(r)) + 255 * unit(r)) / opacity;
+  data[i + 1] = (data[i + 1] * a * (1 - unit(g)) + 255 * unit(g)) / opacity;
+  data[i + 2] = (data[i + 2] * a * (1 - unit(b)) + 255 * unit(b)) / opacity;
+  data[i + 3] = opacity * 255;
+}
+
+// A binary cascade doubles the effective sample count each pass. The zoom
+// transform composes multiplicatively and the directional offsets add. Even
+// long streaks use at most two working surfaces and eight passes.
+function trails(
+  input: Pixels,
+  w: number,
+  h: number,
+  length: number,
+  angle: number,
+  cx: number,
+  cy: number,
+  zoom: boolean
+) {
+  if (!length) return;
+  const distance = zoom ? length * Math.max(w, h) : length;
+  const stages = clamp(Math.ceil(Math.log2(distance + 1)), 1, 8),
+    divisor = (1 << stages) - 1;
+  const dx = ((Math.cos(angle) * length) / divisor) * 0.5,
+    dy = ((Math.sin(angle) * length) / divisor) * 0.5;
+  let src = input,
+    out: Pixels = new Uint8ClampedArray(input.length);
+  for (let step = 1; step <= divisor; step *= 2) {
+    const z = zoom ? 1 - (1 - length) ** (step / divisor) : 0;
+    if (zoom) out.set(src);
+    for (let y = 0, i = 0; y < h; y++) {
+      const py = zoom ? mix(y, cy, z) : y + dy * step;
+      for (let x = 0; x < w; x++, i += 4) {
+        if (!zoom) read(src, w, h, out, i, x - dx * step, y - dy * step, false);
+        read(src, w, h, out, i, zoom ? mix(x, cx, z) : x + dx * step, py, true);
+      }
+    }
+    const tmp = src;
+    src = out;
+    out = tmp;
+  }
+  if (src !== input) input.set(src);
+}
+function rays(data: Pixels, w: number, h: number, v: Settings) {
+  if (!v.intensity) return;
+  const bright = new Uint8ClampedArray(data),
+    threshold = v.bright / 100;
+  for (let i = 0; i < data.length; i += 4) {
+    const a = unit((luma(data, i) / 255 - threshold) / Math.max(0.1, 1 - threshold));
+    bright[i + 3] *= a;
+  }
+  trails(bright, w, h, v.reach * 0.0094, 0, ((w - 1) * v.lightX) / 100, ((h - 1) * v.lightY) / 100, true);
+  for (let i = 0; i < data.length; i += 4) {
+    if (!bright[i + 3]) continue;
+    const k = (v.intensity * 0.022 * bright[i + 3]) / 65025;
+    screen(data, i, bright[i] * k, bright[i + 1] * k, bright[i + 2] * k);
+  }
+}
+function flare(data: Pixels, w: number, h: number, v: Settings) {
+  if (!v.intensity) return;
+  const cx = ((w - 1) * v.lightX) / 100,
+    cy = ((h - 1) * v.lightY) / 100,
+    r = Math.max(1, Math.min(w, h) * 0.003 * v.bloom);
+  const [a, b, c] = color(v.tintHue, 0.94, 0.69).map((n) => n / 255);
+  const rx = ((w - 1) * 0.5 - cx) / r,
+    ry = ((h - 1) * 0.5 - cy) / r;
+  const power = v.intensity * 0.01,
+    reflect = power * v.ghosts * 0.01;
+  for (let y = 0, i = 0; y < h; y++) {
+    const dy = (y - cy) / r,
+      vertical = 1 + dy * dy * 3700;
+    for (let x = 0; x < w; x++, i += 4) {
+      const dx = (x - cx) / r,
+        d = dx * dx + dy * dy;
+      const sun = (power * 1.9) / (1 + 1100 * d),
+        streak = 0.44 / (vertical + dx * dx * 1.9);
+      const halo = Math.max(0, 1 - Math.abs(d - 0.62) * 21) * 0.089;
+      const glow = power * (streak + halo + 1.06 / (1 + 38 * d));
+      // Two soft colored aperture discs and a thin opposite-side halo.
+      const a1 = (dx - 1.48 * rx) ** 2 + (dy - 1.48 * ry) ** 2,
+        a2 = (dx - 2.32 * rx) ** 2 + (dy - 2.32 * ry) ** 2;
+      const f1 = reflect * unit((0.024 - a1) * 220) * 0.38,
+        f2 = reflect * (unit((0.116 - a2) * 70) * 0.16 + unit(1 - Math.abs(a2 - 0.11) * 105) * 0.18);
+      if (glow + sun + f1 + f2 < 0.002) continue;
+      screen(
+        data,
+        i,
+        sun + glow * a + f1 * 0.5 + f2 * c,
+        sun + glow * b + f1 + f2 * a,
+        sun + glow * c + f1 * 0.82 + f2 * b
+      );
+    }
+  }
+}
+function sharpen(data: Pixels, w: number, h: number, v: Settings, scale: number) {
+  if (!v.amount) return;
+  const src = new Uint8ClampedArray(data),
+    r = Math.max(1, Math.round(v.detail * scale)),
+    amount = v.amount * 0.01;
+  for (let y = 0, i = 0; y < h; y++) {
+    const up = 4 * w * Math.min(y, r),
+      down = 4 * w * Math.min(h - 1 - y, r);
+    for (let x = 0; x < w; x++, i += 4) {
+      if (!src[i + 3]) continue;
+      const a = i - up,
+        b = i + down,
+        c = i - 4 * Math.min(x, r),
+        d = i + 4 * Math.min(w - 1 - x, r);
+      const weight = src[a + 3] + src[b + 3] + src[c + 3] + src[d + 3];
+      if (!weight) continue;
+      for (let j = 0; j < 3; j++) {
+        const avg =
+          (src[a + j] * src[a + 3] +
+            src[b + j] * src[b + 3] +
+            src[c + j] * src[c + 3] +
+            src[d + j] * src[d + 3]) /
+          weight;
+        const diff = src[i + j] - avg;
+        data[i + j] += amount * Math.sign(diff) * Math.max(0, Math.abs(diff) - v.cutoff);
+      }
+    }
+  }
+}
+// Two-pass distance to the silhouette. No loop grows with stroke width;
+// the fractional seed preserves soft edge coverage at subpixel radii.
+function outline(data: Pixels, w: number, h: number, radius: number, ink: number[]) {
+  const dist = new Float32Array(w * h),
+    d = Math.SQRT2,
+    far = radius + 2;
+  for (let y = 0, p = 0; y < h; y++)
+    for (let x = 0; x < w; x++, p++) {
+      const a = data[p * 4 + 3];
+      let r = a ? 1 - a / 255 : far;
+      if (x) r = Math.min(r, dist[p - 1] + 1);
+      if (y) {
+        r = Math.min(r, dist[p - w] + 1);
+        if (x) r = Math.min(r, dist[p - w - 1] + d);
+        if (x + 1 < w) r = Math.min(r, dist[p - w + 1] + d);
+      }
+      dist[p] = r;
+    }
+  for (let y = h - 1, p = w * h - 1; y >= 0; y--)
+    for (let x = w - 1; x >= 0; x--, p--) {
+      let r = dist[p];
+      if (x + 1 < w) r = Math.min(r, dist[p + 1] + 1);
+      if (y + 1 < h) {
+        r = Math.min(r, dist[p + w] + 1);
+        if (x) r = Math.min(r, dist[p + w - 1] + d);
+        if (x + 1 < w) r = Math.min(r, dist[p + w + 1] + d);
+      }
+      dist[p] = r;
+      const i = p * 4,
+        a = data[i + 3] / 255,
+        b = Math.max(0, unit(radius + 1 - r) - a);
+      if (!b) continue;
+      for (let j = 0; j < 3; j++) data[i + j] = (data[i + j] * a + ink[j] * b) / (a + b);
+      data[i + 3] = (a + b) * 255;
+    }
+}
+function matte(data: Pixels, w: number, h: number, r: number) {
+  const a = new Uint8ClampedArray(w * h);
+  for (let i = 0; i < a.length; i++) a[i] = data[i * 4 + 3];
+  if (!r) return a;
+  const b = new Uint8ClampedArray(w * h),
+    span = 2 * r + 1;
+  // Separable running sums on alpha, treating samples outside the image as air.
+  for (let y = 0; y < h; y++) {
+    let acc = 0;
+    for (let x = -r; x < w; x++) {
+      if (x + r < w) acc += a[y * w + x + r];
+      if (x > r) acc -= a[y * w + x - r - 1];
+      if (x >= 0) b[y * w + x] = acc / span;
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let acc = 0;
+    for (let y = -r; y < h; y++) {
+      if (y + r < h) acc += b[(y + r) * w + x];
+      if (y > r) acc -= b[(y - r - 1) * w + x];
+      if (y >= 0) a[y * w + x] = acc / span;
+    }
+  }
+  return a;
+}
+function relief(
+  data: Pixels,
+  w: number,
+  h: number,
+  v: Settings,
+  scale: number,
+  bevel: boolean,
+  ink: number[]
+) {
+  const distance = (bevel ? v.width : v.distance) * scale,
+    angle = v.angle * rad;
+  const r = Math.round(bevel ? distance * 0.52 : v.feather * scale),
+    a = matte(data, w, h, r);
+  let dx = Math.round(Math.cos(angle) * distance),
+    dy = Math.round(Math.sin(angle) * distance);
+  if (!dx && !dy && distance > 0) {
+    if (Math.abs(Math.cos(angle)) > 0.707) dx = Math.sign(Math.cos(angle));
+    else dy = Math.sign(Math.sin(angle));
+  }
+  const at = (x: number, y: number) => (x < 0 || x >= w || y < 0 || y >= h ? 0 : a[y * w + x]);
+  for (let y = 0, i = 0; y < h; y++)
+    for (let x = 0; x < w; x++, i += 4) {
+      if (!data[i + 3]) continue;
+      const s = at(x - dx, y - dy);
+      if (bevel) {
+        const light = ((at(x + dx, y + dy) - s) * v.depth) / 25500;
+        for (let j = 0; j < 3; j++)
+          data[i + j] =
+            light < 0
+              ? data[i + j] * Math.max(0, 1 + light * 0.82)
+              : mix(data[i + j], 255, unit(light * v.gloss * 0.01));
+      } else {
+        const t = ((1 - s / 255) * v.opacity) / 100;
+        for (let j = 0; j < 3; j++) data[i + j] = mix(data[i + j], ink[j], t);
+      }
+    }
+}
+function inkEdges(data: Pixels, w: number, h: number, v: Settings, scale: number, ink: number[]) {
+  const r = Math.max(1, Math.round(v.weight * scale)),
+    lum = new Uint8ClampedArray(w * h);
+  for (let i = 0; i < w * h; i++) lum[i] = (luma(data, i * 4) * data[i * 4 + 3]) / 255;
+  const sensitivity = v.sensitivity / 100;
+  const gradient = (a: number, b: number) =>
+    Math.abs(lum[a] - lum[b]) + Math.abs(data[a * 4 + 3] - data[b * 4 + 3]);
+  for (let y = 0, p = 0; y < h; y++)
+    for (let x = 0; x < w; x++, p++) {
+      const i = 4 * p;
+      if (!data[i + 3]) continue;
+      const contrast =
+        gradient(p - Math.min(x, r), p + Math.min(r, w - x - 1)) +
+        gradient(p - w * Math.min(y, r), p + w * Math.min(r, h - y - 1));
+      const amount =
+        (unit((contrast - 95 * (1 - sensitivity) ** 2) / (95 - 78 * sensitivity)) * v.amount) / 100;
+      for (let j = 0; j < 3; j++) data[i + j] = mix(data[i + j], ink[j], amount);
+    }
+}
+function print(data: Pixels, w: number, h: number, v: Settings, scale: number) {
+  const cell = Math.max(1, v.cell * scale),
+    a = Math.cos(v.angle * rad) / cell,
+    b = Math.sin(v.angle * rad) / cell;
+  const contrast = 1 + v.contrast / 100,
+    original = v.chroma / 100;
+  for (let y = 0, i = 0; y < h; y++)
+    for (let x = 0; x < w; x++, i += 4) {
+      if (!data[i + 3]) continue;
+      const s = x * a + y * b,
+        t = x * b - y * a,
+        dist = Math.sqrt((s - Math.round(s)) ** 2 + (t - Math.round(t)) ** 2);
+      const black = unit(0.5 + (0.5 - luma(data, i) / 255) * contrast);
+      const dot = unit(0.5 + cell * (Math.sqrt(black) * (0.533 + 0.18 * black ** 3) - dist));
+      for (let j = 0; j < 3; j++) {
+        const c = data[i + j];
+        data[i + j] = mix(mix(251, 13, dot), mix(0.6 * c + 102, 0.65 * c, dot), original);
+      }
+    }
+}
+const reflect = (v: number, n: number) => (n < 2 ? 0 : Math.abs(mod(v + n - 1, 2 * (n - 1)) - n + 1));
+function warp(data: Pixels, w: number, h: number, k: LensKind, v: Settings) {
+  if (v.strength === 0 || v.twist === 0) return;
+  const src = new Uint8ClampedArray(data),
+    cx = (v.centerX * (w - 1)) / 100,
+    cy = (v.centerY * (h - 1)) / 100;
+  const size = (Math.min(w, h) * (v.size ?? 100)) / 100,
+    turn = (v.twist ?? 0) * rad,
+    strength = (v.strength ?? 0) / 100;
+  const section = (2 * Math.PI) / (v.sectors ?? 2),
+    rotate = (v.rotate ?? 0) * rad,
+    zoom = (v.zoom ?? 100) / 100;
+  for (let y = 0, i = 0; y < h; y++)
+    for (let x = 0; x < w; x++, i += 4) {
+      const dx = x - cx,
+        dy = y - cy,
+        r = Math.sqrt(dx * dx + dy * dy);
+      if (k === 'avKaleidoscope') {
+        const angle =
+          Math.abs(mod(Math.atan2(dy, dx) - rotate + 0.5 * section, section) - 0.5 * section) + rotate;
+        read(
+          src,
+          w,
+          h,
+          data,
+          i,
+          reflect(cx + (r * Math.cos(angle)) / zoom, w),
+          reflect(cy + (r * Math.sin(angle)) / zoom, h),
+          false
+        );
+      } else if (r < size) {
+        const falloff = (1 - r / size) ** 2;
+        if (k === 'avBulge') {
+          const z = 1 - strength * (strength < 0 ? 2.5 : 1) * falloff;
+          read(src, w, h, data, i, cx + dx * z, cy + dy * z, false);
+        } else {
+          const a = turn * falloff,
+            c = Math.cos(a),
+            s = Math.sin(a);
+          read(src, w, h, data, i, cx + dx * c + dy * s, cy + dy * c - dx * s, false);
+        }
+      }
+    }
+}
+function raster(data: Pixels, w: number, h: number, v: Settings, frame: number, scale: number) {
+  const pitch = Math.max(1e-3, v.pitch * scale),
+    duty = v.duty / 100;
+  // Area-average the periodic pattern over the pixel to avoid moiré in proxies.
+  const area = (t: number) => Math.floor(t) * duty + Math.min(duty, t - Math.floor(t));
+  for (let y = 0, i = 0; y < h; y++) {
+    const pos = y / pitch - (frame * v.roll) / 100;
+    const g = 1 - v.amount * 0.01 * unit((area(pos + 1 / pitch) - area(pos)) * pitch);
+    for (let x = 0; x < w; x++, i += 4) for (let j = 0; j < 3; j++) data[i + j] *= g;
+  }
+}
+function glitch(data: Pixels, w: number, h: number, v: Settings, frame: number, scale: number) {
+  if (!v.amount) return;
+  const src = new Uint8ClampedArray(data),
+    phase = Math.floor(frame / v.hold);
+  for (let y = 0; y < h; y++) {
+    let seed =
+      Math.imul(phase + 843, 413053) ^
+      Math.imul(v.seed + 1, 109903) ^
+      Math.imul(1 + Math.floor((y * v.bands) / h), 1013904223);
+    function next() {
+      seed ^= seed << 13;
+      seed ^= seed >>> 17;
+      seed ^= seed << 5;
+      return (seed >>> 0) / 4294967296;
+    }
+    if (next() * 100 > v.chance) continue;
+    const dx = Math.round(v.amount * scale * (next() * 2 - 1)),
+      diff = Math.round(v.split * scale * (0.3 + next())),
+      row = y * w;
+    for (let x = 0; x < w; x++) {
+      const p = x + dx,
+        i = (row + x) * 4,
+        q = (row + mod(p, w)) * 4,
+        r = (row + mod(p + diff, w)) * 4,
+        b = (row + mod(p - diff, w)) * 4;
+      data[i] = src[r + 3] ? src[r] : 0;
+      data[i + 1] = src[q + 1];
+      data[i + 2] = src[b + 3] ? src[b + 2] : 0;
+      data[i + 3] = src[q + 3];
+    }
+  }
+}
+/** Same CPU kernels for the canvas, video racks, image sockets and output.
+ * Scene-space distances track proxy density; percentages are dimensionless. */
+export function processLens(
+  data: Pixels,
+  w: number,
+  h: number,
+  k: LensKind,
+  v: Settings,
+  frame: number,
+  scale: number
+) {
+  if (!w || !h || !v.mix) return;
+  const before = v.mix < 100 ? new Uint8ClampedArray(data) : undefined;
+  const ink = () => color(v.inkHue, v.inkSat / 100, v.inkLight / 100);
+  switch (k) {
+    case 'avDirectionalBlur':
+      trails(data, w, h, v.length * scale, v.angle * rad, 0, 0, false);
+      break;
+    case 'avZoomBlur':
+      trails(
+        data,
+        w,
+        h,
+        v.amount * 0.0082,
+        0,
+        (v.centerX * (w - 1)) / 100,
+        (v.centerY * (h - 1)) / 100,
+        true
+      );
+      break;
+    case 'avSharpen':
+      sharpen(data, w, h, v, scale);
+      break;
+    case 'avRays':
+      rays(data, w, h, v);
+      break;
+    case 'avFlare':
+      flare(data, w, h, v);
+      break;
+    case 'avOutline':
+      outline(data, w, h, v.width * scale, ink());
+      break;
+    case 'avInnerShadow':
+      relief(data, w, h, v, scale, false, ink());
+      break;
+    case 'avBevel':
+      relief(data, w, h, v, scale, true, []);
+      break;
+    case 'avHalftone':
+      print(data, w, h, v, scale);
+      break;
+    case 'avInk':
+      inkEdges(data, w, h, v, scale, ink());
+      break;
+    case 'avTwirl':
+    case 'avBulge':
+    case 'avKaleidoscope':
+      warp(data, w, h, k, v);
+      break;
+    case 'avScanlines':
+      raster(data, w, h, v, frame, scale);
+      break;
+    case 'avGlitch':
+      glitch(data, w, h, v, frame, scale);
+      break;
+  }
+  if (before) crossfade(data, before, v.mix / 100);
+}

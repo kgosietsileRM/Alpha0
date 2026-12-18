@@ -1,0 +1,488 @@
+import { create } from 'zustand';
+
+/** Only device preferences. No scene data or browser permissions are imported. */
+type Value = string | number | boolean;
+export type Settings = Record<string, Value>;
+export interface Field {
+  id: string;
+  title: string;
+  init: Value;
+  info: string;
+  options?: readonly Value[];
+  min?: number;
+  max?: number;
+  step?: number;
+  color?: boolean;
+}
+const flag = (id: string, title: string, init: boolean, info = ''): Field => ({ id, title, init, info });
+const pick = (id: string, title: string, options: Value[], info = '', init = options[0]): Field => ({
+  id,
+  title,
+  options,
+  init,
+  info,
+});
+const num = (
+  id: string,
+  title: string,
+  init: number,
+  min: number,
+  max: number,
+  step = 1,
+  info = ''
+): Field => ({ id, title, init, min, max, step, info });
+const color = (id: string, title: string, init: string, info = ''): Field => ({
+  id,
+  title,
+  init,
+  color: true,
+  info,
+});
+export const sections: { name: string; icon: string; info: string; fields: Field[] }[] = [
+  {
+    name: 'General',
+    icon: 'Settings',
+    info: 'Startup and new projects. Your current composition is not resized.',
+    fields: [
+      pick('startup', 'On startup', ['Demo', 'Blank project', 'Offer recovery']),
+      num('newW', 'Width · px', 1920, 16, 7680),
+      num('newH', 'Height · px', 816, 16, 4320),
+      num('newRate', 'Frame rate · fps', 24, 1, 240, 0.01),
+      num('newFrames', 'Duration · frames', 144, 1, 36000),
+      pick('units', 'Ruler units', ['time', 'frames', 'seconds']),
+    ],
+  },
+  {
+    name: 'Appearance',
+    icon: 'Palette',
+    info: 'Color and type across the application.',
+    fields: [
+      pick('theme', 'Studio theme', ['Graphite', 'Midnight', 'Ash', 'Plum', 'Forest', 'Cobalt', 'Custom']),
+      pick('accent', 'Accent color', ['Ember', 'Mint', 'Sky', 'Rose', 'Amber', 'Lime', 'Lilac', 'Custom']),
+      num(
+        'scale',
+        'Interface size · %',
+        100,
+        85,
+        125,
+        5,
+        'Scales controls, type and toolbars. Canvas coordinates stay in scene units.'
+      ),
+      pick('font', 'UI font', ['Inter', 'System', 'Mono', 'Humanist', 'Rounded', 'Serif']),
+      pick('monoFont', 'Timecode & number font', ['Mono', 'System mono', 'Inter']),
+      num('typeWeight', 'Text weight', 475, 375, 650, 25),
+      num('tracking', 'Letter spacing · 1/1000 em', -12, -35, 35),
+      num('corner', 'Control corner radius · px', 5, 0, 16),
+      num('glyph', 'Icon stroke', 1.8, 1, 2.8, 0.1),
+    ],
+  },
+  {
+    name: 'Color studio',
+    icon: 'SwatchBook',
+    info: 'Pick individual colors or start with a theme in Appearance. These colors never change your artwork or exported files.',
+    fields: [
+      color('customAccent', 'Custom accent', '#ff8052', 'Editing this swatch switches the accent to Custom.'),
+      color('panelColor', 'Panels', '#1c1d21'),
+      color('barColor', 'Header & toolbars', '#18191d'),
+      color('baseColor', 'Recesses', '#101114'),
+      color('fieldColor', 'Fields & menus', '#282a30'),
+      color('lineColor', 'Separators', '#343740'),
+      color('copyColor', 'Main text', '#d1d2da'),
+      color('mutedColor', 'Secondary text', '#999cad'),
+      flag(
+        'proofColors',
+        'Override work surface colors',
+        false,
+        'Adds a distinct canvas surround and animation playhead to any theme.'
+      ),
+      color('matteColor', 'Canvas surround', '#111216'),
+      color('cursorColor', 'Timeline playhead', '#ff8052'),
+    ],
+  },
+  {
+    name: 'Profiles',
+    icon: 'CircleUserRound',
+    info: 'Save a setup for a task, preview it, then apply it. Profiles include your settings, shortcuts, toolbars, menus and panel arrangement, never project content or device IDs.',
+    fields: [],
+  },
+  {
+    name: 'Toolbars & menus',
+    icon: 'Wrench',
+    info: 'Build a quick toolbar and a floating toolbox, change menus or customize directly in the workspace.',
+    fields: [
+      pick('shelfStyle', 'Floating toolbox style', ['Icons', 'Icons & names', 'Text']),
+      flag('showUndo', 'Undo & redo buttons', true),
+      flag('showFind', 'Command search button', true),
+      flag('showKeys', 'Keyboard shortcuts button', true),
+      flag('showUser', 'Profile button', true),
+      flag('showStatus', 'Project save indicator', true),
+      flag('menuHints', 'Menu key hints', true),
+      flag('menuGlyphs', 'Menu icons', true),
+      flag('showLogo', 'Kinetic wordmark', true, 'The K menu is always available.'),
+    ],
+  },
+  {
+    name: 'Windows',
+    icon: 'PanelsTopLeft',
+    info: 'Move dialogs by their title bar. Double-click it to maximize or restore. Use the corner to resize.',
+    fields: [
+      flag('moveDialogs', 'Move & resize dialogs', true),
+      flag(
+        'placeDialogs',
+        'Remember positions and sizes',
+        true,
+        'Window locations stay on this device. A smaller display always keeps the title bar in reach.'
+      ),
+      pick('startDialog', 'New window size', ['Natural', 'Wide', 'Maximized']),
+      num('dimDialog', 'Backdrop opacity · %', 58, 0, 90),
+      num('blurDialog', 'Backdrop blur · px', 3, 0, 16),
+      num('windowRadius', 'Window radius · px', 12, 0, 24),
+      num('windowSpacing', 'Form spacing · px', 14, 6, 26),
+      flag('outside', 'Click outside to dismiss', true),
+      flag('escapeDialog', 'Escape to close', true),
+      flag('enterDialog', 'Enter submits single-line fields', true),
+      flag(
+        'discardGuard',
+        'Confirm before discarding form edits',
+        false,
+        'Protect fields in forms with a Submit button. Live editors save changes as you work.'
+      ),
+      flag('autoFocus', 'Focus the main input on open', true),
+    ],
+  },
+  {
+    name: 'Workspace',
+    icon: 'PanelsTopLeft',
+    info: 'Arrange the tools around a fixed viewer and timeline.',
+    fields: [
+      pick(
+        'organization',
+        'Layout behavior',
+        ['Shared + overrides', 'Shared', 'Independent'],
+        'Use Manage layouts to give a task its own arrangement.'
+      ),
+      flag('dock', 'Enable panel docking', true, 'Turn off to lock panel placement.'),
+      flag('restore', 'Restore last arrangement', true),
+      flag('floats', 'Remember floating positions', true),
+      flag('targets', 'Show drop targets', true, 'Drop in the center to float. Alt bypasses snapping.'),
+    ],
+  },
+  {
+    name: 'Cursors',
+    icon: 'MousePointer2',
+    info: 'Choose your mouse pointer and drawing tip. Hover over a sample to try it on light and dark surfaces.',
+    fields: [
+      pick(
+        'cursorStyle',
+        'Cursor style',
+        ['Precision', 'Reticle', 'System'],
+        'Reticle keeps a clear center for drawing tools. System uses the browser’s built-in pointers.'
+      ),
+      num(
+        'cursorSize',
+        'Cursor size · px',
+        32,
+        20,
+        48,
+        2,
+        'The click point stays on the tip or center at every size.'
+      ),
+      flag('cursorSync', 'Match interface accent', true),
+      color(
+        'cursorTint',
+        'Cursor accent',
+        '#ff8358',
+        'Set a separate highlight without changing the rest of the theme.'
+      ),
+      flag('cursorBold', 'Extra contrast', false, 'Strengthen the keyline over bright art and busy footage.'),
+    ],
+  },
+  {
+    name: 'Interface',
+    icon: 'PanelLeft',
+    info: 'Adjust the density of tools and panels.',
+    fields: [
+      pick('density', 'Panel spacing', ['Regular', 'Compact', 'Roomy']),
+      num('iconSize', 'Toolbar icon size · px', 17, 14, 21),
+      num('toolGap', 'Toolbar spacing · px', 4, 0, 12),
+      num(
+        'railSize',
+        'Side rail width · px',
+        0,
+        0,
+        68,
+        1,
+        '0 for automatic. Narrow displays use touch rails.'
+      ),
+      num('topAdjust', 'Header height adjustment · px', 0, -6, 20),
+      flag('hints', 'Show tooltips', true),
+      num('tipDelay', 'Tooltip delay · ms', 510, 0, 1800, 10),
+      num('toastTime', 'Notification length · s', 2.4, 1, 10, 0.1),
+      flag('motion', 'Interface transitions', true),
+      flag('showFPS', 'Playback FPS counter', false),
+    ],
+  },
+  {
+    name: 'Timeline',
+    icon: 'Clapperboard',
+    info: 'Snapping, navigation and clip display.',
+    fields: [
+      flag('wheel', 'Zoom without a modifier', false, 'Otherwise use Ctrl/Cmd or Alt with the mouse wheel.'),
+      pick('height', 'Animation row height · px', [0, 24, 32, 40, 55], '0 fits the available space.'),
+      pick('editRow', 'Edit track height · px', [86, 64, 119]),
+      flag('snap', 'Magnetic snapping', true),
+      flag('snapMarkers', 'Snap to markers and beats', true),
+      flag('snapEdges', 'Snap to clip edges', true),
+      flag('snapPlayhead', 'Snap to playhead', true),
+      flag('snapKeys', 'Snap to keys', true),
+      flag('showWave', 'Audio waveforms', true),
+      flag('showMini', 'Show navigator', true),
+      flag('autoScroll', 'Follow playhead', true),
+      flag('showThumbnails', 'Clip thumbnails', true),
+    ],
+  },
+  {
+    name: 'Animation',
+    icon: 'ChartSpline',
+    info: 'New keys and drawing exposures.',
+    fields: [
+      pick('ease', 'Default interpolation', ['Ease In Out', 'Ease In', 'Ease Out', 'Linear', 'Hold']),
+      flag('auto', 'Auto-key changes', false),
+      num('exposure', 'Exposure length · frames', 2, 1, 360),
+      flag('onion', 'Onion skin', false),
+      num('before', 'Previous frames', 2, 0, 16),
+      num('after', 'Following frames', 2, 0, 16),
+      num('fade', 'Onion opacity', 0.26, 0, 1, 0.01),
+    ],
+  },
+  {
+    name: 'Drawing',
+    icon: 'PencilRuler',
+    info: 'Pen input and editable vector paths.',
+    fields: [
+      pick('response', 'Width input', ['Pen pressure', 'Speed', 'Fixed']),
+      num('minimum', 'Minimum pressure width · %', 22, 1, 100),
+      num('steady', 'Stabilizer', 30, 0, 100),
+      num('smoothing', 'Vector smoothing', 42, 0, 100),
+      num('pen', 'Brush diameter · px', 12, 1, 400),
+      num('brushOpacity', 'Brush opacity · %', 100, 1, 100),
+      flag('snapPoints', 'Snap to drawing grid', false),
+      num('snapStep', 'Grid spacing · px', 10, 1, 250),
+    ],
+  },
+  {
+    name: 'Materials',
+    icon: 'Layers',
+    info: 'Defaults for new vector materials. Existing surfaces keep their own maps.',
+    fields: [
+      pick('mapMode', 'Texture mapping', ['Repeat', 'Clamp', 'Mirror']),
+      pick('mapSize', 'Map resolution · px', [256, 128, 512, 1024]),
+      pick('filter', 'Texture filtering', ['Smooth', 'Nearest']),
+      pick('surfacePreview', 'First studio preview', ['Surface', 'Sphere', 'Tile']),
+      num('dabSize', 'Studio brush diameter · %', 12, 1, 100),
+      num('dabFlow', 'Studio brush opacity · %', 100, 1, 100),
+      num('dabStep', 'Studio brush spacing · %', 22, 5, 120),
+      num('dabSoft', 'Studio brush softness · %', 0, 0, 100),
+      flag('surfaceGrid', 'Show map guides in the studio', false),
+      pick(
+        'meshQuality',
+        'Binding quality',
+        ['Balanced', 'Coarse', 'Fine'],
+        'Higher mesh density follows tighter bends.'
+      ),
+    ],
+  },
+  {
+    name: 'Lighting & 3D',
+    icon: 'Sun',
+    info: 'Lighting defaults for new materials and new scenes.',
+    fields: [
+      pick('lightStyle', 'Surface shading', ['Soft', 'Cel', 'Unlit']),
+      num('bands', 'Cel bands', 4, 2, 10),
+      pick('render3', '3D render mode', ['Lit', 'Unlit', 'Solid', 'Cinematic', 'Wireframe']),
+      flag('shadows', 'Cast scene shadows', true),
+      pick('quality3', 'Preview sampling', [1, 0.5, 0.75, 1.5]),
+      pick('shadowSize', 'Shadow map · px', [0, 256, 512, 1024, 2048], '0 selects a size automatically.'),
+    ],
+  },
+  {
+    name: 'Audio & MIDI',
+    icon: 'AudioLines',
+    info: 'Monitoring changes do not affect exports.',
+    fields: [
+      flag('mute', 'Mute monitor', false),
+      num('volume', 'Monitor gain', 0.72, 0, 1, 0.01),
+      flag('scrub', 'Audible scrubbing', true),
+      flag('clean', 'Voice noise and echo reduction', true),
+      {
+        id: 'mic',
+        title: 'Recording input',
+        init: '',
+        info: 'Used the next time you open Record. Names require device permission.',
+      },
+      pick(
+        'midi',
+        'MIDI transport',
+        ['Off', 'Notes 60 / 62', 'Notes 36 / 38'],
+        'First note plays or pauses. Second returns to the beginning. Permission is requested on Apply.'
+      ),
+    ],
+  },
+  {
+    name: 'Mixer & Effects',
+    icon: 'SlidersVertical',
+    info: 'Rack defaults and hardware controls.',
+    fields: [
+      num('slots', 'Initial insert slots', 10, 1, 32),
+      pick(
+        'knobs',
+        'Knob sensitivity',
+        ['Normal', 'Fine', 'Fast'],
+        'Hold Shift for fine adjustment. Double-click to reset.'
+      ),
+      pick('meterMode', 'Strip density', ['Wide', 'Compact']),
+      num('peakHold', 'Peak hold · seconds', 2, 0, 10, 0.1),
+      pick('plugin', 'First editor position', ['Floating', 'Docked']),
+    ],
+  },
+  {
+    name: 'Nodes',
+    icon: 'Workflow',
+    info: 'Mouse controls, grid and connections in all node graphs.',
+    fields: [
+      pick(
+        'nodeSelectButton',
+        'Box selection button',
+        ['Left', 'Right'],
+        'Drag on empty space to select nodes. The other mouse button pans. Right-click still opens Add Node.'
+      ),
+      flag('nodeGrid', 'Show dot grid', true),
+      pick('cables', 'Wire style', ['Curved', 'Straight']),
+      num('wireSize', 'Connection width', 2.6, 1, 6, 0.2),
+      flag('nodeSnap', 'Snap nodes to grid', false),
+      flag('nodePreviews', 'Show node previews', true),
+    ],
+  },
+  {
+    name: 'Performance',
+    icon: 'Gauge',
+    info: 'Playback budget. Final render resolution is independent.',
+    fields: [
+      pick('prevQuality', 'Preview resolution', ['full', 'half', 'quarter']),
+      flag('frameDrop', 'Drop frames to maintain speed', true),
+      num('cacheMB', 'Frame cache · MB', 64, 8, 512, 8),
+      flag('cacheEnabled', 'Cache playback frames', true),
+      pick(
+        'power',
+        'WebGL power preference',
+        ['default', 'high-performance', 'low-power'],
+        'Used on the next graphics context creation. The browser controls hardware acceleration.'
+      ),
+    ],
+  },
+  {
+    name: 'Files & Recovery',
+    icon: 'Save',
+    info: 'Local recovery cannot replace a downloaded project file.',
+    fields: [
+      flag('autosave', 'Save recovery copies', true),
+      num('saveDelay', 'Idle time before autosave · s', 0.7, 0.5, 60, 0.1),
+      flag(
+        'backup',
+        'Keep one earlier recovery copy',
+        false,
+        'Stores a second snapshot in this browser, subject to quota.'
+      ),
+    ],
+  },
+  {
+    name: 'Keyboard Shortcuts',
+    icon: 'Keyboard',
+    info: 'Select a shortcut and press a new combination. Conflicts are checked before assigning.',
+    fields: [],
+  },
+  {
+    name: 'Accessibility',
+    icon: 'Eye',
+    info: 'Readability and input targets.',
+    fields: [
+      flag('contrast', 'High contrast text', false),
+      flag('large', 'Larger button targets', false),
+      flag('reduced', 'Reduce motion', false),
+      flag('focusRing', 'Strong keyboard focus', false),
+    ],
+  },
+  {
+    name: 'Advanced',
+    icon: 'Wrench',
+    info: 'Compatibility and diagnostics for this browser.',
+    fields: [
+      flag(
+        'safeCache',
+        'Ignore cached work-area images',
+        false,
+        'Use if a device shows stale work-area frames.'
+      ),
+      flag('diagnostics', 'Show performance readout', false),
+    ],
+  },
+];
+export const fields = sections.flatMap((t) => t.fields);
+export const factory: Settings = Object.fromEntries(fields.map((f) => [f.id, f.init]));
+export const palette: Record<string, string> = {
+  Ember: '#ff8052',
+  Sky: '#72bdff',
+  Mint: '#62d7c2',
+  Rose: '#fc85ab',
+  Amber: '#fbb95c',
+  Lime: '#bcdf64',
+  Lilac: '#be9aff',
+};
+export const settingsKey = 'kinetic.settings.2';
+export function normalize(input: unknown) {
+  const v = { ...factory };
+  if (!input || typeof input !== 'object') return v;
+  for (const f of fields) {
+    const a = (input as Settings)[f.id];
+    if (typeof a !== typeof f.init || (f.options && !f.options.includes(a))) continue;
+    if (f.color && (typeof a !== 'string' || !/^#[a-f\d]{6}$/i.test(a))) continue;
+    if (typeof a === 'number') {
+      if (Number.isFinite(a))
+        v[f.id] = Math.min(
+          f.max ?? Infinity,
+          Math.max(f.min ?? -Infinity, f.step !== undefined && f.step >= 1 ? Math.round(a) : a)
+        );
+    } else v[f.id] = typeof a === 'string' ? a.slice(0, 256) : a;
+  }
+  return v;
+}
+export function readLocal(key: string) {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+export function storeLocal(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+export const useConfig = create<{ values: Settings; preview?: Settings }>(() => ({
+  values: normalize(readLocal(settingsKey)),
+}));
+export const settings = () => useConfig.getState().values;
+
+// A single setting keeps selection and pan on distinct buttons. Use the same
+// bindings in the canvas, its help and the uncommitted preference preview.
+const selectLeft = { select: 'Left', pan: 'Right' } as const;
+const selectRight = { select: 'Right', pan: 'Left' } as const;
+export const nodeButtons = (v = settings()) => (v.nodeSelectButton === 'Right' ? selectRight : selectLeft);
+
+export const useLook = () => useConfig((s) => s.preview ?? s.values);
+export function accent(v: Settings) {
+  return palette[String(v.accent)] ?? String(v.customAccent);
+}

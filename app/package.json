@@ -1,0 +1,59 @@
+{
+  "name": "alpha0",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Alpha0 creative editor built with React, TypeScript, Vite and Tauri.",
+  "packageManager": "pnpm@12.4.1",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0",
+    "pnpm": ">=10"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --maxWorkers=1",
+    "build": "pnpm typecheck && vite build",
+    "build:portable": "pnpm typecheck && vite build --mode portable --outDir dist/portable",
+    "preview": "vite preview",
+    "test:e2e": "pnpm build:portable && playwright test",
+    "format": "prettier --write src tests vite.config.ts playwright.config.ts",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "icons": "tauri icon src-tauri/app-icon.svg"
+  },
+  "dependencies": {
+    "@kninnug/constrainautor": "4.1.0",
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-dialog": "^2",
+    "@tauri-apps/plugin-fs": "^2",
+    "@tauri-apps/plugin-shell": "^2",
+    "clipper-lib": "6.4.2",
+    "delaunator": "5.1.0",
+    "fflate": "^0.8.2",
+    "gifenc": "^1.0.3",
+    "lucide-react": "^0.577.0",
+    "mp4-muxer": "5.2.2",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "three": "0.180.0",
+    "webm-muxer": "5.1.4",
+    "zustand": "^5.0.12"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@tauri-apps/cli": "^2",
+    "@types/clipper-lib": "6.4.0",
+    "@types/node": "^22.18.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/three": "0.180.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "prettier": "^3.10.2",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8",
+    "vite-plugin-singlefile": "2.3.4",
+    "vitest": "^4.1.12"
+  }
+}

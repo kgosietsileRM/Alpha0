@@ -1,0 +1,830 @@
+import { materialInputs } from '@/surface/model';
+import { snapshot, restore, type Named } from '@/studio/arrangement';
+import { surfaceIssue } from '@/surface/model';
+import { settings } from '@/studio/settings';
+import { clearPlayers } from '@/reel/players';
+import { placeVideo, missingPrompt } from '@/reel/Place';
+import { sourceLength } from '@/reel/ops';
+import { reelIssue } from '@/reel/guard';
+import { rigError } from '@/puppet/check';
+import { validObject, validDesk, validDrawing } from '@/art/validate';
+import { clearSession } from '@/art/pixel/surface';
+import { validInk } from '@/ink/validate';
+import { MAX_FRAMES } from '@/timeline/duration';
+import { validDefinitions, syncInstance } from '@/flat/assets';
+import { validSkeleton } from '@/flat/rig';
+import { validAngles } from '@/space/angles';
+import { hasGraphShot } from '@/space/stageLink';
+import { decode3, mainFormat, pack3, assets, releaseModel } from '@/space/assets';
+import { validateSpace, modes } from '@/space/data';
+import { upgradePaint } from '@/nodes/appearance';
+import { syncTypes } from '@/nodes/modules';
+import { $ } from '@/app/dom';
+import { say } from '@/app/overlays';
+import { refresh, workLayout } from '@/app/workspace';
+import { layerFromMedia } from '@/commands/edit';
+import { confirmDialog } from '@/components/Fields';
+import { getAudio, waveSource, localPCM } from '@/engine/audio';
+import { fileData, invalidate, loadImg, paintPreview, sources } from '@/engine/compositor';
+import { renderTask } from '@/engine/export';
+import { thumbURLs } from '@/engine/thumbnails';
+import { pause } from '@/engine/transport';
+import { type Source } from '@/engine/types';
+import { FX, types } from '@/model/constants';
+import { effectBlends, fxControls } from '@/model/finishing';
+import type { Effect, PropertyTrack } from '@/model/types';
+import { newProject } from '@/model/factory';
+import { uid } from '@/model/math';
+import { type LayerType, type MediaItem, type Project, type ProjectFile } from '@/model/types';
+import { media, scene } from '@/state/access';
+import { editor, patchUI, readUI, useEditor, workingProject } from '@/state/editor';
+import { mutate } from '@/state/history';
+import {
+  getRecentProject,
+  rememberExistingProject,
+  rememberRecentProject,
+} from '@/state/recentProjects';
+import { defaults, type EditorUI } from '@/state/view';
+
+/* Project transport, media handling, local recovery, and client-side renders. */
+export let db: IDBDatabase | null = null;
+export let savedAt: number | undefined;
+let autoTimer: number | undefined;
+export const EMBED_MB = 12;
+const local = new Map<string, string>();
+function freeLocal(id: string) {
+  const url = local.get(id);
+  if (url) URL.revokeObjectURL(url);
+  local.delete(id);
+}
+let relinkID: string | null = null;
+export function setRelink(id: string | null) {
+  relinkID = id;
+}
+
+export function clearSaveTimer() {
+  clearTimeout(autoTimer);
+}
+export const canRecord = () =>
+  typeof MediaRecorder !== 'undefined' && !!HTMLCanvasElement.prototype.captureStream;
+export function bundle(): ProjectFile {
+  const issue = rigError(workingProject()) ?? reelIssue(workingProject()) ?? surfaceIssue(workingProject());
+  if (issue) throw Error(issue);
+  let ids = new Set(
+    workingProject()
+      .media.filter((m) => !m.linked)
+      .map((m) => m.id)
+  );
+  return {
+    project: workingProject(),
+    files: Object.fromEntries(Object.entries(fileData).filter(([k]) => ids.has(k))),
+    time: Date.now(),
+    scene: readUI().scene,
+    frame: readUI().frame,
+  };
+}
+
+function storeReady() {
+  return new Promise<void>((res, rej) => {
+    try {
+      let a = indexedDB.open('kinetic-studio', 1);
+      a.onupgradeneeded = () => a.result.createObjectStore('studio');
+      a.onsuccess = () => {
+        db = a.result;
+        res();
+      };
+      a.onerror = () => rej(a.error);
+      a.onblocked = () => rej();
+    } catch (e) {
+      rej(e);
+    }
+  });
+}
+interface Slots {
+  artist: string;
+  recovery: ProjectFile;
+  backup: ProjectFile;
+  shortcuts: EditorUI['shortcutMap'];
+  inkPicks: EditorUI['inkPicks'];
+  artPicks: EditorUI['artPicks'];
+  layout: Partial<EditorUI> & { arrangement?: Named };
+  preview: { key: string; rows: string[] } | null;
+}
+
+export function store<K extends keyof Slots>(key: K, value?: Slots[K]): Promise<Slots[K] | undefined> {
+  if (!db) return Promise.reject(Error('Browser storage unavailable'));
+  return new Promise((res, rej) => {
+    let op = db!.transaction('studio', value === undefined ? 'readonly' : 'readwrite').objectStore('studio');
+    let req = value === undefined ? op.get(key) : op.put(value, key);
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+}
+
+export function scheduleSave() {
+  clearSaveTimer();
+  if (!readUI().autosave) return;
+  autoTimer = window.setTimeout(async () => {
+    // Do not persist a provisional drag (including its temporary scene end).
+    if (editor().pending) return scheduleSave();
+    let start = editor().revision;
+    try {
+      let doc = bundle();
+      if (settings().backup) {
+        const prev = await store('recovery');
+        if (prev) await store('backup', prev).catch(() => {});
+      }
+      await store('recovery', doc);
+      savedAt = doc.time;
+      patchUI({ saveFailed: false });
+      if (editor().revision === start) useEditor.setState({ dirty: false });
+    } catch {
+      patchUI({ saveFailed: true });
+    }
+  }, +settings().saveDelay * 1000);
+}
+
+export function saveWorkspace() {
+  store('layout', {
+    arrangement: snapshot('Quick save'),
+    left: readUI().left,
+    right: readUI().right,
+    split: readUI().split,
+    timelineOpen: readUI().timelineOpen,
+    col: readUI().col,
+    height: readUI().height,
+    layout: readUI().layout,
+    showWave: readUI().showWave,
+    section: readUI().section,
+    leftOpen: readUI().leftOpen,
+    rightOpen: readUI().rightOpen,
+    units: readUI().units,
+    showMarkers: readUI().showMarkers,
+    hideShy: readUI().hideShy,
+  })
+    .then(() => say('Workspace saved'))
+    .catch(() => say('Browser storage is restricted. Open locally to save.', 'Info'));
+}
+
+export function restoreWorkspace() {
+  store('layout')
+    .then((a) => {
+      if (!a) {
+        say('Save a workspace first');
+        return;
+      }
+      const { arrangement, ...base } = a;
+      patchUI({ timelineOpen: defaults.timelineOpen, ...base, uiMode: 'studio', drawer: null });
+      if (arrangement) {
+        const { split, left, right } = restore(arrangement);
+        patchUI({ split, left, right });
+      }
+      say('Workspace restored');
+      workLayout();
+      refresh();
+    })
+    .catch(() => say('No saved workspace in this browser'));
+}
+
+export async function recovery(load = false, earlier = false) {
+  let data;
+  try {
+    if (!db) await storeReady();
+    data = await store(earlier ? 'backup' : 'recovery');
+    savedAt = data?.time;
+    if (!load) return;
+  } catch {
+    if (load) say('This viewer blocks local recovery. Save a project file.', 'Info');
+    return;
+  }
+  if (!data?.project) {
+    say('No recovery copy yet', 'Info');
+    return;
+  }
+  confirmDialog(
+    'Restore recovery copy',
+    data.project.name + ' · ' + new Date(data.time).toLocaleString() + '. This replaces the current scene.',
+    'Restore',
+    () => loadProject(data)
+  );
+}
+
+export function safeName(str: string) {
+  return (
+    str
+      .replace(/[^\p{Letter}0-9.\-_ ]/gu, '')
+      .trim()
+      .replace(/\s+/g, '-') || 'Untitled'
+  );
+}
+
+export function download(blob: Blob, name: string) {
+  let a = document.createElement('a'),
+    url = URL.createObjectURL(blob);
+  a.href = url;
+  a.download = name;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+export function saveProject() {
+  const issue = rigError(workingProject()) ?? reelIssue(workingProject()) ?? surfaceIssue(workingProject());
+  if (issue) return say(issue, 'CircleAlert');
+  const doc = bundle();
+  download(new Blob([JSON.stringify(doc)], { type: 'application/json' }), safeName(workingProject().name) + '.a0');
+  void rememberRecentProject(doc);
+  useEditor.setState({ dirty: false });
+  const linked = workingProject().media.filter((m) => m.linked).length;
+  say(
+    linked
+      ? `Project prepared · keep ${linked} linked ${linked === 1 ? 'file' : 'files'} separately`
+      : 'Project file prepared',
+    'FileDown'
+  );
+}
+
+export function rememberCurrentProject() {
+  try {
+    const doc = bundle();
+    void rememberRecentProject(doc);
+  } catch {
+    // An invalid current draft cannot become a reopenable recent snapshot.
+  }
+}
+
+export function preserveCurrentRecent(): Promise<void> {
+  try {
+    const doc = bundle();
+    return rememberExistingProject(doc);
+  } catch {
+    return Promise.resolve();
+  }
+}
+
+export function rememberDemoProject() {
+  preserveCurrentRecent();
+  replaceProject(newProject(true), 'main', 48);
+  rememberCurrentProject();
+}
+
+export async function openStoredRecent(id: string): Promise<boolean> {
+  await preserveCurrentRecent();
+  const file = await getRecentProject(id);
+  if (!file) {
+    say('The recent project snapshot is no longer available', 'CircleAlert');
+    return false;
+  }
+  return loadProject(file);
+}
+
+async function asData(file: File) {
+  return new Promise<string>((res, rej) => {
+    let r = new FileReader();
+    r.onload = () => res(String(r.result));
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(file);
+  });
+}
+
+function unpackAudio(url: string) {
+  const text = atob(url.slice(url.indexOf(',') + 1)),
+    data = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) data[i] = text.charCodeAt(i);
+  return data.buffer;
+}
+export async function decodeMedia(id: string, type: LayerType, url: string, file?: File, studio = false) {
+  const info: Source = {};
+  if (type === 'model') {
+    if (!assets.has(id) || fileData[id] !== url) await decode3(id, url);
+    fileData[id] = url;
+    sources[id] = info;
+    delete thumbURLs[id];
+    return info;
+  }
+  if (!file && !/^data:(?:image|audio|video|application\/octet-stream)/.test(url))
+    throw Error('Unsupported source');
+  if (type === 'image') {
+    const el = await loadImg(url);
+    info.img = el;
+    info.w = el.naturalWidth;
+    info.h = el.naturalHeight;
+  }
+  if (type === 'video') {
+    const el = document.createElement('video');
+    el.preload = 'auto';
+    el.muted = true;
+    el.playsInline = true;
+    await new Promise((res, rej) => {
+      el.onloadeddata = res;
+      el.onerror = () => rej(Error('Unsupported video codec'));
+      el.src = url;
+      el.load();
+    });
+    if (!el.videoWidth || !el.videoHeight) throw Error('This file has no readable picture track');
+    if (!Number.isFinite(el.duration)) {
+      // Some local WebM recordings omit a duration in the container header.
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          window.clearTimeout(timeout);
+          el.removeEventListener('seeked', done);
+          resolve();
+        };
+        const timeout = window.setTimeout(done, 1800);
+        el.addEventListener('seeked', done);
+        el.currentTime = 1e8;
+      });
+      el.currentTime = 0;
+    }
+    info.video = el;
+    info.w = el.videoWidth;
+    info.h = el.videoHeight;
+    info.duration = el.duration;
+    el.onseeked = () => {
+      if (
+        !editor().playing &&
+        !renderTask &&
+        scene().layers.some((l) => l.src === id || media(l.src)?.proxy === id)
+      )
+        paintPreview(true);
+    };
+  }
+  if (type === 'audio' || type === 'video') {
+    try {
+      const bytes = file ? await file.arrayBuffer() : unpackAudio(url);
+      const pcm = studio && localPCM(bytes);
+      if (pcm) Object.assign(info, pcm);
+      else {
+        const ac = getAudio() || new OfflineAudioContext(2, 2, 44100),
+          a = await ac.decodeAudioData(bytes);
+        Object.assign(
+          info,
+          waveSource(
+            Array.from({ length: Math.min(a.numberOfChannels, 2) }, (_, i) => a.getChannelData(i)),
+            a.sampleRate
+          )
+        );
+      }
+    } catch (e) {
+      if (type === 'audio') throw Error('Unsupported audio format');
+    }
+  }
+  // The audio stream may be shorter than the accompanying video.
+  if (info.video && Number.isFinite(info.video.duration)) info.duration = info.video.duration;
+  if (info.video && (!info.duration || !Number.isFinite(info.duration)))
+    throw Error('Unknown video duration. Try another encoding.');
+  sources[id] = info;
+  freeLocal(id);
+  if (file) {
+    delete fileData[id];
+    local.set(id, url);
+  } else fileData[id] = url;
+  delete thumbURLs[id];
+  return info;
+}
+
+// Mobile file pickers may omit the MIME type. A suffix is only a decoding
+// hint; a file is accepted only after the browser reads the actual stream.
+const mediaTypes: Record<string, string> = {
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  ogv: 'video/ogg',
+  wav: 'audio/wav',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+  flac: 'audio/flac',
+  opus: 'audio/ogg',
+};
+function typedMedia(file: File) {
+  if (file.type && file.type !== 'application/octet-stream') return file;
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+  return Object.hasOwn(mediaTypes, ext)
+    ? new File([file], file.name, { type: mediaTypes[ext], lastModified: file.lastModified })
+    : file;
+}
+export async function importFiles(files: File[], attach?: (items: MediaItem[]) => void) {
+  const original = workingProject(),
+    requested = relinkID;
+  if (!attach) relinkID = null;
+  pause();
+  let ok: MediaItem[] = [];
+  const models = files.filter((file) => mainFormat.test(file.name));
+  const warnings: string[] = [];
+  for (let file of models.length ? models : files) {
+    if (!attach && /\.(json|kinetic)$/i.test(file.name)) {
+      await openFile(file);
+      return;
+    }
+    try {
+      if (!models.length) file = typedMedia(file);
+      if (file.size > 100 * 1024 * 1024 && !/^(audio|video)\//.test(file.type))
+        throw Error('Use a file smaller than 100 MB');
+      if (models.length) {
+        const id = uid(),
+          packed = await pack3(files, file, asData);
+        await decodeMedia(id, 'model', packed);
+        ok.push({ name: file.name, id, type: 'model' });
+        warnings.push(...assets.get(id)!.warnings);
+        continue;
+      }
+      let type = file.type.split('/')[0] as LayerType;
+      if (!['audio', 'video', 'image'].includes(type)) throw Error('Choose an image, audio or video file');
+      const linked = file.size > EMBED_MB * 1024 * 1024 && (type === 'audio' || type === 'video');
+      const id = uid(),
+        data = linked ? URL.createObjectURL(file) : await asData(file);
+      let info: Source;
+      try {
+        info = await decodeMedia(id, type, data, linked ? file : undefined);
+      } catch (error) {
+        if (linked) URL.revokeObjectURL(data);
+        throw error;
+      }
+      const { w, h, duration } = info;
+      const item: MediaItem = {
+        name: file.name,
+        type,
+        id,
+        w,
+        h,
+        duration,
+        ...(linked ? { linked: { bytes: file.size, mime: file.type } } : {}),
+      };
+      ok.push(item);
+    } catch (e) {
+      say((e instanceof Error ? e.message : 'Unknown error') || 'Could not read ' + file.name, 'CircleAlert');
+    }
+  }
+  if (original !== workingProject()) return;
+  if (ok.length) {
+    let replacement = attach ? null : requested;
+    const placing: MediaItem[] = [];
+    relinkID = null;
+    if (
+      replacement &&
+      ((['video', 'audio'].includes(media(replacement)?.type ?? '') &&
+        media(replacement)?.type !== ok[0].type) ||
+        (media(replacement)?.type === 'model') !== !!models.length ||
+        Object.values(workingProject().scenes).some((sc) =>
+          sc.layers.some(
+            (l) =>
+              (l.space && l.src === replacement && media(replacement)?.type !== ok[0].type) ||
+              (l.photo?.asset === replacement && ok[0].type !== 'image')
+          )
+        ))
+    ) {
+      say('Choose another source of the same kind', 'Info');
+      return;
+    }
+    mutate(
+      () => {
+        patchUI({ lib: 'assets', assetQ: '' });
+        workingProject().media.push(...ok);
+        patchUI({ asset: ok[0].id });
+        if (attach) attach(ok);
+        else if (replacement) {
+          const target = ok[0],
+            old = media(replacement);
+          if (old) {
+            target.soundTags = old.soundTags;
+            target.soundOrigin = old.soundOrigin;
+            target.fps = old.fps;
+            target.proxy = old.proxy;
+          }
+          for (const mat of workingProject().materials ?? [])
+            for (const a of materialInputs(mat)) {
+              if (a.src === 'Image' && a.ref === replacement) a.ref = target.id;
+              for (const stamp of a.paint ?? []) if (stamp.ref === replacement) stamp.ref = target.id;
+            }
+          for (const sc of Object.values(workingProject().scenes))
+            for (const l of sc.layers) {
+              if (l.photo?.asset === replacement) l.photo.asset = target.id;
+              if (l.reel?.takes)
+                l.reel.takes = l.reel.takes.map((id) => (id === replacement ? target.id : id));
+              const starts = l.reel?.takeStarts;
+              if (starts && Object.hasOwn(starts, replacement)) {
+                starts[target.id] = starts[replacement];
+                delete starts[replacement];
+              }
+              if (l.src !== replacement) continue;
+              l.src = target.id;
+              if (target.duration) l.srcLength = sourceLength(target, sc);
+              if (
+                l.space?.role !== 'World' &&
+                l.space?.role !== 'Block' &&
+                !(l.type === 'audio' && target.type === 'video')
+              )
+                l.type = target.type;
+            }
+          for (const m of workingProject().media) if (m.proxy === replacement) m.proxy = target.id;
+          workingProject().media = workingProject().media.filter((m) => m.id !== replacement);
+        } else if (models.length || !scene().layers.length)
+          for (const m of ok) {
+            if (m.type === 'video') placing.push(m);
+            else layerFromMedia(m, 0);
+          }
+      },
+      replacement ? 'Source replaced' : `Imported ${ok.length} asset${ok.length === 1 ? '' : 's'}`
+    );
+    if (placing.length)
+      placeVideo({ asset: placing[0].id, frame: 0, next: placing.slice(1).map((m) => m.id) });
+    if (warnings.length) say('3D asset loaded · Missing: ' + warnings.join(', ').slice(0, 110), 'Info');
+    requestAnimationFrame(() => {
+      if ($('assets')) $('assets').scrollTop = $('assets').scrollHeight;
+    });
+  }
+  relinkID = null;
+}
+
+export async function openFile(f?: File) {
+  if (!f) return;
+  try {
+    let data = JSON.parse(await f.text(), (k, v) =>
+      ['__proto__', 'prototype', 'constructor'].includes(k) ? undefined : v
+    );
+    if (f.name.toLowerCase().endsWith('.a0t') && data?.project) data.project.uid = uid();
+    await loadProject(data);
+  } catch (err) {
+    say('Open a valid .a0 project or .a0t template', 'CircleAlert');
+    return false;
+  }
+}
+
+export function validateDoc(p: Project) {
+  const id = (x: unknown) => typeof x === 'string' && /^[a-zA-Z\d_-]{1,64}$/.test(x),
+    color = (x: unknown) => typeof x === 'string' && /^#[a-f\d]{6}$/i.test(x),
+    test = (x: unknown) => {
+      if (!x) throw Error('Invalid project');
+    };
+  test(p?.kinetic === 1 && p.scenes?.[p.root] && Array.isArray(p.media) && typeof p.name === 'string');
+  const validEffect = (a: Effect) =>
+    id(a.id) &&
+    Object.hasOwn(FX, a.type) &&
+    (!a.color || color(a.color)) &&
+    (!a.light || color(a.light)) &&
+    (a.blend === undefined || effectBlends.includes(a.blend)) &&
+    (a.vertical === undefined || typeof a.vertical === 'boolean');
+  const validParam = (t: PropertyTrack) =>
+    t &&
+    Number.isFinite(t.v) &&
+    Array.isArray(t.keys) &&
+    t.keys.every((k) => Number.isFinite(k.f) && Number.isFinite(k.v));
+  if (p.story !== undefined) {
+    test(
+      p.story &&
+        typeof p.story.script === 'string' &&
+        p.story.script.length <= 2000000 &&
+        typeof p.story.notes === 'string' &&
+        p.story.notes.length <= 2000000 &&
+        Array.isArray(p.story.shots) &&
+        p.story.shots.length <= 10000
+    );
+    for (const shot of p.story.shots)
+      test(
+        shot &&
+          id(shot.id) &&
+          typeof shot.title === 'string' &&
+          shot.title.length <= 1000 &&
+          typeof shot.description === 'string' &&
+          shot.description.length <= 10000 &&
+          typeof shot.sceneId === 'string' &&
+          shot.sceneId.length <= 64
+      );
+  }
+  if (p.effectPresets !== undefined) {
+    test(Array.isArray(p.effectPresets));
+    for (const item of p.effectPresets) {
+      test(validEffect(item) && typeof item.name === 'string' && validParam(item.t));
+      if (item.extra !== undefined) {
+        test(item.extra && typeof item.extra === 'object' && !Array.isArray(item.extra));
+        for (const [k, t] of Object.entries(item.extra))
+          test(fxControls(item.type).includes(k) && validParam(t));
+      }
+    }
+  }
+  test(!rigError(p));
+  test(!reelIssue(p));
+  test(!surfaceIssue(p));
+  for (let m of p.media) test(id(m.id) && Object.hasOwn(types, m.type) && typeof m.name === 'string');
+  for (let sc of Object.values(p.scenes)) {
+    test(
+      id(sc.id) &&
+        Number.isInteger(sc.n) &&
+        sc.n >= 1 &&
+        sc.n <= MAX_FRAMES &&
+        sc.fps >= 1 &&
+        sc.fps <= 240 &&
+        sc.w <= 7680 &&
+        sc.w >= 16 &&
+        sc.h >= 16 &&
+        sc.h <= 4320 &&
+        Array.isArray(sc.layers)
+    );
+    if (sc.desk !== undefined) test(validDesk(sc.desk));
+    if (sc.character !== undefined) test(sc.character && validDefinitions(sc.character.controls));
+    if (sc.views !== undefined) test(validAngles(sc.views));
+    if (sc.space !== undefined) {
+      test(sc.space && typeof sc.space === 'object' && !Array.isArray(sc.space));
+      if (sc.space.shadows !== undefined) test(typeof sc.space.shadows === 'boolean');
+      if (sc.space.aa !== undefined) test(typeof sc.space.aa === 'boolean');
+      if (sc.space.mode !== undefined) test(modes.includes(sc.space.mode));
+      if (sc.space.output !== undefined)
+        test(sc.space.output === 'Match preview' || modes.includes(sc.space.output));
+      if (sc.space.shadowSize !== undefined) test([0, 256, 512, 1024, 2048].includes(sc.space.shadowSize));
+      if (sc.space.quality !== undefined) test([0.5, 0.75, 1, 1.5].includes(sc.space.quality));
+    }
+    for (let m of sc.markers) test(id(m.id) && color(m.color) && Number.isFinite(m.f));
+    for (let l of sc.layers) {
+      test(
+        id(l.id) &&
+          Object.hasOwn(types, l.type) &&
+          color(l.color) &&
+          typeof l.name === 'string' &&
+          Array.isArray(l.fx) &&
+          Array.isArray(l.masks)
+      );
+      test(validObject(l));
+      if (l.drawGroup !== undefined)
+        test(
+          l.type === 'group' &&
+            l.drawGroup &&
+            ['pixel', 'vector'].includes(l.drawGroup.mode) &&
+            (!l.drawGroup.paint || id(l.drawGroup.paint))
+        );
+      if (l.skeleton !== undefined) test(validSkeleton(l.skeleton));
+      if (l.socket2 !== undefined) test(id(l.socket2));
+      if (l.socket2 && l.offsetMatrix !== undefined)
+        test(
+          Array.isArray(l.offsetMatrix) &&
+            l.offsetMatrix.length === 6 &&
+            l.offsetMatrix.every(Number.isFinite)
+        );
+      if (l.pixelPlane !== undefined) test(l.type === 'drawing' && typeof l.pixelPlane === 'boolean');
+      if (l.inkPath !== undefined) test(l.type === 'vector' && typeof l.inkPath === 'boolean');
+      if (l.drawings)
+        for (const drawing of Object.values(l.drawings)) {
+          test(validDrawing(drawing, l));
+          if (drawing?.strokes !== undefined) {
+            test(Array.isArray(drawing.strokes));
+            for (const s of drawing.strokes) if (s.art !== undefined) test(validInk(s));
+          }
+        }
+      if (l.flatOffset !== undefined)
+        test(Array.isArray(l.flatOffset) && l.flatOffset.length === 6 && l.flatOffset.every(Number.isFinite));
+      validateSpace(l);
+      if (l.pluginDependency !== undefined) {
+        const d = l.pluginDependency;
+        test(
+          !!l.nodeGraph &&
+            d &&
+            id(d.id) &&
+            typeof d.version === 'string' &&
+            !!d.version.trim() &&
+            d.version.length <= 40 &&
+            Object.keys(d).every((k) => ['id', 'version'].includes(k))
+        );
+      }
+      if (l.nodeGraph !== undefined) {
+        test(l.type === 'group');
+      }
+      for (const a of l.fx) test(validEffect(a));
+      if (l.motionSamples !== undefined)
+        test(Number.isInteger(l.motionSamples) && l.motionSamples >= 2 && l.motionSamples <= 12);
+      for (let m of [...l.masks, ...(l.pins || [])]) test(id(m.id));
+      if (l.fill) test(color(l.fill));
+      if (l.strokeColor) test(color(l.strokeColor));
+      for (let k of [...(l.favs || []), ...(l.show || [])]) test(id(k));
+      const tracks = Object.entries(l.props);
+      if (l.space?.flatDepth) tracks.push(['flatDepth', l.space.flatDepth]);
+      for (const [k, t] of tracks) {
+        test(id(k) && Array.isArray(t.keys));
+        if (t.control !== undefined)
+          test(
+            k.startsWith('a2_') &&
+              ['fixed', 'smooth', 'discrete'].includes(t.control) &&
+              Number.isFinite(t.v) &&
+              t.keys.every((k) => Number.isFinite(k.f) && Number.isFinite(k.v))
+          );
+        if (k.startsWith('j2_'))
+          test(Number.isFinite(t.v) && t.keys.every((k) => Number.isFinite(k.f) && Number.isFinite(k.v)));
+        if (t.bake) {
+          test(
+            Array.isArray(t.bake.ranges) &&
+              t.bake.ranges.every(
+                (pair) => Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite)
+              )
+          );
+          const src = t.bake.original;
+          if (src)
+            test(
+              !src.bake &&
+                Array.isArray(src.keys) &&
+                src.keys.every((key) => Number.isFinite(key.f) && Number.isFinite(key.v))
+            );
+        }
+        for (let a of t.keys)
+          test(Number.isFinite(a.f) && Number.isFinite(a.v) && (!a.color || color(a.color)));
+      }
+      for (let c of l.cels || []) test(Number.isFinite(c.f) && Number.isFinite(c.d));
+    }
+  }
+  const network = syncTypes(p, true);
+  if (network) throw Error(network);
+}
+
+async function loadProject(data: ProjectFile): Promise<boolean> {
+  try {
+    let p = data.project;
+    validateDoc(p);
+    for (const sc of Object.values(p.scenes))
+      for (const l of sc.layers) {
+        const source = p.scenes[l.child || ''];
+        if (source?.character) syncInstance(l, source);
+      }
+    for (const sc of Object.values(p.scenes))
+      for (const layer of sc.layers) if (layer.nodeGraph) upgradePaint(layer.nodeGraph);
+    let missing = [];
+    for (let m of p.media) {
+      if (m.builtin || m.scene) continue;
+      try {
+        if (m.linked) throw Error('Relink local media');
+        await decodeMedia(m.id, m.type, data.files[m.id], undefined, !!m.soundOrigin);
+      } catch {
+        if (m.type === 'model') {
+          releaseModel(m.id);
+          delete fileData[m.id];
+          delete sources[m.id];
+        }
+        if (['video', 'audio'].includes(m.type)) {
+          freeLocal(m.id);
+          delete sources[m.id];
+          // A browser without this codec must not destroy the embedded
+          // recording when it re-saves an otherwise usable project.
+          const dataURL = data.files?.[m.id];
+          if (!m.linked && typeof dataURL === 'string' && /^data:(?:audio|video)\//.test(dataURL))
+            fileData[m.id] = dataURL;
+          else delete fileData[m.id];
+        }
+        missing.push(m.name);
+      }
+    }
+    if (p.uid !== workingProject().uid) await preserveCurrentRecent();
+    replaceProject(p, data.scene, data.frame);
+    if (p.media.some((m) => m.linked && !sources[m.id])) missingPrompt();
+    void rememberRecentProject(data);
+    say(
+      missing.length ? 'Missing sources: ' + missing.join(', ') + ' · Use Relink' : 'Opened ' + p.name,
+      missing.length ? 'CircleAlert' : 'File'
+    );
+    return true;
+  } catch (e) {
+    say('Could not read project: ' + (e instanceof Error ? e.message : 'Unknown error'), 'CircleAlert');
+    return false;
+  }
+}
+
+export function replaceProject(p: Project, sceneID: string | null = null, f = 0) {
+  pause();
+  clearSaveTimer();
+  for (const id of local.keys())
+    if (!p.media.some((m) => m.id === id)) {
+      freeLocal(id);
+      delete sources[id];
+    }
+  const kept = new Set(p.media.filter((m) => m.type === 'model').map((m) => m.id));
+  for (const id of assets.keys())
+    if (!kept.has(id)) {
+      releaseModel(id);
+      if (!p.media.some((m) => m.id === id)) {
+        delete fileData[id];
+        delete sources[id];
+      }
+    }
+  clearSession();
+  clearPlayers();
+  const device = readUI();
+  editor().replace(p, sceneID, f);
+  patchUI({
+    ...Object.fromEntries(
+      Object.keys(settings())
+        .filter((k) => Object.hasOwn(device, k))
+        .map((k) => [k, device[k as keyof typeof device]])
+    ),
+    art: device.art,
+    options2: device.options2,
+    split: device.split,
+    left: device.left,
+    right: device.right,
+  });
+  if (hasGraphShot(scene())) patchUI({ spaceOpen: true });
+  for (const id of Object.keys(thumbURLs)) delete thumbURLs[id];
+  invalidate();
+  workLayout();
+  refresh();
+}

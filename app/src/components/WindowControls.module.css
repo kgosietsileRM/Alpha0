@@ -1,0 +1,31 @@
+.controls {
+  display: flex;
+  align-items: stretch;
+  align-self: stretch;
+  height: 100%;
+  margin: 0 calc(-1 * clamp(8px, 1.2vw, 22px)) 0 6px;
+  flex: none;
+  z-index: 2;
+}
+.control {
+  width: 46px;
+  height: 100%;
+  border-radius: 0;
+  color: var(--dim);
+}
+.control:not(:disabled):hover {
+  background: #ffffff12;
+  color: var(--white);
+}
+.close:not(:disabled):hover {
+  background: #c42b1c;
+  color: #fff;
+}
+.control svg {
+  pointer-events: none;
+}
+@media (max-width: 680px) {
+  .controls {
+    display: none;
+  }
+}

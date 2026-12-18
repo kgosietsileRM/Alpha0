@@ -1,0 +1,494 @@
+import { describe, expect, it } from 'vitest';
+import { copy } from '@/model/math';
+import { insertKey, prop } from '@/model/tracks';
+import { activePaintPort, pathPaint, upgradePaint, type PaintPage } from '@/nodes/appearance';
+import { bakeRange, bakeTargets } from '@/nodes/bake';
+import { catalog } from '@/nodes/catalog';
+import { objectSignal } from '@/nodes/fields';
+import { geometry, line, pointLimit, rectangle, samplePath } from '@/nodes/geometry';
+import { editGeometry } from '@/nodes/geometryProperties';
+import { createNode, validateGraph } from '@/nodes/graph';
+import { cardHeight, cardRows, HEADER, PAD, portAt, ROW, spacePaintCards } from '@/nodes/layout';
+import { clearNodeCache, layerAt, liveNumber } from '@/nodes/runtime';
+import type { Geometry, GraphNode, GraphResult } from '@/nodes/types';
+import { fixture } from './nodeFixture';
+
+const shape = (result: GraphResult, n: GraphNode) =>
+  objectSignal(result.values.get(n.id)?.geometry, 'geometry')!;
+function edit(src: Geometry, values: GraphNode['values']) {
+  const n = createNode('geometryProperties');
+  Object.assign(n.values, values);
+  return editGeometry(src, n, (k, fallback = 0) => Number(n.values[k] ?? fallback));
+}
+
+describe('geometry paint streams', () => {
+  it('passes through the same editable geometry, with two independent colors, alphas and a single 2 px width', () => {
+    const { node, wire, at } = fixture();
+    const src = node('rectangle'),
+      props = node('geometryProperties', {
+        fillOpacity: 45,
+        strokeOpacity: 72,
+        opacity: 63,
+        dash: 11,
+        gap: 5,
+        dashOffset: -7,
+        cap: 'Square',
+        join: 'Miter',
+        miter: 3,
+        rule: 'Even-odd',
+        order: 'Stroke first',
+      }),
+      out = node('geometryOut', { opacity: 0, width: 90, color: '#123456' });
+    expect(out.values.style).toBe('As is');
+    expect(createNode('geometryOut').values.width).toBe(2);
+    wire(src, 'geometry', props, 'geometry');
+    wire(node('color', { color: '#ffeedd' }), 'color', props, 'color');
+    wire(node('color', { color: '#331177' }), 'color', props, 'stroke');
+    wire(props, 'geometry', out, 'geometry');
+    const r = at(3),
+      g = shape(r, props);
+    expect(r.issues.size).toBe(0);
+    expect(r.images).toHaveLength(1);
+    expect(r.images[0].parts[0].geometry).toBe(g);
+    expect(g.paths[0].paint).toMatchObject({
+      fill: '#ffeedd',
+      stroke: '#331177',
+      width: 2,
+      fillOpacity: 0.45,
+      strokeOpacity: 0.72,
+      opacity: 0.63,
+      dash: 11,
+      gap: 5,
+      dashOffset: -7,
+      cap: 'square',
+      join: 'miter',
+      miter: 3,
+      fillRule: 'evenodd',
+      strokeFirst: true,
+    });
+    expect(shape(r, src).paths[0].paint).toBeUndefined();
+    expect(shape(r, src).paths[0].points).toEqual(g.paths[0].points);
+    out.values.style = 'Stroke';
+    clearNodeCache();
+    const override = at(3).images[0].parts[0].geometry!.paths[0].paint;
+    expect(override?.fill).toBeUndefined();
+    expect(override).toMatchObject({ stroke: '#ffedba', width: 90, opacity: 0 });
+    expect(shape(at(3), props)).toEqual(g);
+    out.values.style = 'As is';
+    clearNodeCache();
+    expect(at(3).images[0].parts[0].geometry).toEqual(g);
+  });
+
+  it('keeps separate styles through array, join, transform and the Fill & Stroke image and geometry sockets', () => {
+    const { node, wire, at } = fixture();
+    const a = node('paint', { style: 'Fill', color: '#09feac', opacity: 75 }),
+      b = node('geometryProperties', { style: 'Stroke', stroke: '#ae4500', width: 5, opacity: 30 });
+    wire(node('ellipse'), 'geometry', a, 'geometry');
+    wire(node('line'), 'geometry', b, 'geometry');
+    const join = node('join'),
+      array = node('array', { count: 3 }),
+      move = node('transform', { rotation: 42 }),
+      passthrough = node('geometryProperties', { style: 'As is', x: 5, opacity: 0 });
+    wire(a, 'geometry', join, 'a');
+    wire(b, 'geometry', join, 'b');
+    wire(join, 'geometry', array, 'geometry');
+    wire(array, 'geometry', move, 'geometry');
+    wire(move, 'geometry', passthrough, 'geometry');
+    wire(passthrough, 'geometry', node('geometryOut'), 'geometry');
+    wire(a, 'image', node('imageOut', { opacity: 55 }), 'image');
+    const r = at(12),
+      [timeline, img] = r.images;
+    expect(img.parts[0].geometry).toBe(shape(r, a));
+    expect(img.parts[0].opacity).toBe(0.55);
+    const paths = timeline.parts[0].geometry!.paths;
+    expect(paths).toHaveLength(6);
+    for (const [i, p] of paths.entries()) expect(p.paint).toBe(shape(r, i % 2 ? b : a).paths[0].paint);
+    expect(paths[0].paint).toMatchObject({ fill: '#09feac', opacity: 0.75 });
+    expect(paths[1].paint).toMatchObject({ stroke: '#ae4500', width: 5, opacity: 0.3 });
+    expect(paths[1].points[0]).toEqual([5, 0]);
+  });
+
+  it('keeps a layer’s keyed paint, rounded shape, no-fill and mask properties without mutating it', () => {
+    const { l, node, wire, at } = fixture('shape');
+    l.fill = '#17d2ee';
+    l.strokeColor = '#ab8547';
+    prop(l, 'round').v = 14;
+    insertKey(l, 'stroke', 0, 2, 'Linear');
+    insertKey(l, 'stroke', 10, 12, 'Linear');
+    insertKey(l, 'opacity', 0, 80, 'Linear');
+    insertKey(l, 'opacity', 10, 40, 'Linear');
+    l.masks.push({ id: 'hole', kind: 'Ellipse', mode: 'Add' });
+    for (const [k, v] of Object.entries({ holeop: 25, holew: 60, holeh: 40, holex: 15, holey: 7 }))
+      prop(l, k).v = v;
+    const original = copy(l);
+    const src = node('layerPath', { layer: l.id, source: 'Shape' }),
+      mask = node('layerPath', { layer: l.id, source: 'First mask' });
+    wire(src, 'geometry', node('geometryOut'), 'geometry');
+    const path = at(5).images[0].parts[0].geometry!.paths[0];
+    expect(path.paint).toMatchObject({ fill: '#17d2ee', stroke: '#ab8547', width: 7, opacity: 0.6 });
+    expect(path.points.length).toBeGreaterThan(4);
+    expect(shape(at(10), src).paths[0].paint).toMatchObject({ width: 12, opacity: 0.4 });
+    expect(shape(at(5), mask).paths[0]).toMatchObject({
+      closed: true,
+      paint: { opacity: 0.25, fill: '#ffffff' },
+    });
+    expect(shape(at(5), mask).paths[0].points[0]).toEqual([15, -13]);
+    expect(l).toEqual(original);
+    l.noFill = true;
+    clearNodeCache();
+    expect(shape(at(8), src).paths[0].paint?.fill).toBeUndefined();
+    expect(shape(at(8), src).paths[0].paint?.stroke).toBe('#ab8547');
+  });
+
+  it('keeps ink color, pressure-independent brush width, stroke alpha and layer opacity for each cel stroke', () => {
+    const { l, node, wire, at } = fixture('drawing');
+    prop(l, 'opacity').v = 70;
+    l.drawings![1].strokes = [
+      {
+        color: '#102050',
+        w: 9,
+        pts: [
+          [0, 2],
+          [1, 12],
+        ],
+        alpha: 0.4,
+      },
+      { color: '#554433', w: 2, pts: [[0, 0]], eraser: true },
+      { color: '#ff5533', w: 4, pts: [[3, 7]] },
+    ];
+    l.cels!.push({ d: 0, f: 7 });
+    wire(node('layerPath', { layer: l.id, source: 'Drawing' }), 'geometry', node('geometryOut'), 'geometry');
+    const paths = at(5).images[0].parts[0].geometry!.paths;
+    expect(paths).toHaveLength(2);
+    expect(paths[0]).toMatchObject({
+      closed: false,
+      paint: { stroke: '#102050', width: 9, strokeOpacity: 0.4, opacity: 0.7 },
+    });
+    expect(paths[1]).toMatchObject({
+      closed: false,
+      paint: { stroke: '#ff5533', width: 4, strokeOpacity: 1, opacity: 0.7 },
+    });
+    expect(at(7).images[0].parts[0].geometry!.paths).toEqual([]);
+  });
+
+  it('does not resurrect transparent paints, zero-width strokes or open fills using generator defaults', () => {
+    const { node, wire, at } = fixture();
+    const src = node('line'),
+      paint = node('geometryOut', {
+        style: 'Fill & stroke',
+        width: 0,
+        strokeOpacity: 0,
+        fillOpacity: -5,
+        opacity: 137,
+      });
+    wire(src, 'geometry', paint, 'geometry');
+    const first = at(2).images[0].parts[0].geometry!.paths[0];
+    expect(pathPaint(first)).toMatchObject({ width: 0, strokeOpacity: 0, fillOpacity: 0, opacity: 1 });
+    expect(pathPaint(shape(at(2), src).paths[0])).toMatchObject({ width: 2, stroke: '#ff8356' });
+    expect(pathPaint({ closed: true, points: [], paint: {} })).toEqual({});
+    expect(pathPaint(rectangle(10, 20).paths[0])).toMatchObject({ fill: '#ff8356' });
+    paint.values.style = 'Fill';
+    clearNodeCache();
+    expect(pathPaint(at(3).images[0].parts[0].geometry!.paths[0]).stroke).toBeUndefined();
+  });
+
+  it('parks invalid drivers only while their style is off; hidden tabs still animate', () => {
+    const { node, wire, at, graph } = fixture();
+    const src = node('rectangle'),
+      out = node('geometryOut'),
+      color = node('color'),
+      time = node('time');
+    color.muted = true;
+    wire(src, 'geometry', out, 'geometry');
+    wire(color, 'color', out, 'stroke');
+    wire(time, 'frame', out, 'fillOpacity');
+    wire(time, 'frame', out, 'dashOffset');
+    const before = copy(graph.links);
+    expect(at(23).issues.size).toBe(0);
+    expect(at(23).images[0].parts[0].geometry).toBe(shape(at(23), src));
+    out.values.style = 'Fill';
+    clearNodeCache();
+    expect(at(23).issues.size).toBe(0);
+    expect(at(23).images[0].parts[0].geometry!.paths[0].paint?.fillOpacity).toBe(0.23);
+    out.values.style = 'Fill & stroke';
+    clearNodeCache();
+    expect(at(23).issues.get(out.id)).toMatch(/Upstream/);
+    color.muted = false;
+    clearNodeCache();
+    for (const f of [23, 41, 7])
+      expect(at(f).images[0].parts[0].geometry!.paths[0].paint).toMatchObject({
+        fillOpacity: f / 100,
+        dashOffset: f,
+        stroke: '#ff784b',
+      });
+    expect(graph.links).toEqual(before);
+  });
+});
+
+describe('geometry properties edit vertices', () => {
+  it('sizes a whole stream about its chosen pivot before independent scales, rotation and absolute placement', () => {
+    const src = geometry([
+      {
+        closed: false,
+        points: [
+          [10, 12],
+          [40, 12],
+        ],
+      },
+      {
+        closed: false,
+        points: [
+          [40, 32],
+          [70, 32],
+        ],
+      },
+    ]);
+    const original = copy(src);
+    expect(edit(src, {})).toBe(src);
+    const a = edit(src, {
+      sizeX: 120,
+      sizeY: 100,
+      scale: 50,
+      scaleX: 200,
+      scaleY: 50,
+      rotation: 90,
+      position: 'Place pivot',
+      x: 7,
+      y: -4,
+      pivotX: 0,
+      pivotY: 0,
+    });
+    const expected = [
+      [7, -4],
+      [7, 56],
+      [-18, 56],
+      [-18, 116],
+    ];
+    for (const [i, point] of a.paths.flatMap((p) => p.points).entries())
+      for (const axis of [0, 1]) expect(point[axis]).toBeCloseTo(expected[i][axis]);
+    expect(edit(src, { x: 5, y: -10, scaleX: -100 }).paths[0].points[0]).toEqual([75, 2]);
+    expect(src).toEqual(original);
+  });
+  it('rounds corners with tangent arcs, respects open endpoints and can reverse and close a path', () => {
+    const box = rectangle(40, 20);
+    const p = edit(box, { round: 5, steps: 2 }).paths[0];
+    expect(p.points).toHaveLength(12);
+    expect(p.points[0]).toEqual([-20, expect.closeTo(-5, 8)]);
+    expect(p.points[1][0]).toBeCloseTo(-15 - 5 / Math.sqrt(2));
+    expect(p.points[2]).toEqual([-15, -10]);
+    const open = edit(box, { closure: 'Open', direction: 'Reverse', round: 100, steps: 4 });
+    expect(open.paths[0].closed).toBe(false);
+    expect(open.paths[0].points[0]).toEqual([-20, 10]);
+    expect(open.paths[0].points.at(-1)).toEqual([-20, -10]);
+    expect(edit(open, { closure: 'Closed' }).paths[0].closed).toBe(true);
+    expect(edit(box, { direction: 'Reverse' }).paths[0].points.slice(0, 2)).toEqual([
+      [-20, -10],
+      [-20, 10],
+    ]);
+  });
+  it('trims by arc length, wraps only closed contours and resamples open sections including their ends', () => {
+    const box = rectangle(20, 20);
+    const edge = edit(box, { start: 75, end: 25 }).paths[0];
+    expect(edge).toEqual({
+      closed: false,
+      points: [
+        [-10, 10],
+        [-10, -10],
+        [10, -10],
+      ],
+    });
+    expect(edit(box, { offset: 25 }).paths[0]).toMatchObject({
+      closed: true,
+      points: [
+        [10, -10],
+        [10, 10],
+        [-10, 10],
+        [-10, -10],
+      ],
+    });
+    expect(edit(box, { start: 20, end: 20 }).paths).toEqual([]);
+    const open = line(
+      [
+        [0, 0],
+        [10, 0],
+        [100, 0],
+      ],
+      false
+    );
+    expect(edit(open, { start: 20, end: 80, resample: 4 }).paths[0].points).toEqual([
+      [20, 0],
+      [40, 0],
+      [60, 0],
+      [80, 0],
+    ]);
+    expect(edit(open, { start: 75, end: 25 }).paths).toHaveLength(0);
+    expect(edit(open, { start: 60, offset: 20 }).paths[0].points).toEqual([
+      [80, 0],
+      [100, 0],
+    ]);
+    expect(
+      edit(
+        line(
+          [
+            [0, 0],
+            [0, 0],
+          ],
+          false
+        ),
+        { start: 50 }
+      ).paths
+    ).toEqual([]);
+    expect(edit(geometry(), { x: 4, sizeY: 8 })).toEqual(geometry());
+  });
+  it('bounds dense geometry, respects all paths and keeps vertical lines finite with auto dimensions', () => {
+    const src = geometry(Array.from({ length: 128 }, () => rectangle(20, 30).paths[0]));
+    const r = edit(src, { round: 1e6, steps: 240, resample: 1e6, offset: 20 });
+    expect(r.paths).toHaveLength(128);
+    expect(r.paths.flatMap((p) => p.points)).toHaveLength(pointLimit);
+    const vert = edit(
+      line(
+        [
+          [0, 3],
+          [0, 23],
+        ],
+        false
+      ),
+      { sizeX: 500, scaleX: 1000, resample: 5 }
+    );
+    expect(samplePath(vert, 0.5)).toMatchObject({ x: 0, y: 13, length: 20 });
+    expect(edit(rectangle(10, 10), { resample: 1 }).paths[0].points).toHaveLength(3);
+  });
+  it('sends actual edited coordinates to Sample Path and Set Path for playback and baking', () => {
+    const { node, wire, sc, group, l, at } = fixture('shape');
+    const props = node('geometryProperties', {
+        style: 'As is',
+        sizeX: 200,
+        position: 'Place pivot',
+        y: 40,
+        direction: 'Reverse',
+        resample: 3,
+      }),
+      sample = node('sample', { factor: 0.25 });
+    wire(node('line', { endX: 100 }), 'geometry', props, 'geometry');
+    wire(node('time'), 'frame', props, 'x');
+    wire(props, 'geometry', sample, 'geometry');
+    wire(props, 'geometry', node('setPath', { layer: l.id, progress: 25 }), 'geometry');
+    expect(at(18).images).toEqual([]);
+    expect(at(18).values.get(sample.id)).toMatchObject({ x: 68, y: 40, length: 200 });
+    expect(layerAt(l, sc, 18).path).toEqual([
+      [118, 40],
+      [18, 40],
+      [-82, 40],
+    ]);
+    expect(bakeRange(sc, bakeTargets(sc, group, 18), 17, 18)).toBe(6);
+    group.nodeGraph.disabled = true;
+    clearNodeCache();
+    expect(liveNumber(l, 'motionX', 17, sc)).toBe(67);
+    expect(liveNumber(l, 'motionY', 18, sc)).toBe(40);
+  });
+});
+
+describe('geometry controls and interchange', () => {
+  it('shows the correct controls, anchors live cables to a tab and parks inactive ones at Style', () => {
+    const n = createNode('geometryProperties', 32, 80);
+    const quick = cardRows(n),
+      tab = new Map<string, PaintPage>([[n.id, 'Transform']]);
+    const port = (id: string) => portAt(n, { id: n.id, side: 'in', port: id }, tab);
+    expect(quick.flatMap((r) => (r.part === 'input' ? [r.port.id] : []))).toEqual([
+      'geometry',
+      'color',
+      'fillOpacity',
+      'stroke',
+      'width',
+      'strokeOpacity',
+      'opacity',
+    ]);
+    expect(cardHeight(n, tab)).toBeGreaterThan(cardHeight(n));
+    expect(port('width')).toMatchObject({ x: 32, y: 80 + HEADER + PAD + 2.5 * ROW, parked: false });
+    expect(port('x').y).toBe(80 + HEADER + PAD + 4.5 * ROW);
+    n.values.style = 'As is';
+    expect(port('width')).toMatchObject({ y: 80 + HEADER + PAD + 1.5 * ROW, parked: true });
+    expect(activePaintPort(n, 'round')).toBe(true);
+    expect(activePaintPort(n, 'opacity')).toBe(false);
+    n.collapsed = true;
+    expect(port('x').y).toBe(80 + HEADER / 2);
+    const output = createNode('geometryOut');
+    expect(cardRows(output).map((r) => r.part)).toEqual(['input', 'field', 'inherited']);
+  });
+  it('makes temporary room for taller tabs and older cards without rewriting saved coordinates', () => {
+    const top = createNode('geometryOut', 0, 0),
+      bottom = createNode('geometryOut', 0, 200),
+      third = createNode('rectangle', 0, 400);
+    const all = [top, bottom, third];
+    expect(spacePaintCards(all)).toBe(all);
+    top.values.style = 'Fill & stroke';
+    const projected = spacePaintCards(all, new Map([[top.id, 'Details']]));
+    expect(projected[1].y).toBeGreaterThan(cardHeight(top, new Map([[top.id, 'Details']])));
+    expect(projected[2].y).toBeGreaterThan(projected[1].y + cardHeight(bottom));
+    expect(all.map((n) => n.y)).toEqual([0, 200, 400]);
+    top.values.style = 'As is';
+    expect(spacePaintCards(all)).toBe(all);
+  });
+  it('upgrades v1 color wires and widths without changing existing Fill & Stroke nodes or duplicating connections', () => {
+    for (const style of ['Fill', 'Stroke', 'Fill & stroke']) {
+      const { graph, node, wire, at } = fixture();
+      const src = node('rectangle'),
+        swatch = node('color', { color: '#117722' }),
+        out = node('geometryOut');
+      out.values = { style, opacity: 70, color: '#22ff55', width: 13 };
+      wire(src, 'geometry', out, 'geometry');
+      wire(swatch, 'color', out, 'color');
+      const old = node('paint');
+      old.values = { style: 'Fill & stroke', color: '#357642', stroke: '#444555', width: 1 };
+      wire(src, 'geometry', old, 'geometry');
+      validateGraph(graph);
+      upgradePaint(graph);
+      validateGraph(graph);
+      const once = copy(graph);
+      upgradePaint(graph);
+      expect(graph).toEqual(once);
+      expect(graph.links).toHaveLength(style === 'Fill & stroke' ? 4 : 3);
+      const paint = at(1).images[0].parts[0].geometry!.paths[0].paint!;
+      expect(paint.fill).toBe(style === 'Stroke' ? undefined : '#117722');
+      expect(paint.stroke).toBe(style === 'Fill' ? undefined : '#117722');
+      expect(paint).toMatchObject({ width: 13, opacity: 0.7 });
+      expect(shape(at(1), old).paths[0].paint).toMatchObject({ fill: '#357642', stroke: '#444555' });
+    }
+  });
+  it('keeps old Fill open lines outlined and does not classify new As is outputs as legacy', () => {
+    const { node, graph, wire, at } = fixture();
+    const old = node('geometryOut'),
+      modern = node('geometryOut');
+    old.values = { color: '#1144ff' };
+    const values = copy(modern.values);
+    const input = node('line');
+    wire(input, 'geometry', old, 'geometry');
+    wire(input, 'geometry', modern, 'geometry');
+    upgradePaint(graph);
+    expect(at(5).images[0].parts[0].geometry!.paths[0].paint).toMatchObject({ width: 3, stroke: '#1144ff' });
+    expect(modern.values).toEqual(values);
+    expect(at(5).images[1].parts[0].geometry).toBe(shape(at(5), input));
+  });
+  it('accepts full dense property graphs and rejects malformed color and enum settings', () => {
+    const { node, wire, graph } = fixture();
+    const value = node('value'),
+      col = node('color'),
+      geo = node('rectangle');
+    const source = { geometry: geo, value, color: col };
+    for (let i = 0; i < 4; i++) {
+      const props = node('geometryProperties');
+      for (const p of catalog.geometryProperties.inputs) {
+        const key = p.type as keyof typeof source;
+        wire(source[key], key, props, p.id);
+      }
+    }
+    expect(graph.links.length).toBeGreaterThan(graph.nodes.length * 12);
+    expect(() => validateGraph(copy(graph))).not.toThrow();
+    const n = graph.nodes.at(-1)!;
+    n.values.stroke = '#zzzzzz';
+    expect(() => validateGraph(graph)).toThrow();
+    n.values.stroke = '#327650';
+    n.values.closure = 'invalid';
+    expect(() => validateGraph(graph)).toThrow();
+  });
+});

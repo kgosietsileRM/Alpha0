@@ -1,0 +1,239 @@
+.audio {
+  color: #aab5c8;
+  font: 10.5px var(--mono);
+  display: flex;
+  flex-direction: column;
+  min-height: 159px;
+  min-width: 0;
+  flex: 1 0 165px;
+  gap: 6px;
+  container-type: inline-size;
+  container-name: audioProof;
+}
+.bar,
+.switcher,
+.stats {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.switcher {
+  padding: 2px;
+  background: #11141c;
+  gap: 2px;
+  border: 1px solid #080c15;
+  border-radius: 6px;
+}
+.bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 23px;
+  gap: 6px;
+  font: 550 11px var(--ui);
+  background: none;
+  color: #bfc6d5;
+  padding: 0 9px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.bar button:hover {
+  background: #ffffff12;
+  color: white;
+}
+.bar .source {
+  margin-left: auto;
+  gap: 5px;
+  padding: 0 5px;
+}
+.bar .listen {
+  background: var(--tone);
+  color: #151b24;
+  font-weight: 650;
+  min-width: 68px;
+}
+.bar .listen:hover {
+  background: color-mix(in srgb, var(--tone), #fff 17%);
+  color: #0e1422;
+}
+.bar button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--tone) 14%, #1c2029);
+  color: var(--tone);
+}
+.scope {
+  display: flex;
+  flex: 1;
+  position: relative;
+  background:
+    linear-gradient(#cbeaff0c 1px, transparent 1px) 0 0/100% 25%,
+    linear-gradient(90deg, #cbeaff0a 1px, transparent 1px) 0 0/8.333% 100%,
+    radial-gradient(ellipse at top, #1b2631, #10141b);
+  color: var(--tone);
+  border-radius: 6px;
+  border: 1px solid #0e1018;
+  box-shadow:
+    inset 0 2px 8px #070b1340,
+    0 1px #ffffff1b;
+  overflow: hidden;
+}
+.scope[data-before='true'] {
+  color: #bec9dc;
+}
+.scope svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+.cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: none;
+  width: 2px;
+  background: white;
+  box-shadow: 0 0 8px #fff;
+  pointer-events: none;
+}
+.stats {
+  padding: 0 2px;
+  gap: 12px;
+  min-height: 16px;
+}
+.stats strong {
+  margin-left: auto;
+  color: var(--tone);
+  font-weight: 500;
+}
+.stats [data-hot='true'] {
+  color: #ff886f;
+}
+.empty {
+  margin: auto;
+  font: 11px var(--ui);
+  color: #aab5c8;
+  text-align: center;
+  padding: 8px 14px;
+}
+@container audioProof (max-width:380px) {
+  .bar {
+    gap: 3px;
+  }
+  .bar button {
+    padding: 0 6px;
+    font-size: 10.5px;
+  }
+  .source svg {
+    display: none;
+  }
+  .stats {
+    gap: 6px;
+    font-size: 10px;
+  }
+  .bar .listen {
+    min-width: 55px;
+    gap: 4px;
+  }
+}
+.mode span {
+  font-size: 10.5px;
+}
+.scope[data-spectrum] svg {
+  cursor: default;
+}
+.scope[data-spectrum] svg[data-frequency-edit] {
+  cursor: ew-resize;
+}
+.scope[data-spectrum] .cursor {
+  visibility: hidden;
+}
+.freq,
+.ticks {
+  position: absolute;
+  pointer-events: none;
+}
+.freq {
+  width: 1px;
+  top: 0;
+  bottom: 16%;
+  background: #fafcff;
+  box-shadow: 0 1px 2px #0c1020;
+}
+.freq:before {
+  position: absolute;
+  top: -3px;
+  left: -4px;
+  content: '';
+  background: white;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+.ticks {
+  color: #bdc2d1;
+  font: 9px var(--mono);
+  inset: auto 0 0 0;
+  height: 16%;
+  border-top: 1px solid #ffffff19;
+}
+.ticks span {
+  position: absolute;
+  top: 20%;
+  transform: translateX(-50%);
+}
+@container audioProof (max-width:420px) {
+  .mode span,
+  .scale {
+    display: none;
+  }
+  .bar .mode {
+    width: 24px;
+    flex: none;
+    padding: 0;
+  }
+}
+@container audioProof (max-width:314px) {
+  .bar button {
+    padding: 0 4px;
+    font-size: 10px;
+  }
+  .bar .listen {
+    min-width: 49px;
+    gap: 2px;
+  }
+  .bar .source {
+    padding: 0 2px;
+  }
+  .stats span:nth-child(1) {
+    display: none;
+  }
+}
+.live {
+  display: inline-flex;
+  gap: 6px;
+  color: #7fe2c0;
+  font-weight: 650;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  align-items: center;
+  border: 1px solid #7fe2c033;
+  border-radius: 4px;
+  background: #7fe2c00c;
+  height: 23px;
+  padding: 0 6px;
+}
+.live i {
+  background: currentColor;
+  box-shadow: 0 0 6px #7fe2c044;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+.live[data-live-audio='idle'] {
+  color: #99a9bb;
+  border-color: #ffffff15;
+  background: #ffffff04;
+}

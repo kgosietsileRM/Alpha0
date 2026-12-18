@@ -1,0 +1,177 @@
+.frame {
+  position: absolute;
+  pointer-events: none;
+  border: 1.6px solid color-mix(in srgb, var(--tint) 52%, transparent);
+  background: color-mix(in srgb, var(--tint) 7%, transparent);
+  border-radius: 14px;
+  box-shadow: 0 9px 24px #00000019;
+}
+.frame[data-active] {
+  border-color: var(--tint);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tint) 25%, transparent);
+}
+.frame header {
+  display: flex;
+  align-items: center;
+  height: 38px;
+  gap: 9px;
+  padding: 0 9px;
+  border-radius: 12px 12px 0 0;
+  background: color-mix(in srgb, var(--tint) 17%, var(--dock));
+  color: color-mix(in srgb, var(--tint) 78%, white);
+  pointer-events: auto;
+  cursor: var(--cur-grab, grab);
+}
+.frame[data-folded] {
+  z-index: 2;
+}
+.frame[data-folded] header {
+  border-radius: 12px;
+}
+.frame header b {
+  font-size: 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.frame header small {
+  margin-right: auto;
+  font: 11px var(--mono);
+  opacity: 0.84;
+}
+.frame button,
+.note button {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  justify-content: center;
+  color: inherit;
+  flex: none;
+}
+.frame button:hover,
+.note button:hover {
+  background: #ffffff19;
+}
+.note {
+  position: absolute;
+  z-index: 1;
+  cursor: var(--cur-grab, grab);
+  min-height: 40px;
+  pointer-events: none;
+  color: var(--tint);
+}
+.note svg,
+.stroke {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--tint);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  cursor: var(--cur-grab, grab);
+}
+.stroke {
+  z-index: 4;
+}
+.note svg path {
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+}
+.note > div {
+  background: color-mix(in srgb, var(--tint) 9%, var(--dock));
+  box-shadow: 0 5px 18px #10101436;
+  border: 1px solid color-mix(in srgb, var(--tint) 48%, transparent);
+  border-left: 3px solid var(--tint);
+  border-radius: 7px;
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  position: relative;
+  padding: 8px 5px 9px 10px;
+  pointer-events: auto;
+}
+.note > div svg {
+  position: relative;
+  flex: none;
+  margin-top: 5px;
+}
+.note > div button svg {
+  margin-top: 0;
+}
+.note p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 500 13px/1.45 var(--font, system-ui);
+  padding-top: 2px;
+  margin: 0;
+  flex: 1;
+  max-height: 400px;
+  overflow: auto;
+  color: color-mix(in srgb, var(--tint) 50%, white);
+}
+.edges {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+  overflow: hidden;
+}
+.vertical,
+.horizontal {
+  position: absolute;
+  opacity: 0.65;
+  pointer-events: none;
+}
+.vertical {
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--tint);
+}
+.horizontal {
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--tint);
+}
+.edges button {
+  pointer-events: auto;
+  position: absolute;
+  transform: translateX(-50%);
+  width: 70px;
+  min-width: 0;
+  height: 18px;
+  justify-content: center;
+  gap: 4px;
+  display: flex;
+  font-size: 10px;
+  font-weight: 540;
+  border-radius: 0 0 6px 6px;
+  color: color-mix(in srgb, var(--tint) 85%, #fff);
+  background: color-mix(in srgb, var(--tint) 18%, #1c1c22);
+  border-bottom: 2px solid var(--tint);
+  box-shadow: 0 2px 8px #0809114d;
+  cursor: var(--cur-ew-resize, ew-resize);
+  padding: 0 5px;
+}
+.edges button b {
+  font: 10px var(--mono);
+  opacity: 0.8;
+}
+.edges button span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  min-width: 0;
+  line-height: 14px;
+}
+.edges button.side {
+  transform-origin: 0 0;
+  transform: rotate(-90deg) translateX(-50%);
+  cursor: var(--cur-ns-resize, ns-resize);
+}
+.edges button:hover {
+  z-index: 5;
+  background: var(--tint);
+  color: #191b21;
+}

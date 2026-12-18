@@ -1,0 +1,1982 @@
+import {
+  useCreativePlugins,
+  validateCreative,
+  installCreative,
+  type CreativePackage,
+  type CreativeKind,
+} from '@/alpha/creativePlugins';
+import { download, safeName } from '@/engine/io';
+import { PluginPanel } from '@/alpha/PluginPanel';
+import { exportType } from './CustomNodes';
+import { boundarySide } from './groupSlots';
+import { useGroupTools } from './GroupProperties';
+import { surfaceStudio } from '@/surface/FinishStudio';
+import type { Anchor } from '@/commands/registry';
+import { workingProject } from '@/state/editor';
+import { ParameterEdit } from '@/state/history';
+import {
+  boardCommands,
+  frameRects,
+  Frames,
+  Notes,
+  Markers,
+  action as command,
+  branch,
+  type BoardTool,
+} from './Board';
+import { useBoardInput } from './BoardInput';
+import { NetworkToolbar, wrangler, type Preview } from './Wrangler';
+import { SignalProof } from './SignalProof';
+import { Trail, useDirectory, customCommands, type Directory, CustomControls } from './Subgraph';
+import { instance, innerSignals, nodeName } from './modules';
+import { shownIn, modes, modeIcons, shiftNotes, chain, bounds } from './network';
+import type { GraphMode, GuideMark, NodeType } from './types';
+import { settings, useConfig } from '@/studio/settings';
+import { NodeDock } from '@/studio/Workbench';
+import { createPortal } from 'react-dom';
+import { Btn } from '@/components/controls';
+import { drawingSpec, isDrawing } from './draw/catalog';
+import { isInk } from '@/ink/tools';
+import { gesture, swallowed, dragging } from '@/app/gesture';
+import { closePop, overlays, say, modal } from '@/app/overlays';
+import { setWorkspace } from '@/app/workspace';
+import { pause } from '@/engine/transport';
+import { graphEdit, restoreBakes, showBake } from '@/commands/nodes';
+import { run } from '@/commands/registry';
+import { confirmDialog, inputDialog, field, help } from '@/components/Fields';
+import { Icon, cx, styleVars, tip } from '@/components/controls';
+import { clamp, uid } from '@/model/math';
+import { isIn } from '@/model/tracks';
+import type { Layer, Scene } from '@/model/types';
+import { L } from '@/state/access';
+import { editor, selectScene, useEditor, patchUI } from '@/state/editor';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react';
+import { ClothPins } from './ClothPins';
+import { NodeProperties } from './NodeProperties';
+import inspector from './NodeProperties.module.css';
+import { NodeCard } from './NodeCard';
+import { actionMenu, nodeGuide, nodeLibrary, presetMenu, describeChoice, type Choice } from './NodeLibrary';
+import { MemberPanel, NodeBar, NodeFooter, NoGraph, type BarProps } from './NodePanels';
+import { activePaintPort, hasPaint, type PaintPage } from './appearance';
+import { bakedChannels } from './bake';
+import { isBoundary, specFor, portColors } from './catalog';
+import { cloneSubgraph, importNodeMedia, parseNodes, saveNodes, useAsset } from './files';
+import {
+  activeGraph,
+  blankGraph,
+  compatible,
+  connect,
+  connectionIssue,
+  createNode,
+  MAX_NODES,
+  members,
+  removeNodes,
+  type GraphLayer,
+} from './graph';
+import {
+  cable,
+  cardHeight,
+  cardWidth,
+  finishPages,
+  fit,
+  narrowStarter,
+  placeNode,
+  portAt,
+  spacePaintCards,
+  worldPoint,
+  WIDTH,
+  type Socket,
+  type View,
+  type XY,
+} from './layout';
+import { recipe, recipes, type Recipe } from './recipes';
+import { sceneFrame } from './runtime';
+import type { GraphNode, NodeGraph, PortType, Wire } from './types';
+import s from './NodeEditor.module.css';
+
+const findPort = (n: GraphNode, at: Socket) =>
+  specFor(n)[at.side === 'out' ? 'outputs' : 'inputs'].find((p) => p.id === at.port)!;
+const sameWire = (a: Wire, b?: Wire) =>
+  a.to === b?.to && a.input === b.input && a.from === b.from && a.output === b.output;
+const address = (l: Wire, side: Socket['side']): Socket =>
+  side === 'in' ? { id: l.to, port: l.input, side } : { id: l.from, port: l.output, side };
+const inField = (t: EventTarget | null) =>
+  t instanceof Element && !!t.closest('input,select,textarea,[contenteditable=true]');
+const isSmall = () => window.innerWidth <= 720;
+// Draft layers keep their identity across tab switches. Save only manual views;
+// normal fit-to-canvas views continue to respond to changes in panel size.
+const cameras = new WeakMap<Layer, { center: XY; zoom: number; narrow: boolean }>();
+interface CableDrag {
+  socket: Socket;
+  type?: PortType;
+  end: XY;
+}
+
+export function NodeEditor(props: BarProps) {
+  const sc = useEditor(selectScene),
+    id = useEditor((st) => st.ui.nodeOwner),
+    sel = useEditor((st) => st.ui.sel[0]);
+  const group = activeGraph(sc, props.embed?.owner ?? id, sel);
+  if (!group) return <NoGraph {...props} />;
+  return <Workspace {...props} key={group.id} sc={sc} group={group} />;
+}
+
+function Workspace({ group, ...props }: BarProps & { group: GraphLayer; sc: Scene }) {
+  const dir = useDirectory(group);
+  return <Network {...props} key={dir.prefix} dir={dir} />;
+}
+function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) {
+  const { root, group, scope } = dir;
+  const pluginEdit = useRef(new ParameterEdit());
+  useEffect(() => () => pluginEdit.current.finish(), []);
+  const installedPlugins = useCreativePlugins((st) => st.items);
+  const lensState = useEditor((st) => st.ui.graphLens),
+    lens = lensState?.owner === root.id ? lensState.mode : 'Complete';
+  const [tool, setTool] = useState<BoardTool>('Navigate');
+  const [watch, setWatch] = useState<Preview>();
+  const reveal = useEditor((st) => st.ui.nodeReveal);
+  useConfig((st) => st.values.cables);
+  const { id, nodeGraph: g } = group;
+  const embedded = !!bar.embed;
+  const frame = useEditor((st) => st.ui.frame),
+    current = useEditor((st) => st.ui.sel[0]);
+  const result = innerSignals(sceneFrame(sc, frame).graphs.get(root.id)!, dir.prefix, scope);
+  const list = members(sc, root.id);
+  const [narrow, setNarrow] = useState(() => innerWidth <= 570 && innerHeight >= 570);
+  const baseNodes = narrow ? narrowStarter(g.nodes) : g.nodes;
+  const reflow = baseNodes !== g.nodes;
+  const canvas = useRef<HTMLDivElement>(null),
+    file = useRef<HTMLInputElement>(null);
+  const [panel, setPanel] = useState(
+    () => !embedded && !isSmall() && !scope && (!g.nodes.some((n) => n.kind === 'render3D') || !!list.length)
+  );
+  const [properties, setProperties] = useState(() => !embedded && (innerWidth >= 1000 || !!dir.inspect));
+  const [picking, setPicking] = useState<string>();
+  const playing = useEditor((st) => st.playing);
+  const layout = useEditor((st) => st.ui.uiMode);
+  function toggleProperties(open = !properties) {
+    if (bar.embed) return bar.embed.open();
+    setProperties(open);
+    if (open && isSmall()) setPanel(false);
+  }
+  const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 1 });
+  // Page changes are a view preference, not graph edits or history entries.
+  const [pages, setPages] = useState(new Map<string, PaintPage>());
+  const nodes = useMemo(() => spacePaintCards(baseNodes, pages), [baseNodes, pages]);
+  const pagesRef = useRef(pages);
+  pagesRef.current = pages;
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [focused, setFocused] = useState<string>();
+  const [selection, select] = useState<string[]>(() => {
+    if (dir.returning && g.nodes.some((n) => n.id === dir.returning)) return [dir.returning];
+    if (scope) return [];
+    if (bar.embed) return bar.embed.initial ? [bar.embed.initial] : [];
+    const renderer = g.nodes.find((n) => n.kind === 'render3D');
+    return renderer ? [renderer.id] : [];
+  });
+  const [wire, pick] = useState<Wire>();
+  const [drag, setDrag] = useState<CableDrag>();
+  const [move, setMove] = useState<{ ids: string[]; delta: XY }>();
+  const [dropping, setDropping] = useState(false);
+  const autoFit = useRef(true),
+    nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
+  const index = new Map(nodes.map((n) => [n.id, n]));
+  const selected = selection.flatMap((id) => index.get(id) ?? []);
+  const graphRef = useRef(g);
+  graphRef.current = g;
+  const watching = watch && index.get(watch.id);
+  const pickedId = selected.length === 1 ? selected[0].id : '';
+  useLayoutEffect(() => {
+    if (bar.embed) bar.embed.select(pickedId ? selected[0] : undefined);
+  }, [pickedId, id]);
+  const picked = picking && selected.length === 1 && selected[0].id === picking ? selected[0] : undefined;
+  const surface = picked && result.cloth.get(picked.id);
+  useEffect(() => {
+    if (picking && (!surface || group.lock || playing || layout === 'time')) setPicking(undefined);
+  }, [picking, surface, group.lock, playing, layout]);
+  function togglePins(n: GraphNode) {
+    if (group.lock) return;
+    if (picking === n.id) {
+      setPicking(undefined);
+      return;
+    }
+    pause();
+    closePop();
+    single([n.id]);
+    if (layout === 'time') setWorkspace('studio');
+    setPicking(n.id);
+  }
+  const visibleNodes = !move
+    ? nodes
+    : nodes.map((n) =>
+        move.ids.includes(n.id) ? { ...n, x: n.x + move.delta.x, y: n.y + move.delta.y } : n
+      );
+  const byId = new Map(visibleNodes.map((n) => [n.id, n]));
+  const frames = frameRects(g, visibleNodes, pages);
+  const relevant = (n: GraphNode) => shownIn(n, lens) || selection.includes(n.id) || !!drag;
+  function frameItems(items: GraphNode[], el: HTMLElement, exact: boolean, all: boolean) {
+    const graph = graphRef.current;
+    const target = fit(items, el.clientWidth, el.clientHeight, exact, pagesRef.current);
+    if (!graph.frames?.length && !graph.notes?.length) return target;
+    const { groups, folded } = frameRects(graph, items, pagesRef.current);
+    const area = items.filter((n) => !folded.has(n.id));
+    const zones = groups.filter((t) => t.kids.length).map((t) => t.rect);
+    if (area.length) zones.push(bounds(area, pagesRef.current));
+    if (!all && !items.length) return target;
+    for (const a of graph.notes ?? []) {
+      if (a.anchor && folded.has(a.anchor)) continue;
+      if (!all && !items.some((n) => n.id === a.anchor)) continue;
+      const xs = a.ink?.map((p) => p[0]) ?? [0, a.width],
+        ys = a.ink?.map((p) => p[1]) ?? [
+          0,
+          Math.min(400, 42 + 18 * Math.floor(a.text.length / Math.max(4, (a.width - 50) / 7))),
+        ];
+      zones.push({
+        x: a.x + Math.min(...xs),
+        y: a.y + Math.min(...ys),
+        width: Math.max(...xs) - Math.min(...xs),
+        height: Math.max(...ys) - Math.min(...ys),
+      });
+    }
+    if (!zones.length) return target;
+    const x = Math.min(...zones.map((r) => r.x)),
+      y = Math.min(...zones.map((r) => r.y)),
+      w = Math.max(...zones.map((r) => r.x + r.width)) - x,
+      h = Math.max(...zones.map((r) => r.y + r.height)) - y;
+    const zoom = clamp(
+      Math.min(
+        (el.clientWidth - 56) / Math.max(w, 1),
+        (el.clientHeight - (graph.guides?.length ? 56 : 40)) / Math.max(1, h)
+      ),
+      exact ? 0.08 : 0.35,
+      1.12
+    );
+    return {
+      zoom,
+      x: Math.round(el.clientWidth / 2 - (x + w / 2) * zoom),
+      y: Math.round(el.clientHeight / 2 - (y + h / 2) * zoom),
+    };
+  }
+  function focus(items: GraphNode[]) {
+    if (!canvas.current) return;
+    const next = items.flatMap((t) => nodesRef.current.find((n) => n.id === t.id) ?? []);
+    if (!next.length) return;
+    setFocused(undefined);
+    autoFit.current = false;
+    setView(frameItems(next, canvas.current, true, false));
+  }
+  function jump(m: GuideMark) {
+    const el = canvas.current;
+    if (!el) return;
+    autoFit.current = false;
+    setFocused(undefined);
+    setView((v) => ({
+      ...v,
+      x: m.axis === 'Y' ? v.x : el.clientWidth / 2 - m.x * v.zoom,
+      y: m.axis === 'X' ? v.y : el.clientHeight / 2 - m.y * v.zoom,
+    }));
+  }
+  const fitAll = useCallback((exact = true) => {
+    const el = canvas.current;
+    if (!el?.clientWidth || !el.clientHeight) return;
+    setFocused(undefined);
+    setView(frameItems(nodesRef.current, el, exact, true));
+    autoFit.current = true;
+  }, []);
+  useLayoutEffect(() => {
+    if (autoFit.current) fitAll();
+  }, [fitAll, narrow, reflow]);
+  useLayoutEffect(() => {
+    const el = canvas.current!;
+    let oldWidth = el.clientWidth,
+      oldHeight = el.clientHeight;
+    const layer = L(id),
+      saved = layer && cameras.get(layer);
+    if (!embedded && saved && saved.narrow === (oldWidth <= 570 && oldHeight >= 235)) {
+      autoFit.current = false;
+      const { center, zoom } = saved;
+      setView({ x: oldWidth / 2 - center.x * zoom, y: oldHeight / 2 - center.y * zoom, zoom });
+    } else fitAll(!!scope);
+    if (scope || dir.returning) el.focus({ preventScroll: true });
+    if (dir.inspect && bar.embed) bar.embed.open();
+    const resize = new ResizeObserver(() => {
+      const width = el.clientWidth,
+        height = el.clientHeight;
+      if (!width || !height) return;
+      setSize({ width, height });
+      setNarrow(width <= 570 && height >= 235);
+      const dx = width - oldWidth,
+        dy = height - oldHeight;
+      if (autoFit.current) fitAll();
+      else setView((v) => ({ ...v, x: v.x + dx / 2, y: v.y + dy / 2 }));
+      oldWidth = width;
+      oldHeight = height;
+    });
+    const small = window.matchMedia('(max-width:720px)');
+    const adapt = () => setPanel(!embedded && !small.matches);
+    small.addEventListener('change', adapt);
+    const dock = window.matchMedia('(min-width:1000px)');
+    const resizePanel = () => setProperties(!embedded && dock.matches);
+    dock.addEventListener('change', resizePanel);
+    resize.observe(el);
+    return () => {
+      small.removeEventListener('change', adapt);
+      dock.removeEventListener('change', resizePanel);
+      resize.disconnect();
+    };
+  }, [fitAll, id]);
+  useLayoutEffect(() => {
+    const layer = L(id),
+      el = canvas.current;
+    if (!layer || !el?.clientWidth || !el.clientHeight) return;
+    if (embedded) return;
+    if (autoFit.current) cameras.delete(layer);
+    else
+      cameras.set(layer, {
+        center: worldPoint(view, el.clientWidth / 2, el.clientHeight / 2),
+        zoom: view.zoom,
+        narrow,
+      });
+  }, [view, narrow, id]);
+  const zoomAt = useCallback((multiplier: number, clientX?: number, clientY?: number) => {
+    const el = canvas.current!;
+    setFocused(undefined);
+    const r = el.getBoundingClientRect(),
+      x = clientX === undefined ? r.width / 2 : clientX - r.left,
+      y = clientY === undefined ? r.height / 2 : clientY - r.top;
+    autoFit.current = false;
+    setView((v) => {
+      const zoom = multiplier === 0 ? 1 : clamp(v.zoom * multiplier, 0.08, 2.5);
+      return { zoom, x: x - ((x - v.x) * zoom) / v.zoom, y: y - ((y - v.y) * zoom) / v.zoom };
+    });
+  }, []);
+  const zoom = (dir: number) => zoomAt(dir === 0 ? 0 : dir === 1 ? 1.2 : 1 / 1.2);
+  useEffect(() => {
+    const box = canvas.current!;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        autoFit.current = false;
+        setFocused(undefined);
+        setView((v) => ({ ...v, x: v.x - (e.deltaX || e.deltaY), y: v.y - (e.deltaX ? e.deltaY : 0) }));
+      } else zoomAt(Math.exp(clamp(-e.deltaY * 0.0016, -0.55, 0.55)), e.clientX, e.clientY);
+    };
+    box.addEventListener('wheel', wheel, { passive: false });
+    return () => box.removeEventListener('wheel', wheel);
+  }, [zoomAt]);
+  function point(clientX: number, clientY: number) {
+    const r = canvas.current!.getBoundingClientRect();
+    return worldPoint(view, clientX - r.left, clientY - r.top);
+  }
+  function center() {
+    const r = canvas.current!.getBoundingClientRect();
+    return worldPoint(view, r.width / 2, r.height / 2);
+  }
+  function single(ids: string[] = []): void {
+    // A cleared selection goes back to group metadata, not the last slot
+    // editor. This also prevents an old rename from stealing canvas shortcuts.
+    slots?.setActive(undefined);
+    select(ids);
+    pick(undefined);
+    setDrag(undefined);
+  }
+  function edit(fn: (graph: NodeGraph) => void, redraw = true) {
+    graphEdit(
+      id,
+      (next) => {
+        if (reflow)
+          for (const n of next.nodes) {
+            const visible = nodes.find((node) => n.id === node.id);
+            if (visible) {
+              n.x = visible.x;
+              n.y = visible.y;
+            }
+          }
+        fn(next);
+      },
+      undefined,
+      redraw
+    );
+  }
+  // A phone may fit a whole preset at 25%. Treat those cards as zoom targets
+  // rather than tiny, accidentally editable fields. A pending wire survives
+  // Fit → zoom to another node, so distant sockets can be linked by tapping.
+  const overview = isSmall() && view.zoom < 0.57 && !move;
+  function focusScale(n: GraphNode) {
+    const el = canvas.current!;
+    const scale = Math.min((el.clientWidth - 48) / WIDTH, (el.clientHeight - 28) / cardHeight(n, pages));
+    // A mobile tools row can take a few pixels from an otherwise full-height card.
+    const paged = hasPaint(n) || isDrawing(n.kind) || n.kind === 'pbrSurface';
+    return clamp(scale, paged ? (scale >= 0.8 ? 0.8 : 0.9) : 0.96, isSmall() ? 1.36 : 1.2);
+  }
+  function centerNode(n: GraphNode, zoom = focusScale(n)) {
+    const el = canvas.current!;
+    autoFit.current = false;
+    setFocused(n.id);
+    setView({
+      x: el.clientWidth / 2 - (n.x + cardWidth(n) / 2) * zoom,
+      y: Math.max(14, (el.clientHeight - cardHeight(n, pages) * zoom) / 2) - n.y * zoom,
+      zoom,
+    });
+  }
+  function focusNode(n: GraphNode) {
+    const el = canvas.current!;
+    centerNode(n);
+    if (!drag) single([n.id]);
+    el.focus({ preventScroll: true });
+  }
+  useLayoutEffect(() => {
+    if (!reveal || reveal.owner !== root.id || !size.width) return;
+    const n = byId.get(reveal.node.slice(dir.prefix.length));
+    patchUI({ nodeReveal: undefined });
+    if (!n) return;
+    single([n.id]);
+    if (!embedded && innerWidth >= 1000) setProperties(true);
+    const ids = new Set([...chain(g, [n.id], true), ...chain(g, [n.id], false)]);
+    focus(nodes.filter((q) => ids.has(q.id)));
+  }, [reveal, root.id, dir.prefix, size.width]);
+  const inspect = useEditor((s) => s.ui.nodeInspect);
+  useLayoutEffect(() => {
+    if (!inspect || inspect.group !== id || !size.width) return;
+    const node = byId.get(inspect.node);
+    patchUI({ nodeInspect: undefined });
+    if (!node) return;
+    toggleProperties(true);
+    focusNode(node);
+  }, [inspect, id, size.width]);
+  // Growing a card (e.g. As is → Fill & stroke) should not leave the new
+  // controls outside the timeline. Preserve the user's manual view if it fits.
+  const previousHeights = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const heights = new Map<string, number>();
+    let changed: GraphNode | undefined;
+    for (const n of nodes)
+      if (hasPaint(n) || isDrawing(n.kind) || n.kind === 'pbrSurface' || isBoundary(n) || n.component) {
+        const height = cardHeight(n, pages);
+        const prev = previousHeights.current.get(n.id);
+        if (prev !== undefined && height !== prev) changed = n;
+        heights.set(n.id, height);
+      }
+    previousHeights.current = heights;
+    if (!changed || !canvas.current) return;
+    const el = canvas.current;
+    if (autoFit.current) {
+      const next = fit(nodes, el.clientWidth, el.clientHeight, true, pages);
+      // A tab switch should never put a phone back in compact overview.
+      if (!overview && isSmall() && next.zoom < 0.57) centerNode(changed);
+      else fitAll();
+      return;
+    }
+    if (focused === changed.id) return centerNode(changed);
+    const top = view.y + changed.y * view.zoom,
+      height = heights.get(changed.id)!;
+    if (top < 0 || top + height * view.zoom > el.clientHeight)
+      centerNode(changed, Math.min(view.zoom, focusScale(changed)));
+  }, [g, pages, fitAll]);
+  useLayoutEffect(() => {
+    const n = focused && nodesRef.current.find((n) => n.id === focused);
+    if (n && !autoFit.current) centerNode(n);
+  }, [size]);
+
+  // When even one card is taller than a short phone timeline, keep readable
+  // tap targets. Page the viewport, not the node, so wires stay aligned and
+  // a pending connection survives the move. A background swipe still pans.
+  function pageButtons() {
+    const n = focused && byId.get(focused);
+    if (!n || overview || !size.height || n.collapsed) return;
+    const height = cardHeight(n, pages) * view.zoom;
+    if (height <= size.height - 28) return;
+    const top = view.y + n.y * view.zoom;
+    const move = (sign: number) => {
+      const shift = sign * Math.max(64, size.height - 48);
+      const y = clamp(top + shift, size.height - height - 14, 14);
+      setView({ ...view, y: y - n.y * view.zoom });
+    };
+    const left = Math.min(size.width - 39, (size.width + WIDTH * view.zoom) / 2 + 11);
+    return (
+      <>
+        {top < 0 && (
+          <button
+            type="button"
+            className={s.pageNode}
+            style={{ left, top: 9 }}
+            {...tip('Show upper controls')}
+            onClick={() => move(1)}
+          >
+            <Icon name="ChevronUp" />
+          </button>
+        )}
+        {top + height > size.height && (
+          <button
+            type="button"
+            className={s.pageNode}
+            style={{ left, bottom: 9 }}
+            {...tip('Show lower controls')}
+            onClick={() => move(-1)}
+          >
+            <Icon name="ChevronDown" />
+          </button>
+        )}
+      </>
+    );
+  }
+  function bringIntoView(n: GraphNode, next: GraphNode[]) {
+    const el = canvas.current!;
+    const inside =
+      view.x + n.x * view.zoom > 10 &&
+      view.y + n.y * view.zoom > 10 &&
+      view.x + (n.x + WIDTH) * view.zoom < el.clientWidth - 10 &&
+      view.y + (n.y + cardHeight(n, pages)) * view.zoom < el.clientHeight - 10;
+    if (inside) return;
+    const entire = fit(next, el.clientWidth, el.clientHeight, true, pages);
+    autoFit.current = entire.zoom >= 0.63;
+    if (autoFit.current) {
+      setFocused(undefined);
+      setView(entire);
+    } else centerNode(n, hasPaint(n) || isDrawing(n.kind) ? focusScale(n) : clamp(view.zoom, 0.78, 1.1));
+  }
+  function add(choice: Choice, at?: XY, target?: string, from?: Socket, linkPort?: string) {
+    if (nodes.length >= MAX_NODES + (scope ? 2 : 0)) {
+      say(`Up to ${MAX_NODES} nodes per group`, 'Info');
+      return;
+    }
+    const n = typeof choice === 'string' ? createNode(choice) : instance(choice),
+      kind = n.kind,
+      spec = specFor(n),
+      c = at ?? center();
+    const initial = list.find((l) => l.id === (target ?? current)) ?? list[0];
+    if (
+      kind === 'ref' ||
+      kind === 'clipInput' ||
+      (kind !== 'component' && spec.inputs.some((p) => p.type === 'layer' && !p.optional))
+    )
+      n.values.layer = initial?.id ?? '';
+    if (kind === 'value' && from) {
+      const v = result.values.get(from.id)?.value;
+      if (typeof v === 'number') n.values.number = v;
+    }
+    let link: Wire | undefined;
+    if (from) {
+      const type = findPort(byId.get(from.id)!, from).type;
+      const sockets = from.side === 'in' ? spec.outputs : spec.inputs;
+      const p = linkPort
+        ? sockets.find((p) => p.id === linkPort)
+        : ((isDrawing(kind) ? sockets.find((p) => p.id === from.port && p.type === type) : undefined) ??
+          sockets.find((p) => p.type === type) ??
+          sockets.find((p) => (from.side === 'in' ? compatible(p.type, type) : compatible(type, p.type))));
+      if (p) {
+        // Choosing a paint node from a color/number wire needs a visible
+        // override. From a geometry wire, keep the output in As is mode.
+        if (from.side === 'out' && !activePaintPort(n, p.id)) n.values.style = 'Fill & stroke';
+        const sheet =
+          from.side === 'out' &&
+          (kind === 'pbrSurface' ? finishPages : drawingSpec(kind)?.pages)?.find((page) =>
+            page.keys.includes(p.id)
+          );
+        if (sheet) setPages((prev) => new Map(prev).set(n.id, sheet.name));
+        link =
+          from.side === 'in'
+            ? { from: n.id, output: p.id, to: from.id, input: from.port }
+            : { from: from.id, output: from.port, to: n.id, input: p.id };
+      }
+    }
+    const location = { x: c.x - WIDTH / 2, y: c.y - cardHeight(n, pages) / 2 };
+    if (at && !from) Object.assign(n, { x: Math.round(location.x), y: Math.round(location.y) });
+    else placeNode({ ...g, nodes }, n, location, pages);
+    edit((next) => {
+      next.nodes.push(n);
+      if (link) connect(next, link);
+    });
+    single([n.id]);
+    if (isSmall()) setPanel(false);
+    if (innerWidth < 1000) setProperties(false);
+    bringIntoView(n, [...nodes, n]);
+    canvas.current?.focus({ preventScroll: true });
+  }
+  function addMenu(at: HTMLElement | XY, position?: XY, from?: Socket) {
+    if (group.lock) return say('Unlock this graph first', 'Lock');
+    setDrag(undefined);
+    const match = from && findPort(byId.get(from.id)!, from).type;
+    nodeLibrary(
+      at,
+      (k) => add(k, position, undefined, from),
+      from && match
+        ? (k) =>
+            (from.side === 'out' ? describeChoice(k).inputs : describeChoice(k).outputs).some((p) =>
+              match === 'collider' && p.type === 'force'
+                ? k === 'collider' || typeof k !== 'string'
+                : from.side === 'out'
+                  ? compatible(match, p.type)
+                  : compatible(p.type, match)
+            )
+        : undefined,
+      { lens, definitions: dir.possible, openLibrary: custom.library }
+    );
+  }
+  function remove(ids: string[]) {
+    if (!ids.length) return;
+    if (
+      !ids.some((id) => {
+        const n = index.get(id);
+        return n && !isBoundary(n);
+      })
+    )
+      return say('Group Input and Group Output stay with the group', 'Info');
+    edit((graph) => removeNodes(graph, ids));
+    single();
+  }
+  function copyNodes(items: GraphNode[]) {
+    items = items.filter((n) => !isBoundary(n));
+    if (!items.length) return;
+    useEditor.setState({ nodeClipboard: cloneSubgraph(items, g, 0) });
+    say('Nodes copied', 'Copy');
+  }
+  function paste(data?: NodeGraph) {
+    if (!data?.nodes.length) return;
+    const dup = cloneSubgraph(data.nodes, data, 32);
+    if (!dup.nodes.length) return;
+    if (nodes.length + dup.nodes.length > MAX_NODES + (scope ? 2 : 0)) return say('Graph is full', 'Info');
+    edit((graph) => {
+      graph.nodes.push(...dup.nodes);
+      graph.links.push(...dup.links);
+      if (dup.frames) (graph.frames ??= []).push(...dup.frames);
+      if (dup.notes) (graph.notes ??= []).push(...dup.notes);
+    });
+    single(dup.nodes.map((n) => n.id));
+    bringIntoView(dup.nodes[0], [...nodes, ...dup.nodes]);
+  }
+  function muteNodes(items: GraphNode[]) {
+    items = items.filter((n) => !isBoundary(n));
+    if (!items.length) return;
+    const muted = !items[0].muted;
+    edit((graph) => {
+      for (const n of graph.nodes) if (items.some((t) => t.id === n.id)) n.muted = muted;
+    });
+  }
+  function disconnect(address: Socket) {
+    edit((graph) => {
+      graph.links = graph.links.filter((l) =>
+        address.side === 'in'
+          ? l.to !== address.id || l.input !== address.port
+          : l.from !== address.id || l.output !== address.port
+      );
+    });
+    pick(undefined);
+    setDrag(undefined);
+  }
+  function replace(next: NodeGraph, defs: NodeType[] = []) {
+    setPages(new Map());
+    setFocused(undefined);
+    if (scope) return say('Return to the main graph to replace a network', 'Info');
+    graphEdit(id, (_, owner) => {
+      if (defs.length) (workingProject().nodeTypes ??= []).push(...defs);
+      owner.nodeGraph = next;
+      delete owner.pluginDependency;
+    });
+    single();
+    requestAnimationFrame(() => fitAll());
+  }
+  function onRecipe(kind: Recipe) {
+    const [title, , description] = recipes[kind];
+    const load = () => replace(recipe(kind, list, current, sc));
+    if (group.lock) return;
+    if (!nodes.length) {
+      load();
+      return;
+    }
+    confirmDialog(
+      title,
+      `${description} Replace the current nodes? Timeline layers are kept and this edit can be undone.`,
+      'Use preset',
+      load
+    );
+  }
+  function onCreative(plugin: CreativePackage) {
+    if (group.lock || scope) return;
+    const chosen =
+      list.find((l) => l.id === current && !['audio', 'camera'].includes(l.type)) ??
+      list.find((l) => !['audio', 'camera'].includes(l.type));
+    if (plugin.kind === 'photo' && !chosen) {
+      say('Add a visual layer to the graph group first.', 'Info');
+      return;
+    }
+    const apply = () => {
+      const next = JSON.parse(JSON.stringify(plugin.graph)) as NodeGraph;
+      for (const node of next.nodes)
+        if (node.kind === 'ref' || node.kind === 'layerPath') node.values.layer = chosen?.id ?? '';
+      graphEdit(id, (_, owner) => {
+        owner.nodeGraph = next;
+        owner.pluginDependency = { id: plugin.id, version: plugin.version };
+      });
+      single();
+      requestAnimationFrame(() => fitAll());
+    };
+    confirmDialog(
+      plugin.name,
+      `${plugin.description} Replace the current graph nodes? Timeline layers are kept. This graph requires ${plugin.name} ${plugin.version} to be installed.`,
+      'Use plugin',
+      apply
+    );
+  }
+  async function load(file: File) {
+    try {
+      if (file.size > 5_000_000) throw Error();
+      const defs: NodeType[] = [];
+      const next = parseNodes(await file.text(), group, defs);
+      const load = () => replace(next, defs);
+      if (nodes.length)
+        confirmDialog(
+          'Load node graph',
+          `Replace this group’s nodes with ${next.nodes.length} nodes from ${file.name}?`,
+          'Load',
+          load
+        );
+      else load();
+    } catch {
+      say('Choose a valid .nodes.json file', 'CircleAlert');
+    }
+  }
+  function setLens(mode: GraphMode) {
+    patchUI({ graphLens: { owner: root.id, mode } });
+    setTool('Navigate');
+    if (mode === 'Complete') return fitAll();
+    const names = nodes.filter((n) => shownIn(n, mode));
+    if (!names.length) return say(mode + ' · Add nodes here or search any category', 'Workflow');
+    if (names.length < nodes.length) focus(names);
+    else fitAll();
+  }
+  function assign(at: Anchor, items: GraphNode[]) {
+    actionMenu(at, [
+      'Focus cards in',
+      ...modes.map((m, i) =>
+        command(
+          i ? m : 'Automatic',
+          modeIcons[i],
+          () =>
+            edit((g) => {
+              for (const n of g.nodes)
+                if (items.some((t) => t.id === n.id)) {
+                  if (m === 'Complete') delete n.lane;
+                  else n.lane = m;
+                }
+            }, false),
+          '',
+          group.lock
+        )
+      ),
+    ]);
+  }
+  const slots = useGroupTools(dir, edit, single, () => toggleProperties(true));
+  const groupProperties = () => slots?.properties();
+  const custom = customCommands({
+    dir,
+    selected,
+    edit,
+    insert: (d) => add(d),
+    single,
+    focus,
+    properties: groupProperties,
+  });
+  const board = boardCommands({
+    graph: g,
+    edit,
+    locked: !!group.lock,
+    selected,
+    nodes,
+    view,
+    center,
+    tool,
+    setTool,
+    jump,
+    focus,
+    select: single,
+    create: custom.create,
+  });
+  const wranglerFor = (sel: GraphNode[]) =>
+    wrangler({
+      group,
+      selected: sel,
+      all: nodes,
+      pages,
+      edit,
+      center,
+      focus,
+      single,
+      lens,
+      definitions: dir.possible,
+      watch,
+      setWatch,
+      wire,
+      setTool,
+    });
+  const wrangle = wranglerFor(selected);
+  const gestures = useBoardInput({
+    tool,
+    setTool,
+    g,
+    locked: !!group.lock,
+    nodes,
+    frames,
+    select: single,
+    selection,
+    point,
+    pan,
+    pages,
+    board,
+    wrangle,
+    addMenu,
+    cancel: () => {
+      pick(undefined);
+      setDrag(undefined);
+    },
+  });
+  function openStudio() {
+    const active = selected.at(-1);
+    const candidates = g.nodes.filter((n) => n.kind === 'pbrSurface');
+    const material =
+      active?.kind === 'pbrSurface'
+        ? active
+        : active?.kind === 'surfaceOut'
+          ? candidates.find((n) => g.links.some((w) => w.from === n.id && w.to === active.id))
+          : !active && candidates.length === 1
+            ? candidates[0]
+            : undefined;
+    if (material) return surfaceStudio(undefined, { owner: group, node: material });
+    run('map-studio');
+  }
+  function networkMenu(at: Anchor) {
+    actionMenu(
+      at,
+      [
+        'Shared graph',
+        ...modes.map((m, i) => command(m, modeIcons[i], () => setLens(m), lens === m ? '✓' : '')),
+        'Network tools',
+        branch('Node Wrangler', 'WandSparkles', () => wrangle.menu(at), 'Shift W'),
+        branch('Groups…', 'Group', () => board.groups(at), 'Ctrl J'),
+        branch('Custom nodes…', 'Component', () => custom.menu(at), 'Ctrl G'),
+        branch('Markers…', 'BookmarkPlus', () => board.markers(at), 'Shift M'),
+        branch('Annotations…', 'StickyNote', () => board.annotations(at), 'Shift N'),
+        command('Box select', 'SquareDashedMousePointer', () => setTool('Box')),
+        command('Material Studio', 'SwatchBook', openStudio),
+        command('Frame selection', 'Scan', () => focus(selected), 'Shift F', !selected.length),
+      ],
+      246
+    );
+  }
+  const tools = (
+    <NetworkToolbar
+      lens={lens}
+      setLens={setLens}
+      tool={tool}
+      cancel={() => setTool('Navigate')}
+      groups={board.groups}
+      custom={custom.menu}
+      markers={board.markers}
+      notes={board.annotations}
+      wrangle={wrangle.menu}
+      menu={networkMenu}
+      studio={lens === 'Material' ? openStudio : undefined}
+    />
+  );
+  function packageCreative() {
+    const inferred: CreativeKind = g.nodes.some((n) => n.kind === 'audioOut')
+      ? 'sound'
+      : g.nodes.some((n) => n.kind === 'geometryOut')
+        ? 'vector'
+        : 'photo';
+    const defaultId = root.pluginDependency?.id ?? `creative_${uid()}`;
+    modal(
+      'Package creative plugin',
+      <>
+        {help(
+          'Exports this graph as a validated .a0x. Only the supported sound, image and geometry node subset can be packaged. External references are rebound to a graph member when applied.'
+        )}
+        {field('Plugin name', 'name', root.name, 'text', { required: true, maxLength: 80, focus: true })}
+        {field('Plugin ID', 'id', defaultId, 'text', { required: true, maxLength: 64 })}
+        {field('Author', 'author', '', 'text', { maxLength: 80 })}
+        {field('Version', 'version', root.pluginDependency?.version ?? '0.1.0', 'text', {
+          required: true,
+          maxLength: 40,
+        })}
+        {field('Category', 'kind', inferred, [
+          ['sound', 'Sound'],
+          ['photo', 'Photo'],
+          ['vector', 'Vector'],
+        ])}
+        {field('Description', 'description', '', 'textarea', { maxLength: 400 })}
+        {field('Destination', 'destination', 'export', [
+          ['export', 'Export .a0x file'],
+          ['install', 'Install locally in Marketplace'],
+        ])}
+      </>,
+      {
+        icon: 'Blocks',
+        ok: 'Create package',
+        keepPlaying: true,
+        submit: (v) => {
+          try {
+            const graph: NodeGraph = {
+              version: 1,
+              nodes: g.nodes.map((n) => {
+                if (n.component || n.clipFx || n.slots || n.samples || n.pins || n.pipe)
+                  throw Error('This graph contains unsupported node data.');
+                return {
+                  id: n.id,
+                  kind: n.kind,
+                  x: n.x,
+                  y: n.y,
+                  values: {
+                    ...n.values,
+                    ...(n.kind === 'ref' || n.kind === 'layerPath' ? { layer: '' } : {}),
+                  },
+                  ...(n.label ? { label: n.label } : {}),
+                  ...(n.muted ? { muted: true } : {}),
+                  ...(n.collapsed ? { collapsed: true } : {}),
+                };
+              }),
+              links: g.links.map((w) => ({ ...w })),
+            };
+            const plugin = validateCreative({
+              alpha0Creative: 1,
+              id: v.id,
+              name: v.name,
+              author: v.author,
+              version: v.version,
+              description: v.description,
+              kind: v.kind,
+              graph,
+            });
+            if (v.destination === 'install') {
+              if (
+                !window.confirm(
+                  `Install ${plugin.name} ${plugin.version} locally? This validated graph uses built-in nodes only and runs no external code.`
+                )
+              )
+                return false;
+              void installCreative(plugin)
+                .then(() => say('Creative plugin installed. Find it under Presets → Installed plugins.'))
+                .catch((error: unknown) =>
+                  say(error instanceof Error ? error.message : 'Could not install plugin', 'CircleAlert')
+                );
+            } else {
+              download(
+                new Blob([JSON.stringify(plugin, null, 2)], { type: 'application/json' }),
+                safeName(plugin.name) + '.a0x'
+              );
+            }
+          } catch (e) {
+            say(e instanceof Error ? e.message : 'Unsupported graph', 'CircleAlert');
+            return false;
+          }
+        },
+      }
+    );
+  }
+  function more(el: HTMLElement) {
+    actionMenu(
+      el,
+      [
+        { name: 'Node graph guide', icon: 'CircleHelp', run: nodeGuide },
+        command('Node preferences…', 'Settings', () => run('node-preferences')),
+        branch('Network tools…', 'Waypoints', () => networkMenu(el)),
+        command('Custom node library…', 'BookOpenText', custom.library),
+        branch('Node Wrangler…', 'WandSparkles', () => wrangle.menu(el), 'Shift W'),
+        !!scope && command('Back to graph', 'ArrowLeft', () => dir.back(), 'Esc'),
+        { name: 'New Node Graph Layer', icon: 'Workflow', run: () => run('new-layer', 'nodes') },
+        !scope && {
+          name: 'Rename graph…',
+          icon: 'Pencil',
+          run: () => {
+            run('pick-layer', id);
+            run('rename');
+          },
+        },
+        !scope &&
+          isSmall() && {
+            name: 'Graph presets',
+            branch: true,
+            icon: 'Sparkles',
+            unavailable: group.lock,
+            run: () => presetMenu(el, onRecipe, installedPlugins, onCreative),
+          },
+        innerWidth <= 365 && {
+          name: root.nodeGraph.disabled ? 'Enable graph' : 'Bypass graph',
+          icon: 'Power',
+          run: () => run('node-bypass', root.id),
+        },
+        { name: 'Fit all nodes', icon: 'Scan', shortcut: 'F', run: () => fitAll() },
+        !scope && {
+          name: 'Restore baked channels…',
+          icon: 'RotateCcw',
+          unavailable: !bakedChannels(sc, group).length,
+          run: () => restoreBakes(id),
+        },
+        'Graph files',
+        !scope && { name: 'Package creative plugin…', icon: 'Blocks', run: packageCreative },
+        !scope && {
+          name: 'Import node graph…',
+          icon: 'FileInput',
+          unavailable: group.lock,
+          run: () => file.current?.click(),
+        },
+        scope
+          ? command('Export custom node', 'FileOutput', () => exportType(scope))
+          : { name: 'Export node graph', icon: 'FileOutput', run: () => saveNodes(group) },
+        !scope && {
+          name: 'Clear nodes…',
+          icon: 'Trash2',
+          unavailable: group.lock || !nodes.length,
+          run: () =>
+            confirmDialog(
+              'Clear graph',
+              'Remove all nodes and connections? Your timeline layers will stay in this group.',
+              'Clear nodes',
+              () => replace(blankGraph())
+            ),
+        },
+      ],
+      235
+    );
+  }
+  function context(e: MouseEvent, n: GraphNode) {
+    e.preventDefault();
+    e.stopPropagation();
+    const items = selection.includes(n.id) ? selected : [n];
+    single(items.map((item) => item.id));
+    const at = { x: e.clientX, y: e.clientY };
+    if (slots && isBoundary(n)) {
+      const side = boundarySide(n);
+      actionMenu(at, [
+        nodeName(n),
+        command('Edit slots', 'SlidersHorizontal', () => slots.inspect(side)),
+        command('Group properties', 'Component', groupProperties),
+        command('Focus this node', 'Focus', () => focusNode(n)),
+        command('Preview socket', 'Eye', () => wrangle.preview(n)),
+      ]);
+      return;
+    }
+    actionMenu(
+      at,
+      [
+        nodeName(n),
+        ...custom.actions(n),
+        command('Preview socket', 'Eye', () => wrangle.preview(n)),
+        branch('Node Wrangler…', 'WandSparkles', () => wranglerFor(items).menu(at), 'Shift W'),
+        command('Group in frame…', 'Group', () => board.group(items), 'Ctrl J', group.lock),
+        command('Create custom node', 'Component', () => custom.create(items), 'Ctrl G', group.lock),
+        command('Annotate…', 'StickyNote', () => board.note(undefined, undefined, n), '', group.lock),
+        branch('Assign mode…', 'Waypoints', () => assign(at, items), '', group.lock),
+        {
+          name: 'Node Properties',
+          icon: 'SlidersHorizontal',
+          shortcut: 'N',
+          run: () => {
+            single([n.id]);
+            toggleProperties(true);
+          },
+        },
+        { name: n.muted ? 'Enable' : 'Mute', icon: 'Power', run: () => muteNodes(items) },
+        {
+          name: 'Rename…',
+          icon: 'Pencil',
+          run: () =>
+            inputDialog('Rename node', 'Label', n.label || specFor(n).title, (v) =>
+              edit((next) => {
+                const t = next.nodes.find((t) => t.id === n.id);
+                if (t) t.label = v.trim().slice(0, 60);
+              }, false)
+            ),
+        },
+        {
+          name: 'Duplicate',
+          icon: 'CopyPlus',
+          shortcut: 'Ctrl D',
+          run: () => paste(cloneSubgraph(items, g, 0)),
+        },
+        { name: 'Copy', icon: 'Copy', shortcut: 'Ctrl C', run: () => copyNodes(items) },
+        {
+          name: 'Disconnect',
+          icon: 'Unplug',
+          run: () =>
+            edit((graph) => {
+              graph.links = graph.links.filter(
+                (l) => !items.some((node) => node.id === l.from || node.id === l.to)
+              );
+            }),
+        },
+        !scope &&
+          ['set', 'setPath', 'set3D', 'writeBone'].includes(n.kind) && {
+            name: 'Bake to keyframes…',
+            icon: 'DiamondPlus',
+            run: () => showBake(id, n.id),
+          },
+        { name: 'Delete', icon: 'Trash2', shortcut: 'Del', run: () => remove(items.map((n) => n.id)) },
+      ],
+      244
+    );
+  }
+  function startMove(e: PointerEvent, n: GraphNode, frame?: string[]) {
+    if (e.button !== 0 || (e.target instanceof Element && e.target.closest('button')) || group.lock) return;
+    e.stopPropagation();
+    e.preventDefault();
+    canvas.current?.focus({ preventScroll: true });
+    const ids = frame
+      ? e.shiftKey
+        ? [...new Set([...selection, ...frame])]
+        : frame
+      : selection.includes(n.id)
+        ? selection
+        : e.shiftKey
+          ? [...selection, n.id]
+          : [n.id];
+    single(ids);
+    const offset = (dx: number, dy: number, snap: boolean) => {
+      const grid = snap ? 20 : 1;
+      return { x: Math.round(dx / view.zoom / grid) * grid, y: Math.round(dy / view.zoom / grid) * grid };
+    };
+    const start = { x: e.clientX, y: e.clientY };
+    gesture(
+      e.nativeEvent,
+      (dx, dy, ev) => {
+        setFocused(undefined);
+        setMove({ ids, delta: offset(dx, dy, !!settings().nodeSnap || ev.ctrlKey) });
+      },
+      (did, ev) => {
+        setMove(undefined);
+        if (did && ev.type !== 'pointercancel') {
+          const delta = offset(
+            ev.clientX - start.x,
+            ev.clientY - start.y,
+            !!settings().nodeSnap || ev.ctrlKey
+          );
+          edit((next) => {
+            for (const item of next.nodes)
+              if (ids.includes(item.id)) {
+                // A displayed card may be below its saved coordinate to leave
+                // room for a paint tab. Drag from the position the user sees.
+                const from = byId.get(item.id) ?? item;
+                shiftNotes(next, item.id, delta.x, delta.y);
+                item.x = from.x + delta.x;
+                item.y = from.y + delta.y;
+              }
+          }, false);
+        } else if (!frame && e.shiftKey && selection.includes(n.id))
+          single(selection.filter((i) => i !== n.id));
+      }
+    );
+  }
+  function finish(a: Socket, b: Socket) {
+    setDrag(undefined);
+    if (group.lock) return;
+    if (a.side === b.side) {
+      say('Connect an output to an input', 'Info');
+      return;
+    }
+    const [from, to] = a.side === 'out' ? [a, b] : [b, a];
+    if (!from.port || !to.port) {
+      if (!slots || (!from.port && !to.port))
+        return say('Choose an existing socket for one end of the wire', 'Info');
+      if (!from.port && byId.get(from.id)?.kind === 'groupInput')
+        return slots.expose('inputs', to.id, to.port);
+      if (!to.port && byId.get(to.id)?.kind === 'groupOutput')
+        return slots.expose('outputs', from.id, from.port);
+      return;
+    }
+    const link = { from: from.id, output: from.port, to: to.id, input: to.port };
+    const error = connectionIssue(g, link);
+    if (error) {
+      say(error, 'CircleAlert');
+      return;
+    }
+    if (g.links.some((l) => sameWire(l, link))) return;
+    edit((next) => connect(next, link));
+    if (byId.get(to.id)?.kind === 'pbrSurface') {
+      const page = finishPages.find((q) => q.keys.includes(to.port));
+      if (page) setPages((prev) => new Map(prev).set(to.id, page.name));
+    }
+    single([to.id]);
+  }
+  function socketDown(e: PointerEvent, socket: Socket) {
+    if (e.button !== 0 || group.lock) return;
+    e.stopPropagation();
+    e.preventDefault();
+    closePop();
+    canvas.current?.focus({ preventScroll: true });
+    if (drag) {
+      if (
+        drag.socket.id === socket.id &&
+        drag.socket.port === socket.port &&
+        drag.socket.side === socket.side
+      )
+        setDrag(undefined);
+      else finish(drag.socket, socket);
+      return;
+    }
+    const src = byId.get(socket.id)!;
+    const type = socket.port ? findPort(src, socket)?.type : undefined;
+    const occupied =
+      socket.side === 'in' && g.links.some((l) => l.to === socket.id && l.input === socket.port);
+    if (e.altKey) {
+      disconnect(socket);
+      return;
+    }
+    pick(undefined);
+    const origin = point(e.clientX, e.clientY);
+    gesture(
+      e.nativeEvent,
+      (_, __, ev) => setDrag({ socket, type, end: point(ev.clientX, ev.clientY) }),
+      (did, ev) => {
+        if (ev.type === 'pointercancel') {
+          setDrag(undefined);
+          return;
+        }
+        if (!did) {
+          if (occupied) disconnect(socket);
+          else setDrag({ socket, type, end: origin });
+          return;
+        }
+        setDrag(undefined);
+        const target = document.elementFromPoint(ev.clientX, ev.clientY);
+        const el =
+          target?.closest<HTMLElement>('[data-socket]') ??
+          target?.closest('[data-slot-drop]')?.querySelector<HTMLElement>('[data-slot-new]');
+        if (el)
+          finish(socket, {
+            id: el.dataset.id!,
+            port: el.dataset.port!,
+            side: el.dataset.socket === 'in' ? 'in' : 'out',
+          });
+        else if (occupied) disconnect(socket);
+        else if (socket.port && canvas.current?.contains(target))
+          addMenu({ x: ev.clientX, y: ev.clientY }, point(ev.clientX, ev.clientY), socket);
+      },
+      'crosshair',
+      2,
+      () => setDrag(undefined),
+      true
+    );
+  }
+  function pan(e: PointerEvent, finish: (moved: boolean) => void, cancel: () => void) {
+    const automatic = autoFit.current;
+    gesture(
+      e.nativeEvent,
+      (dx, dy) => {
+        autoFit.current = false;
+        setFocused(undefined);
+        setView({ ...view, x: view.x + dx, y: view.y + dy });
+      },
+      finish,
+      'grabbing',
+      3,
+      () => {
+        autoFit.current = automatic;
+        setFocused(focused);
+        setView(view);
+        cancel();
+      },
+      true
+    );
+  }
+  // Keyboard sequences must see the latest selection even between paints.
+  useLayoutEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        embedded &&
+        (!canvas.current?.closest('[data-front=true]') ||
+          canvas.current.closest('[data-cinema]') ||
+          document.querySelector('[data-layout-manager]') ||
+          document.querySelector('[data-dock-menu][aria-expanded=true]'))
+      )
+        return;
+      if (
+        embedded &&
+        e.target instanceof Element &&
+        e.target.closest('[data-automation],[data-envelope-row], [data-edit-scroll]')
+      )
+        return;
+      if (
+        overlays().dialog ||
+        document.querySelector('[data-drawing-inspector] dialog[open]') ||
+        (dragging && e.key === 'Escape') ||
+        overlays().menu ||
+        (e.target instanceof Element && e.target.closest('[data-material-studio],[data-viewport-divider]')) ||
+        inField(e.target) ||
+        e.defaultPrevented ||
+        !canvas.current?.clientWidth
+      )
+        return;
+      const k = e.key.toLowerCase(),
+        mod = e.ctrlKey || e.metaKey;
+      // A live drawing gesture owns the overlapping shortcuts. The graph
+      // keeps its own bindings when the pointer is working inside it.
+      if (
+        isInk(editor().ui.tool) &&
+        !document.querySelector('#node-editor:hover') &&
+        !mod &&
+        ['n', 'm', '-', '+', '~', 'escape', 'backspace', 'delete'].includes(k)
+      )
+        return;
+      let action: (() => void) | undefined;
+      if (picking && ['escape', 'delete', 'backspace'].includes(k)) return;
+      const canvasBox = canvas.current!.getBoundingClientRect();
+      const useTools = !isInk(editor().ui.tool) || !!document.querySelector('#node-editor:hover');
+      const shortcut =
+        useTools &&
+        wrangle.shortcut(e, { x: canvasBox.left + canvasBox.width * 0.5 - 125, y: canvasBox.top + 16 });
+      if (k === 'escape' && tool !== 'Navigate') action = () => setTool('Navigate');
+      else if (k === 'escape' && watch) action = () => setWatch(undefined);
+      else if (k === 'escape' && drag) action = () => setDrag(undefined);
+      else if (k === 'escape' && properties && innerWidth < 1000) action = () => toggleProperties(false);
+      else if (k === 'escape' && scope) action = () => dir.back();
+      else if (k === 'enter' && selected.length === 1 && selected[0].component && e.target === canvas.current)
+        action = () => dir.enter(selected[0]);
+      else if (useTools && mod && k === 'g') action = () => custom.create();
+      else if (useTools && mod && k === 'j') action = e.altKey ? () => board.ungroup() : () => board.group();
+      else if (!mod && e.shiftKey && k === 'm') action = () => board.marker();
+      else if (!mod && e.shiftKey && k === 'n') action = () => board.note();
+      else if (useTools && !mod && !e.shiftKey && !e.altKey && k === 'd')
+        action = () => setTool(tool === 'Draw' ? 'Navigate' : 'Draw');
+      else if (!mod && e.shiftKey && k === 'f' && selected.length) action = () => focus(selected);
+      else if (shortcut) action = shortcut;
+      else if (k === 'n' && !mod && !e.altKey && !e.shiftKey) action = () => toggleProperties();
+      else if (k === 'escape' && (selection.length || wire)) action = () => single();
+      else if (k === 'a' && e.shiftKey && !mod)
+        action = () => {
+          const r = canvas.current!.getBoundingClientRect();
+          addMenu({ x: Math.max(8, r.left + r.width / 2 - 190), y: Math.max(8, r.top - 32) });
+        };
+      else if (k === 'delete' || k === 'backspace')
+        action = () => {
+          if (wire) disconnect(address(wire, 'in'));
+          else remove(selection);
+        };
+      else if (k === 'a' && mod) action = () => single(nodes.filter((n) => !isBoundary(n)).map((n) => n.id));
+      else if (k === 'd' && (mod || e.shiftKey)) action = () => paste(cloneSubgraph(selected, g, 0));
+      else if (k === 'c' && mod) action = () => copyNodes(selected);
+      else if (k === 'x' && mod)
+        action = () => {
+          copyNodes(selected);
+          remove(selection);
+        };
+      else if (k === 'v' && mod) action = () => paste(editor().nodeClipboard);
+      else if (!mod && k === 'm' && selected.length) action = () => muteNodes(selected);
+      else if (!mod && (k === 'f' || (k === 'z' && e.shiftKey))) action = () => fitAll();
+      else if (!mod && (k === '=' || k === '+' || k === '-')) action = () => zoom(k === '-' ? -1 : 1);
+      if (!action) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) action();
+    }
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  });
+  function onDrop(e: React.DragEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    setDropping(false);
+    const at = point(e.clientX, e.clientY),
+      layerId = e.dataTransfer.getData('kinetic/member'),
+      asset = e.dataTransfer.getData('kinetic/asset');
+    const position = { x: at.x - WIDTH / 2, y: at.y - 68 };
+    if (group.lock) return say('Unlock this graph first', 'Lock');
+    if (e.dataTransfer.files.length === 1 && /\.knodes\.json$/i.test(e.dataTransfer.files[0].name))
+      void custom.drop(e.dataTransfer.files[0]);
+    else if (e.dataTransfer.files.length === 1 && /\.nodes\.json$/i.test(e.dataTransfer.files[0].name))
+      void load(e.dataTransfer.files[0]);
+    else if (layerId && list.some((l) => l.id === layerId)) add('ref', at, layerId);
+    else if (asset) useAsset(id, asset, undefined, position);
+    else if (e.dataTransfer.files.length)
+      void importNodeMedia(id, Array.from(e.dataTransfer.files), undefined, position);
+  }
+  const draftStart = drag && byId.get(drag.socket.id);
+  const origin = draftStart && drag && portAt(draftStart, drag.socket, pages);
+  const gridSpacing = 21 * view.zoom * (view.zoom < 0.3 ? 4 : view.zoom < 0.6 ? 2 : 1);
+  const hint =
+    gestures.hint ??
+    (drag
+      ? 'Choose a socket · Esc cancels'
+      : wire
+        ? 'Delete to disconnect'
+        : selection.length > 1
+          ? `${selection.length} selected`
+          : undefined);
+  const inspectorUI =
+    properties || bar.embed?.inspector ? (
+      <NodeProperties
+        prefix={dir.prefix}
+        group={group}
+        members={list}
+        graph={result}
+        selected={selected}
+        tools={slots}
+        custom={
+          selected.length === 1 && selected[0].component ? (
+            <CustomControls n={selected[0]} dir={dir} custom={custom} />
+          ) : null
+        }
+        multi={
+          selected.length > 1 ? (
+            <div className={s.multiple}>
+              <button type="button" disabled={group.lock} onClick={() => board.group()}>
+                <Icon name="Group" size={13} />
+                Frame
+              </button>
+              <button type="button" disabled={group.lock} onClick={() => custom.create()}>
+                <Icon name="Component" size={13} />
+                Create custom node
+              </button>
+            </div>
+          ) : null
+        }
+        picking={!!picked}
+        onPins={togglePins}
+        onRoute={(n, p, target) =>
+          add(
+            p.type === 'rig' ? 'rigOut2' : p.type === 'geometry' ? 'geometryOut' : 'imageOut',
+            { x: n.x + WIDTH * 1.5 + 72, y: n.y + 100 },
+            target,
+            { id: n.id, port: p.id, side: 'out' },
+            p.type
+          )
+        }
+        onRender={(n) =>
+          add('render3D', undefined, undefined, { id: n.id, port: 'space', side: 'out' }, 'space')
+        }
+        onClose={() => (bar.embed ? bar.embed.close() : setProperties(false))}
+        onChoose={(n) => single([n.id])}
+        onZoom={(n) => {
+          if (innerWidth < 1000) setProperties(false);
+          focusNode(byId.get(n.id) ?? n);
+        }}
+        onLink={finish}
+        onDisconnect={disconnect}
+        onInsert={(el, socket) => addMenu(el, undefined, socket)}
+        onMember={(member, to) => {
+          add('ref', undefined, member, to, 'layer');
+          single([to.id]);
+        }}
+        onQuickValue={(n) =>
+          add('value', undefined, undefined, { id: n.id, port: 'value', side: 'in' }, 'value')
+        }
+        onPage={(page) => {
+          if (selected.length === 1) setPages((prev) => new Map(prev).set(selected[0].id, page));
+        }}
+      />
+    ) : null;
+  return (
+    <>
+      {bar.embed ? (
+        <div className={s.inEdit} data-graph-controls="">
+          <button
+            type="button"
+            data-switch-menu=""
+            data-node-add
+            {...tip('Add node|Shift A')}
+            disabled={group.lock}
+            onClick={(e) => addMenu(e.currentTarget)}
+          >
+            <Icon name="Plus" size={14} />
+            Add node
+          </button>
+          <button
+            type="button"
+            {...tip('Graph members')}
+            onClick={() => setPanel(!panel)}
+            aria-pressed={panel}
+          >
+            <Icon name="Layers" size={14} />
+          </button>
+          <button type="button" {...tip('Node inspector|N')} onClick={() => bar.embed?.open()}>
+            <Icon name="SlidersHorizontal" size={14} />
+          </button>
+          <Btn
+            act="node-bypass"
+            label={root.nodeGraph.disabled ? 'Enable graph' : 'Bypass graph'}
+            icon="Power"
+            size={14}
+            active={!root.nodeGraph.disabled}
+            value={root.id}
+            disabled={group.lock}
+          />
+          <button
+            type="button"
+            data-switch-menu=""
+            {...tip('Graph commands')}
+            onClick={(e) => more(e.currentTarget)}
+          >
+            <Icon name="Ellipsis" size={16} />
+          </button>
+          {tools}
+          <small>{hint ?? g.nodes.length + ' nodes · ' + g.links.length + ' wires'}</small>
+          <button type="button" {...tip('Zoom graph out')} onClick={() => zoom(-1)}>
+            <Icon name="Minus" size={13} />
+          </button>
+          <button type="button" {...tip('Fit effect graph|F')} onClick={() => fitAll()}>
+            <Icon name="Scan" size={13} />
+            {Math.round(view.zoom * 100)}%
+          </button>
+          <button type="button" {...tip('Zoom graph in')} onClick={() => zoom(1)}>
+            <Icon name="Plus" size={13} />
+          </button>
+        </div>
+      ) : (
+        <NodeBar
+          {...bar}
+          tools={tools}
+          inside={!!scope}
+          group={root}
+          panel={panel}
+          onPanel={() => {
+            setPanel(!panel);
+            if (!panel && isSmall()) setProperties(false);
+          }}
+          properties={properties}
+          onProperties={() => toggleProperties()}
+          add={(el) => addMenu(el)}
+          more={more}
+          onRecipe={onRecipe}
+          installedPlugins={installedPlugins}
+          onPlugin={onCreative}
+          onBake={() => showBake(id, selected.length === 1 ? selected[0].id : undefined)}
+        />
+      )}
+      <Trail dir={dir} properties={groupProperties} />
+      <div id="node-editor" className={s.workspace} data-owner={id} data-mode={lens}>
+        {panel && (
+          <NodeDock id="members">
+            <MemberPanel
+              group={root}
+              sc={sc}
+              list={list}
+              onSelect={(l) => {
+                if (!embedded) run('pick-layer', l.id);
+                single(nodes.filter((n) => n.values.layer === l.id).map((n) => n.id));
+              }}
+              onClose={() => setPanel(false)}
+              addRef={(l: Layer) => add('ref', undefined, l.id)}
+            />
+          </NodeDock>
+        )}
+        {panel && <div className={s.shade} onClick={() => setPanel(false)} />}
+        {!scope &&
+          root.pluginDependency &&
+          (() => {
+            const plugin = installedPlugins.find(
+              (p) => p.id === root.pluginDependency!.id && p.version === root.pluginDependency!.version
+            );
+            if (!plugin || (!plugin.controls?.length && !plugin.panel)) return null;
+            return (
+              <aside className={s.pluginControls} aria-label="Plugin controls">
+                <strong>{plugin.name}</strong>
+                {plugin.panel &&
+                  (() => {
+                    const bound = plugin.bindings ?? [];
+                    const values: Record<string, boolean> = {};
+                    const disabled = new Set<string>();
+                    for (const binding of bound) {
+                      const node = root.nodeGraph.nodes.find((n) => n.id === binding.node);
+                      const input = node && specFor(node).inputs.find((p) => p.id === binding.input);
+                      if (
+                        !node ||
+                        !input ||
+                        root.lock ||
+                        root.nodeGraph.links.some((l) => l.to === binding.node && l.input === binding.input)
+                      )
+                        disabled.add(binding.toggle);
+                      if (node && input && !(binding.toggle in values))
+                        values[binding.toggle] =
+                          (node.values[binding.input] ?? input.initial ?? binding.off) === binding.on;
+                    }
+                    const numeric = plugin.numberBindings ?? [];
+                    const numbers: Record<string, number> = {};
+                    for (const binding of numeric) {
+                      const node = root.nodeGraph.nodes.find((n) => n.id === binding.node);
+                      const input = node && specFor(node).inputs.find((p) => p.id === binding.input);
+                      if (
+                        !node ||
+                        !input ||
+                        root.lock ||
+                        root.nodeGraph.links.some((l) => l.to === binding.node && l.input === binding.input)
+                      )
+                        disabled.add(binding.slider);
+                      const value = node?.values[binding.input] ?? input?.initial;
+                      if (typeof value === 'number' && !(binding.slider in numbers))
+                        numbers[binding.slider] = value;
+                    }
+                    return (
+                      <PluginPanel
+                        plugin={plugin.panel!}
+                        numbers={numbers}
+                        onNumberFinish={() => pluginEdit.current.finish()}
+                        onNumberCancel={() => pluginEdit.current.cancel()}
+                        onNumber={(id, value) =>
+                          pluginEdit.current.preview(() =>
+                            graphEdit(root.id, (g) => {
+                              for (const binding of numeric)
+                                if (
+                                  binding.slider === id &&
+                                  !g.links.some((l) => l.to === binding.node && l.input === binding.input)
+                                ) {
+                                  const target = g.nodes.find((n) => n.id === binding.node);
+                                  if (target) target.values[binding.input] = value;
+                                }
+                            })
+                          )
+                        }
+                        closeOnAction={false}
+                        controlled={values}
+                        disabledToggles={disabled}
+                        onToggle={(id, value) =>
+                          graphEdit(root.id, (g) => {
+                            for (const binding of bound)
+                              if (
+                                binding.toggle === id &&
+                                !g.links.some((l) => l.to === binding.node && l.input === binding.input)
+                              ) {
+                                const target = g.nodes.find((n) => n.id === binding.node);
+                                if (target) target.values[binding.input] = value ? binding.on : binding.off;
+                              }
+                          })
+                        }
+                      />
+                    );
+                  })()}
+                {plugin.controls?.map((control) => {
+                  const target = root.nodeGraph.nodes.find((n) => n.id === control.node);
+                  const input = target && specFor(target).inputs.find((p) => p.id === control.input);
+                  if (!target || !input) return null;
+                  const connected = root.nodeGraph.links.some(
+                    (l) => l.to === target.id && l.input === input.id
+                  );
+                  return (
+                    <label key={control.node + ':' + control.input}>
+                      {control.label}
+                      <input
+                        type="number"
+                        aria-label={`Plugin control ${control.label}`}
+                        value={
+                          typeof target.values[input.id] === 'number'
+                            ? target.values[input.id]
+                            : typeof input.initial === 'number'
+                              ? input.initial
+                              : 0
+                        }
+                        disabled={connected || !!root.lock}
+                        title={connected ? 'Input is connected in the graph' : ''}
+                        onBlur={() => pluginEdit.current.finish()}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            e.preventDefault();
+                            pluginEdit.current.cancel();
+                          } else if (e.key === 'Enter') pluginEdit.current.finish();
+                        }}
+                        onChange={(e) => {
+                          const value = e.target.valueAsNumber;
+                          if (!Number.isFinite(value)) return;
+                          pluginEdit.current.preview(() =>
+                            graphEdit(root.id, (g) => {
+                              const node = g.nodes.find((n) => n.id === control.node);
+                              if (node) node.values[control.input] = value;
+                            })
+                          );
+                        }}
+                      />
+                    </label>
+                  );
+                })}
+              </aside>
+            );
+          })()}
+        {root.pluginDependency &&
+          !installedPlugins.some(
+            (p) => p.id === root.pluginDependency!.id && p.version === root.pluginDependency!.version
+          ) && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 10,
+                left: 10,
+                zIndex: 7,
+                padding: '8px 12px',
+                background: 'var(--dock)',
+                border: '1px solid var(--accent-edge)',
+                borderRadius: 5,
+                color: 'var(--text)',
+              }}
+              role="alert"
+            >
+              Missing plugin: {root.pluginDependency.id} · {root.pluginDependency.version}. Install it in
+              Marketplace to enable this graph.
+            </div>
+          )}
+        <div
+          id="node-canvas"
+          className={cx(s.canvas, dropping && s.dropping, tool !== 'Navigate' && s.using)}
+          data-board-tool={tool}
+          data-select-button={gestures.buttons.select}
+          aria-description={`${gestures.buttons.select}-drag on the grid to select nodes. ${gestures.buttons.pan}-drag or middle-drag to pan.`}
+          onContextMenuCapture={gestures.context}
+          onPointerDownCapture={gestures.start}
+          tabIndex={0}
+          ref={canvas}
+          aria-label="Node canvas"
+          style={{
+            backgroundSize: `${gridSpacing}px ${gridSpacing}px`,
+            backgroundPosition: `${view.x}px ${view.y}px`,
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            addMenu({ x: e.clientX, y: e.clientY }, point(e.clientX, e.clientY));
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setDropping(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+          }}
+          onDrop={onDrop}
+          onPointerMove={(e) => {
+            if (drag && !e.buttons) setDrag({ ...drag, end: point(e.clientX, e.clientY) });
+          }}
+        >
+          {!nodes.length && (
+            <div className={s.zero}>
+              <Icon name="Workflow" size={26} />
+              <strong>Build a node graph</strong>
+              <button type="button" className="button" onClick={(e) => addMenu(e.currentTarget)}>
+                <Icon name="Plus" /> Add Node <kbd>Shift A</kbd>
+              </button>
+            </div>
+          )}
+          <div
+            className={cx(s.world, overview && s.overview)}
+            style={styleVars({
+              '--scale': view.zoom,
+              transform: `translate(${view.x}px,${view.y}px) scale(${view.zoom})`,
+            })}
+          >
+            <Frames data={frames} board={board} select={single} selection={selection} move={startMove} />
+            <svg className={s.wires} width="1" height="1">
+              {g.links.map((l) => {
+                const a = byId.get(l.from),
+                  b = byId.get(l.to);
+                if (!a || !b) return null;
+                const out = address(l, 'out'),
+                  input = address(l, 'in');
+                const start = frames.folded.get(l.from),
+                  end = frames.folded.get(l.to);
+                if (start && start === end) return null;
+                const inlet = end
+                  ? { x: end.x, y: end.y + end.height / 2, parked: false }
+                  : portAt(b, input, pages);
+                const d = cable(
+                  start ? { x: start.x + start.width, y: start.y + start.height / 2 } : portAt(a, out, pages),
+                  inlet
+                );
+                const color = portColors[findPort(a, out).type];
+                return (
+                  <g
+                    key={l.to + ':' + l.input}
+                    data-wire={l.to + ':' + l.input}
+                    data-parked={inlet.parked || undefined}
+                    className={cx(
+                      s.link,
+                      sameWire(l, wire) && s.picked,
+                      (a.muted || b.muted || (!relevant(a) && !relevant(b))) && s.faded
+                    )}
+                    style={styleVars({ '--color': color })}
+                    onPointerDown={(e) => {
+                      if (e.button !== 0) return;
+                      e.stopPropagation();
+                      e.preventDefault();
+                      canvas.current?.focus({ preventScroll: true });
+                      single();
+                      pick(l);
+                    }}
+                    onDoubleClick={() => disconnect(input)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      disconnect(input);
+                    }}
+                  >
+                    {(hasPaint(b) || isDrawing(b.kind) || b.kind === 'pbrSurface') && (
+                      <title>{`${b.label || specFor(b).title} · ${findPort(b, input).title}${inlet.parked ? ' (inactive in this style)' : ''}`}</title>
+                    )}
+                    <path d={d} stroke="#111319" strokeWidth={5} />
+                    <path className={s.cable} d={d} />
+                    <path d={d} className={s.hit} />
+                  </g>
+                );
+              })}
+              {origin && drag && (
+                <path
+                  d={drag.socket.side === 'out' ? cable(origin, drag.end) : cable(drag.end, origin)}
+                  stroke={drag.type ? portColors[drag.type] : '#bdc5d7'}
+                  strokeWidth={2.8}
+                  strokeDasharray="5 3"
+                />
+              )}
+            </svg>
+            {visibleNodes
+              .filter((n) => !frames.folded.has(n.id))
+              .map((n) => (
+                <NodeCard
+                  key={n.id}
+                  n={n}
+                  group={group}
+                  selected={selection.includes(n.id)}
+                  dim={!relevant(n)}
+                  onEnter={() => dir.enter(n)}
+                  graph={result}
+                  members={list}
+                  active={drag}
+                  tools={slots}
+                  onSelect={(e, n) => {
+                    if (e.button !== 0 || swallowed) return;
+                    e.stopPropagation();
+                    single(e.shiftKey ? [...new Set([...selection, n.id])] : [n.id]);
+                  }}
+                  pages={pages}
+                  onPage={(page) => setPages((prev) => new Map(prev).set(n.id, page))}
+                  overview={overview}
+                  onPreview={() => {
+                    single([n.id]);
+                    toggleProperties(true);
+                    requestAnimationFrame(() =>
+                      document.querySelector('[data-drawing-inspector]')?.parentElement?.scrollTo(0, 0)
+                    );
+                  }}
+                  onZoomTo={focusNode}
+                  onMove={startMove}
+                  onMenu={context}
+                  onSocket={socketDown}
+                  picking={picking === n.id}
+                  onPins={togglePins}
+                  onDisconnect={disconnect}
+                  onRemove={(n) => remove([n.id])}
+                  onQuickValue={(n) =>
+                    add(
+                      'value',
+                      { x: n.x - WIDTH * 0.5 - 80, y: n.y + 115 },
+                      undefined,
+                      { id: n.id, port: 'value', side: 'in' },
+                      'value'
+                    )
+                  }
+                />
+              ))}
+            <Notes
+              g={g}
+              board={board}
+              locked={!!group.lock}
+              edit={edit}
+              view={view}
+              moving={move}
+              draw={tool === 'Draw'}
+              folded={frames.folded}
+            />
+            {gestures.overlay}
+          </div>
+          <Markers
+            g={g}
+            locked={!!group.lock}
+            view={view}
+            edit={edit}
+            board={board}
+            size={size}
+            jump={jump}
+          />
+          {watching && watch && (
+            <SignalProof
+              group={root}
+              key={watching.id}
+              n={watching}
+              result={result}
+              index={watch.index}
+              pick={(index) => setWatch({ ...watch, index })}
+              close={() => setWatch(undefined)}
+            />
+          )}
+          {pageButtons()}
+          {group.lock || root.nodeGraph.disabled || group.hidden || !isIn(group, frame) ? (
+            <div className={s.notice}>
+              <Icon name={group.lock ? 'Lock' : 'Power'} size={13} />
+              {group.lock
+                ? 'Graph locked'
+                : group.hidden
+                  ? 'Group hidden'
+                  : root.nodeGraph.disabled
+                    ? 'Graph bypassed'
+                    : 'Outside graph range'}
+            </div>
+          ) : (
+            overview &&
+            narrow &&
+            nodes.length > 0 && (
+              <div className={cx(s.notice, s.focusHint)}>
+                <Icon name="ZoomIn" size={13} />
+                Tap a node to zoom in
+              </div>
+            )
+          )}
+        </div>
+        {bar.embed
+          ? bar.embed.inspector && createPortal(inspectorUI, bar.embed.inspector)
+          : properties && scope && size.height > 0 && size.height < 228 && innerWidth < 1000
+            ? createPortal(
+                <div className={inspector.drawer} data-group-drawer="">
+                  <div className={inspector.shade} onClick={() => setProperties(false)} />
+                  {inspectorUI}
+                </div>,
+                document.getElementById('app') ?? document.body
+              )
+            : properties && (
+                <>
+                  <div className={inspector.shade} onClick={() => setProperties(false)} />
+                  <NodeDock id="sockets">{inspectorUI}</NodeDock>
+                </>
+              )}
+        {picked && surface && (
+          <ClothPins
+            key={picked.id}
+            n={picked}
+            mesh={surface}
+            group={group}
+            sc={sc}
+            frame={frame}
+            done={() => setPicking(undefined)}
+          />
+        )}
+        <input
+          type="file"
+          aria-label="Load graph file"
+          ref={file}
+          hidden
+          accept=".json"
+          onChange={(e) => {
+            const f = e.currentTarget.files?.[0];
+            e.currentTarget.value = '';
+            if (f) void load(f);
+          }}
+        />
+      </div>
+      {!embedded && (
+        <NodeFooter sc={sc} group={group} zoom={view.zoom} onFit={() => fitAll()} onZoom={zoom} hint={hint} />
+      )}
+    </>
+  );
+}

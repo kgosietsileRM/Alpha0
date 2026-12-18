@@ -1,0 +1,123 @@
+import { test, expect, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+const startUrl = process.env.KINETIC_URL || process.env.KINETIC_PORTABLE || '/';
+
+async function createFromWizard(page: Page, name: string, preset: RegExp) {
+  await page.getByRole('button', { name: 'New project', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'New project' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: preset }).click();
+  await dialog.getByRole('button', { name: 'Next', exact: true }).click();
+  await dialog.getByLabel('Project name', { exact: true }).fill(name);
+  await dialog.getByRole('button', { name: 'Create project', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('#studio')).toBeVisible();
+}
+
+test('Start screen: primary actions, profile and recent projects without the hero or workspace cards', async ({
+  page,
+}) => {
+  await page.goto(startUrl);
+  await expect(page.locator('h1')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'New project', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open project', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Continue / })).toHaveCount(0);
+  await expect(page.getByText(/Projects: \.a0|Templates: \.a0t/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Profile · / })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save current project as template' })).toBeVisible();
+
+  const workspaces = page.getByRole('navigation', { name: 'Workspaces' });
+  for (const name of [
+    /Animate, edit and compose/,
+    /Shape the story/,
+    /Your content library/,
+    /Build with nodes/,
+  ])
+    await expect(workspaces.getByRole('button', { name })).toBeVisible();
+
+  await expect(page.getByRole('heading', { name: 'Recent projects' })).toBeVisible();
+  await expect(page.getByText('No recent projects yet')).toBeVisible();
+});
+
+test('New project wizard validates details and creates the configured project', async ({ page }) => {
+  await page.goto(startUrl);
+  await page.getByRole('button', { name: 'New project', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'New project' });
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole('button', { name: /^Full HD/ }).click();
+  await dialog.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(dialog.getByLabel('Project name', { exact: true })).toHaveValue('Untitled');
+  await expect(dialog.getByLabel(/^Width/)).toHaveValue('1920');
+  await expect(dialog.getByLabel(/^Height/)).toHaveValue('1080');
+
+  await dialog.getByLabel('Project name', { exact: true }).fill('');
+  await dialog.getByRole('button', { name: 'Create project', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Enter a project name');
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByLabel('Project name', { exact: true }).fill('Wizard Piece');
+  await dialog.getByRole('button', { name: '30', exact: true }).click();
+  await dialog.getByLabel(/^Duration/).fill('2.5');
+  await expect(dialog.getByText('75 frames', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Create project', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('#studio')).toBeVisible();
+  await expect(page.getByLabel('Application mode')).toHaveValue('Artist');
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('[data-act=save]').first().click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.a0$/);
+  const saved = JSON.parse(await readFile((await download.path())!, 'utf8'));
+  expect(saved.project.name).toBe('Wizard Piece');
+  expect(saved.project.scenes.main).toMatchObject({ w: 1920, h: 1080, fps: 30, n: 75, start: 0 });
+  expect(saved.project.scenes.main.work).toEqual([0, 75]);
+});
+
+test('Recent projects persist across reloads, reopen, remove and clear', async ({ page }) => {
+  await page.goto(startUrl);
+  await createFromWizard(page, 'Morning Board', /^Full HD/);
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+
+  const morning = page.getByRole('button', { name: 'Open recent project Morning Board' });
+  await expect(morning).toBeVisible();
+  await expect(morning).toContainText('1920 × 1080');
+  await expect(page.getByText('No recent projects yet')).toHaveCount(0);
+
+  await createFromWizard(page, 'Night Cut', /^Widescreen/);
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Open recent project Night Cut' })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Open recent project Night Cut' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open recent project Morning Board' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Open recent project Morning Board' }).click();
+  await expect(page.locator('#studio')).toBeVisible();
+  await expect(page.getByLabel('Application mode')).toHaveValue('Artist');
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('[data-act=save]').first().click(),
+  ]);
+  const restored = JSON.parse(await readFile((await download.path())!, 'utf8'));
+  expect(restored.project.name).toBe('Morning Board');
+  expect(restored.project.scenes.main).toMatchObject({ w: 1920, h: 1080, fps: 24, n: 144 });
+
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove Night Cut from recent projects' }).click();
+  await expect(page.getByRole('button', { name: 'Open recent project Night Cut' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open recent project Morning Board' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Clear list', exact: true }).click();
+  const confirm = page.getByRole('dialog', { name: 'Clear recent projects' });
+  await confirm.getByRole('button', { name: 'Clear list', exact: true }).click();
+  await expect(page.getByText('No recent projects yet')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText('No recent projects yet')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Open recent project / })).toHaveCount(0);
+});

@@ -1,0 +1,206 @@
+import { settings } from '@/studio/settings';
+import { drawingSpec, isDrawing } from './draw/catalog';
+import { clamp } from '@/model/math';
+import { activePaintPort, hasPaint, propertyPages, type PageMap, type PropertyPage } from './appearance';
+import { isBoundary, specFor } from './catalog';
+import type { Control, GraphNode, NodeGraph, Port } from './types';
+
+export interface XY {
+  x: number;
+  y: number;
+}
+export interface View extends XY {
+  zoom: number;
+}
+export interface Socket {
+  id: string;
+  port: string;
+  side: 'in' | 'out';
+}
+export const WIDTH = 210,
+  HEADER = 31,
+  ROW = 27,
+  PAD = 6;
+type FieldRow =
+  | { part: 'field'; field: Control }
+  | { part: 'input' | 'output'; port: Port }
+  | { part: 'pages'; choices: PropertyPage[]; active: PropertyPage }
+  | { part: 'inherited' }
+  | { part: 'pins' }
+  | { part: 'action' };
+export const finishPages: PropertyPage[] = [
+  { name: 'Finish', keys: ['shading', 'color', 'roughness', 'metallic', 'opacity', 'radiance', 'glow'] },
+  { name: 'Maps', keys: ['base', 'alpha', 'normal', 'height', 'rough', 'metal', 'ao', 'emit'] },
+  {
+    name: 'Coat',
+    keys: ['coat', 'polish', 'sheen', 'ior', 'transmit', 'thickness', 'normalScale', 'bump', 'occlusion'],
+  },
+];
+export const junction = (n: GraphNode) => n.kind === 'relay' && !!n.collapsed;
+export const relayWidth = 42;
+export const cardWidth = (n: GraphNode) => (junction(n) ? relayWidth : WIDTH);
+export function cardRows(n: GraphNode, pages?: PageMap): FieldRow[] {
+  if (n.collapsed) return [];
+  const spec = specFor(n);
+  const inputs = spec.inputs.map((port) => ({ part: 'input' as const, port }));
+  const controls = spec.controls.map((field) => ({ part: 'field' as const, field }));
+  const outputs = spec.outputs.map((port) => ({ part: 'output' as const, port }));
+  if (isBoundary(n) || n.component) return [...inputs, ...outputs];
+  const drawing = drawingSpec(n.kind);
+  if (drawing || n.kind === 'pbrSurface') {
+    const choices = drawing?.pages ?? finishPages;
+    const active = choices.find((p) => p.name === pages?.get(n.id)) ?? choices[0];
+    const rows: FieldRow[] = choices.length > 1 ? [{ part: 'pages', choices, active }] : [];
+    for (const id of active.keys) {
+      const row = inputs.find((r) => r.port.id === id) ?? controls.find((r) => r.field.id === id);
+      if (row) rows.push(row);
+    }
+    return [...rows, ...outputs];
+  }
+  if (hasPaint(n)) {
+    const choices = propertyPages(n);
+    const active = choices.find((p) => p.name === pages?.get(n.id)) ?? choices[0];
+    const rows: FieldRow[] = [inputs[0], controls[0]];
+    if (active) {
+      rows.push({ part: 'pages', choices, active });
+      for (const id of active.keys) {
+        const row = inputs.find((r) => r.port.id === id) ?? controls.find((r) => r.field.id === id);
+        if (row) rows.push(row);
+      }
+    } else rows.push({ part: 'inherited' });
+    return [...rows, ...outputs];
+  }
+  const rows: FieldRow[] = [
+    ...inputs.filter((r) => r.port.type === 'layer'),
+    ...controls,
+    ...inputs.filter((r) => r.port.type !== 'layer'),
+    ...outputs,
+  ];
+  if (n.kind === 'cloth') rows.splice(2, 0, { part: 'pins' });
+  if (['data', 'media', 'file'].includes(n.kind)) rows.push({ part: 'action' });
+  return rows;
+}
+export const fieldPreview = (n: GraphNode) =>
+  ['imageMap', 'rampMap', 'monoMap', 'normalMap', 'packMap'].includes(n.kind) ||
+  n.kind === 'fluidOut' ||
+  n.kind === 'volumeOut' ||
+  n.kind === 'volumeSlice';
+export function cardHeight(n: GraphNode, pages?: PageMap) {
+  return n.collapsed
+    ? HEADER
+    : HEADER +
+        PAD * 2 +
+        (cardRows(n, pages).length +
+          (isBoundary(n) ? (n.slots?.length ? 1 : 2) : fieldPreview(n) || isDrawing(n.kind) ? 3 : 0)) *
+          ROW;
+}
+/** A live cable on another page docks at the page bar. An input that is
+ * bypassed by the current style docks at Style and is drawn as a dashed line. */
+export function portAt(n: GraphNode, s: Socket, pages?: PageMap) {
+  const side = s.side === 'out' ? 'output' : 'input';
+  const rows = cardRows(n, pages);
+  let index = rows.findIndex((row) => row.part === side && row.port.id === s.port);
+  if (isBoundary(n) && s.port === '') index = rows.length;
+  const parked = s.side === 'in' && !activePaintPort(n, s.port);
+  if (index === -1 && !n.collapsed && hasPaint(n)) index = parked ? 1 : 2;
+  if (index === -1 && !n.collapsed && (isDrawing(n.kind) || n.kind === 'pbrSurface')) index = 0;
+  return {
+    x: n.x + (s.side === 'out' ? cardWidth(n) : 0),
+    y: n.y + (n.collapsed ? HEADER / 2 : HEADER + PAD + ROW * (index + 0.5)),
+    parked,
+  };
+}
+export function cable(a: XY, b: XY) {
+  if (settings().cables === 'Straight') return `M ${a.x} ${a.y} L ${b.x} ${b.y}`;
+  if (a.x - b.x > 155 && b.y - a.y > 155) {
+    const y = a.y + (b.y - a.y) * 0.51;
+    return `M${a.x} ${a.y} C${a.x + 36} ${a.y},${a.x + 39} ${y},${a.x} ${y} H${b.x} C${b.x - 36} ${y},${b.x - 36} ${b.y},${b.x} ${b.y}`;
+  }
+  const d = clamp(Math.abs(b.x - a.x) * 0.5 + (a.x > b.x ? 60 : 0), 32, 230);
+  return `M ${a.x} ${a.y} C ${a.x + d} ${a.y}, ${b.x - d} ${b.y}, ${b.x} ${b.y}`;
+}
+export function fit(nodes: GraphNode[], width: number, height: number, exact = false, pages?: PageMap): View {
+  if (!nodes.length) return { x: width / 2 - WIDTH / 2, y: height / 2 - 80, zoom: 1 };
+  const x = Math.min(...nodes.map((n) => n.x)),
+    y = Math.min(...nodes.map((n) => n.y));
+  const w = Math.max(...nodes.map((n) => n.x + cardWidth(n))) - x,
+    h = Math.max(...nodes.map((n) => n.y + cardHeight(n, pages))) - y;
+  const padding = height < 205 ? 12 : height < 310 ? 26 : 36;
+  const zoom = clamp(
+    Math.min((width - (width < 570 ? 62 : 54)) / w, (height - padding) / h),
+    exact ? 0.08 : 0.35,
+    1.12
+  );
+  return {
+    zoom,
+    x: Math.round(width / 2 - (x + w / 2) * zoom),
+    y: Math.round(height / 2 - (y + h / 2) * zoom),
+  };
+}
+export function worldPoint(view: View, px: number, py: number) {
+  return { x: (px - view.x) / view.zoom, y: (py - view.y) / view.zoom };
+}
+export function placeNode(g: NodeGraph, n: GraphNode, at: XY, pages?: PageMap) {
+  const w = WIDTH + 54,
+    h = cardHeight(n, pages) + 28;
+  const candidates: XY[] = [];
+  for (let y = -5; y <= 5; y++)
+    for (let x = -5; x <= 5; x++)
+      candidates.push({ x: Math.round(at.x + x * w), y: Math.round(at.y + y * h) });
+  const score = (p: XY) => Math.hypot(p.x - at.x, (p.y - at.y) * 1.25) + (p.x < at.x ? 4 : 0);
+  const free = candidates
+    .sort((a, b) => score(a) - score(b))
+    .find(
+      (p) =>
+        !g.nodes.some(
+          (o) => Math.abs(o.x - p.x) < WIDTH + 23 && o.y < p.y + h && o.y + cardHeight(o, pages) + 25 > p.y
+        )
+    );
+  Object.assign(n, free ?? at);
+}
+
+/** A legacy card or an As is output may have been placed above another
+ * node before it had extra paint rows. Open room down that column in the
+ * view only. Deliberate overlaps (including duplicated nodes) stay in place. */
+export function spacePaintCards(nodes: GraphNode[], pages?: PageMap) {
+  const grows = (n: GraphNode) =>
+    hasPaint(n) ||
+    isDrawing(n.kind) ||
+    n.kind === 'pbrSurface' ||
+    specFor(n).inputs.some((p) => p.optional || p.type === 'collider');
+  if (!nodes.some(grows)) return nodes;
+  const stacks: { x: number; minY: number; bottom: number }[] = [];
+  const display = new Map<string, GraphNode>();
+  for (const node of [...nodes].sort((a, b) => a.y - b.y)) {
+    let y = node.y;
+    for (const above of stacks)
+      if (node.y >= above.minY && Math.abs(node.x - above.x) < WIDTH && y < above.bottom + 18)
+        y = above.bottom + 18;
+    const displaced = y !== node.y;
+    if (displaced) display.set(node.id, { ...node, y });
+    if (displaced || (grows(node) && !node.collapsed)) {
+      const height = cardHeight(node, pages);
+      const compact = grows(node) ? HEADER + PAD * 2 + ROW * (hasPaint(node) ? 3 : 5) : height;
+      stacks.push({ x: node.x, minY: node.y + compact, bottom: y + height });
+    }
+  }
+  return display.size ? nodes.map((n) => display.get(n.id) ?? n) : nodes;
+}
+
+/** Rearrange the untouched starter on narrow phones, without changing the project. */
+export function narrowStarter(nodes: GraphNode[]) {
+  if (
+    nodes.length !== 3 ||
+    nodes[0].kind !== 'ref' ||
+    nodes[1].kind !== 'math' ||
+    nodes[2].kind !== 'set' ||
+    nodes[0].x !== 0 ||
+    nodes[0].y !== 0 ||
+    nodes[1].x !== 290 ||
+    nodes[1].y !== 102 ||
+    nodes[2].x !== 580 ||
+    nodes[2].y !== 0
+  )
+    return nodes;
+  return [nodes[0], { ...nodes[1], x: 0, y: 244 }, { ...nodes[2], x: 264, y: 63 }];
+}

@@ -1,0 +1,434 @@
+import { clamp, uid } from '@/model/math';
+import type { Layer, Scene } from '@/model/types';
+import { portColors, catalog, specFor, isBoundary, type NodeKind } from './catalog';
+import type { GraphNode, NodeGraph, PortType, Wire } from './types';
+
+export const MAX_NODES = 512;
+const maxInputs = Math.max(32, ...Object.values(catalog).map((spec) => spec.inputs.length));
+/** instancePath exists only on editor views into a shared definition, never on saved layers. */
+export type GraphLayer = Layer & { nodeGraph: NodeGraph; instancePath?: string };
+export const isGraph = (layer?: Layer): layer is GraphLayer => !!layer?.nodeGraph && layer.type === 'group';
+
+export function ancestors(layer: Layer, sc: Scene) {
+  const list: Layer[] = [];
+  const seen = new Set([layer.id]);
+  let id = layer.folder;
+  while (id && !seen.has(id)) {
+    const parent = sc.layers.find((l) => l.id === id);
+    if (!parent || parent.type !== 'group') break;
+    list.push(parent);
+    seen.add(id);
+    id = parent.folder;
+  }
+  return list;
+}
+export function members(sc: Scene, id: string) {
+  return sc.layers.filter(
+    (l) =>
+      l.id !== id && (l.folder === id || (l.folder && ancestors(l, sc).some((parent) => parent.id === id)))
+  );
+}
+export function ownerOf(sc: Scene, id?: string): GraphLayer | undefined {
+  const layer = sc.layers.find((l) => l.id === id);
+  if (!layer) return;
+  return isGraph(layer) ? layer : ancestors(layer, sc).find(isGraph);
+}
+export function activeGraph(sc: Scene, id?: string, selected?: string) {
+  return (
+    sc.layers.find((l): l is GraphLayer => l.id === id && isGraph(l)) ??
+    ownerOf(sc, selected) ??
+    sc.layers.find(isGraph)
+  );
+}
+
+/** Preserve the stack order and never duplicate a descendant selected with its parent. */
+export function withDescendants(sc: Scene, ids: string[]) {
+  const selected = new Set(ids);
+  return sc.layers.filter((l) => selected.has(l.id) || ancestors(l, sc).some((p) => selected.has(p.id)));
+}
+
+/** Stack commands work among siblings. A group moves as a single unit, and
+ * moving a member to the front does not lift it out of the group's stack. */
+export function arrangeLayers(sc: Scene, ids: string[], direction: string) {
+  const selected = new Set(ids);
+  const branch = new Map<string, Layer[]>();
+  for (const l of sc.layers) {
+    const parent = l.folder || '';
+    const siblings = branch.get(parent) ?? [];
+    siblings.push(l);
+    branch.set(parent, siblings);
+  }
+  const order: Layer[] = [];
+  function visit(id: string, moved: boolean) {
+    const siblings = branch.get(id);
+    if (!siblings) return;
+    const picked = (l: Layer) => selected.has(l.id);
+    if (!moved && siblings.some(picked)) {
+      const reversed = direction === 'back' || direction === 'down';
+      if (reversed) siblings.reverse();
+      if (direction === 'front' || direction === 'back')
+        siblings.sort((a, b) => Number(picked(b)) - Number(picked(a)));
+      else
+        for (let i = 1; i < siblings.length; i++) {
+          if (picked(siblings[i]) && !picked(siblings[i - 1]))
+            [siblings[i - 1], siblings[i]] = [siblings[i], siblings[i - 1]];
+        }
+      if (reversed) siblings.reverse();
+    }
+    for (const l of siblings) {
+      order.push(l);
+      visit(l.id, moved || picked(l));
+    }
+  }
+  visit('', false);
+  if (order.length === sc.layers.length) sc.layers = order;
+}
+
+/** A folder and its subtree always move together. Dropping on a folder inserts
+ * into it; dropping on a regular layer inserts directly before that sibling. */
+export function moveLayers(sc: Scene, ids: string[], target: Layer, inside = target.type === 'group') {
+  const picked = sc.layers.filter(
+    (l) => ids.includes(l.id) && !ancestors(l, sc).some((a) => ids.includes(a.id))
+  );
+  const moving = withDescendants(sc, ids);
+  if (!picked.length || moving.includes(target) || (inside && target.type !== 'group')) return false;
+  const dest = inside ? target.id : target.folder;
+  const rest = sc.layers.filter((l) => !moving.includes(l));
+  const index = rest.indexOf(target);
+  if (index < 0) return false;
+  for (const l of picked) {
+    if (dest) l.folder = dest;
+    else delete l.folder;
+  }
+  if (inside) target.open = true;
+  rest.splice(index + Number(inside), 0, ...moving);
+  sc.layers = rest;
+  const owner = ownerOf(sc, dest);
+  if (owner) {
+    bindFirstMember(sc, owner);
+    for (const parent of ancestors(owner, sc)) if (isGraph(parent)) bindFirstMember(sc, parent);
+  }
+  return true;
+}
+export function bindFirstMember(sc: Scene, owner: GraphLayer) {
+  const g = owner.nodeGraph;
+  const first = g.nodes.find((n) => n.kind === 'ref');
+  if (first && !first.values.layer) first.values.layer = members(sc, owner.id)[0]?.id ?? '';
+}
+
+export function createNode(kind: NodeKind, x = 0, y = 0): GraphNode {
+  const spec = catalog[kind];
+  const values: GraphNode['values'] = {};
+  for (const field of [...spec.controls, ...spec.inputs])
+    if (field.initial !== undefined) values[field.id] = field.initial;
+  return { id: uid(), kind, x: Math.round(x), y: Math.round(y), values };
+}
+export const blankGraph = (): NodeGraph => ({ version: 1, nodes: [], links: [] });
+export function starterGraph(layer = ''): NodeGraph {
+  const ref = createNode('ref', 0, 0),
+    add = createNode('math', 290, 102),
+    out = createNode('set', 580, 0);
+  ref.values.layer = layer;
+  return {
+    version: 1,
+    nodes: [ref, add, out],
+    links: [
+      { from: ref.id, output: 'layer', to: out.id, input: 'layer' },
+      { from: ref.id, output: 'value', to: add.id, input: 'a' },
+      { from: add.id, output: 'value', to: out.id, input: 'value' },
+    ],
+  };
+}
+// A collider is an inlet, not a new output signal. A Physics Collider chain
+// carries restitution/friction; direct paths and member refs use defaults.
+const barriers = ['geometry', 'layer', 'force'];
+export const compatible = (a: PortType, b: PortType) =>
+  a === b ||
+  (b === 'field' && (a === 'boolean' || a === 'value')) ||
+  (a === 'collider' && barriers.includes(b)) ||
+  (b === 'collider' && barriers.includes(a)) ||
+  (['value', 'boolean'].includes(a) && ['value', 'boolean'].includes(b));
+export const MAX_PINS = 32;
+export function connectionIssue(graph: NodeGraph, wire: Wire) {
+  const a = graph.nodes.find((n) => n.id === wire.from),
+    b = graph.nodes.find((n) => n.id === wire.to);
+  if (!a || !b) return 'This node no longer exists';
+  const out = specFor(a).outputs.find((p) => p.id === wire.output);
+  const input = specFor(b).inputs.find((p) => p.id === wire.input);
+  if (!out || !input) return 'Unknown socket';
+  if (!compatible(out.type, input.type)) return `Cannot connect ${out.type} to ${input.type}`;
+  const seen = new Set<string>(),
+    next = [wire.to];
+  while (next.length) {
+    const id = next.pop()!;
+    if (id === wire.from) return 'That connection would create a cycle';
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (const l of graph.links) if (l.from === id) next.push(l.to);
+  }
+}
+export function connect(graph: NodeGraph, wire: Wire) {
+  const problem = connectionIssue(graph, wire);
+  if (problem) return problem;
+  graph.links = graph.links.filter((l) => l.to !== wire.to || l.input !== wire.input);
+  graph.links.push(wire);
+}
+export function removeNodes(graph: NodeGraph, ids: string[]) {
+  const protectedIds = new Set(graph.nodes.filter(isBoundary).map((n) => n.id));
+  ids = ids.filter((k) => !protectedIds.has(k));
+  if (graph.frames)
+    graph.frames = graph.frames
+      .map((f) => ({ ...f, members: f.members.filter((k) => !ids.includes(k)) }))
+      .filter((f) => f.members.length);
+  for (const a of graph.notes || []) if (a.anchor && ids.includes(a.anchor)) delete a.anchor;
+  graph.nodes = graph.nodes.filter((n) => !ids.includes(n.id));
+  graph.links = graph.links.filter((l) => !ids.includes(l.from) && !ids.includes(l.to));
+}
+export function validateGraph(g: NodeGraph) {
+  const fail = () => {
+    throw Error('Invalid node graph');
+  };
+  if (
+    !g ||
+    g.version !== 1 ||
+    !Array.isArray(g.nodes) ||
+    !Array.isArray(g.links) ||
+    g.nodes.length > MAX_NODES + 2 ||
+    g.links.length > g.nodes.length * maxInputs
+  )
+    fail();
+  if (g.disabled !== undefined && typeof g.disabled !== 'boolean') fail();
+  const ids = new Set<string>();
+  const sides = new Set<string>();
+  for (const n of g.nodes) {
+    if (
+      !n ||
+      typeof n.id !== 'string' ||
+      !/^[a-zA-Z0-9_-]{1,64}$/.test(n.id) ||
+      ids.has(n.id) ||
+      typeof n.kind !== 'string' ||
+      !Object.hasOwn(catalog, n.kind) ||
+      !n.values ||
+      typeof n.values !== 'object' ||
+      Array.isArray(n.values)
+    )
+      fail();
+    if (isBoundary(n)) {
+      if (
+        sides.has(n.kind) ||
+        n.muted ||
+        n.label ||
+        !Array.isArray(n.slots) ||
+        n.slots.length > 32 ||
+        Object.keys(n.values).length
+      )
+        fail();
+      sides.add(n.kind);
+    } else if (n.slots !== undefined) fail();
+    if (n.lane !== undefined && !['Geometry', 'Compositing', 'Material', 'Audio'].includes(n.lane)) fail();
+    if (
+      n.pipe !== undefined &&
+      (n.kind !== 'relay' || typeof n.pipe !== 'string' || !Object.hasOwn(portColors, n.pipe))
+    )
+      fail();
+    if (
+      n.kind === 'component'
+        ? !n.component ||
+          !safeKey(n.component.id) ||
+          !Array.isArray(n.component.inputs) ||
+          !Array.isArray(n.component.outputs)
+        : n.component !== undefined
+    )
+      fail();
+    if (
+      n.clipFx &&
+      ![n.clipFx.layer, n.clipFx.unit].every((x) => typeof x === 'string' && /^[a-zA-Z\d_-]{1,64}$/.test(x))
+    )
+      fail();
+    ids.add(n.id);
+    for (const v of [n.x, n.y]) if (!Number.isFinite(v) || Math.abs(v) > 1e7) fail();
+    if (n.label !== undefined && (typeof n.label !== 'string' || n.label.length > 512)) fail();
+    if ([n.collapsed, n.muted].some((x) => x !== undefined && typeof x !== 'boolean')) fail();
+    if (
+      n.pins !== undefined &&
+      (n.kind !== 'cloth' ||
+        !Array.isArray(n.pins) ||
+        n.pins.length > MAX_PINS ||
+        !n.pins.every(
+          (p) => Array.isArray(p) && p.length === 2 && p.every((v) => Number.isFinite(v) && v >= 0 && v <= 1)
+        ))
+    )
+      fail();
+    const spec = specFor(n);
+    const allowed = new Set([...spec.controls, ...spec.inputs].map((c) => c.id));
+    for (const [key, v] of Object.entries(n.values)) {
+      if (!allowed.has(key) || (typeof v === 'string' ? v.length > 4096 : !Number.isFinite(v))) fail();
+      if (typeof v === 'string' && ['constructor', 'prototype', '__proto__'].includes(v)) fail();
+    }
+    for (const c of spec.controls) {
+      const v = n.values[c.id];
+      if (v !== undefined && (typeof v !== 'string' || (c.options && !c.options.includes(v)))) fail();
+    }
+    for (const input of spec.inputs) {
+      const v = n.values[input.id];
+      if (v === undefined) continue;
+      if (input.type === 'color' || input.type === 'layer' || input.type === 'text') {
+        if (typeof v !== 'string' || (input.type === 'color' && !/^#[a-f0-9]{6}$/i.test(v))) fail();
+      } else if (!Number.isFinite(v) || !['boolean', 'value', 'field'].includes(input.type)) fail();
+    }
+    if (
+      n.samples !== undefined &&
+      (!Array.isArray(n.samples) || n.samples.length > 36000 || !n.samples.every(Number.isFinite))
+    )
+      fail();
+  }
+  if (sides.size === 1 || g.nodes.length - sides.size > MAX_NODES) fail();
+  validateBoard(g, ids);
+  // Definitions can be shared by many large graphs. Check the whole DAG
+  // once instead of running an incremental reachability test per cable.
+  const types = new Map(g.nodes.map((n) => [n.id, specFor(n)]));
+  const inputs = new Set<string>(),
+    next = new Map<string, string[]>(),
+    degree = new Map<string, number>();
+  for (const w of g.links) {
+    if (!w) fail();
+    const a = types.get(w.from)?.outputs.find((p) => p.id === w.output),
+      b = types.get(w.to)?.inputs.find((p) => p.id === w.input);
+    if (!a || !b || !compatible(a.type, b.type)) fail();
+    const dest = w.to + ':' + w.input;
+    if (inputs.has(dest)) fail();
+    inputs.add(dest);
+    degree.set(w.to, (degree.get(w.to) ?? 0) + 1);
+    if (!next.has(w.from)) next.set(w.from, []);
+    next.get(w.from)!.push(w.to);
+  }
+  const order = [...ids].filter((k) => !degree.has(k));
+  for (const id of order)
+    for (const child of next.get(id) ?? []) {
+      const d = degree.get(child)! - 1;
+      degree.set(child, d);
+      if (!d) order.push(child);
+    }
+  if (order.length !== ids.size) fail();
+}
+
+export const bounded = (n: number, fallback = 0) => (Number.isFinite(n) ? clamp(n, -1e7, 1e7) : fallback);
+
+/** Early v1 cloth nodes owned the size. Move those values AND their wires to
+ * an editable Rectangle before validating against the new socket schema. */
+export function loadGraph(g: NodeGraph) {
+  if (
+    !g ||
+    !Array.isArray(g.nodes) ||
+    !Array.isArray(g.links) ||
+    g.nodes.length > MAX_NODES + 2 ||
+    g.links.length > (MAX_NODES + 2) * maxInputs
+  )
+    throw Error('Invalid node graph');
+  for (const cloth of g.nodes.slice()) {
+    if (cloth?.kind !== 'cloth' || !cloth.values || typeof cloth.values !== 'object') continue;
+    const wires = g.links.filter((w) => w?.to === cloth.id && (w.input === 'width' || w.input === 'height'));
+    const { width = 380, height = 210 } = cloth.values;
+    if (!('width' in cloth.values || 'height' in cloth.values || wires.length)) continue;
+    if (
+      !Number.isFinite(cloth.x) ||
+      !Number.isFinite(cloth.y) ||
+      Math.max(Math.abs(cloth.x), Math.abs(cloth.y)) > 1e7 ||
+      typeof width !== 'number' ||
+      typeof height !== 'number' ||
+      !Number.isFinite(width) ||
+      !Number.isFinite(height) ||
+      g.links.some((w) => w?.to === cloth.id && w.input === 'geometry')
+    )
+      throw Error('Invalid legacy cloth');
+    delete cloth.values.width;
+    delete cloth.values.height;
+    if (!wires.length && width === 380 && height === 210) continue;
+    const rect = createNode('rectangle', cloth.x - 270, cloth.y);
+    rect.values.width = clamp(Math.abs(width), 1, 16000);
+    rect.values.height = clamp(Math.abs(height), 1, 16000);
+    while (g.nodes.some((n) => n && Math.abs(n.x - rect.x) < 230 && Math.abs(n.y - rect.y) < 530))
+      rect.y += 540;
+    for (const w of wires) w.to = rect.id;
+    g.nodes.push(rect);
+    g.links.push({ from: rect.id, output: 'geometry', to: cloth.id, input: 'geometry' });
+  }
+  validateGraph(g);
+}
+
+export const safeKey = (id: unknown) =>
+  typeof id === 'string' &&
+  /^[a-zA-Z0-9_-]{1,64}$/.test(id) &&
+  !['__proto__', 'constructor', 'prototype'].includes(id);
+export const maxFrames = 128,
+  maxMarks = 128,
+  maxNotes = 300;
+function validateBoard(g: NodeGraph, ids: Set<string>) {
+  const keys = new Set<string>();
+  const finite = (v: number) => Number.isFinite(v) && Math.abs(v) <= 1e7;
+  const named = (s: string, l = 64) => typeof s === 'string' && s.length <= l;
+  const item = (a: { id: string; color: string }) => {
+    if (
+      !a ||
+      !safeKey(a.id) ||
+      keys.has(a.id) ||
+      typeof a.color !== 'string' ||
+      !/^#[a-f\d]{6}$/i.test(a.color)
+    )
+      return false;
+    keys.add(a.id);
+    return true;
+  };
+  const fail = () => {
+    throw Error('Invalid graph annotation, marker or group');
+  };
+  const seen = new Set<string>();
+  if (g.frames !== undefined) {
+    if (!Array.isArray(g.frames) || g.frames.length > maxFrames) fail();
+    for (const a of g.frames) {
+      if (
+        !item(a) ||
+        !named(a.title) ||
+        !Array.isArray(a.members) ||
+        !a.members.length ||
+        a.members.length > MAX_NODES ||
+        (a.folded !== undefined && typeof a.folded !== 'boolean')
+      )
+        fail();
+      for (const id of a.members) {
+        if (seen.has(id) || !ids.has(id)) fail();
+        seen.add(id);
+      }
+    }
+  }
+  if (
+    g.guides !== undefined &&
+    (!Array.isArray(g.guides) ||
+      g.guides.length > maxMarks ||
+      g.guides.some(
+        (m) =>
+          !item(m) || !named(m.title) || !['X', 'Y', 'XY'].includes(m.axis) || !finite(m.x) || !finite(m.y)
+      ))
+  )
+    fail();
+  if (g.notes !== undefined) {
+    if (!Array.isArray(g.notes) || g.notes.length > maxNotes) fail();
+    for (const a of g.notes)
+      if (
+        !item(a) ||
+        !named(a.text, 2000) ||
+        !finite(a.x) ||
+        !finite(a.y) ||
+        !finite(a.width) ||
+        a.width < 1 ||
+        a.width > 1000 ||
+        (a.anchor !== undefined && !ids.has(a.anchor)) ||
+        (a.ink !== undefined &&
+          (!Array.isArray(a.ink) ||
+            a.ink.length < 2 ||
+            a.ink.length > 1500 ||
+            a.ink.some((p) => !Array.isArray(p) || p.length !== 2 || !p.every(finite))))
+      )
+        fail();
+  }
+}

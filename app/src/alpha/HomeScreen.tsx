@@ -1,0 +1,289 @@
+import { useEffect, useState } from 'react';
+import { run } from '@/commands/registry';
+import { confirmDialog } from '@/components/Fields';
+import { Icon } from '@/components/controls';
+import { bundle, download, openStoredRecent, rememberCurrentProject, safeName } from '@/engine/io';
+import { workingProject } from '@/state/editor';
+import {
+  clearRecentProjects,
+  hydrateRecentProjects,
+  removeRecentProject,
+  useRecentProjects,
+  type RecentProjectMeta,
+} from '@/state/recentProjects';
+import { say } from '@/app/overlays';
+import { openNewProjectWizard } from './NewProjectWizard';
+import { useAlpha } from './state';
+import s from './HomeScreen.module.css';
+
+function saveTemplate() {
+  try {
+    download(
+      new Blob([JSON.stringify(bundle())], { type: 'application/json' }),
+      safeName(workingProject().name) + '.a0t'
+    );
+    rememberCurrentProject();
+    say('Template file prepared', 'FileDown');
+  } catch (error) {
+    say(error instanceof Error ? error.message : 'Could not save template', 'CircleAlert');
+  }
+}
+
+function updatedLabel(timestamp: number): string {
+  const elapsed = Math.max(0, Date.now() - timestamp);
+  const minute = 60_000;
+  const hour = 60 * minute;
+  const day = 24 * hour;
+  if (elapsed < minute) return 'Just now';
+  if (elapsed < hour) return `${Math.floor(elapsed / minute)} min ago`;
+  if (elapsed < day) return `${Math.floor(elapsed / hour)} hr ago`;
+  if (elapsed < 7 * day) return `${Math.floor(elapsed / day)} d ago`;
+  return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function detailLine(item: RecentProjectMeta): string {
+  const parts = [`${item.width} × ${item.height}`, `${item.fps} fps`];
+  if (item.frames > 0) parts.push(`${item.frames} frames`);
+  if (item.media > 0) parts.push(`${item.media} media`);
+  return parts.join(' · ');
+}
+
+function thumbBox(item: RecentProjectMeta): { width: string; height: string } {
+  const ratio = item.width > 0 && item.height > 0 ? item.width / item.height : 16 / 9;
+  const boxRatio = 16 / 8.6;
+  let width = 0.7;
+  let height = (width * boxRatio) / ratio;
+  if (height > 0.68) {
+    height = 0.68;
+    width = (height * ratio) / boxRatio;
+  }
+  return { width: `${Math.max(0.08, width) * 100}%`, height: `${Math.max(0.04, height) * 100}%` };
+}
+
+function RecentCard({
+  item,
+  index,
+  busy,
+  onOpen,
+  onRemove,
+}: {
+  item: RecentProjectMeta;
+  index: number;
+  busy: boolean;
+  onOpen: (id: string) => void;
+  onRemove: (id: string) => void;
+}) {
+  const tone = s[`tone${(index % 4) + 1}`];
+  const initial = (item.name.trim()[0] || 'A').toUpperCase();
+  return (
+    <article className={`${s.recentCard} ${tone}`}>
+      <button
+        type="button"
+        className={s.recentOpen}
+        aria-label={`Open recent project ${item.name}`}
+        disabled={busy}
+        onClick={() => onOpen(item.id)}
+      >
+        <span className={s.thumb} aria-hidden="true">
+          <span className={s.thumbCanvas} style={thumbBox(item)}>
+            <span className={s.thumbInitial}>{initial}</span>
+            <span className={s.thumbPlay}>
+              <Icon name="Play" size={11} />
+            </span>
+          </span>
+        </span>
+        <span className={s.recentInfo}>
+          <strong>{item.name}</strong>
+          <small>{detailLine(item)}</small>
+          <time dateTime={new Date(item.updatedAt).toISOString()}>
+            <Icon name="Clock3" size={12} />
+            {updatedLabel(item.updatedAt)}
+          </time>
+        </span>
+      </button>
+      <button
+        type="button"
+        className={s.remove}
+        aria-label={`Remove ${item.name} from recent projects`}
+        title="Remove from recent projects"
+        disabled={busy}
+        onClick={() => onRemove(item.id)}
+      >
+        <Icon name="CircleX" size={15} />
+      </button>
+    </article>
+  );
+}
+
+function SkeletonCard() {
+  return (
+    <div className={`${s.skeletonCard} ${s.recentCard}`} aria-hidden="true">
+      <span className={s.skeletonThumb} />
+      <span className={s.skeletonLines}>
+        <span />
+        <span />
+      </span>
+    </div>
+  );
+}
+
+export function HomeScreen() {
+  const items = useRecentProjects((state) => state.items);
+  const loading = useRecentProjects((state) => state.loading);
+  const error = useRecentProjects((state) => state.error);
+  const [opening, setOpening] = useState<string | null>(null);
+
+  useEffect(() => {
+    void hydrateRecentProjects();
+  }, []);
+
+  async function openRecent(id: string) {
+    if (opening) return;
+    setOpening(id);
+    const opened = await openStoredRecent(id);
+    if (opened) {
+      useAlpha.getState().go('Artist');
+      window.dispatchEvent(new Event('resize'));
+    } else setOpening(null);
+  }
+
+  function removeRecent(item: RecentProjectMeta) {
+    void removeRecentProject(item.id);
+  }
+
+  function clearRecents() {
+    confirmDialog(
+      'Clear recent projects',
+      'Remove every project from this list? The projects already saved to files on this device are not deleted.',
+      'Clear list',
+      () => void clearRecentProjects()
+    );
+  }
+
+  function exploreGuide() {
+    useAlpha.getState().go('Artist');
+    run('guide');
+  }
+
+  function openExample() {
+    useAlpha.getState().go('Artist');
+    run('demo');
+  }
+
+  return (
+    <div className={s.home}>
+      <div className={s.layout}>
+        <section className={s.startColumn} aria-label="Start a project">
+          <button
+            type="button"
+            className={`${s.actionCard} ${s.newAction}`}
+            aria-label="New project"
+            onClick={openNewProjectWizard}
+          >
+            <span className={s.actionIcon} aria-hidden="true">
+              <Icon name="FilePlus" size={22} />
+            </span>
+            <span className={s.actionText}>
+              <strong>New project</strong>
+              <span>Set up a canvas and start creating</span>
+            </span>
+            <span className={s.actionArrow} aria-hidden="true">
+              <Icon name="ArrowUpRight" size={18} />
+            </span>
+          </button>
+          <button
+            type="button"
+            className={s.actionCard}
+            aria-label="Open project"
+            onClick={() => document.getElementById('fileInput')?.click()}
+          >
+            <span className={s.actionIcon} aria-hidden="true">
+              <Icon name="FolderOpen" size={21} />
+            </span>
+            <span className={s.actionText}>
+              <strong>Open project</strong>
+              <span>Browse for a saved project or template</span>
+            </span>
+            <span className={s.actionArrow} aria-hidden="true">
+              <Icon name="ArrowUpRight" size={18} />
+            </span>
+          </button>
+
+          <div className={s.utilityLinks} aria-label="Resources">
+            <button type="button" className={s.utilityLink} onClick={saveTemplate}>
+              <Icon name="FileDown" size={16} />
+              Save current project as template
+            </button>
+            <button type="button" className={s.utilityLink} onClick={exploreGuide}>
+              <Icon name="BookOpen" size={16} />
+              Explore the guide
+            </button>
+            <button type="button" className={s.utilityLink} onClick={openExample}>
+              <Icon name="Play" size={16} />
+              Open example project
+            </button>
+          </div>
+        </section>
+
+        <section className={s.recentSection} aria-labelledby="recent-projects-title">
+          <header className={s.recentHead}>
+            <div className={s.recentTitle}>
+              <h2 id="recent-projects-title">Recent projects</h2>
+              {items.length > 0 && <span className={s.count}>{items.length}</span>}
+            </div>
+            {items.length > 0 && (
+              <button type="button" className={s.clear} onClick={clearRecents} disabled={!!opening}>
+                <Icon name="Trash2" size={14} />
+                Clear list
+              </button>
+            )}
+          </header>
+
+          {error && (
+            <p className={s.storageError} role="alert">
+              <Icon name="CircleAlert" size={15} />
+              {error}
+            </p>
+          )}
+
+          {loading && !items.length ? (
+            <div className={s.recentGrid} aria-busy="true" aria-label="Loading recent projects">
+              {[0, 1, 2, 3].map((n) => (
+                <SkeletonCard key={n} />
+              ))}
+            </div>
+          ) : items.length ? (
+            <div className={s.recentGrid}>
+              {items.map((item, index) => (
+                <RecentCard
+                  key={item.id}
+                  item={item}
+                  index={index}
+                  busy={!!opening}
+                  onOpen={(id) => void openRecent(id)}
+                  onRemove={(id) => {
+                    const target = items.find((entry) => entry.id === id);
+                    if (target) removeRecent(target);
+                  }}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className={s.empty}>
+              <span className={s.emptyIcon} aria-hidden="true">
+                <Icon name="History" size={24} />
+              </span>
+              <strong>No recent projects yet</strong>
+              <p>Projects you create, open or save will appear here on this device.</p>
+            </div>
+          )}
+
+          <footer className={s.recentFoot}>
+            <Icon name="HardDrive" size={13} />
+            Recent projects are stored on this device for quick access.
+          </footer>
+        </section>
+      </div>
+    </div>
+  );
+}

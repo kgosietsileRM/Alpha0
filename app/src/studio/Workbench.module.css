@@ -1,0 +1,289 @@
+.transparent {
+  display: contents;
+}
+.frame {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  grid-row: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--dock);
+  container-type: inline-size;
+}
+.frame[data-position='left'] {
+  grid-column: 2;
+}
+.frame[data-position='right'] {
+  grid-column: 4;
+}
+.frame.float,
+.frame[data-mobile] {
+  position: fixed;
+  box-shadow:
+    0 18px 60px #050508a6,
+    0 3px 14px #06060c63;
+  border-radius: 8px;
+  border: 1px solid #535663;
+  grid-column: auto;
+  grid-row: auto;
+}
+.frame[data-mobile] {
+  right: 6px;
+  top: 42px;
+  width: min(365px, calc(100vw - 12px));
+  bottom: 6px;
+  z-index: 42;
+  pointer-events: auto;
+}
+.content {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  min-height: 0;
+  position: relative;
+}
+.content > :global(aside),
+.content > :global(#library),
+.content > :global(#inspector) {
+  width: 100%;
+  min-width: 0;
+  position: relative;
+  inset: auto;
+  display: flex;
+  flex: 1;
+}
+.heading,
+.heading > div,
+.heading i,
+.pop button,
+.manager button,
+.save,
+.selection > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.heading {
+  height: 31px;
+  flex: none;
+  background: var(--bar);
+  padding: 0 5px 0 4px;
+  border-bottom: 1px solid var(--stroke);
+  gap: 2px;
+}
+.heading > div {
+  overflow: auto;
+  scrollbar-width: none;
+  gap: 0;
+  flex-shrink: 1;
+  min-width: 0;
+  height: 100%;
+}
+.heading button,
+.heading i,
+.nodeHandle {
+  color: var(--dim);
+  height: 100%;
+  padding: 0 4px;
+  touch-action: none;
+}
+.heading i {
+  flex: 1;
+  min-width: 8px;
+  color: #555965;
+  justify-content: center;
+  cursor: var(--cur-grab, grab);
+  overflow: hidden;
+}
+.heading > div button {
+  font: 510 11.5px var(--ui);
+  cursor: var(--cur-grab, grab);
+  border-bottom: 2px solid transparent;
+  padding: 2px 7px 0;
+  gap: 5px;
+}
+.heading > div button[aria-pressed='true'] {
+  color: var(--white);
+  border-color: var(--accent);
+}
+.heading button:hover,
+.pop button:hover,
+.selection button:hover,
+.manager button:hover,
+.nodeHandle:hover {
+  background: #ffffff0c;
+  color: var(--hot);
+}
+.resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  background: var(--field);
+  width: 18px;
+  height: 18px;
+  cursor: var(--cur-nwse-resize, nwse-resize);
+  z-index: 7;
+}
+.drop {
+  position: fixed;
+  pointer-events: none;
+  z-index: 170;
+  border-radius: 6px;
+  display: grid;
+  place-content: center;
+  background: #ff80522e;
+  border: 1px solid var(--accent);
+  color: var(--white);
+  font-weight: 600;
+  text-shadow: 0 1px 3px black;
+}
+.pop {
+  padding: 5px;
+  display: grid;
+}
+.pop small,
+.manager > small {
+  display: block;
+  font-size: 11px;
+  color: var(--dim);
+  padding: 4px 7px;
+}
+.pop button,
+.manager button {
+  height: 30px;
+  border-radius: 4px;
+  justify-content: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  padding: 0 9px;
+}
+.pop button[aria-pressed='true'] {
+  color: var(--accent);
+}
+.pop hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--stroke);
+}
+.manager {
+  display: grid;
+  gap: 10px;
+}
+.manager input[type='text'],
+.manager button,
+.selection input {
+  height: 32px;
+  border: 1px solid #ffffff1c;
+  background-color: #ffffff08;
+  padding: 0 9px;
+  min-width: 0;
+  overflow: hidden;
+}
+.manager input[type='checkbox'] {
+  vertical-align: middle;
+  accent-color: var(--accent);
+}
+.save > *:first-child {
+  flex: 1;
+}
+.manager small {
+  color: #98a1af;
+}
+.panelList {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.panelList button {
+  justify-content: flex-start;
+}
+.panelList small {
+  margin-left: auto;
+}
+.save > button:last-child:not(:has(svg)) {
+  background: var(--accent);
+  color: #151619;
+  padding: 0 17px;
+  font-weight: 600;
+}
+.selection {
+  padding: 9px;
+  overflow: auto;
+  flex: 1;
+}
+.selection input {
+  width: 100%;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+.selection > div {
+  height: 29px;
+  border-radius: 4px;
+  padding: 0 6px;
+}
+.selection > div[data-on='true'] {
+  background: #ffffff0c;
+  color: var(--accent);
+}
+.selection i {
+  width: 5px;
+  height: 16px;
+  border-radius: 2px;
+  flex: none;
+}
+.selection button {
+  font-size: 11.5px;
+  padding: 3px;
+  height: 24px;
+}
+.selection button:first-of-type {
+  flex: 1;
+  overflow: hidden;
+  justify-content: flex-start;
+}
+.nodeHandle {
+  cursor: var(--cur-grab, grab);
+  width: 15px;
+  background: var(--dock);
+  z-index: 3;
+  flex: none;
+  padding: 0;
+}
+.nodeHandle[data-node-dock='sockets'] {
+  order: 0;
+}
+@container (max-width:315px) {
+  .heading button[aria-pressed='false'] span {
+    display: none;
+  }
+}
+@media (max-width: 999px) {
+  .nodeHandle {
+    display: none;
+  }
+}
+
+.frame[data-mobile][data-paint-drawer] {
+  top: auto;
+  height: 33px;
+  bottom: 8px;
+}
+.frame[data-paint-drawer] .heading > div {
+  flex: auto;
+}
+.frame[data-paint-drawer] .heading > button {
+  color: var(--accent);
+  font-weight: 600;
+  padding-inline: 12px;
+}
+.save:has(input[type='file']) {
+  flex-wrap: wrap;
+}
+.save:has(input[type='file']) button {
+  width: auto;
+  flex: auto;
+  justify-content: center;
+  padding: 0 6px;
+}

@@ -1,0 +1,201 @@
+.rail,
+.tools,
+.bins {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  min-height: 0;
+  gap: 3px;
+  width: 100%;
+}
+.rail {
+  background: var(--bar);
+  --tap: clamp(29px, 3.74vh, 36px);
+  padding: 7px 0;
+  z-index: 2;
+  grid-row: 1;
+  grid-column: 1;
+  box-shadow: inset -1px 0 #ffffff05;
+}
+.tools,
+.right {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #52545c transparent;
+}
+.rail::-webkit-scrollbar,
+.tools::-webkit-scrollbar {
+  width: 3px;
+}
+.tools {
+  flex: 1;
+}
+.bins {
+  margin-top: auto;
+  flex-shrink: 0;
+}
+.rail.right {
+  grid-column: -2;
+  box-shadow: inset 1px 0 #ffffff05;
+}
+.rail i {
+  height: 1px;
+  flex: none;
+  background: #383a41;
+  width: 56%;
+  margin: 3px auto;
+}
+.rail :global(.btn) {
+  width: var(--tap);
+  max-width: calc(100% - 5px);
+  height: var(--tap);
+  min-height: 26px;
+  flex: 0 1 var(--tap);
+  border-radius: 7px;
+  color: #b8bac6;
+  position: relative;
+}
+.rail :global(.btn):hover {
+  color: #fff;
+  background: #ffffff10;
+}
+.rail :global(.btn):global(.active) {
+  background: var(--accent-wash);
+  color: var(--hot);
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
+}
+.rail [data-v='select']:global(.active) :global(.ic) {
+  fill: currentColor;
+}
+.right :global(.active)::after,
+.bins :global(.active)::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 27%;
+  bottom: 27%;
+  width: 2px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.bins :global(.active)::after {
+  left: 0;
+  right: auto;
+}
+.rail [data-badge]::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  background: #65cdba;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--bar);
+}
+@media (max-width: 879px) {
+  .rail {
+    --tap: 32px;
+    gap: 1px;
+  }
+  .rail :global(.btn) {
+    min-height: 29px;
+  }
+  .tools,
+  .bins {
+    gap: 1px;
+  }
+}
+@media (max-height: 690px) {
+  .rail,
+  .tools,
+  .bins {
+    gap: 0;
+  }
+  .rail {
+    padding-block: 4px;
+  }
+  .rail i {
+    margin: 2px auto;
+  }
+  .rail :global(.btn) {
+    min-height: 25px;
+  }
+  .rail :global(.ic) {
+    width: 16px;
+  }
+}
+
+.rail[data-rail='left'] {
+  container: tool-rail / size;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+/* A change of layer swaps only the secondary actions. The four drawing
+   buttons should stay under the same pointer throughout that change. */
+.tools:has([data-ink-group]) {
+  container: drawing-rail / size;
+  --slot: clamp(26px, (100cqh - 8px)/12, var(--tap));
+  gap: 0;
+}
+.tools:has([data-ink-group]) i {
+  margin: 1.5px auto;
+}
+.tools:has([data-ink-group]) :global(.btn) {
+  min-height: 24px;
+}
+.tools:has([data-ink-group]) :is([data-v='select'], [data-v='hand'], [data-ink-group]) {
+  flex: none;
+  height: var(--slot);
+}
+@container drawing-rail (min-height: 430px) {
+  .tools > :global(.btn) {
+    margin-block: 1px;
+  }
+  .tools:has([data-ink-group]) i {
+    margin: 3px auto;
+  }
+}
+@media (pointer: coarse) {
+  .tools:has([data-ink-group]) :global(.btn) {
+    min-height: clamp(28px, (100cqh - 8px)/7, 34px);
+  }
+}
+
+@container drawing-rail (max-height: 195px) {
+  .tools:has([data-ink-group]) :global(.btn) {
+    --slot: clamp(24px, (100cqh - 4px)/6, 32px);
+    min-height: 24px;
+  }
+}
+/* On a shallow landscape screen, scroll the whole rail instead of letting
+   the fixed library buttons squeeze the groups into a two-button viewport. */
+@container tool-rail (max-height: 240px) {
+  .tools:has([data-ink-group]) {
+    container: none;
+    flex: none;
+    overflow: visible;
+    --slot: clamp(24px, (100cqh - 4px)/6, 32px);
+  }
+  .tools:has([data-ink-group]) :global(.btn) {
+    min-height: 24px;
+  }
+}
+.tools:has([data-ink-group]) [data-art-group] {
+  flex: none;
+  height: var(--slot);
+}
+.tools:has([data-ink-group]) :global(.btn) {
+  flex-shrink: 0;
+  height: var(--slot);
+  flex-basis: var(--slot);
+}
+.tools:has([data-ink-group]) :global(.btn)[data-v='tools'] {
+  color: #ffb18c;
+  border: 1px solid var(--accent-edge);
+  background: var(--accent-wash);
+  margin-block: 2px;
+}

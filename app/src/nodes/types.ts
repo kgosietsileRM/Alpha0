@@ -1,0 +1,253 @@
+import type { Set3, Surface3 } from '@/space/data';
+import type { Force, Fluid, Volume, Raster } from './fields';
+import type { Box, Point } from '@/model/types';
+import type { NodeKind } from './catalog';
+
+/** Only this small data model lives in the project. No canvases, callbacks or handles. */
+export type Setting = string | number;
+export type GraphMode = 'Complete' | 'Geometry' | 'Compositing' | 'Material' | 'Audio';
+export type GraphPoint = { x: number; y: number };
+export type FrameGroup = { id: string; title: string; color: string; members: string[]; folded?: boolean };
+export type GuideMark = GraphPoint & { id: string; title: string; color: string; axis: 'X' | 'Y' | 'XY' };
+export type GraphNote = GraphPoint & {
+  id: string;
+  text: string;
+  color: string;
+  width: number;
+  anchor?: string;
+  ink?: Point[];
+};
+/** The public slots belong to this definition. Group Input / Output use their
+ * stable IDs on the inside, every linked placement uses them on the outside. */
+export type NodeType = {
+  version: 2;
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  metadata?: {
+    author?: string;
+    version?: string;
+    license?: string;
+    website?: string;
+    tags?: string;
+    dependencies?: string;
+    compatibility?: string;
+  };
+  body: NodeGraph;
+  inputs: Port[];
+  outputs: Port[];
+};
+export type NodeFace = { id: string; title: string; inputs: Port[]; outputs: Port[] };
+export interface GraphNode {
+  /** Small socket snapshot for layout and type checking. Rebuilt from the project definition on load. */
+  component?: NodeFace;
+  /** Internal mirror of the definition's slots. Refreshed by bindTypes, never trusted on load. */
+  slots?: Port[];
+  pipe?: PortType;
+  lane?: Exclude<GraphMode, 'Complete'>;
+  av?: import('@/reel/routes').PathTag;
+  clipFx?: { layer: string; unit: string };
+  id: string;
+  kind: NodeKind;
+  x: number;
+  y: number;
+  values: Record<string, Setting>;
+  muted?: boolean;
+  collapsed?: boolean;
+  label?: string;
+  samples?: number[];
+  /** Cloth pins are normalized to the undeformed contour's bounding box. */
+  pins?: Point[];
+}
+export interface Wire {
+  from: string;
+  output: string;
+  to: string;
+  input: string;
+}
+export interface NodeGraph {
+  frames?: FrameGroup[];
+  guides?: GuideMark[];
+  notes?: GraphNote[];
+  version: 1;
+  nodes: GraphNode[];
+  links: Wire[];
+  disabled?: boolean;
+}
+export type PortType =
+  | 'rig'
+  | 'field'
+  | 'value'
+  | 'boolean'
+  | 'layer'
+  | 'geometry'
+  | 'image'
+  | 'audio'
+  | 'color'
+  | 'text'
+  | 'collider'
+  | 'force'
+  | 'fluid'
+  | 'space'
+  | 'surface'
+  | 'volume';
+export interface Port {
+  id: string;
+  title: string;
+  type: PortType;
+  initial?: Setting;
+  optional?: boolean;
+  /** Drawing controls apply the same limits to hand-entered and wired values. */
+  range?: readonly [number, number, boolean];
+}
+export interface Control {
+  id: string;
+  title: string;
+  type: 'select' | 'layer' | 'property' | 'colorTarget' | 'text' | 'color';
+  options?: string[];
+  initial: string;
+}
+export interface NodeSpec {
+  category: string;
+  title: string;
+  icon: string;
+  description: string;
+  inputs: Port[];
+  outputs: Port[];
+  controls: Control[];
+}
+
+/** Transient, frame-local values. Image and audio sockets carry render recipes rather
+ * than decoded pixels or PCM. This lets the exact same graph serve preview and export. */
+export interface Reference {
+  type: 'layer';
+  id: string;
+  channel: string;
+}
+/** A shared, immutable paint describes one run of paths. It travels with the
+ * vertices rather than the renderer so arrays, branches and joins keep it. */
+export type PathPaint = Readonly<{
+  fill?: string;
+  fillOpacity?: number;
+  fillRule?: CanvasFillRule;
+  pigment?: import('@/art/types').Pigment;
+  stroke?: string;
+  strokeOpacity?: number;
+  width?: number;
+  cap?: CanvasLineCap;
+  join?: CanvasLineJoin;
+  miter?: number;
+  dash?: number;
+  gap?: number;
+  dashOffset?: number;
+  strokeFirst?: boolean;
+  opacity?: number;
+}>;
+export interface Polyline {
+  attributes?: Map<string, number>[];
+  points: Point[];
+  closed: boolean;
+  paint?: PathPaint;
+}
+export interface Geometry {
+  type: 'geometry';
+  paths: Polyline[];
+}
+/** The viewport edits the rest mesh, never the moving output vertices. */
+export interface ClothSurface {
+  tears?: number;
+  contour: Geometry;
+  box: Box;
+  rest: Point[];
+  vertices: Point[];
+  faces: number[];
+  fixed: number[];
+  ignored: number[];
+}
+export type ImageWarp = { fluid: Fluid; amount: number } | { cloth: ClothSurface; uv: Point[] };
+/** A graph drawing is a recipe, never a saved canvas or an edit of a member
+ * layer. Sources are explicit so final routing, file export and previews can
+ * share work without flattening the graph or duplicating source layers. */
+export interface DrawingFrame {
+  canvas: HTMLCanvasElement;
+  width: number;
+  height: number;
+  read: (name: string) => HTMLCanvasElement | undefined;
+}
+export interface DrawingPass {
+  sources: Record<string, Picture>;
+  render: (frame: DrawingFrame) => void;
+}
+export interface PicturePart {
+  surf?: import('@/surface/model').SurfacePass;
+  rack?: import('@/reel/types').Pass[];
+  dry?: boolean;
+  drawing?: DrawingPass;
+  space?: Set3;
+  id?: string;
+  geometry?: Geometry;
+  raster?: Raster;
+  warps?: ImageWarp[];
+  x?: number;
+  y?: number;
+  scale?: number;
+  rotation?: number;
+  filters?: { name: string; amount: number }[];
+  blend?: string;
+  opacity?: number;
+}
+export interface Picture {
+  type: 'image';
+  parts: PicturePart[];
+}
+export interface SoundPart {
+  rack?: import('@/reel/types').Pass[];
+  dry?: boolean;
+  id?: string;
+  frequency?: number;
+  wave?: string;
+  gain: number;
+  pan: number;
+}
+export interface SoundBus {
+  type: 'audio';
+  parts: SoundPart[];
+}
+export type Signal =
+  | import('./element').ElementField
+  | import('./rigFlow').RigSignal
+  | Set3
+  | Surface3
+  | number
+  | string
+  | Reference
+  | Geometry
+  | Picture
+  | SoundBus
+  | Force
+  | Fluid
+  | Volume;
+export type Signals = Partial<Record<string, Signal>>;
+export interface Driver {
+  motion?: boolean;
+  owner: string;
+  layer: string;
+  key: string;
+  value: number;
+  node: string;
+}
+export interface GraphResult {
+  surfaces?: Map<string, Surface3>;
+  rigs?: Map<string, import('@/model/types').Skeleton2>;
+  cloth: Map<string, ClothSurface>;
+  values: Map<string, Signals>;
+  inputs: Map<string, Signals>;
+  issues: Map<string, string>;
+  drivers: Driver[];
+  patches: Map<string, Record<string, string | Point[]>>;
+  images: Picture[];
+  audio: SoundBus[];
+  replaceImage: Set<string>;
+  replaceAudio: Set<string>;
+}

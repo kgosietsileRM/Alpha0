@@ -1,0 +1,136 @@
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 0;
+  height: 100%;
+  background: var(--bar);
+  padding: 0 13px;
+}
+[data-adaptive='full'] .bar {
+  height: 36px;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.controls button:last-child:first-child,
+.controls:last-child button {
+  color: var(--hot);
+  font-weight: 565;
+}
+.controls:last-child button {
+  margin-left: 9px;
+}
+.controls span {
+  font: 11px var(--mono);
+  min-width: 106px;
+  text-align: right;
+}
+.controls em {
+  font-style: normal;
+  color: var(--muted);
+}
+.mini {
+  height: 70%;
+  min-height: 15px;
+  max-height: 38px;
+  flex: 1;
+  position: relative;
+  cursor: var(--cur-ew-resize, ew-resize);
+  touch-action: none;
+  background: repeating-linear-gradient(90deg, #36373d 0 1px, transparent 1px 5%), #101116;
+  border-radius: 3px;
+}
+.mini > span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font: 11px var(--mono);
+}
+.mini > i,
+.mini > b {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid currentColor;
+  opacity: 0.65;
+  pointer-events: none;
+}
+.mini > b {
+  top: -3px;
+  bottom: -3px;
+  border-left: 2px solid var(--accent);
+  opacity: 1;
+}
+.mini > b:before {
+  content: '';
+  background: var(--accent);
+  width: 9px;
+  height: 8px;
+  position: absolute;
+  left: -5.5px;
+  clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
+}
+.track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--i) * 100% / var(--count));
+  height: calc(100% / var(--count));
+}
+.track > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  position: absolute;
+  top: 0;
+  height: 100%;
+  font-size: 10.5px;
+  color: #ffffffe0;
+  border-radius: 2px;
+  background: #386fa0;
+  box-shadow:
+    inset 0 -1px 0 #121317,
+    inset -2px 0 #121317;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  text-indent: 7px;
+}
+.track > div[data-kind='audio'] {
+  background: #267569;
+}
+.track > div[data-on='true'] {
+  box-shadow: inset 0 0 0 1px #ff9a6f;
+  filter: brightness(1.15);
+}
+@media (max-width: 880px), (max-height: 620px) {
+  .bar {
+    padding: 0 5px;
+    gap: 3px;
+  }
+  .controls:last-child button {
+    margin: 0;
+    width: 32px;
+  }
+  .controls {
+    gap: 0;
+  }
+}
+@media (max-width: 480px) {
+  .controls:first-child button:not(:first-child) {
+    display: none;
+  }
+}
+.range {
+  pointer-events: none;
+  position: absolute;
+  inset-block: 0;
+  background: #ffb48624;
+  border-inline: 1px solid #ffc39b;
+  box-shadow: inset 0 2px 0 #ffc39ba8;
+}

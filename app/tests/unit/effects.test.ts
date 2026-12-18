@@ -1,0 +1,318 @@
+import { describe, it, expect } from 'vitest';
+import { colors, pictureTools, soundTools, tools, type LensKind, type SoundKind } from '@/fx/catalog';
+import { FX } from '@/model/constants';
+import { copy, seedRand } from '@/model/math';
+import { makeLayer, newProject } from '@/model/factory';
+import { captureFX, restoreFX, fxKey as detail, fxControls, fxParams } from '@/model/finishing';
+import { val } from '@/model/interpolate';
+import { prop, insertKey } from '@/model/tracks';
+import { mediaNodes } from '@/reel/nodes';
+import { defaultsFor, kinds, processors, pass, fxKey, newUnit, type Kind } from '@/reel/specs';
+import { insert, stripPass } from '@/reel/insert';
+import { ProcessorState, touch } from '@/reel/mix';
+import { processPixels } from '@/reel/grade';
+import { buildPath, routeOutput, branches } from '@/reel/routes';
+import { insertClip } from '@/reel/ops';
+import { validateDoc } from '@/engine/io';
+import { sources } from '@/engine/compositor';
+import { mixAudio, waveSource } from '@/engine/audio';
+import { scene } from '@/state/access';
+import { editor, workingProject } from '@/state/editor';
+import { createNode, validateGraph } from '@/nodes/graph';
+import { clearNodeCache, groupResult } from '@/nodes/runtime';
+import type { Settings } from '@/reel/types';
+
+const pictures = Object.keys(pictureTools) as LensKind[],
+  sounds = Object.keys(soundTools) as SoundKind[];
+const testPass = (k: Kind, v: Settings = {}) => pass('test', k, (key) => v[key]);
+const W = 104,
+  H = 63;
+function picture() {
+  const p = new Uint8ClampedArray(W * H * 4);
+  for (let y = 9; y < H - 10; y++)
+    for (let x = 13; x < W - 18; x++) {
+      if ((x - 25) ** 2 + (y - 26) ** 2 < 37) continue;
+      const i = (y * W + x) * 4;
+      p.set([x * 2, y * 3, x < 53 ? 201 : 141, y === 9 ? 110 : 255], i);
+    }
+  return p;
+}
+const frame = (kind: LensKind, v: Settings = {}, f = 16, p = picture()) => {
+  processPixels(p, W, H, testPass(kind, v), f, 1);
+  return Buffer.from(p);
+};
+const rate = 32000;
+const tone = (hz: number, level = 0.25, n = rate) =>
+  Float32Array.from({ length: n }, (_, i) => level * Math.sin((i * hz * 2 * Math.PI) / rate));
+const rms = (p: Float32Array, from = 0.5) =>
+  Math.sqrt(p.slice(rate * from).reduce((a, b) => a + b * b, 0) / (p.length - rate * from));
+function process(kind: SoundKind, signal: Float32Array, settings: Settings = {}, wet = 100) {
+  const buf = [signal.slice(), signal.slice()];
+  new ProcessorState().apply(buf, signal.length, rate, { ...testPass(kind, settings), wet });
+  return buf;
+}
+
+describe('FX catalog and storage', () => {
+  it('shares socket IDs, defaults, bounds and patches across the racks and graph', () => {
+    expect(pictures).toHaveLength(15);
+    expect(sounds).toHaveLength(13);
+    expect(Object.keys(FX)).toHaveLength(34);
+    expect(kinds.filter((k) => processors[k].type === 'image')).toHaveLength(23);
+    expect(kinds.filter((k) => processors[k].type === 'audio')).toHaveLength(24);
+    expect(Object.keys(mediaNodes)).toHaveLength(49);
+    for (const k of [...pictures, ...sounds]) {
+      const spec = tools[k],
+        params = spec.params;
+      expect(colors[spec.group]).toBeTruthy();
+      expect(processors[k]).toBe(spec);
+      expect(Object.keys(spec.programs).length).toBeGreaterThanOrEqual(2);
+      const n = createNode(k);
+      expect(mediaNodes[k].inputs.map((p) => p.id)).toEqual([spec.type, ...Object.keys(params)]);
+      expect(pass(n.id, k, (id) => n.values[id]).values).toEqual(defaultsFor(k));
+      for (const v of Object.values(spec.programs)) {
+        expect(testPass(k, v).values).toEqual({ ...defaultsFor(k), ...v });
+        if (spec.type === 'audio')
+          expect(stripPass(insert(k, 1, { settings: v })).values).toEqual(testPass(k, v).values);
+      }
+    }
+  });
+  it('keeps extra artwork dials implicit until edited, and preserves the complete tracks in presets', () => {
+    const p = newProject(),
+      sc = p.scenes.main,
+      l = makeLayer('text', 'Notes', '', sc);
+    sc.layers.push(l);
+    for (const k of pictures) {
+      const { primary, layer, params, title } = pictureTools[k],
+        effect = { id: k, type: layer };
+      const [label, min, max, initial] = params[primary];
+      expect(FX[layer].slice(0, 5)).toEqual([title, label, min, max, initial]);
+      l.fx.push(effect);
+      prop(l, k).v = initial;
+      const tracks = Object.keys(l.props).length;
+      for (const key of fxControls(layer)) {
+        const [, a, b, def, unit] = params[key];
+        expect(fxParams[key].slice(1)).toEqual([def, a, b, unit ?? '']);
+        expect(val(l, detail(k, key), 0, sc)).toBe(def);
+      }
+      expect(Object.keys(l.props)).toHaveLength(tracks);
+      const path = fxControls(layer)[1];
+      insertKey(l, detail(k, path), 24, params[path][2]);
+      const settings = captureFX(l, effect);
+      const duplicate = { ...effect, id: 'clone' + k };
+      l.fx.push(duplicate);
+      prop(l, duplicate.id).v = initial;
+      restoreFX(l, duplicate, settings);
+      const t = l.props[detail(duplicate.id, path)];
+      expect(t.keys[0].v).toBe(params[path][2]);
+      expect(t.keys[0]).not.toBe(l.props[detail(k, path)].keys[0]);
+      (p.effectPresets ??= []).push({ ...settings, id: k, name: title });
+    }
+    validateDoc(copy(p));
+  });
+});
+
+describe('Picture kernels', () => {
+  it.each(pictures)('%s is repeatable, visibly changes its input and is exactly dry at Mix 0', (kind) => {
+    const original = Buffer.from(picture());
+    const wet = frame(kind);
+    expect(wet.equals(original)).toBe(false);
+    expect(frame(kind).equals(wet)).toBe(true);
+    expect(frame(kind, { mix: 0 }).equals(original)).toBe(true);
+    expect(frame(kind, { mix: 50 }).equals(wet)).toBe(false);
+    expect(frame(kind, Object.values(tools[kind].programs)[0]).equals(wet)).toBe(false);
+    for (const d of [1, 2]) {
+      const v = Object.fromEntries(Object.entries(tools[kind].params).map(([k, p]) => [k, p[d]]));
+      processPixels(
+        new Uint8ClampedArray([15, 90, 210, 222]),
+        1,
+        1,
+        testPass(kind, { ...v, mix: 100 }),
+        20,
+        0.05
+      );
+    }
+  });
+  it('does not sample hidden RGB into a streak, create dark fringes or expand bevel and shadow alpha', () => {
+    const source = new Uint8ClampedArray(W * H * 4);
+    const center = (W * 31 + 44) * 4;
+    for (let i = 0; i < source.length; i += 4) source[i + 1] = 255;
+    source.set([240, 0, 43, 255], center);
+    const blurred = frame('avDirectionalBlur', { angle: 0, length: 16 }, 12, source);
+    expect(blurred[center + 3 + 4 * 4]).toBeGreaterThan(0);
+    expect(blurred[center + 3 + W * 4]).toBe(0);
+    expect(blurred[center + 4 * 4]).toBe(240);
+    expect(blurred[center + 4 * 4 + 1]).toBe(0);
+    const base = picture();
+    for (const k of ['avInk', 'avInnerShadow', 'avBevel', 'avSharpen', 'avHalftone', 'avScanlines'] as const)
+      expect(frame(k).every((v, i) => i % 4 !== 3 || v === base[i])).toBe(true);
+    const border = frame('avOutline', { width: 4 });
+    expect(border[(W * 26 + 10) * 4 + 3]).toBe(255);
+    expect(border[(W * 26 + 7) * 4 + 3]).toBe(0);
+  });
+  it('derives motion from frame, hold and seed; uses opposite sampling for pinch and bulge', () => {
+    const clean = Buffer.from(picture());
+    expect(frame('avGlitch', {}, 16).equals(frame('avGlitch', {}, 17))).toBe(true);
+    expect(frame('avGlitch', {}, 16).equals(frame('avGlitch', {}, 18))).toBe(false);
+    expect(frame('avGlitch', { seed: 90 }).equals(frame('avGlitch'))).toBe(false);
+    expect(frame('avScanlines', { roll: 25 }, 2).equals(frame('avScanlines', { roll: 25 }, 3))).toBe(false);
+    const test = (W * 31 + 64) * 4;
+    expect(frame('avBulge', { strength: -70 })[test]).toBeGreaterThan(clean[test]);
+    expect(frame('avBulge', { strength: 70 })[test]).toBeLessThan(clean[test]);
+    expect(frame('avBulge', { strength: 0 }).equals(clean)).toBe(true);
+  });
+});
+
+describe('Stereo processing', () => {
+  it.each(sounds)('%s has a working wet control, safe extremes and an audible default', (kind) => {
+    const input = tone(415, 0.2, 9600),
+      random = seedRand(2);
+    for (let i = 0; i < input.length; i++)
+      input[i] += i < 4000 ? 0.24 * (random() - 0.5) : -input[i] + 0.0003 * (random() - 0.5);
+    const raw = Buffer.from(input.buffer),
+      dry = process(kind, input, {}, 0)[0],
+      wet = process(kind, input);
+    expect(Buffer.from(dry.buffer).equals(raw)).toBe(true);
+    expect(wet.some((d) => !Buffer.from(d.buffer).equals(raw))).toBe(true);
+    for (const i of [1, 2]) {
+      const v = Object.fromEntries(Object.entries(tools[kind].params).map(([k, p]) => [k, p[i]]));
+      expect(
+        process(kind, input, { ...v, mix: 100 }).every((b) =>
+          b.every((y) => Number.isFinite(y) && Math.abs(y) < 16)
+        )
+      ).toBe(true);
+    }
+  });
+  it('targets hum and sibilance, cleans low-level noise under speech and boosts presence', () => {
+    const out = (k: SoundKind, hz: number, v: Settings = {}, level = 0.25) =>
+      rms(process(k, tone(hz, level), v)[0]) / level;
+    expect(out('avHum', 50)).toBeLessThan(0.025);
+    expect(out('avHum', 120, { hz: 60 })).toBeLessThan(0.025);
+    expect(out('avHum', 440)).toBeGreaterThan(0.68);
+    expect(out('avDeEsser', 5700)).toBeLessThan(0.3);
+    expect(out('avDeEsser', 240)).toBeGreaterThan(0.68);
+    expect(out('avDenoise', 7800, {}, 0.0006)).toBeLessThan(0.15);
+    expect(out('avDenoise', 1200)).toBeGreaterThan(0.65);
+    expect(out('avPresence', 3100)).toBeGreaterThan(1.02);
+  });
+  it('transposes by an octave without retiming; ring modulation produces the two sidebands', () => {
+    const input = tone(400),
+      power = (signal: Float32Array, hz: number) => {
+        let x = 0,
+          y = 0;
+        for (let i = rate / 2; i < rate; i++) {
+          const phase = (2 * Math.PI * i * hz) / rate;
+          x += Math.cos(phase) * signal[i];
+          y += Math.sin(phase) * signal[i];
+        }
+        return (Math.hypot(x, y) * 4) / rate;
+      };
+    for (const shift of [12, -12]) {
+      const output = process('avPitch', input, { shift })[0];
+      expect(output).toHaveLength(input.length);
+      expect(power(output, shift > 0 ? 800 : 200)).toBeGreaterThan(0.22);
+      expect(power(output, 400)).toBeLessThan(0.01);
+    }
+    const mod = process('avRing', input, { mix: 100, hz: 90, shape: 0 })[0];
+    for (const hz of [310, 490]) expect(power(mod, hz)).toBeCloseTo(0.125, 3);
+    expect(power(mod, 400)).toBeLessThan(0.0001);
+  });
+  it('retains the sample-hold pattern when monitoring or rendering a later range', () => {
+    const signal = tone(261),
+      start = 1103;
+    const params = { hold: 13, bits: 6, mix: 100 };
+    const all = process('avCrush', signal, params)[0];
+    const part = [signal.slice(start), signal.slice(start)];
+    new ProcessorState(start).apply(part, part[0].length, rate, testPass('avCrush', params));
+    expect(part[0].subarray(params.hold)).toEqual(all.subarray(start + params.hold));
+  });
+  it('steps held samples and moves level between channels instead of summing to mono', () => {
+    const input = tone(333);
+    const crushed = process('avCrush', input, { hold: 8, bits: 5, mix: 100 })[0];
+    expect(crushed.every((x, i) => x === crushed[i - (i % 8)] && Number.isInteger(x * 16))).toBe(true);
+    const [left, right] = process('avPan', input.fill(0.4), { rate: 1, depth: 100 });
+    expect(left[rate / 4]).toBeCloseTo(0, 4);
+    expect(right[(3 * rate) / 4]).toBeCloseTo(0, 4);
+    expect(left[(3 * rate) / 4]).toBeCloseTo(0.4);
+    expect(right[rate / 4]).toBeCloseTo(0.4);
+  });
+});
+
+function project() {
+  const p = newProject();
+  const item = { id: 'vocal', type: 'video' as const, name: 'VO', duration: 2, w: 256, h: 144 };
+  p.media = [item];
+  editor().replace(p);
+  sources[item.id] = { ...waveSource([tone(390, 0.3, rate * 2)], rate), w: item.w, h: item.h };
+  const l = insertClip(item, { frame: 0, mode: 'Combined' }),
+    sc = scene();
+  const add = (k: Kind) => {
+    const u = newUnit(k, l);
+    ((l.reel ??= {}).rack ??= []).push(u);
+    return u;
+  };
+  return { sc, l, add };
+}
+describe('Racks, nodes and comparison taps', () => {
+  it('validates a combined A/V project containing all new modules and a matching linked graph', () => {
+    const { sc, l, add } = project();
+    for (const k of [...pictures, ...sounds]) add(k);
+    for (const type of ['image', 'audio'] as const) {
+      const id = buildPath(sc, l, type, true)!;
+      routeOutput(sc, l, type, id, true);
+    }
+    touch(sc, 'master').rack = sounds.map((k, i) => insert(k, i));
+    clearNodeCache();
+    const owner = branches(sc, l, 'image')[0].owner;
+    validateGraph(owner.nodeGraph);
+    validateDoc(copy(workingProject()));
+    const graph = groupResult(owner, sc, 0)!;
+    expect(graph.images[0].parts[0].rack?.map((p) => p.kind)).toEqual(pictures);
+    expect(graph.audio[0].parts[0].rack?.map((p) => p.kind)).toEqual(sounds);
+    for (const part of [...graph.images[0].parts, ...graph.audio[0].parts])
+      for (const p of part.rack ?? []) expect(p.values).toEqual(defaultsFor(p.kind));
+  });
+  it('auditions the correct upstream signal without touching a unit, the other channels or output', () => {
+    const { sc, l, add } = project();
+    const raw = mixAudio(sc, 0, 18, 1, rate)[0];
+    add('avPresence');
+    const before = mixAudio(sc, 0, 18, 1, rate)[0];
+    const crusher = add('avCrush');
+    l.props[fxKey(crusher, 'bits')].v = 5;
+    const processed = mixAudio(sc, 0, 18, 1, rate)[0];
+    const eq = (a: Float32Array, b: Float32Array) => Buffer.from(a.buffer).equals(Buffer.from(b.buffer));
+    expect(eq(raw, before)).toBe(false);
+    expect(eq(processed, before)).toBe(false);
+    expect(eq(mixAudio(sc, 0, 18, 1, rate, 0, { clip: l.id, unit: crusher.id })[0], before)).toBe(true);
+    const id = buildPath(sc, l, 'audio', true)!;
+    routeOutput(sc, l, 'audio', id, true);
+    clearNodeCache();
+    const { owner, tail } = branches(sc, l, 'audio')[0];
+    expect(eq(mixAudio(sc, 0, 18, 1, rate, 0, { group: owner.id, node: tail.id })[0], before)).toBe(true);
+    expect(eq(mixAudio(sc, 0, 18, 1, rate)[0], processed)).toBe(true);
+    const first = insert('avPan', 0),
+      second = insert('avChorus', 1),
+      bus = touch(sc, 'master');
+    bus.rack = [first];
+    const panned = mixAudio(sc, 0, 18, 1, rate)[0];
+    bus.rack.push(second);
+    const file = JSON.stringify(workingProject()),
+      mixed = mixAudio(sc, 0, 18, 1, rate)[0];
+    expect(eq(mixAudio(sc, 0, 18, 1, rate, 0, { strip: 'master', unit: second.id })[0], panned)).toBe(true);
+    expect(eq(mixAudio(sc, 0, 18, 1, rate, 0, { strip: 'master', unit: first.id })[0], processed)).toBe(true);
+    expect(JSON.stringify(workingProject())).toBe(file);
+    expect(eq(mixed, panned)).toBe(false);
+    expect(eq(mixAudio(sc, 0, 18, 1, rate)[0], mixed)).toBe(true);
+  });
+  it('matches an exported slice after stateful modulation and retains delay history at a clip boundary', () => {
+    const { sc, l, add } = project();
+    add('avFlanger');
+    add('avChorus');
+    add('avPhaser');
+    add('avRing');
+    const full = mixAudio(sc, 0, 36, 1, rate)[0];
+    expect(mixAudio(sc, 12, 24, 1, rate)[0].every((v, i) => v === full[i + rate / 2])).toBe(true);
+    l.out = 12;
+    const tail = mixAudio(sc, 12, 2, 1, rate)[0];
+    expect(tail.some((t) => Math.abs(t) > 0.01)).toBe(true);
+  });
+});

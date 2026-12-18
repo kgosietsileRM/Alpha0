@@ -1,0 +1,334 @@
+.rack {
+  --tone: #63d7be;
+  flex: none;
+  padding: 6px 8px 7px;
+  background: linear-gradient(155deg, #242832, #1a1c22 76%);
+  border-bottom: 1px solid #0d0e12;
+  box-shadow: inset 0 2px var(--color);
+}
+.heading,
+.footer,
+.heading button,
+.slot,
+.title,
+.pick button,
+.pick > div,
+.pot,
+.pot label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.heading {
+  height: 27px;
+  padding-left: 5px;
+}
+.heading strong {
+  color: #d8dbe5;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+}
+.heading small {
+  color: #9c9fac;
+  font: 11px var(--mono);
+  flex: 1;
+}
+.heading button,
+.footer button,
+.slot > button {
+  height: 22px;
+  min-width: 21px;
+  border-radius: 3px;
+  font-size: 11px;
+  color: #b9c0ce;
+}
+.heading button[aria-pressed='true'] {
+  color: #ff946e;
+}
+.heading button:hover,
+.footer button:hover,
+.slot > button:hover {
+  color: #fff;
+  background: #ffffff10;
+}
+.slots {
+  background: #101116;
+  border: 1px solid #101116;
+  box-shadow: 0 1px 0 #3a3c45;
+  border-radius: 5px;
+  padding: 2px;
+  display: grid;
+  gap: 2px;
+}
+.slot {
+  height: 26px;
+  background: linear-gradient(#282b34, #23262f);
+  box-shadow: inset 0 1px 0 #ffffff0a;
+  border-radius: 3px;
+  gap: 0;
+  padding: 0 2px;
+  color: #737987;
+}
+.slot[data-insert] {
+  background: linear-gradient(#383d49, #2f3440);
+}
+.slot[data-focus='true'] {
+  background: linear-gradient(90deg, #244440, #263a3d);
+  box-shadow: inset 0 0 0 1px #67cebc74;
+}
+.slot[data-over='true'] {
+  outline: 1px solid var(--tone);
+}
+.slot .led i {
+  display: block;
+  background: var(--dock);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #101115,
+    0 2px 1px 1px #474a54;
+}
+.slot[data-insert] .led[aria-pressed='false'] i {
+  background: #87f2ae;
+  box-shadow:
+    0 0 0 2px #181c21,
+    0 0 9px #6bf8bf74;
+}
+.slots[data-muted='true'] .led i {
+  filter: grayscale(1);
+}
+.slot:has(.led[aria-pressed='true']) .title,
+.slots[data-muted='true'] .title {
+  opacity: 0.53;
+}
+.slot .drag {
+  cursor: var(--cur-grab, grab);
+  touch-action: none;
+  font: 11px var(--mono);
+  gap: 2px;
+  color: #a1a9ba;
+}
+.drag svg {
+  opacity: 0.46;
+}
+.slot .title {
+  flex: 1;
+  justify-content: flex-start;
+  padding-left: 6px;
+  min-width: 0;
+  color: #818798;
+}
+.slot[data-insert] .title {
+  color: #ebeff8;
+  font-weight: 550;
+  font-size: 11.5px;
+}
+.title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.title svg {
+  color: var(--tone);
+  flex: none;
+}
+.footer {
+  padding: 6px 0 0;
+}
+.footer select {
+  min-width: 0;
+  flex: 1;
+  height: 25px;
+  border-radius: 4px;
+  background: var(--raised);
+  border: 1px solid #40434e;
+  color: #bfc7d4;
+  font-size: 11px;
+}
+.footer button {
+  padding: 0 4px;
+  gap: 4px;
+}
+.pick {
+  display: grid;
+  gap: 2px;
+  max-height: min(70vh, 475px);
+  overflow: auto;
+  padding: 5px;
+}
+.pick button {
+  width: 100%;
+  padding: 0 8px;
+  min-height: 27px;
+  text-align: left;
+  justify-content: flex-start;
+  border-radius: 4px;
+  font: 500 12px var(--ui);
+  gap: 9px;
+}
+.pick button:hover {
+  background: #ffffff12;
+  color: white;
+}
+.pick button svg {
+  color: #96cfc6;
+  flex: none;
+}
+.pick small {
+  color: #9aa4b3;
+  font-size: 10px;
+  margin: 4px;
+  letter-spacing: 0.04em;
+}
+.pick button small {
+  margin-left: auto;
+}
+.pick input {
+  width: 100%;
+  min-width: 0;
+  height: 29px;
+  font: 12px var(--ui);
+  color: white;
+  background: var(--altrow);
+  border-radius: 4px;
+  border: 1px solid #424652;
+  padding: 0 8px;
+  margin-bottom: 2px;
+}
+.pick > div > *:last-child {
+  width: auto;
+}
+.pick hr {
+  border: none;
+  border-top: 1px solid #373c46;
+  width: 100%;
+  margin: 3px 0;
+}
+.pot {
+  --diameter: 47px;
+  flex-direction: column;
+  gap: 5px;
+  justify-content: center;
+  flex: none;
+  align-items: center;
+  color: #d3dae5;
+  font-size: 10.5px;
+  font-weight: 530;
+  white-space: nowrap;
+}
+.pot[data-disabled='true'] {
+  opacity: 0.38;
+}
+.pot button {
+  margin: 0;
+  width: var(--diameter);
+  height: var(--diameter);
+  background: conic-gradient(
+    from 225deg,
+    var(--tone) 0 var(--amount),
+    #101219 var(--amount) 270deg,
+    transparent 270deg
+  );
+  border-radius: 50%;
+  box-shadow: inset 0 -1px 0 #ffffff21;
+  cursor: var(--cur-ns-resize, ns-resize);
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+.pot button:focus-visible {
+  outline: 1px solid var(--tone);
+}
+.pot button i {
+  display: grid;
+  place-items: center;
+  width: 84%;
+  height: 84%;
+  border-radius: 50%;
+  background: linear-gradient(155deg, #666d7b, #343943 56%, #232731);
+  box-shadow:
+    0 0 0 2px #12141a,
+    inset 0 1px 1px #ffffff56,
+    0 3px 5px #070910c2;
+}
+.pot button b {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  transform: rotate(calc(var(--amount) - 135deg));
+}
+.pot button b:after {
+  content: '';
+  margin-top: 2px;
+  width: 2px;
+  height: 30%;
+  background: #f7faff;
+  border-radius: 1px;
+}
+.pot[data-small='true'] {
+  --diameter: 21px;
+  margin-right: 3px;
+}
+.pot[data-small='true'] i {
+  height: 68%;
+  width: 68%;
+  box-shadow:
+    inset 0 1px #ffffff44,
+    0 0 0 1px #171920;
+}
+.pot[data-small='true'] b:after {
+  margin-top: 1px;
+  height: 41%;
+  width: 1.5px;
+}
+.pot label {
+  width: 68px;
+  padding: 0 5px 0 0;
+  gap: 3px;
+  height: 21px;
+  color: #a4aabc;
+  background: var(--well);
+  border: 1px solid #343741;
+  border-radius: 4px;
+  font-size: 10px;
+}
+.pot input {
+  width: 38px;
+  min-width: 0;
+  flex: 1;
+  color: var(--tone);
+  background: none;
+  text-align: center;
+  font: 11.5px var(--mono);
+  border: 0;
+  padding: 2px;
+}
+.pot label:focus-within {
+  border-color: var(--tone);
+}
+.pot button,
+.pot button i {
+  grid-template-columns: 100%;
+  grid-template-rows: 100%;
+  padding: 0;
+}
+.pot button i {
+  width: calc(var(--diameter) - 8px);
+  height: calc(var(--diameter) - 8px);
+  font-style: normal;
+}
+.pot[data-small='true'] button i {
+  width: 15px;
+  height: 15px;
+}
+.pot input[type='text'] {
+  height: 18px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+}
+.pot label:focus-within input {
+  outline: none;
+}

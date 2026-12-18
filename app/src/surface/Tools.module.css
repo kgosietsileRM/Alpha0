@@ -1,0 +1,91 @@
+.paint {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  cursor: var(--cur-crosshair, crosshair);
+  touch-action: none;
+  pointer-events: auto;
+  filter: drop-shadow(0 1px 3px #0d1014);
+}
+.lamp {
+  width: 24px;
+  height: 24px;
+  transform: translate(-12px, -12px);
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  user-select: none;
+}
+.lamp button {
+  pointer-events: auto;
+  background: #151821c9;
+  color: inherit;
+  width: 24px;
+  height: 24px;
+  cursor: var(--cur-move, move);
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  touch-action: none;
+}
+.lamp button:hover,
+.lamp[data-lit='true'] > button {
+  outline: 1px solid white;
+  outline-offset: 3px;
+}
+.lamp svg {
+  width: 19px;
+  height: 19px;
+}
+.lamp span {
+  position: absolute;
+  top: 31px;
+  left: 0;
+  background: #10141dcd;
+  color: #e8eaf2;
+  white-space: nowrap;
+  padding: 3px 7px;
+  border-radius: 4px;
+  font-size: 10px;
+}
+.lamp i {
+  position: absolute;
+  background: currentColor;
+  height: 1px;
+  width: 55px;
+  left: 12px;
+  top: 12px;
+  transform-origin: left;
+}
+.lamp i button {
+  position: absolute;
+  right: 0;
+  top: -5px;
+  width: 11px;
+  height: 11px;
+  background: #1b1e29;
+  border: 2px solid currentColor;
+  cursor: var(--cur-crosshair, crosshair);
+}
+
+.mesh {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  touch-action: none;
+  pointer-events: none;
+  overflow: visible;
+}
+.mesh g {
+  cursor: var(--cur-grab, grab);
+  pointer-events: auto;
+  touch-action: none;
+}
+.mesh g:hover circle:last-child {
+  fill: #fff;
+  stroke: #fa784f;
+}

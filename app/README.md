@@ -1,0 +1,65 @@
+# Alpha0 0.1.0 · React + Tauri project
+
+Alpha0 is a React 19, TypeScript and Vite creative editor wrapped as a native desktop app with Tauri 2. The React source in this folder is the authoritative application: Artist, Writer, the local Marketplace, Developer node graph, floating export panel and the latest creative plugin starter packages are all implemented here.
+
+## Requirements
+
+- Node.js 20.19+ on the 20.x line or 22.12+
+- pnpm 10+
+- Rust 1.94+ (`rustup`)
+- The platform prerequisites for Tauri 2 (WebView2 on Windows, Xcode command line tools on macOS, the WebKitGTK packages on Linux)
+- `just` for the task recipes
+
+## Run locally
+
+```sh
+pnpm install
+just
+```
+
+`just` and `just dev` both launch the Tauri desktop app. The React UI runs on Vite inside the native window.
+
+For the browser-only development server (no desktop window), run:
+
+```sh
+just web-dev
+```
+
+Tauri uses its own Vite port (`1420`), so `just web-dev` can stay open on `5173` at the same time.
+
+## Build
+
+```sh
+just build           # web build in dist/
+just build-portable  # single, self-contained dist/portable/index.html
+just tauri-build     # native installers and executables
+```
+
+Tauri bundles are written to `src-tauri/target/release/bundle`.
+
+## Verify
+
+```sh
+just typecheck
+just test
+just build-portable
+just test-e2e
+```
+
+Browser tests default to the portable build. To test an existing server, set `KINETIC_URL` to its address. The older variable name is retained for the test harness only.
+
+Use `just --list` to list every recipe, including `just format`, `just icons` and `just check`.
+
+The app icon is generated from `src-tauri/app-icon.svg` with `just icons`; the generated icons live in `src-tauri/icons`.
+
+## Desktop shell
+
+The desktop window uses a custom title bar (`decorations: false`): drag the top bar to move the window and use the minimize, maximize/restore and close controls at the right. Window operations are handled in `src/components/WindowControls.tsx`.
+
+The native capability is `src-tauri/capabilities/media-editor.json`. It grants core window/event access, scoped file-system read/write inside Documents, Downloads, Desktop, Pictures, Audio, Video and AppData, dialogs, and shell open plus scoped execution of `ffmpeg`, `ffprobe`, `sox`, `convert` and `magick`. The matching plugins are registered in `src-tauri/src/lib.rs`; adjust the scopes rather than widening them globally.
+
+## Current scope
+
+Projects save as `.a0`, templates as `.a0t`, custom nodes as `.and`, and declarative plugins as `.a0x`. Marketplace is local/offline; public accounts, publishing and payments require future services. Developer's visual graph builds constrained panel plugins. Limited creative `.a0x` graphs can be packaged in Artist and installed locally. The full synthesizer and MIDI workflow, Lightroom-like editing suite, vector effects suite, linked Developer graphs and creative-graph authoring directly in Developer are not complete.
+
+See [Alpha0 guide](docs/alpha0.md) for usage and precise limitations. The [Artist reference](docs/artist-reference.md) preserves the earlier detailed guide, but its old product names and file-format instructions are historical.

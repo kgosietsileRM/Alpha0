@@ -1,0 +1,310 @@
+.more {
+  --line: color-mix(in srgb, var(--dim) 19%, transparent);
+  container: more / inline-size;
+  border-top: 1px solid var(--line);
+  padding-top: 5px;
+  min-width: 0;
+  flex: none;
+}
+.heading {
+  width: 100%;
+  height: 32px;
+  min-width: 0;
+  padding: 0 5px 0 3px;
+  justify-content: flex-start;
+  color: #c7cad2;
+  gap: 7px;
+  font-size: var(--sm);
+  border-radius: 5px;
+}
+.heading b {
+  font-weight: 560;
+  letter-spacing: 0.005em;
+  flex: 1;
+  text-align: left;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.heading svg {
+  color: #9a9eac;
+  flex: none;
+}
+.heading small {
+  color: var(--dim);
+  font-size: 10.5px;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+.heading:hover {
+  background: #9eacc510;
+  color: var(--white);
+}
+.heading[aria-expanded='true'] svg:first-child,
+.heading[aria-expanded='true'] b {
+  color: var(--hot);
+}
+.body,
+.column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 9px;
+  font-size: var(--sm);
+}
+.body {
+  padding: 6px 0 4px;
+}
+.body > *,
+.column > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.body :global([data-field]) {
+  gap: 6px;
+}
+.body :global([data-field]) > button:first-child {
+  font-size: clamp(11px, 4.4cqw, 13px);
+  width: 33%;
+}
+.body :global([data-field]) > div {
+  gap: 5px;
+}
+.note,
+.stat {
+  margin: 0;
+  font-size: clamp(11px, var(--sm), 12px);
+  font-weight: 440;
+  line-height: 1.45;
+  color: #a2a7b5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.note.warn {
+  color: #ffac89;
+}
+.stat {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+.stat span {
+  min-width: 0;
+}
+.stat strong {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #d4d7e1;
+  text-align: right;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: stretch;
+}
+.action {
+  color: #c7c9d3;
+  flex: auto;
+  min-width: 0;
+  min-height: 28px;
+  background: color-mix(in srgb, var(--well) 76%, #888a951c);
+  border: 1px solid #b4b7c411;
+  padding: 4px 7px;
+  gap: 5px;
+  border-radius: 5px;
+  line-height: 1.3;
+  font-size: 11.5px;
+  font-weight: 480;
+}
+.action > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.action svg {
+  flex: none;
+  color: #a8acbb;
+}
+.action:not(:disabled):hover,
+.action.hot {
+  color: var(--hot);
+  background: color-mix(in srgb, var(--accent) 11%, var(--well));
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.action:not(:disabled):hover svg,
+.action.hot svg {
+  color: inherit;
+}
+.field,
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  line-height: 1.35;
+  color: #b9bdc9;
+  font-size: var(--sm);
+  font-weight: 460;
+  min-width: 0;
+}
+.field > span {
+  width: 40%;
+  overflow-wrap: anywhere;
+}
+.field select,
+.measure {
+  flex: 1;
+  min-width: 0;
+}
+.check {
+  min-height: 22px;
+  cursor: var(--cur-pointer, pointer);
+}
+.measure {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.measure input {
+  min-width: 0;
+  width: 0;
+  flex: 1;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.measure small {
+  color: var(--dim);
+  font-size: 11px;
+  min-width: 12px;
+}
+.readout {
+  background: #0002;
+  border: 1px solid #b1b7cb12;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 6px;
+}
+.pivot {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.nine {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 79px;
+  height: 71px;
+  position: relative;
+  padding: 1px;
+  background: #11131890;
+  border-radius: 6px;
+  flex: none;
+}
+.nine::before {
+  content: '';
+  inset: 12px 13px;
+  position: absolute;
+  border: 1px solid #656875;
+  pointer-events: none;
+}
+.nine button {
+  position: relative;
+}
+.nine i {
+  width: 8px;
+  height: 8px;
+  background: #35363d;
+  border-radius: 2px;
+  border: 1px solid #a9adbc;
+}
+.nine button:hover i,
+.nine button[aria-pressed='true'] i {
+  background: var(--hot);
+  border-color: var(--hot);
+  box-shadow: 0 0 0 2px #121418;
+}
+.pivot > div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.pivot .check {
+  font-size: 11px;
+}
+.depthBox {
+  border-radius: 6px;
+  background: linear-gradient(151deg, #181a2046, #14161b);
+  border: 1px solid #31333c;
+}
+.depthBox svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.depthBox .stat {
+  padding: 0 9px 6px;
+  font-size: 11px;
+}
+.preview {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.editor {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.6;
+  min-height: 71px;
+  resize: vertical;
+  letter-spacing: 0;
+}
+.compact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.compact .field {
+  gap: 4px;
+}
+.compact .field > span {
+  width: auto;
+  font-size: 11px;
+}
+.compact input {
+  padding-inline: 5px;
+}
+@container more (max-width:234px) {
+  .heading small {
+    display: none;
+  }
+  .body :global([data-field]) > div {
+    gap: 2px;
+  }
+  .body :global([data-field]) {
+    gap: 3px;
+  }
+  .body .action {
+    font-size: 11px;
+    padding: 4px 5px;
+  }
+  .body .field {
+    font-size: 11.5px;
+  }
+  .body .pivot {
+    gap: 7px;
+  }
+  .compact input {
+    font-size: 11px;
+  }
+}
+@media (pointer: coarse) {
+  .action,
+  .heading {
+    min-height: 34px;
+  }
+  .check {
+    min-height: 28px;
+  }
+}

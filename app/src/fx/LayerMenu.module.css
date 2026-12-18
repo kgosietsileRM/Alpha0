@@ -1,0 +1,92 @@
+.picker {
+  container: layer-menu / inline-size;
+  color: var(--text);
+}
+.search {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  height: 32px;
+  padding: 0 10px;
+  margin: 3px 4px 5px;
+  color: var(--dim);
+  background: color-mix(in srgb, var(--raised), black 20%);
+}
+.search:focus-within {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.search input {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  color: var(--text);
+  background: none;
+  border: 0;
+  outline: 0;
+  padding: 0;
+  font: 12px var(--ui);
+  height: 28px;
+}
+.search small {
+  font: 11px var(--mono);
+  color: var(--dim);
+}
+.results {
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: min(720px, calc(100dvh - 105px));
+}
+.columns {
+  display: flex;
+}
+.columns > div {
+  min-width: 0;
+  flex: 1;
+}
+.columns > div + div {
+  border-left: 1px solid var(--stroke);
+  padding-left: 4px;
+  margin-left: 4px;
+}
+.columns section > div {
+  color: var(--ink, var(--dim));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 9px 5px;
+}
+.columns section > div::after {
+  content: '';
+  height: 1px;
+  background: var(--stroke);
+  flex: 1;
+}
+.columns section button {
+  display: flex;
+  align-items: center;
+  padding: 5px 9px;
+  min-height: 30px;
+  gap: 9px;
+}
+.columns section button span:first-child {
+  color: var(--ink, var(--dim));
+}
+.columns section button > svg {
+  color: var(--accent);
+}
+@container layer-menu (max-width:400px) {
+  .columns {
+    display: block;
+  }
+  .columns > div + div {
+    border-left: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .columns section button {
+    min-height: 34px;
+  }
+}

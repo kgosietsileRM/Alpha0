@@ -1,0 +1,87 @@
+.graph-pick {
+  font-size: var(--font);
+  max-width: 85%;
+}
+.channel-head,
+.graph-row {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  gap: 8px;
+  font-size: var(--sm);
+  border-bottom: 1px solid #ffffff0c;
+  padding: 0 14px;
+}
+.channel-head {
+  color: var(--dim);
+  justify-content: space-between;
+  font-size: var(--xs);
+}
+.channel-head b {
+  font-size: 10px;
+  letter-spacing: 0.11em;
+  font-weight: 550;
+}
+.channel-head button {
+  color: var(--accent);
+}
+.graph-row {
+  cursor: var(--cur-pointer, pointer);
+}
+.graph-row.current,
+.graph-row:hover {
+  background: #ffffff08;
+}
+.graph-row span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.graph-row b {
+  color: var(--channel);
+  font-weight: 400;
+}
+.channel {
+  height: 23px;
+  width: 16px;
+}
+.channel > i {
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--channel);
+  border-radius: 3px;
+}
+.channel.visible > i {
+  background-color: var(--channel);
+}
+.graph .y-value {
+  font: 10px var(--mono);
+  fill: #9597a2;
+}
+.graph .y-grid {
+  fill: none;
+  stroke: #313237;
+  stroke-dasharray: 3 5;
+}
+.graph-key {
+  cursor: var(--cur-move, move);
+}
+@media (max-width: 545px) {
+  .channel-head {
+    font-size: 9px;
+    padding: 0 6px;
+  }
+  .channel-head b {
+    font-size: 9px;
+    letter-spacing: 0.025em;
+  }
+  .graph-row {
+    gap: 5px;
+    padding: 0 7px;
+  }
+  .graph-row b {
+    font-size: 10px;
+  }
+}

@@ -1,0 +1,237 @@
+.panel {
+  position: fixed;
+  z-index: 177;
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  outline: none;
+  overflow: hidden;
+  --sea: #83dbc4;
+  --edge: color-mix(in srgb, var(--stroke) 78%, #7d8794);
+  --ms-base: color-mix(in srgb, var(--dock) 88%, #132630);
+  background: var(--ms-base);
+  color: var(--white);
+  border: 1px solid #ffffff29;
+  border-radius: 13px;
+  box-shadow:
+    0 18px 48px #03050966,
+    0 3px 10px #0004,
+    inset 0 1px 0 #ffffff0d;
+  container: matpanel / inline-size;
+}
+.panel:focus-within {
+  z-index: 179;
+  border-color: color-mix(in srgb, var(--stroke) 56%, #b3c3c8);
+}
+.head,
+.head span,
+.confirm {
+  display: flex;
+  align-items: center;
+}
+.head {
+  height: 41px;
+  gap: 5px;
+  flex: none;
+  background: linear-gradient(102deg, #89eac00d, transparent 55%), var(--dock);
+  border-bottom: 1px solid var(--edge);
+  padding: 0 10px 0 13px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  white-space: nowrap;
+}
+.panel[data-maximized='true'] .head {
+  cursor: default;
+}
+.head strong {
+  font: 620 13px var(--ui);
+  letter-spacing: -0.018em;
+  margin: 0 5px 0 2px;
+}
+.head .gem {
+  color: var(--sea);
+  margin-right: 2px;
+}
+.tag {
+  font: 550 10.5px var(--ui);
+  border: 1px solid #8ad6bf2b;
+  background: #82dac00c;
+  color: var(--sea);
+  border-radius: 5px;
+  padding: 3px 6px;
+  gap: 4px;
+}
+.head .state {
+  font: 11px var(--ui);
+  color: var(--dim);
+  margin: 0 6px;
+  gap: 6px;
+}
+.state i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sea);
+  box-shadow: 0 0 0 3px #98f3dc0b;
+}
+.state[data-changed] i {
+  background: var(--accent);
+}
+.handle {
+  flex: 1;
+  min-width: 1px;
+  justify-content: center;
+  color: var(--dim2);
+}
+.head button,
+.confirm button {
+  color: var(--dim);
+  width: 26px;
+  min-height: 26px;
+  border-radius: 5px;
+  flex: none;
+}
+.head button:hover,
+.head button[aria-pressed='true'],
+.confirm button {
+  color: var(--white);
+  background: var(--field);
+}
+.head button:last-child:hover {
+  background: #df604336;
+  color: #ffc2ae;
+}
+.content {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.panel[data-folded] {
+  border-radius: 9px;
+}
+.panel[data-folded] .head {
+  height: 100%;
+  cursor: grab;
+  border: none;
+}
+.panel[data-folded] :is(.content, .confirm) {
+  display: none;
+}
+.confirm {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 9px;
+  flex: none;
+  font: 11px var(--ui);
+  background: #583736;
+  color: #ffdcbd;
+}
+.confirm span {
+  flex: auto;
+}
+.confirm button {
+  width: auto;
+  padding: 0 7px;
+  font-size: 11px;
+}
+.confirm button:hover {
+  background: #ffffff23;
+}
+.confirm button:last-child {
+  color: #ffac9c;
+}
+.edge {
+  position: absolute;
+  z-index: 5;
+  touch-action: none;
+}
+.edge[data-resize-edge*='e'] {
+  right: 0;
+  width: 5px;
+}
+.edge[data-resize-edge*='w'] {
+  left: 0;
+  width: 5px;
+}
+.edge[data-resize-edge*='n'] {
+  top: 0;
+  height: 5px;
+}
+.edge[data-resize-edge*='s'] {
+  bottom: 0;
+  height: 5px;
+}
+.edge:is([data-resize-edge='n'], [data-resize-edge='s']) {
+  left: 10px;
+  right: 10px;
+}
+.edge:is([data-resize-edge='e'], [data-resize-edge='w']) {
+  top: 10px;
+  bottom: 10px;
+}
+.edge:is([data-resize-edge='ne'], [data-resize-edge='se'], [data-resize-edge='sw'], [data-resize-edge='nw']) {
+  width: 12px;
+  height: 12px;
+}
+.edge[data-resize-edge='se'] {
+  background: repeating-linear-gradient(-45deg, transparent 0 3px, var(--dim) 3px 4px);
+  clip-path: polygon(100% 0%, 100% 100%, 0 100%);
+}
+.edge:hover {
+  background-color: #81decd3d;
+}
+@container matpanel (max-width:515px) {
+  .tag span,
+  .head .state,
+  .handle svg {
+    display: none;
+  }
+  .head {
+    padding-inline: 9px;
+    gap: 2px;
+  }
+  .head strong {
+    font-size: 12px;
+  }
+  .head .tag {
+    padding: 2px 4px;
+  }
+  .head button {
+    width: 24px;
+  }
+  .head .handle {
+    flex: 1;
+  }
+}
+@container matpanel (max-width:312px) {
+  .head .tag {
+    display: none;
+  }
+}
+@media (max-width: 550px) {
+  .head .compact {
+    display: none;
+  }
+}
+.panel[data-folded] .head .state {
+  display: flex;
+  margin-inline: 5px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+@container matpanel (min-width:291px) and (max-width:515px) {
+  .panel[data-folded] .head .tag {
+    display: inline-flex;
+  }
+}
+@container matpanel (max-width:515px) {
+  .panel:not([data-folded]) .head .state[data-changed] {
+    display: flex;
+    font-size: 0;
+    gap: 0;
+  }
+}

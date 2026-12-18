@@ -1,0 +1,121 @@
+.picker {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: #0a0f1b38;
+  touch-action: none;
+  container-type: inline-size;
+}
+:global(#stage):has(.picker) :is(:global(#overlay), :global(#canvas-extra)) {
+  visibility: hidden;
+}
+.target {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: var(--cur-not-allowed, not-allowed);
+  touch-action: none;
+}
+.target [data-cloth-contour] {
+  cursor: var(--cur-crosshair, crosshair);
+}
+.target[data-drag='valid'] {
+  cursor: var(--cur-grabbing, grabbing);
+}
+.pin {
+  cursor: var(--cur-grab, grab);
+}
+.pin:hover circle:nth-child(2) {
+  stroke: #002443;
+  fill: #ffad70;
+}
+.pin:active {
+  cursor: var(--cur-grabbing, grabbing);
+}
+.tools {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100% - 12px);
+  height: 32px;
+  padding: 3px 4px 3px 9px;
+  gap: 6px;
+  border-radius: 7px;
+  background: #171b24f5;
+  border: 1px solid #485163;
+  box-shadow: 0 3px 10px #0004;
+  font-size: 11px;
+  color: #d8e3f6;
+  white-space: nowrap;
+}
+.tools strong {
+  font-weight: 570;
+}
+.tools > :global(.ic) {
+  color: #92dcff;
+}
+.tools > span {
+  color: #b6bece;
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: 4px;
+}
+.tools > span[data-invalid] {
+  color: #ffb586;
+}
+.tools button {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+}
+.tools button:hover {
+  background: #ffffff18;
+}
+.tools button:last-child {
+  width: auto;
+  padding: 0 9px;
+  background: #c7e4ff;
+  color: #142234;
+  font-weight: 600;
+}
+.tools button:last-child:hover {
+  background: #def2ff;
+}
+@media (pointer: coarse) {
+  .tools {
+    height: 36px;
+    gap: 4px;
+    padding-left: 6px;
+  }
+  .tools button {
+    width: 29px;
+    height: 29px;
+  }
+}
+@container (max-width:390px) {
+  .tools {
+    font-size: 10.5px;
+    gap: 3px;
+    padding-left: 6px;
+  }
+  .tools button:last-child {
+    padding: 0 6px;
+  }
+  .tools strong span {
+    display: none;
+  }
+  .tools > span {
+    font-size: 10px;
+  }
+}
+@container (max-width:298px) {
+  .tools > span:not([data-invalid]) {
+    display: none;
+  }
+}

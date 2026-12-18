@@ -1,0 +1,715 @@
+import { isStudio, tools } from '@/fx/catalog';
+import { importFiles } from '@/engine/io';
+import { graphDocument } from '@/commands/nodes';
+import { probeRoles, selectable } from './rigInspect';
+import { asRig } from './rigFlow';
+import { expressions } from '@/puppet/types';
+import { drawingSpec, drawNumber, isDrawing } from './draw/catalog';
+import { indexChoices } from './spatialChoices';
+import { gesture } from '@/app/gesture';
+import { graphEdit } from '@/commands/nodes';
+import { Icon, tip } from '@/components/controls';
+import { LiveColor, LiveNumber, useParameter } from '@/components/LiveFields';
+import { L, setValue } from '@/state/access';
+import { val } from '@/model/interpolate';
+import { routed } from '@/reel/guard';
+import { driven } from './runtime';
+import { clamp, rnd } from '@/model/math';
+import { types } from '@/model/constants';
+
+import { workingProject, readUI, editFrame, editor, selectScene } from '@/state/editor';
+import { mutate } from '@/state/history';
+import { useRef, useState, type PointerEvent } from 'react';
+import { PaintColor, paintTips } from './PaintFields';
+import { activePaintPort, hasPaint, paintNumber } from './appearance';
+import { meshSide, passes } from './clothMesh';
+import { canSupplyShape } from './simulationInputs';
+import { actionMenu } from './NodeLibrary';
+import { specFor } from './catalog';
+import { channelsFor, defaultChannel, optionLabels } from './channels';
+import { asRef } from './evaluate';
+import { objectSignal } from './fields';
+import { importNodeMedia, loadSamples, useAsset, writeFile } from './files';
+import type { CardProps } from './NodeCard';
+import type { Control, GraphNode, Port, Setting, Signal } from './types';
+import type { GraphLayer } from './graph';
+import s from './NodeCard.module.css';
+
+const clothTips: Record<string, string> = {
+  columns: '2–32 columns in the rest grid',
+  rows: '2–32 rows in the rest grid',
+  iterations: '1–10 constraint passes per step',
+  shear: 'Diagonal resistance · 0 to 1',
+  stiffness: 'Stretch resistance · 0.01 to 1',
+};
+function fieldNumber(n: GraphNode, key: string, v: number) {
+  const dial = isStudio(n.kind) && tools[n.kind].params[key];
+  if (dial) return clamp(dial[5] ? v : Math.round(v), dial[1], dial[2]);
+  if (hasPaint(n)) return paintNumber(key, v);
+  const param = drawingSpec(n.kind)?.inputs.find((p) => p.id === key);
+  if (param) return param.type === 'boolean' ? +!!v : drawNumber(param, v);
+  if (n.kind === 'cloth') {
+    if (key === 'rows' || key === 'columns') return meshSide(v);
+    if (key === 'iterations') return passes(v);
+    if (key === 'shear' || key === 'stiffness') return clamp(v, key === 'shear' ? 0 : 0.01, 1);
+  }
+  return clamp(v, -1e7, 1e7);
+}
+export function displayNumber(v: number) {
+  if (Math.abs(v) > 999999) return v.toExponential(2);
+  return String(rnd(v, 3));
+}
+export function display(v: Signal | undefined) {
+  if (v === undefined) return '—';
+  if (typeof v === 'number') return displayNumber(v);
+  if (typeof v === 'string') return v;
+  if (v.type === 'field') return '◇ ' + v.label;
+  if (v.type === 'rig') return `${v.skeleton.bones.length} bones`;
+  if (v.type === 'layer') return '';
+  if (v.type === 'fluid') return `${v.recipe.cols} × ${v.recipe.rows}`;
+  if (v.type === 'volume') return `${v.size}³ voxels`;
+  if (v.type === 'force') return `${v.fields.length} field${v.fields.length === 1 ? '' : 's'}`;
+  if (v.type === 'geometry') return `${v.paths.reduce((count, p) => count + p.points.length, 0)} pts`;
+  if (v.type === 'space') return v.items.length + ' in 3D';
+  if (v.type === 'surface') return v.color;
+  if (!v.parts.length) return '—';
+  return `${v.parts.length} ${v.type === 'image' ? 'image' : 'source'}${v.parts.length === 1 ? '' : 's'}`;
+}
+
+/** Linked clip processors share their track with the graph. Respect existing
+ * automation and locks; disconnected copies retain their own literal. */
+function clipControl(group: GraphLayer, n: GraphNode, port: string) {
+  if (!n.clipFx) return;
+  const sc = selectScene(editor()),
+    layer = L(n.clipFx.layer, sc),
+    key = `av_${n.clipFx.unit}_${port}`,
+    t = layer?.props[key];
+  if (!layer || !t || !(t.keys.length || t.expr || t.link || routed(sc, group.id, n.id))) return;
+  const f = readUI().frame,
+    react = layer.reel?.react;
+  const disabled = !!(
+    layer.lock ||
+    t.bake ||
+    t.expr ||
+    t.link ||
+    driven(layer, key, editFrame(), sc) ||
+    (react && !react.off && react.key === key)
+  );
+  return {
+    disabled,
+    value: val(layer, key, f, sc),
+    write: (v: number) => {
+      const target = L(layer.id);
+      if (target && !disabled && !target.lock) mutate(() => setValue(target, key, v));
+    },
+  };
+}
+function ValueField({
+  port: p,
+  n,
+  group,
+  change,
+}: {
+  port: Port;
+  n: GraphNode;
+  group: GraphLayer;
+  change: (key: string, v: Setting) => void;
+}) {
+  const edit = useParameter(),
+    link = clipControl(group, n, p.id);
+  const value = link?.value ?? Number(n.values[p.id] ?? p.initial ?? 0),
+    locked = group.lock || link?.disabled;
+  const write = (v: number) => {
+    const next = fieldNumber(n, p.id, v);
+    if (link) link.write(next);
+    else change(p.id, next);
+  };
+  const title = `${specFor(n).title} · ${p.title}`;
+  const dial = isStudio(n.kind) ? tools[n.kind].params[p.id] : undefined;
+  const changeStep = dial?.[5] ?? 1;
+  const auto = n.kind === 'geometryProperties' && ['sizeX', 'sizeY', 'resample'].includes(p.id);
+  const ink = hasPaint(n);
+  const hint =
+    (p.range && `${p.range[0]} to ${p.range[1]} · Drag to adjust · Shift for precision`) ||
+    (ink && paintTips[p.id]) ||
+    (n.kind === 'cloth' && clothTips[p.id]) ||
+    'Drag to adjust · Shift for precision';
+  function drag(e: PointerEvent) {
+    if (e.button !== 0 || locked) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const original = value;
+    gesture(
+      e.nativeEvent,
+      (dx, _, ev) => {
+        const fine = ink
+          ? p.id === 'width'
+          : p.range
+            ? p.id === 'turns' || p.id === 'weight'
+            : Math.abs(original) < 3;
+        const speed = dial ? Math.max(changeStep, (dial[2] - dial[1]) / 240) : fine ? (ink ? 0.1 : 0.05) : 1;
+        const step = ev.shiftKey
+          ? dial
+            ? changeStep * 0.1
+            : 0.01
+          : ev.ctrlKey
+            ? dial
+              ? speed * 10
+              : 10
+            : speed;
+        const next = rnd(clamp(original + dx * step, -1e7, 1e7), 4);
+        edit.preview(() => write(next));
+      },
+      edit.finish,
+      'ew-resize',
+      3,
+      edit.cancel
+    );
+  }
+  return (
+    <div className={s.valueField}>
+      <span onPointerDown={drag} {...tip(hint)}>
+        {p.title}
+      </span>
+      <LiveNumber
+        aria-label={title}
+        data-setting={p.id}
+        type="text"
+        inputMode="decimal"
+        spellCheck={false}
+        disabled={locked}
+        value={value}
+        display={auto && value === 0 ? '' : String(value)}
+        placeholder={auto ? 'Auto' : undefined}
+        parse={auto ? (s) => Number(s) : undefined}
+        arrows={changeStep}
+        set={write}
+      />
+    </div>
+  );
+}
+export function TextField({
+  setting,
+  value,
+  change,
+  title,
+  locked,
+}: {
+  setting?: string;
+  value: string;
+  change: (next: string) => void;
+  title: string;
+  locked?: boolean;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const edit = useParameter();
+  return (
+    <input
+      data-live-field=""
+      type="text"
+      disabled={locked}
+      data-setting={setting}
+      maxLength={setting ? 4096 : 512}
+      aria-label={title}
+      placeholder={title}
+      value={text ?? value}
+      onChange={(e) => {
+        const v = e.target.value;
+        setText(v);
+        edit.preview(() => change(v));
+      }}
+      onBlur={() => {
+        edit.finish();
+        setText(null);
+      }}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
+        e.stopPropagation();
+        e.preventDefault();
+        if (e.key === 'Escape') edit.cancel();
+        e.currentTarget.blur();
+      }}
+    />
+  );
+}
+export function FileControls({ n, group }: Pick<CardProps, 'n' | 'group'>) {
+  const input = useRef<HTMLInputElement>(null);
+  const data = n.kind === 'data';
+  if (n.kind === 'file')
+    return (
+      <button type="button" className={s.action} onClick={() => void writeFile(group, n)}>
+        <Icon name="FileDown" size={13} />{' '}
+        {n.values.format === 'Scene export…' ? 'Export scene…' : 'Export file'}
+      </button>
+    );
+  return (
+    <div className={s.fileActions}>
+      <input
+        ref={input}
+        hidden
+        type="file"
+        multiple={!data}
+        accept={data ? '.json,.csv,.txt' : 'image/*,audio/*,video/*,.gltf,.glb,.bin,.obj,.mtl,.fbx,.tga'}
+        onChange={(e) => {
+          const files = Array.from(e.currentTarget.files ?? []);
+          const file = files[0];
+          e.currentTarget.value = '';
+          if (!file) return;
+          if (data) void loadSamples(group.id, n.id, file);
+          else void importNodeMedia(group.id, files, n.id);
+        }}
+      />
+      <button disabled={group.lock} type="button" className={s.action} onClick={() => input.current?.click()}>
+        <Icon name="FileInput" size={13} />{' '}
+        {data
+          ? n.samples?.length
+            ? `${n.samples.length} samples · Replace`
+            : 'Import CSV / JSON'
+          : 'Import file'}
+      </button>
+      {!data && (
+        <button
+          type="button"
+          className={s.action}
+          disabled={group.lock}
+          onClick={(e) => {
+            const items = workingProject().media;
+            actionMenu(e.currentTarget, [
+              'Add library media',
+              ...items.map((m) => ({
+                name: m.name,
+                icon: types[m.type][1],
+                run: () => useAsset(group.id, m.id, n.id),
+              })),
+              !items.length && 'No assets in library',
+            ]);
+          }}
+        >
+          <Icon name="Image" size={13} />
+          Assets
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Cards and Node Properties use the same input widgets and edit transactions. */
+export type FieldProps = Pick<CardProps, 'n' | 'group' | 'members' | 'graph' | 'onPage' | 'onQuickValue'>;
+export function nodeFields(props: FieldProps) {
+  const { n, group, members, graph } = props;
+  const { kind, values } = n,
+    spec = specFor(n),
+    links = group.nodeGraph.links;
+  const outputs = graph.values.get(n.id),
+    inputs = graph.inputs.get(n.id);
+  const ref = asRef(inputs?.layer);
+  const layer = members.find((m) => m.id === (ref?.id || values.layer));
+  const connected = (id: string) => links.some((w) => w.to === n.id && w.input === id);
+  const issue = graph.issues.get(n.id);
+  const ink = hasPaint(n);
+  const parked = ink && links.some((l) => l.to === n.id && !activePaintPort(n, l.input));
+  const edit = (fn: (node: GraphNode) => void, redraw = true) =>
+    graphEdit(
+      group.id,
+      (g) => {
+        const target = g.nodes.find((t) => t.id === n.id);
+        if (target) fn(target);
+      },
+      undefined,
+      redraw
+    );
+  function change(key: string, v: Setting) {
+    if (typeof v === 'number') v = fieldNumber(n, key, v);
+    if (v === graphDocument(group.id)?.nodeGraph.nodes.find((t) => t.id === n.id)?.values[key]) return;
+    if (ink && key === 'style') props.onPage(v === 'As is' ? 'Transform' : 'Quick');
+    edit((t) => {
+      t.values[key] = v;
+      if (key === 'layer') {
+        if ('key' in t.values) t.values.key = '';
+        if ('target' in t.values) t.values.target = 'fill';
+      }
+    });
+  }
+  function layerChoice(port?: Port, labeled = false) {
+    const optional = port?.optional;
+    const available =
+      n.kind === 'surfaceOut'
+        ? members.filter((l) => l.space && ['Block', 'Card', 'Model'].includes(l.space.role))
+        : optional && n.kind !== 'libraryMap'
+          ? members.filter(canSupplyShape)
+          : members;
+    const member = available.find((l) => l.id === values.layer);
+    return (
+      <div className={s.layerSelect}>
+        <Icon name={member?.icon || (member ? types[member.type][1] : 'Layers')} size={13} />
+        <select
+          aria-label={`${spec.title} · ${port?.title ?? 'Layer'}`}
+          data-setting="layer"
+          value={member?.id || ''}
+          disabled={group.lock || (!available.length && !(optional && values.layer))}
+          onChange={(e) => {
+            change('layer', e.target.value);
+            e.currentTarget.blur();
+          }}
+        >
+          {optional ? (
+            <option value="">
+              {values.layer && !member ? 'Missing layer' : labeled ? 'None' : `${port.title} · None`}
+            </option>
+          ) : (
+            !member && (
+              <option value="">
+                {!members.length ? 'No member layers' : values.layer ? 'Missing layer' : 'Choose layer…'}
+              </option>
+            )
+          )}
+          {available.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  }
+  function control(c: Control) {
+    if ((c.id === 'material' && kind === 'libraryMap') || (c.id === 'asset' && kind === 'imageMap')) {
+      const file = kind === 'imageMap',
+        project = workingProject(),
+        items = file ? project.media.filter((m) => m.type === 'image') : (project.materials ?? []);
+      return (
+        <div className={s.layerSelect}>
+          <select
+            data-setting={c.id}
+            value={String(n.values[c.id] || '')}
+            disabled={group.lock}
+            aria-label={spec.title + ' · ' + c.title}
+            onChange={(e) => change(c.id, e.target.value)}
+          >
+            <option value="">{file ? 'Choose image…' : 'From artwork'}</option>
+            {!!n.values[c.id] && !items.some((t) => t.id === n.values[c.id]) && (
+              <option value={n.values[c.id]} disabled>
+                {file ? 'Missing image' : 'Missing material'}
+              </option>
+            )}
+            {items.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+          {file && (
+            <button
+              type="button"
+              disabled={group.lock}
+              {...tip('Import texture image')}
+              onClick={() => {
+                const picker = document.createElement('input');
+                picker.type = 'file';
+                picker.accept = 'image/*';
+                picker.onchange = () => {
+                  const image = picker.files?.[0];
+                  if (image)
+                    void importFiles([image], (assets) => {
+                      const t = graphDocument(group.id)?.nodeGraph.nodes.find((t) => t.id === n.id);
+                      if (t && assets[0]?.type === 'image') t.values.asset = assets[0].id;
+                    });
+                };
+                picker.click();
+              }}
+            >
+              <Icon name="FileImage" size={14} />
+            </button>
+          )}
+        </div>
+      );
+    }
+    if (c.type === 'layer') return layerChoice();
+    const title = `${spec.title} · ${c.title}`;
+    let v = String(values[c.id] ?? c.initial);
+    if (c.id === 'collision' && objectSignal(inputs?.collider, 'force'))
+      return (
+        <select
+          disabled
+          aria-label={title}
+          data-setting={c.id}
+          data-tip="The connected Collider supplies its own obstacle or bounds settings"
+        >
+          <option value={v}>From Collider</option>
+        </select>
+      );
+    if (c.type === 'text')
+      return <TextField locked={group.lock} value={v} title={c.title} change={(v) => change(c.id, v)} />;
+    if (c.type === 'color')
+      return (
+        <LiveColor
+          data-setting={c.id}
+
+          disabled={group.lock}
+          value={String(v)}
+          aria-label={title}
+          set={(hex) => change(c.id, hex)}
+        />
+      );
+    let choices: (readonly [string, string])[] = c.options?.map((o) => [o, o]) ?? [];
+    if (c.type === 'property') {
+      choices = layer ? channelsFor(layer) : [];
+      if (layer && ref)
+        choices.unshift(['', `Ref · ${choices.find(([key]) => key === ref.channel)?.[1] || 'Property'}`]);
+      else if (layer && !v) v = defaultChannel(layer);
+      if (!choices.some(([key]) => key === v)) {
+        choices.unshift(['', layer ? 'Choose property…' : 'Property']);
+        v = '';
+      }
+    } else if (c.type === 'colorTarget')
+      choices = [
+        ['fill', 'Fill'],
+        ['strokeColor', 'Stroke'],
+        ...(layer?.fx
+          .filter((fx) => ['tint', 'shadow', 'glow'].includes(fx.type))
+          .map((fx) => [fx.id, fx.type + ' color'] as const) ?? []),
+      ];
+    const options = c.type === 'property' ? optionLabels(v || ref?.channel || '') : undefined;
+    const indices = options?.map((name, i) => `${i}: ${name || 'None'}`).join(' · ');
+    return (
+      <select
+        {...(indices ? tip(indices) : {})}
+        data-setting={c.id}
+        value={v}
+        aria-label={title}
+        disabled={group.lock || (c.type === 'property' && !layer)}
+        onChange={(e) => {
+          change(c.id, e.target.value);
+          e.currentTarget.blur();
+        }}
+      >
+        {choices.map(([key, label]) => (
+          <option key={key} value={key}>
+            {label}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  function inlet(p: Port, labeled = false) {
+    const index = Number(inputs?.[p.id]);
+    const name =
+      spec.category === '2D Rig' && ['joint', 'parent', 'follow'].includes(p.id)
+        ? asRig(inputs?.rig)?.skeleton.bones[Math.round(index)]?.name
+        : undefined;
+    if (n.kind === 'component' && p.type === 'layer') {
+      if (connected(p.id))
+        return (
+          <>
+            <span>{p.title}</span>
+            <small>{members.find((m) => m.id === asRef(inputs?.[p.id])?.id)?.name ?? 'Layer'}</small>
+          </>
+        );
+      return (
+        <select
+          disabled={group.lock}
+          aria-label={`${spec.title} · ${p.title}`}
+          data-setting={p.id}
+          value={values[p.id] ?? p.initial ?? ''}
+          onChange={(e) => change(p.id, e.target.value)}
+        >
+          <option value="">{p.title}…</option>
+          {members.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      );
+    }
+    if (n.kind === 'relay')
+      return (
+        <span>
+          {p.title} · {p.type}
+        </span>
+      );
+    if (connected(p.id))
+      return p.type === 'layer' ? (
+        <div className={s.linkedLayer}>
+          <Icon name={layer?.icon || (layer ? types[layer.type][1] : 'Layers')} size={13} />
+          <span>{layer?.name || 'Layer'}</span>
+          <Icon name="Link2" size={12} />
+        </div>
+      ) : (
+        <>
+          <span>{p.title}</span>
+          <small className={p.type === 'color' ? s.linkedColor : undefined}>
+            {p.type === 'color' && <i style={{ backgroundColor: String(inputs?.[p.id] ?? 'transparent') }} />}
+            {asRef(inputs?.[p.id])
+              ? (members.find((l) => l.id === asRef(inputs?.[p.id])?.id)?.name ?? 'Layer')
+              : name
+                ? `${Math.round(index)}: ${name}`
+                : display(inputs?.[p.id])}
+          </small>
+        </>
+      );
+    if (p.type === 'layer') return layerChoice(p, labeled);
+    if (labeled && spec.category === '2D Rig') {
+      const inputRig = asRig(inputs?.rig),
+        r = inputRig?.skeleton;
+      const role = probeRoles(n).find((t) => t === p.id),
+        selectedJoint = Math.round(Number(inputs?.joint ?? -1));
+      const optional = p.id === 'parent' || p.id === 'follow',
+        index =
+          p.id === 'view' && r
+            ? ['Shared', ...(r.views?.map((t) => t.name) ?? [])]
+            : p.id === 'pose'
+              ? r?.poses?.map((t) => t.name)
+              : p.id === 'expression'
+                ? expressions
+                : ['joint', 'parent', 'follow'].includes(p.id) && r
+                  ? [
+                      ...(optional ? [p.id === 'follow' ? 'Rig plane' : 'Root'] : []),
+                      ...r.bones.map((t) => t.name),
+                    ]
+                  : undefined;
+      if (index?.length)
+        return (
+          <>
+            <span>{p.title}</span>
+            <select
+              className={s.indexChoice}
+              data-setting={p.id}
+              disabled={group.lock}
+              value={values[p.id]}
+              aria-label={`${spec.title} · ${p.title}`}
+              onChange={(e) => {
+                change(p.id, +e.currentTarget.value);
+                e.currentTarget.blur();
+              }}
+            >
+              {index[Number(values[p.id]) + Number(optional)] === undefined && (
+                <option disabled value={values[p.id]}>
+                  Unavailable · {values[p.id]}
+                </option>
+              )}
+              {index.map((t, i) => (
+                <option
+                  key={i}
+                  value={i - Number(optional)}
+                  disabled={!!role && !selectable(n, role, i - Number(optional), inputRig, selectedJoint)}
+                >
+                  {i - Number(optional)}: {t}
+                </option>
+              ))}
+            </select>
+          </>
+        );
+    }
+    if (labeled && spec.category.startsWith('3D')) {
+      const named = indexChoices(n, p.id, inputs, layer);
+      if (named)
+        return (
+          <>
+            <span>{p.title}</span>
+            <select
+              className={s.indexChoice}
+              data-setting={p.id}
+              disabled={group.lock}
+              value={values[p.id]}
+              aria-label={`${spec.title} · ${p.title}`}
+              onChange={(e) => change(p.id, +e.currentTarget.value)}
+            >
+              {named.map(({ index, label }) => (
+                <option key={index} value={index}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </>
+        );
+    }
+    if (p.type === 'text' && typeof p.initial === 'string')
+      return (
+        <div className={s.drawingText}>
+          <span>{p.title}</span>
+          <TextField
+            setting={p.id}
+            locked={group.lock}
+            title={`${spec.title} · ${p.title}`}
+            value={String(values[p.id] ?? p.initial)}
+            change={(v) => change(p.id, v)}
+          />
+        </div>
+      );
+    if (
+      (ink ||
+        isDrawing(kind) ||
+        spec.category === 'Materials' ||
+        spec.category === 'Fields' ||
+        n.component) &&
+      p.type === 'color' &&
+      p.initial !== undefined
+    )
+      return (
+        <PaintColor
+          id={p.id}
+          title={`${spec.title} · ${p.title}`}
+          label={p.title}
+          value={String(values[p.id] ?? p.initial)}
+          locked={group.lock}
+          onChange={(v) => change(p.id, v)}
+        />
+      );
+    if (p.type === 'color' && p.initial !== undefined)
+      return (
+        <>
+          <span>{p.title}</span>
+          <LiveColor
+            data-setting={p.id}
+
+            disabled={group.lock}
+            aria-label={`${spec.title} · ${p.title}`}
+            value={String(values[p.id] ?? p.initial)}
+            set={(hex) => change(p.id, hex)}
+          />
+        </>
+      );
+    if (p.type === 'boolean')
+      return (
+        <label className={s.check}>
+          <input
+            data-setting={p.id}
+            type="checkbox"
+            checked={!!(values[p.id] ?? p.initial)}
+            disabled={group.lock}
+            onChange={(e) => change(p.id, Number(e.target.checked))}
+          />
+          {p.title}
+        </label>
+      );
+    if (p.initial !== undefined) return <ValueField port={p} n={n} group={group} change={change} />;
+    if (n.kind === 'set' && p.id === 'value')
+      return (
+        <>
+          <span>Value</span>
+          <button
+            type="button"
+            className={s.quick}
+            disabled={group.lock}
+            onClick={() => props.onQuickValue(n)}
+          >
+            <Icon name="Plus" size={11} />
+            Value
+          </button>
+        </>
+      );
+    return (
+      <>
+        <span>{p.title}</span>
+        {(p.id === 'time' || p.id === 'frame') && (
+          <small>
+            <Icon name="Timer" size={11} />
+            {display(inputs?.[p.id])}
+          </small>
+        )}
+      </>
+    );
+  }
+  return { spec, outputs, inputs, connected, issue, ink, parked, edit, control, inlet };
+}
