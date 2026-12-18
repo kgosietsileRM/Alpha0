@@ -2,7 +2,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { channels } from '../color';
 import { blends, gradients } from '../types';
 import type { Operation } from './filters';
-import type { Plane } from './regions';
+import { index, type Plane } from './regions';
 
 /** Native gradient on bounded planes, preserving selections and blend modes. */
 export function nativeGradient(
@@ -14,11 +14,13 @@ export function nativeGradient(
     mask = op.mask;
   const blend = blends.indexOf(op.opt.mixMode),
     kind = gradients.indexOf(op.opt.gradient);
+  const bucket = op.tool === 'bucket' && op.opt.fill === 'Gradient';
   const a = op.points[0],
     end = op.points.at(-1);
   if (
     !isTauri() ||
-    op.tool !== 'gradient' ||
+    (op.tool !== 'gradient' && !bucket) ||
+    (bucket && !Number.isFinite(op.opt.tolerance)) ||
     !a ||
     !end ||
     ![...a, ...end].every((v) => Number.isFinite(v) && Math.abs(v) <= 1_000_000) ||
@@ -36,7 +38,7 @@ export function nativeGradient(
     n > 4_000_000 ||
     data.length !== n * 4 ||
     (mask && mask.length !== n) ||
-    72 + n * (mask ? 5 : 4) > 64 * 1024 * 1024
+    72 + (bucket ? 16 : 0) + n * (mask ? 5 : 4) > 64 * 1024 * 1024
   )
     return;
   const b = Math.hypot(end[0] - a[0], end[1] - a[1]) < 1 ? [a[0] + width * 0.5, a[1]] : end;
@@ -51,8 +53,16 @@ export function nativeGradient(
   bytes.set(channels(op.opt.secondary), 67);
   bytes.set(data, 72);
   if (mask) bytes.set(mask, 72 + n * 4);
+  const payload = bucket ? new Uint8Array(bytes.length + 16) : bytes;
+  if (bucket) {
+    const header = new DataView(payload.buffer);
+    header.setUint32(0, index(image, a), true);
+    header.setUint32(4, op.opt.contiguous ? 1 : 0, true);
+    header.setFloat64(8, op.opt.tolerance, true);
+    payload.set(bytes, 16);
+  }
   return Promise.resolve()
-    .then(() => invoke<ArrayBuffer>('paint_pixel_gradient', bytes))
+    .then(() => invoke<ArrayBuffer>(bucket ? 'fill_gradient_region' : 'paint_pixel_gradient', payload))
     .then((result) => {
       if (!(result instanceof ArrayBuffer) || result.byteLength !== data.length)
         throw Error('Invalid native gradient response');

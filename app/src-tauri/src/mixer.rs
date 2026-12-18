@@ -1537,6 +1537,67 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "manual cross-language parity harness"]
+    fn compares_dumped_ts_fixtures() {
+        let Some(dir) = std::env::var_os("ALPHA0_MIX_PARITY") else {
+            return;
+        };
+        let mut names = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "plan"))
+            .collect::<Vec<_>>();
+        names.sort();
+        let mut failed = 0;
+        for path in names {
+            let name = path.file_stem().unwrap().to_string_lossy().to_string();
+            let plan = std::fs::read(&path).unwrap();
+            let out = mix_console_audio(&plan).unwrap();
+            let left = out
+                .chunks_exact(4)
+                .take(out.len() / 8)
+                .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+                .collect::<Vec<_>>();
+            let right = out
+                .chunks_exact(4)
+                .skip(out.len() / 8)
+                .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+                .collect::<Vec<_>>();
+            let expected = std::fs::read(path.with_extension("f32")).unwrap();
+            let want: Vec<f32> = expected
+                .chunks_exact(4)
+                .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+                .collect();
+            let n = want.len() / 2;
+            let mut worst = 0.0f32;
+            let mut at = 0usize;
+            let mut rms = 0.0f64;
+            let mut peak = 0.0f32;
+            for i in 0..n {
+                for (ch, got) in [&left, &right].into_iter().enumerate() {
+                    let d = (got[i] - want[ch * n + i]).abs();
+                    if d > worst {
+                        worst = d;
+                        at = ch * n + i;
+                    }
+                    rms += (d as f64) * (d as f64);
+                    peak = peak.max(want[ch * n + i].abs());
+                }
+            }
+            let rms = (rms / (2 * n) as f64).sqrt();
+            let bad = worst > 2e-4;
+            if bad {
+                failed += 1;
+            }
+            println!(
+                "{name}: {n} frames, peak {peak:.4}, max diff {worst:.3e} at {at} (want {:.5}), rms {rms:.3e}{}",
+                want[at],
+                if bad { "  <-- FAIL" } else { "" }
+            );
+        }
+        assert_eq!(failed, 0, "{failed} parity cases differ");
+    }
+    #[test]
     fn rejects_malformed_or_trailing_plans() {
         let mut b = PlanBytes::new(32000, 4);
         b.u32(1).source(32000, &[0.0; 4], &[0.0; 4]).u32(1);

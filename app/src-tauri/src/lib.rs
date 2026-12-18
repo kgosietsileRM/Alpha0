@@ -412,6 +412,17 @@ async fn paint_pixel_gradient(
         .map(tauri::ipc::Response::new)
 }
 
+#[tauri::command]
+async fn fill_gradient_region(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
+        tauri::ipc::InvokeBody::Raw(_) => return Err("Gradient fill request too large".into()),
+        _ => return Err("Expected binary gradient fill data".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || draw_gradient::bucket(&bytes))
+        .await.map_err(|error| error.to_string())?.map(tauri::ipc::Response::new)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -442,7 +453,8 @@ pub fn run() {
             select_pixel_subject,
             move_pixel_selection,
             project_pixel_plane,
-            paint_pixel_gradient
+            paint_pixel_gradient,
+            fill_gradient_region
         ])
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
