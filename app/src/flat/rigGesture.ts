@@ -105,8 +105,10 @@ export function startBoneGesture(
       (_x, _y, ev, first) => {
         if (first) begin();
         const p = local(ev);
-        valid = update([p[0] - origin[0], p[1] - origin[1]], ev.shiftKey);
-        if (valid) paintPreview(true);
+        if (update([p[0] - origin[0], p[1] - origin[1]], ev.shiftKey)) {
+          valid = true;
+          paintPreview(true);
+        }
       },
       (did) => {
         if (!did) return;

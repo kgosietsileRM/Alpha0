@@ -1,6 +1,6 @@
 import type { Point } from '@/model/types';
 import type { Posed, SkinMesh } from './rig';
-import { distance } from './rig';
+import { distance, selectedBone } from './rig';
 import { rigHit, type Targets } from './rigHit';
 import type { Plane2 } from './guide';
 import { dragging } from '@/app/gesture';
@@ -64,7 +64,7 @@ export function rigCursor(e?: PointerEvent, p?: Point) {
     u = ui.puppet;
   const screen = (p: Point) => plane.screen(...p);
   const local = plane.local(...p),
-    selected = joints.find((t) => t.bone.id === ui.bone2);
+    selected = joints.find((t) => t.bone.id === selectedBone(l, ui.bone2)?.id);
   const tap = e.pointerType === 'touch';
   const tag = (title: string, detail: string, q?: Point, c = '#ffb788', size = 18) => {
     meter.firstElementChild!.textContent = title;

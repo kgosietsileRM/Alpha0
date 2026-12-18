@@ -1,4 +1,5 @@
 import { placeVideo } from '@/reel/Place';
+import { canvasCoordinates } from './canvasCoordinates';
 import { radiusAt } from '@/puppet/handles';
 import { surfaceFor } from '@/puppet/performance';
 import { reflections } from '@/draw/symmetry';
@@ -61,21 +62,10 @@ import { assertEditable, begin, commit, mutate } from '@/state/history';
 import { measureTimeline, pointerFrame } from '@/timeline/viewport';
 
 export function stagePoint(e: PointerEvent) {
-  let r = $('preview').getBoundingClientRect();
-  if (readUI().viewAngle) {
-    const a = (-readUI().viewAngle * Math.PI) / 180,
-      x = e.clientX - r.left - r.width / 2,
-      y = e.clientY - r.top - r.height / 2,
-      k = zoom();
-    return new DOMPoint(
-      scene().w / 2 + (x * Math.cos(a) - y * Math.sin(a)) / k,
-      scene().h / 2 + (x * Math.sin(a) + y * Math.cos(a)) / k
-    );
-  }
-  return new DOMPoint(
-    ((e.clientX - r.left) * scene().w) / r.width,
-    ((e.clientY - r.top) * scene().h) / r.height
-  );
+  const r = $('preview').getBoundingClientRect(),
+    sc = scene(),
+    [x, y] = canvasCoordinates(e.clientX, e.clientY, r, sc.w, sc.h, readUI().viewAngle);
+  return new DOMPoint(x, y);
 }
 
 export function drawingPoint(e: PointerEvent): Point {
@@ -170,9 +160,8 @@ export function brushFootprint(e: PointerEvent, el: SVGPathElement) {
   const weights =
     active?.id === ui.rigLayer && !!active?.skeleton && ui.rigTool === 'weights' && ui.tool === 'select';
   const target = weights ? active : layer || group;
-  const area = $('preview').getBoundingClientRect(),
-    k = ui.viewAngle ? zoom() : area.width / sc.w,
-    sy = ui.viewAngle ? zoom() : area.height / sc.h;
+  const k = zoom(),
+    sy = k;
   const r = weights ? ui.brushRadius : (ui.pen * widthFor(e, ui.art)) / 2;
   const plane = target ? rigPlane(target, sc, ui.frame) : undefined;
   const point = weights ? stagePoint(e) : undefined;
