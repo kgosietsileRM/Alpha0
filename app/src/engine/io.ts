@@ -1,3 +1,4 @@
+import { chooseDestination, writeDestination, destinationMessage } from './saveFile';
 import { materialInputs } from '@/surface/model';
 import { snapshot, restore, type Named } from '@/studio/arrangement';
 import { surfaceIssue } from '@/surface/model';
@@ -227,23 +228,40 @@ export function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-export function saveProject() {
-  const issue = rigError(workingProject()) ?? reelIssue(workingProject()) ?? surfaceIssue(workingProject());
-  if (issue) return say(issue, 'CircleAlert');
-  const doc = bundle();
-  download(
-    new Blob([JSON.stringify(doc)], { type: 'application/json' }),
-    safeName(workingProject().name) + '.a0'
-  );
-  void rememberRecentProject(doc);
-  useEditor.setState({ dirty: false });
-  const linked = workingProject().media.filter((m) => m.linked).length;
-  say(
-    linked
-      ? `Project prepared · keep ${linked} linked ${linked === 1 ? 'file' : 'files'} separately`
-      : 'Project file prepared',
-    'FileDown'
-  );
+let projectSavePending = false;
+export async function saveProject() {
+  if (projectSavePending) return;
+  projectSavePending = true;
+  try {
+    const issue = rigError(workingProject()) ?? reelIssue(workingProject()) ?? surfaceIssue(workingProject());
+    if (issue) return void say(issue, 'CircleAlert');
+    const doc = bundle(),
+      revision = editor().revision,
+      projectId = workingProject().uid;
+    const target = await chooseDestination(
+      safeName(doc.project.name) + '.a0',
+      'a0',
+      'application/json',
+      'Alpha0 project'
+    );
+    if (!target) return void say('Project was not saved. Choose Save project to try again.', 'Info');
+    if (workingProject().uid !== projectId || editor().revision !== revision)
+      return void say('The project changed while choosing a destination. Please save again.', 'Info');
+    const serialized = JSON.stringify(doc);
+    await writeDestination(target, new Blob([serialized], { type: 'application/json' }));
+    void rememberRecentProject(JSON.parse(serialized) as ProjectFile);
+    if (target.kind !== 'download' && workingProject().uid === projectId && editor().revision === revision)
+      useEditor.setState({ dirty: false });
+    const linked = doc.project.media.filter((m) => m.linked).length;
+    say(
+      `${target.kind === 'download' ? 'Download started' : 'Project saved'}: ${destinationMessage(target)}${linked ? ` · Keep ${linked} linked ${linked === 1 ? 'file' : 'files'} separately` : ''}`,
+      'FileDown'
+    );
+  } catch (error) {
+    say('Could not save project: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
+  } finally {
+    projectSavePending = false;
+  }
 }
 
 export function rememberCurrentProject() {

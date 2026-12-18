@@ -30,3 +30,14 @@ describe('project interchange', () => {
     expect(rows[1]).toBe(`"300","00:00:10:00","He said, ""Go""","","","'=1+2"`);
   });
 });
+
+describe('export destination naming', () => {
+  it('uses the final output extension and selected still frame', async () => {
+    const { exportFileSpec } = await import('@/engine/export');
+    expect(exportFileSpec({ name: 'My Scene', format: 'jpeg', frame: '7' }, 100, 0).name).toBe(
+      'My-Scene-0007.jpg'
+    );
+    expect(exportFileSpec({ name: 'My Scene', format: 'seq' }, 100, 0).name).toBe('My-Scene.zip');
+    expect(exportFileSpec({ name: 'My Scene', format: 'script' }, 100, 0).name).toBe('My-Scene-script.txt');
+  });
+});
