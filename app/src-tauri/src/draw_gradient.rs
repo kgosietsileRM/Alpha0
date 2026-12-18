@@ -37,8 +37,44 @@ pub fn paint(input: &[u8]) -> Result<Vec<u8>, String> {
     }
     Ok(out)
 }
+/// Prefix a gradient request with seed and contiguous (u32), tolerance (f64).
+/// The flood region intersects, rather than replaces, the existing selection.
+pub fn bucket(input: &[u8]) -> Result<Vec<u8>, String> {
+    if input.len() < 88 || input.len() > 64*1024*1024 { return Err("Invalid gradient bucket request".into()); }
+    let u=|i|u32::from_le_bytes(input[i..i+4].try_into().unwrap()) as usize;
+    let (seed, connected, w, h, has_mask)=(u(0),u(4),u(16),u(20),u(32));
+    let tolerance=f64::from_le_bytes(input[8..16].try_into().unwrap());
+    let n=w.checked_mul(h).ok_or("Invalid dimensions")?;
+    if w==0 || h==0 || n>MAX_PIXELS || seed>=n || connected>1 || has_mask>1 || !tolerance.is_finite() ||
+        n.checked_mul(4+has_mask).and_then(|v|v.checked_add(88))!=Some(input.len()) {
+        return Err("Invalid gradient bucket request".into());
+    }
+    let data=&input[88..88+4*n];
+    let mut region=Vec::with_capacity(28+4*n);
+    region.extend_from_slice(&(w as u32).to_le_bytes());region.extend_from_slice(&(h as u32).to_le_bytes());
+    region.extend_from_slice(&1u32.to_le_bytes());region.extend_from_slice(&(connected as u32).to_le_bytes());
+    region.extend_from_slice(&tolerance.to_le_bytes());region.extend_from_slice(&(seed as u32).to_le_bytes());
+    region.extend_from_slice(data);
+    let flood=crate::regions::region(&region)?;
+    let mut gradient=Vec::with_capacity(72+5*n);
+    gradient.extend_from_slice(&input[16..88+4*n]);
+    gradient[16..20].copy_from_slice(&1u32.to_le_bytes());
+    for i in 0..n {gradient.push(if flood[i]==0 {0} else if has_mask==1 {input[88+4*n+i]} else {255});}
+    paint(&gradient)
+}
 #[cfg(test)] mod tests {
  use super::*;
+ #[test] fn bucket_intersects_selection_and_rejects_bad_requests() {
+   let mut v=Vec::new();
+   v.extend_from_slice(&0u32.to_le_bytes());v.extend_from_slice(&1u32.to_le_bytes());v.extend_from_slice(&0.0f64.to_le_bytes());
+   for x in [3u32,1,0,0,1,0] {v.extend_from_slice(&x.to_le_bytes());}
+   for x in [1.0f64,0.0,0.0,3.0,0.0] {v.extend_from_slice(&x.to_le_bytes());}
+   v.extend_from_slice(&[200,0,0,200,0,0,0,0]);
+   v.extend_from_slice(&[0,0,0,255,0,0,0,255,1,0,0,255]);v.extend_from_slice(&[0,255,255]);
+   assert_eq!(bucket(&v).unwrap(),[0,0,0,255,200,0,0,255,1,0,0,255]);
+   assert!(bucket(&v[..87]).is_err());
+   v[0..4].copy_from_slice(&4u32.to_le_bytes());assert!(bucket(&v).is_err());
+ }
  #[test] fn linear_and_invalid() {
    let mut v=Vec::new(); for x in [2u32,1,0,0,0,0] {v.extend_from_slice(&x.to_le_bytes());}
    for x in [1.0f64,0.0,0.0,2.0,0.0] {v.extend_from_slice(&x.to_le_bytes());}
