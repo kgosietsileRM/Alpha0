@@ -10,7 +10,7 @@ import { copy, uid } from '@/model/math';
 import { newDrawing, putCel } from '@/model/tracks';
 import type { Layer, Point } from '@/model/types';
 import { cur, scene } from '@/state/access';
-import { readUI, selectLayer, patchUI, workingProject } from '@/state/editor';
+import { editor, readUI, selectLayer, patchUI, workingProject } from '@/state/editor';
 import { mutate } from '@/state/history';
 import { scrollToLayer } from '@/timeline/viewport';
 import { create } from 'zustand';
@@ -18,6 +18,12 @@ import { extent, corners } from '../geometry';
 import { maskBox, type Mask, type Plane } from './regions';
 import { maxPixels, tileOf } from './tile';
 import { applyEffect, type Operation } from './filters';
+import { nativeFill } from './nativeFill';
+import { nativeCrop } from './nativeCrop';
+import { nativeMove } from './nativeMove';
+import { nativeProject } from './nativeProject';
+import { nativeGradient } from './nativeGradient';
+import { SelectionJobs } from './selectionJobs';
 
 export interface Surface {
   key: string;
@@ -184,7 +190,11 @@ function convert(l: Layer, duplicate: boolean) {
 export function needsConversion(l?: Layer) {
   return !!l && eligible(l) && l.type !== 'drawing';
 }
+const pixelEdits = new SelectionJobs<{ data?: Uint8ClampedArray; mask?: Mask }>();
+export const invalidatePixelEdits = () => pixelEdits.invalidate();
+export const pixelEditPending = () => pixelEdits.pending;
 export function editPixels(s: Surface, o: Operation) {
+  invalidatePixelEdits();
   const frame = readUI().frame,
     sc = scene(),
     layer = s.layer;
@@ -211,57 +221,97 @@ export function editPixels(s: Surface, o: Operation) {
     const sourcePoint = session().source;
     if (o.source && sourcePoint?.key === s.key)
       o.source = minus(plus(o.source, sourcePoint.origin), s.origin);
-    let mask: Mask | undefined;
-    try {
-      mask = applyEffect(src, o);
-    } catch (error) {
-      if (error instanceof RangeError) return void say(error.message, 'Info');
-      throw error;
-    }
-    if (!needsConversion(layer) && src.data.every((v, i) => v === before.img.data[i])) {
-      if (o.tool === 'select') setSelection(s, mask);
-      else if (o.tool === 'cropPlane') {
-        update({ quad: undefined });
-        paintOverlay();
-      } else say('No pixels changed here. Check the selection or the source.', 'Info');
-      return;
-    }
-    const tile = tileOf(src.data, s.w, s.h, ...s.origin);
-    mutate(() => {
-      const active = cur();
-      const target = layer
-        ? needsConversion(layer)
-          ? convert(layer, duplicate)
-          : layer
-        : paintLayer(
-            sc,
-            drawingOwner(sc, active) || makeDrawGroup(sc, 'pixel', frame, active),
-            frame,
-            active
-          );
-      target.pixelPlane = true;
-      const n = visibleDrawing(target, frame, sc) || putCel(target, frame, newDrawing(target)).d;
-      target.drawings![n] = { strokes: [], pixels: tile };
-      const g = drawingOwner(sc, target);
-      if (g?.drawGroup) {
-        g.drawGroup.mode = 'pixel';
-        g.drawGroup.paint = target.id;
-        g.open = true;
+    const complete = (mask: Mask | undefined) => {
+      if (!needsConversion(layer) && src.data.every((v, i) => v === before.img.data[i])) {
+        if (o.tool === 'select') setSelection(s, mask);
+        else if (o.tool === 'cropPlane') {
+          update({ quad: undefined });
+          paintOverlay();
+        } else say('No pixels changed here. Check the selection or the source.', 'Info');
+        return;
       }
-      if (cur() !== target) selectLayer(target.id);
-      patchUI({ artMode: 'pixel', drawAs: 'pixel', section: 'drawing' });
-    });
-    const key = keyFor(cur()),
-      source = session().source;
-    update({
-      picture: { ...snapshot, key },
-      before: { ...before, key },
-      saved: picture?.key === s.key && session().saved,
-      source: source?.key === s.key ? { ...source, key } : undefined,
-      quad: undefined,
-    });
-    setSelection(s, mask, key);
-    if (cur() !== layer) scrollToLayer(cur()!.id);
+      const tile = tileOf(src.data, s.w, s.h, ...s.origin);
+      mutate(() => {
+        const active = cur();
+        const target = layer
+          ? needsConversion(layer)
+            ? convert(layer, duplicate)
+            : layer
+          : paintLayer(
+              sc,
+              drawingOwner(sc, active) || makeDrawGroup(sc, 'pixel', frame, active),
+              frame,
+              active
+            );
+        target.pixelPlane = true;
+        const n = visibleDrawing(target, frame, sc) || putCel(target, frame, newDrawing(target)).d;
+        target.drawings![n] = { strokes: [], pixels: tile };
+        const g = drawingOwner(sc, target);
+        if (g?.drawGroup) {
+          g.drawGroup.mode = 'pixel';
+          g.drawGroup.paint = target.id;
+          g.open = true;
+        }
+        if (cur() !== target) selectLayer(target.id);
+        patchUI({ artMode: 'pixel', drawAs: 'pixel', section: 'drawing' });
+      });
+      const key = keyFor(cur()),
+        source = session().source;
+      update({
+        picture: { ...snapshot, key },
+        before: { ...before, key },
+        saved: picture?.key === s.key && session().saved,
+        source: source?.key === s.key ? { ...source, key } : undefined,
+        quad: undefined,
+      });
+      setSelection(s, mask, key);
+      if (cur() !== layer) scrollToLayer(cur()!.id);
+    };
+    const portable = () => {
+      try {
+        complete(applyEffect(src, o));
+      } catch (error) {
+        if (error instanceof RangeError) return void say(error.message, 'Info');
+        throw error;
+      }
+    };
+    const pixelJob =
+      nativeFill(src, o) ?? nativeCrop(src, o) ?? nativeProject(src, o) ?? nativeGradient(src, o);
+    const moveJob = pixelJob ? undefined : nativeMove(src, o);
+    const job = pixelJob ? pixelJob.then((data) => (data ? { data } : undefined)) : moveJob;
+    if (!job) return portable();
+    const revision = editor().revision,
+      area = session().area;
+    const { tool, artMode, art, drawAs } = readUI();
+    pixelEdits.run(
+      job,
+      () => {
+        const ui = readUI();
+        return (
+          !editor().pending &&
+          editor().revision === revision &&
+          scene() === sc &&
+          ui.frame === frame &&
+          keyFor(pixelLayer()) === s.key &&
+          session().area === area &&
+          ui.tool === tool &&
+          ui.artMode === artMode &&
+          ui.drawAs === drawAs &&
+          ui.art === art
+        );
+      },
+      () => ({}),
+      (result) => {
+        if (!result.data) return portable();
+        src.data.set(result.data);
+        const a = o.points[0],
+          b = o.points.at(-1)!;
+        const cropped =
+          o.tool === 'cropPlane' ||
+          (o.tool === 'crop' && Math.abs(a[0] - b[0]) >= 1 && Math.abs(a[1] - b[1]) >= 1);
+        complete(cropped ? undefined : (result.mask ?? o.mask));
+      }
+    );
   };
   if (!needsConversion(layer)) return run();
   modal(

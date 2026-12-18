@@ -24,7 +24,8 @@ import { say } from '@/app/overlays';
 import { refresh, workLayout } from '@/app/workspace';
 import { layerFromMedia } from '@/commands/edit';
 import { confirmDialog } from '@/components/Fields';
-import { getAudio, waveSource, localPCM } from '@/engine/audio';
+import { getAudio } from '@/engine/audio';
+import { decodeStudioPCM, importedWaveSource } from '@/engine/nativeAudio';
 import { fileData, invalidate, loadImg, paintPreview, sources } from '@/engine/compositor';
 import { renderTask } from '@/engine/export';
 import { thumbURLs } from '@/engine/thumbnails';
@@ -39,11 +40,7 @@ import { type LayerType, type MediaItem, type Project, type ProjectFile } from '
 import { media, scene } from '@/state/access';
 import { editor, patchUI, readUI, useEditor, workingProject } from '@/state/editor';
 import { mutate } from '@/state/history';
-import {
-  getRecentProject,
-  rememberExistingProject,
-  rememberRecentProject,
-} from '@/state/recentProjects';
+import { getRecentProject, rememberExistingProject, rememberRecentProject } from '@/state/recentProjects';
 import { defaults, type EditorUI } from '@/state/view';
 
 /* Project transport, media handling, local recovery, and client-side renders. */
@@ -234,7 +231,10 @@ export function saveProject() {
   const issue = rigError(workingProject()) ?? reelIssue(workingProject()) ?? surfaceIssue(workingProject());
   if (issue) return say(issue, 'CircleAlert');
   const doc = bundle();
-  download(new Blob([JSON.stringify(doc)], { type: 'application/json' }), safeName(workingProject().name) + '.a0');
+  download(
+    new Blob([JSON.stringify(doc)], { type: 'application/json' }),
+    safeName(workingProject().name) + '.a0'
+  );
   void rememberRecentProject(doc);
   useEditor.setState({ dirty: false });
   const linked = workingProject().media.filter((m) => m.linked).length;
@@ -354,14 +354,14 @@ export async function decodeMedia(id: string, type: LayerType, url: string, file
   if (type === 'audio' || type === 'video') {
     try {
       const bytes = file ? await file.arrayBuffer() : unpackAudio(url);
-      const pcm = studio && localPCM(bytes);
+      const pcm = studio && (await decodeStudioPCM(bytes));
       if (pcm) Object.assign(info, pcm);
       else {
         const ac = getAudio() || new OfflineAudioContext(2, 2, 44100),
           a = await ac.decodeAudioData(bytes);
         Object.assign(
           info,
-          waveSource(
+          await importedWaveSource(
             Array.from({ length: Math.min(a.numberOfChannels, 2) }, (_, i) => a.getChannelData(i)),
             a.sampleRate
           )

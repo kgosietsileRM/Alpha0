@@ -3,7 +3,7 @@ import { gesture } from '@/app/gesture';
 import { inputDialog } from '@/components/Fields';
 import { automate } from '@/desk/automation';
 import { pref } from '@/desk/prefs';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { cx, tip } from '@/components/controls';
 import { say } from '@/app/overlays';
 import { sources } from '@/engine/compositor';
@@ -20,7 +20,8 @@ import { bands, type Band, type Reaction } from './types';
 import { isClip, pair } from './timing';
 import { showEdit } from './desk';
 import { clipBand, response } from './bands';
-import { stamp, tempo, detect, bakeResponse, snapPose, snapStart } from './cues';
+import { stamp, tempo, installBeats, bakeResponse, snapPose, snapStart } from './cues';
+import { analyzeBeats } from './nativeBeats';
 
 import s from './Desk.module.css';
 import a from './Sync.module.css';
@@ -342,20 +343,60 @@ export function Sync() {
     return () => document.removeEventListener('keydown', key, true);
   }, []);
   const sound = audio && sources[audio.src];
-  function analyze() {
-    if (!audio) return;
-    let count = 0;
-    mutate(() => {
-      count = detect(scene(), L(audio.id)!, sound, band, sense / 100, gap);
-      patchUI({ showMarkers: true });
-    });
-    say(
-      count
-        ? `${count} beat cues · ${band.toLowerCase()} signal`
-        : 'No clear attacks. Try another band or add cues by hand.',
-      'Activity'
-    );
+  const [analyzing, setAnalyzing] = useState(false);
+  const mounted = useRef(true),
+    running = useRef(false);
+  const latest = useRef({ audio, sound, band, sense, gap });
+  latest.current = { audio, sound, band, sense, gap };
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  async function analyze() {
+    if (!audio || running.current || editor().pending) return;
+    running.current = true;
+    setAnalyzing(true);
+    const revision = editor().revision,
+      selected = { audio, sound, band, sense, gap };
+    try {
+      const beats = await analyzeBeats(audio, sc, sound, band, sense / 100, gap);
+      const current = latest.current;
+      if (
+        !mounted.current ||
+        editor().pending ||
+        editor().revision !== revision ||
+        scene() !== sc ||
+        current.audio?.id !== selected.audio.id ||
+        current.sound !== selected.sound ||
+        current.band !== selected.band ||
+        current.sense !== selected.sense ||
+        current.gap !== selected.gap ||
+        sources[selected.audio.src] !== selected.sound ||
+        !L(selected.audio.id)
+      )
+        return;
+      let count = 0;
+      mutate(() => {
+        count = installBeats(scene(), L(selected.audio.id)!, beats);
+        patchUI({ showMarkers: true });
+      });
+      say(
+        count
+          ? `${count} beat cues · ${band.toLowerCase()} signal`
+          : 'No clear attacks. Try another band or add cues by hand.',
+        'Activity'
+      );
+    } catch (error) {
+      console.warn('Beat analysis failed.', error);
+      if (mounted.current) say('Could not analyze this clip.', 'Info');
+    } finally {
+      running.current = false;
+      if (mounted.current) setAnalyzing(false);
+    }
   }
+
   const toSnap = (kind: 'keys' | 'cut') => {
     if (!dest) return;
     let n = 0;
@@ -430,8 +471,8 @@ export function Sync() {
                     value={gap}
                     onSet={spacing}
                   />
-                  <Action icon="Activity" accent label="Detect beats" onClick={analyze}>
-                    Detect beats
+                  <Action icon="Activity" accent label="Detect beats" disabled={analyzing} onClick={analyze}>
+                    {analyzing ? 'Analyzing…' : 'Detect beats'}
                   </Action>
                 </Line>
                 {bpm >= 20 && bpm <= 500 && (

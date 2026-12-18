@@ -1,5 +1,5 @@
 import { altOn, targetSize, shiftOn, constrainedBox } from '@/draw/contact';
-import { zipSync } from 'fflate';
+import { exportArchive } from '@/engine/archive';
 import { makeCanvas, $ } from '@/app/dom';
 import { modal, say } from '@/app/overlays';
 import { field, numField, two, help } from '@/components/Fields';
@@ -177,11 +177,7 @@ export async function areaAction(action: string) {
     if (action !== 'all') return download(blob, name);
     files[pad(++n) + ' ' + name] = new Uint8Array(await blob.arrayBuffer());
   }
-  if (n)
-    download(
-      new Blob([new Uint8Array(zipSync(files, { level: 0 }))], { type: 'application/zip' }),
-      'Kinetic areas.zip'
-    );
+  if (n) download(new Blob([await exportArchive(files)], { type: 'application/zip' }), 'Kinetic areas.zip');
 }
 export function sampleColor([x, y]: Point) {
   const c = $('preview'),

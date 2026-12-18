@@ -1,3 +1,4 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import type { Bone2, Box, Point } from '@/model/types';
 import { clamp } from '@/model/math';
 import type { Coverage } from './types';
@@ -30,6 +31,112 @@ export function packMask(w: number, h: number, alpha: ArrayLike<number>, stride 
   return { w, h, runs };
 }
 const decoded = new WeakMap<Coverage, Int32Array>();
+function installLabels(mask: Coverage, result: DataView, offset = 0) {
+  const count = mask.w * mask.h;
+  if (result.byteLength - offset !== count * 4) throw Error('Invalid native coverage response');
+  const ids = new Int32Array(count);
+  let pos = 0;
+  for (let i = 0; i < mask.runs.length; i++)
+    for (let end = pos + mask.runs[i]; pos < end; pos++) {
+      const id = result.getInt32(offset + pos * 4, true);
+      if (i % 2 ? id <= 0 || id > count : id !== 0) throw Error('Invalid native coverage response');
+      ids[pos] = id;
+    }
+  if (!decoded.has(mask)) decoded.set(mask, ids);
+}
+
+/** Pack an RGBA alpha proof and label its connected components on a native
+ * worker. Undefined means the caller should use the synchronous browser path. */
+export function nativeMask(w: number, h: number, pixels: Uint8ClampedArray): Promise<Coverage> | undefined {
+  const count = w * h;
+  if (
+    !isTauri() ||
+    !Number.isInteger(w) ||
+    !Number.isInteger(h) ||
+    w < 1 ||
+    h < 1 ||
+    w > 512 ||
+    h > 512 ||
+    pixels.length !== count * 4
+  )
+    return;
+  const input = new Uint8Array(8 + pixels.length),
+    view = new DataView(input.buffer);
+  view.setUint32(0, w, true);
+  view.setUint32(4, h, true);
+  input.set(pixels, 8);
+  return invoke<ArrayBuffer>('build_silhouette', input)
+    .then((output) => {
+      if (!(output instanceof ArrayBuffer) || output.byteLength < 4)
+        throw Error('Invalid native mask response');
+      const v = new DataView(output),
+        n = v.getUint32(0, true);
+      if (n < 2 || n > count + 1 || output.byteLength !== 4 + 4 * n + 4 * count)
+        throw Error('Invalid native mask response');
+      const runs = Array.from({ length: n }, (_, i) => v.getUint32(4 + i * 4, true));
+      if (
+        runs.some((value, i) => value < (i ? 1 : 0) || value > count) ||
+        runs.reduce((a, b) => a + b, 0) !== count
+      )
+        throw Error('Invalid native mask response');
+      let at = 0;
+      for (let i = 0; i < n; i++)
+        for (const end = at + runs[i]; at < end; at++)
+          if (pixels[at * 4 + 3] >= 8 !== (i % 2 === 1)) throw Error('Invalid native mask response');
+      const mask = { w, h, runs };
+      installLabels(mask, v, 4 + n * 4);
+      return mask;
+    })
+    .catch((error) => {
+      console.warn('Native silhouette construction unavailable; using browser processor.', error);
+      return packMask(w, h, pixels, 4);
+    });
+}
+
+/** Prime labels on a native worker before binding. Later synchronous brush and
+ * mesh reads reuse the same cache; browsers keep the original implementation. */
+export function primeCoverage(mask: Coverage): Promise<void> | undefined {
+  if (!isTauri() || decoded.has(mask)) return;
+  const { w, h } = mask,
+    runs = [...mask.runs],
+    count = w * h;
+  if (
+    !Number.isInteger(w) ||
+    !Number.isInteger(h) ||
+    w < 1 ||
+    h < 1 ||
+    w > 512 ||
+    h > 512 ||
+    runs.length < 2 ||
+    runs.length > count + 1 ||
+    runs.some((v, i) => !Number.isInteger(v) || v < (i ? 1 : 0) || v > count) ||
+    runs.reduce((a, b) => a + b, 0) !== count
+  )
+    return;
+  const payload = new Uint8Array(12 + runs.length * 4),
+    view = new DataView(payload.buffer);
+  view.setUint32(0, w, true);
+  view.setUint32(4, h, true);
+  view.setUint32(8, runs.length, true);
+  runs.forEach((v, i) => view.setUint32(12 + i * 4, v, true));
+  return invoke<ArrayBuffer>('label_silhouette', payload)
+    .then((result) => {
+      if (!(result instanceof ArrayBuffer) || result.byteLength !== count * 4)
+        throw Error('Invalid native coverage response');
+      if (
+        mask.w !== w ||
+        mask.h !== h ||
+        mask.runs.length !== runs.length ||
+        mask.runs.some((v, i) => v !== runs[i])
+      )
+        return;
+      installLabels(mask, new DataView(result));
+    })
+    .catch((error) => {
+      console.warn('Native silhouette labeling unavailable; using browser processor.', error);
+    });
+}
+
 function label(mask: Coverage) {
   const old = decoded.get(mask);
   if (old) return old;

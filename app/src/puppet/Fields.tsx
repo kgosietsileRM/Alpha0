@@ -156,16 +156,18 @@ export function Choice<T extends string>({
   value,
   items,
   set,
+  disabled,
 }: {
   name: string;
   value: T;
   items: readonly T[];
   set: (v: T) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className={s.seg} role="group" aria-label={name}>
       {items.map((t) => (
-        <button key={t} type="button" aria-pressed={t === value} onClick={() => set(t)}>
+        <button key={t} type="button" disabled={disabled} aria-pressed={t === value} onClick={() => set(t)}>
           {t}
         </button>
       ))}
