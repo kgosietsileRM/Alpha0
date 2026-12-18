@@ -29,7 +29,7 @@ export function makeLayer(type: LayerType, name: string, src: string, sc: Scene,
     l.cels = [{ f: 0, d: 1 }];
   }
   if (['text', 'shape', 'solid', 'guide'].includes(type)) l.fill = type === 'text' ? '#fff4de' : '#ff784a';
-  if (type === 'text') l.text = 'Kinetic';
+  if (type === 'text') l.text = 'Alpha0';
   if (type === 'shape') l.shape = 'Rectangle';
   if (type === 'guide') l.guide = true;
   if (type !== 'audio') {

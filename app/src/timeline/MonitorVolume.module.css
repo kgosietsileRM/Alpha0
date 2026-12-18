@@ -1,0 +1,30 @@
+.control {
+  position: relative;
+  flex: none;
+}
+.popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 7px);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--stroke);
+  border-radius: 7px;
+  background: var(--raised);
+  box-shadow: 0 6px 22px #0008;
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.popover input {
+  width: 105px;
+  accent-color: var(--accent);
+}
+.popover output {
+  min-width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

@@ -12,10 +12,6 @@
   font-size: 11px;
   line-height: 1.25;
 }
-.bar[data-mode='pixel'] {
-  --tool-tone: #89e5d9;
-  --tool-shadow: #52e6cc1b;
-}
 .bar button,
 .utilities,
 .number,

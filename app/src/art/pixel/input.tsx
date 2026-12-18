@@ -305,7 +305,7 @@ export function pixelDown(t: ArtTool, e: PointerEvent, at: At) {
     modal(
       'Type mask',
       <>
-        {field('Text', 'text', 'Kinetic', 'text', { focus: true, required: true })}
+        {field('Text', 'text', 'Alpha0', 'text', { focus: true, required: true })}
         {numField('Type size', 'size', opt.fontSize, 1, 2000)}
       </>,
       {

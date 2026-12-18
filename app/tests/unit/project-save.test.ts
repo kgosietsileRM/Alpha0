@@ -1,31 +1,83 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   choose: vi.fn(),
+  open: vi.fn(),
   write: vi.fn(),
   say: vi.fn(),
   recent: vi.fn().mockResolvedValue(undefined),
+  snapshot: vi.fn(),
+  loadImg: vi.fn(),
 }));
 vi.mock('@/engine/saveFile', () => ({
   chooseDestination: mocks.choose,
+  chooseProjectToOpen: mocks.open,
   writeDestination: mocks.write,
+  writeProjectDestination: mocks.write,
   destinationMessage: (target: { path?: string; name?: string }) => target.path ?? target.name,
 }));
+vi.mock('@/engine/projectGuard', () => ({ confirmProjectTransition: vi.fn().mockResolvedValue(true) }));
 vi.mock('@/app/overlays', () => ({ say: mocks.say, modal: vi.fn(), closeDialog: vi.fn(), update: vi.fn() }));
+vi.mock('@/app/workspace', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/app/workspace')>()),
+  refresh: vi.fn(),
+  workLayout: vi.fn(),
+}));
+vi.mock('@/engine/compositor', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/engine/compositor')>()),
+  invalidate: vi.fn(),
+  loadImg: mocks.loadImg,
+}));
 vi.mock('@/state/recentProjects', () => ({
   rememberRecentProject: mocks.recent,
   rememberExistingProject: vi.fn(),
-  getRecentProject: vi.fn(),
+  getRecentSnapshot: mocks.snapshot,
 }));
-import { saveProject } from '@/engine/io';
+import { saveProject, openProject, openStoredRecent, bundle } from '@/engine/io';
 import { useEditor } from '@/state/editor';
+import { newProject } from '@/model/factory';
+import { sources, fileData } from '@/engine/compositor';
 
 describe('project save lifecycle', () => {
   beforeEach(() => {
     mocks.choose.mockReset();
+    mocks.open.mockReset();
     mocks.write.mockReset();
     mocks.say.mockReset();
     mocks.recent.mockClear();
+    mocks.snapshot.mockReset();
+    mocks.loadImg.mockReset();
+    useEditor.getState().replace(newProject());
     useEditor.setState({ dirty: true });
+  });
+  it('does not replace live media if the project changes while decoding', async () => {
+    const data = structuredClone(bundle());
+    data.project.media.push({ id: 'shared_image', type: 'image', name: 'image' });
+    data.files = { ...data.files, shared_image: 'data:image/png;base64,AA==' };
+    const original = { w: 12 };
+    sources.shared_image = original;
+    fileData.shared_image = 'old bytes';
+    let finish!: (image: unknown) => void;
+    mocks.loadImg.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    mocks.open.mockResolvedValue({
+      name: 'project.a0',
+      text: JSON.stringify(data),
+      target: { kind: 'desktop', path: '/project.a0' },
+    });
+    const job = openProject();
+    await vi.waitFor(() => expect(mocks.loadImg).toHaveBeenCalled());
+    expect(sources.shared_image).toBe(original);
+    useEditor.setState((state) => ({ revision: state.revision + 1 }));
+    finish({ naturalWidth: 40, naturalHeight: 50 });
+    expect(await job).toBe(false);
+    expect(sources.shared_image).toBe(original);
+    expect(fileData.shared_image).toBe('old bytes');
+    delete sources.shared_image;
+    delete fileData.shared_image;
   });
   it('does not mark the project saved on cancellation or write failure', async () => {
     mocks.choose
@@ -71,5 +123,84 @@ describe('project save lifecycle', () => {
     expect(mocks.write).not.toHaveBeenCalled();
     expect(useEditor.getState().dirty).toBe(true);
     expect(mocks.say).toHaveBeenLastCalledWith(expect.stringContaining('changed while choosing'), 'Info');
+  });
+  it('reuses the saved path, and Save As replaces it only after a successful write', async () => {
+    mocks.choose.mockResolvedValueOnce({ kind: 'desktop', path: '/first.a0' });
+    mocks.write.mockResolvedValue(undefined);
+    await saveProject();
+    await saveProject();
+    expect(mocks.choose).toHaveBeenCalledTimes(1);
+    expect(mocks.write).toHaveBeenLastCalledWith({ kind: 'desktop', path: '/first.a0' }, expect.any(Blob));
+    mocks.choose.mockResolvedValueOnce(null);
+    await saveProject(true);
+    await saveProject();
+    expect(mocks.write).toHaveBeenLastCalledWith({ kind: 'desktop', path: '/first.a0' }, expect.any(Blob));
+    mocks.choose.mockResolvedValueOnce({ kind: 'desktop', path: '/second.a0' });
+    await saveProject(true);
+    await saveProject();
+    expect(mocks.choose).toHaveBeenCalledTimes(3);
+    expect(mocks.write).toHaveBeenLastCalledWith({ kind: 'desktop', path: '/second.a0' }, expect.any(Blob));
+  });
+  it('asks again for browser downloads, which cannot be overwritten silently', async () => {
+    mocks.choose.mockResolvedValue({ kind: 'download', name: 'project.a0' });
+    mocks.write.mockResolvedValue(undefined);
+    await saveProject();
+    await saveProject();
+    expect(mocks.choose).toHaveBeenCalledTimes(2);
+  });
+  it('restores a browser handle and unsaved status from a recent snapshot', async () => {
+    const data = structuredClone(bundle());
+    const handle = {
+      name: 'recent.a0',
+      createWritable: vi.fn(),
+      queryPermission: vi.fn().mockResolvedValue('prompt'),
+      requestPermission: vi.fn().mockResolvedValue('granted'),
+    };
+    mocks.snapshot.mockResolvedValue({ id: data.project.uid, data, handle, dirty: true });
+    mocks.write.mockResolvedValue(undefined);
+    expect(await openStoredRecent(data.project.uid)).toBe(true);
+    expect(useEditor.getState().dirty).toBe(true);
+    await saveProject();
+    expect(handle.requestPermission).toHaveBeenCalledWith({ mode: 'readwrite' });
+    expect(mocks.choose).not.toHaveBeenCalled();
+    expect(mocks.write).toHaveBeenCalledWith({ kind: 'browser', handle }, expect.any(Blob));
+    expect(useEditor.getState().dirty).toBe(false);
+  });
+  it('does not write when restored browser permission is denied', async () => {
+    const data = structuredClone(bundle());
+    const handle = {
+      name: 'recent.a0',
+      createWritable: vi.fn(),
+      queryPermission: vi.fn().mockResolvedValue('prompt'),
+      requestPermission: vi.fn().mockResolvedValue('denied'),
+    };
+    mocks.snapshot.mockResolvedValue({ id: data.project.uid, data, handle, dirty: true });
+    expect(await openStoredRecent(data.project.uid)).toBe(true);
+    expect(await saveProject()).toBe(false);
+    expect(mocks.write).not.toHaveBeenCalled();
+    expect(useEditor.getState().dirty).toBe(true);
+  });
+  it('retains an opened project path and never overwrites a template', async () => {
+    const document = JSON.stringify(bundle());
+    mocks.open.mockResolvedValueOnce({
+      name: 'original.a0',
+      text: document,
+      target: { kind: 'desktop', path: '/original.a0' },
+    });
+    mocks.write.mockResolvedValue(undefined);
+    expect(await openProject()).toBe(true);
+    await saveProject();
+    expect(mocks.choose).not.toHaveBeenCalled();
+    expect(mocks.write).toHaveBeenLastCalledWith({ kind: 'desktop', path: '/original.a0' }, expect.any(Blob));
+    mocks.open.mockResolvedValueOnce({
+      name: 'template.a0t',
+      text: document,
+      target: { kind: 'desktop', path: '/template.a0t' },
+    });
+    expect(await openProject()).toBe(true);
+    mocks.choose.mockResolvedValueOnce({ kind: 'desktop', path: '/new.a0' });
+    await saveProject();
+    expect(mocks.choose).toHaveBeenCalledOnce();
+    expect(mocks.write).toHaveBeenLastCalledWith({ kind: 'desktop', path: '/new.a0' }, expect.any(Blob));
   });
 });

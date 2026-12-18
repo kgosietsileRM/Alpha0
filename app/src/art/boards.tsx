@@ -4,7 +4,7 @@ import { makeCanvas, $ } from '@/app/dom';
 import { modal, say } from '@/app/overlays';
 import { field, numField, two, help } from '@/components/Fields';
 import { paintOverlay, renderScene } from '@/engine/compositor';
-import { download } from '@/engine/io';
+import { chooseDestination, destinationMessage, writeDestination } from '@/engine/saveFile';
 import { dist } from '@/ink/curves';
 import { zoom } from '@/ink/targets';
 import type { At } from '@/ink/input';
@@ -125,6 +125,32 @@ export async function areaAction(action: string) {
       setting({ board: Math.min(a.length - 1, j) });
     });
   if (!a.length) return;
+  // The browser picker requires a user gesture, so choose before encoding.
+  let target: Awaited<ReturnType<typeof chooseDestination>> = null;
+  if (action !== 'print') {
+    const all = action === 'all';
+    const name = all ? 'Alpha0 areas.zip' : item.name.replace(/[^a-z0-9 _-]+/gi, '-') + '.png';
+    try {
+      target = await chooseDestination(
+        name,
+        all ? 'zip' : 'png',
+        all ? 'application/zip' : 'image/png',
+        'Export area'
+      );
+    } catch (error) {
+      return say('Export failed: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
+    }
+    if (!target) return;
+  }
+  const save = async (blob: Blob) => {
+    if (!target) return;
+    try {
+      await writeDestination(target, blob);
+      say('Exported · ' + destinationMessage(target));
+    } catch (error) {
+      say('Export failed: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
+    }
+  };
   const c = makeCanvas(sc.w, sc.h);
   renderScene(c, sc, readUI().frame, { output: true });
   const files: Record<string, Uint8Array> = {};
@@ -174,10 +200,10 @@ export async function areaAction(action: string) {
     }
     const blob = await new Promise<Blob | null>((r) => part.toBlob(r, 'image/png'));
     if (!blob) return say('Image could not be encoded', 'Info');
-    if (action !== 'all') return download(blob, name);
+    if (action !== 'all') return save(blob);
     files[pad(++n) + ' ' + name] = new Uint8Array(await blob.arrayBuffer());
   }
-  if (n) download(new Blob([await exportArchive(files)], { type: 'application/zip' }), 'Kinetic areas.zip');
+  if (n) await save(new Blob([await exportArchive(files)], { type: 'application/zip' }));
 }
 export function sampleColor([x, y]: Point) {
   const c = $('preview'),

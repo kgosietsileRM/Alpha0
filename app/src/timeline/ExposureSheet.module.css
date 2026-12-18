@@ -55,8 +55,8 @@
   border-top: 1px solid #63656c;
 }
 .xs-row:global(.on) {
-  background-color: #ff85402e;
-  border-block: 1px solid #ff885591;
+  background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-block: 1px solid color-mix(in srgb, var(--accent) 57%, transparent);
 }
 .xs-grid > :first-child {
   position: sticky;

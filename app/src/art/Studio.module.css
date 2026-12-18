@@ -33,14 +33,9 @@
   padding-inline: 9px;
 }
 .switcher button[aria-pressed='true'] {
-  color: #ffad86;
-  background: #56372c;
-  box-shadow: inset 0 0 0 1px #ee844833;
-}
-.switcher[data-mode-switch='pixel'] button[aria-pressed='true'] {
-  color: #8ceadf;
-  background: #25403e;
-  box-shadow: inset 0 0 0 1px #65cfc42b;
+  color: var(--accent-light);
+  background: var(--accent-wash);
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
 }
 .switcher.compact {
   border-radius: 6px;
@@ -56,7 +51,7 @@
   gap: 4px;
 }
 .top button:hover,
-.switcher button:hover {
+.switcher button:hover:not([aria-pressed='true']) {
   background: #ffffff12;
   color: #fff;
 }
@@ -127,8 +122,8 @@
 }
 .done {
   color: var(--hot);
-  border-color: #fe7f453e;
-  background: #f4794315;
+  border-color: var(--accent-edge);
+  background: var(--accent-wash);
 }
 .options .heading {
   color: #b5bac5;
@@ -158,9 +153,9 @@
 }
 .symbols button[aria-pressed='true'],
 .regions button[aria-pressed='true'] {
-  border-color: #ff8a4e55;
-  color: #ffaa84;
-  background: #ff7f471c;
+  border-color: var(--accent-edge);
+  color: var(--accent-light);
+  background: var(--accent-wash);
 }
 .pick {
   justify-content: space-between;

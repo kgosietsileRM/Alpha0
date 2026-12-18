@@ -12,7 +12,8 @@ import { mutate } from '@/state/history';
 import { scene } from '@/state/access';
 import { bounded, asPosition } from '@/desk/layout';
 import { resetPanels } from '@/desk/prefs';
-import { download, safeName } from '@/engine/io';
+import { safeName } from '@/engine/io';
+import { exportFile } from '@/engine/exportFile';
 import { useBrush } from '@/surface/tools';
 import { settings, useConfig } from './settings';
 import {
@@ -483,7 +484,7 @@ function LayoutManager() {
       while (a.named.some((t) => t.name === n.name)) n.name = root + ' ' + j++;
       commit([n, ...a.named]);
     } catch {
-      update('Not a Kinetic workspace');
+      update('Not an Alpha0 workspace');
     }
   }
   const custom = a.overrides.includes(a.stage);
@@ -651,7 +652,7 @@ function LayoutManager() {
           type="button"
           onClick={() => {
             const l = snapshot(name.trim() || a.stage, readUI().timelineOpen);
-            download(
+            exportFile(
               new Blob([JSON.stringify({ format: 'kinetic-workspace-1', layout: l }, null, 2)], {
                 type: 'application/json',
               }),

@@ -1,10 +1,12 @@
-import { isTauri } from '@tauri-apps/api/core';
-import { save } from '@tauri-apps/plugin-dialog';
-import { writeFile } from '@tauri-apps/plugin-fs';
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { open, save } from '@tauri-apps/plugin-dialog';
+import { readTextFile, writeFile } from '@tauri-apps/plugin-fs';
 
 /** A destination is selected before expensive rendering, but written only on success. */
-type BrowserHandle = {
+export type BrowserHandle = {
   name: string;
+  queryPermission?: (options: { mode: 'readwrite' }) => Promise<PermissionState>;
+  requestPermission?: (options: { mode: 'readwrite' }) => Promise<PermissionState>;
   createWritable: () => Promise<{
     write: (blob: Blob) => Promise<void>;
     close: () => Promise<void>;
@@ -76,4 +78,61 @@ export function destinationMessage(target: Destination): string {
   if (target.kind === 'desktop') return target.path;
   if (target.kind === 'browser') return target.handle.name;
   return `${target.name} · check your browser downloads`;
+}
+
+/** Desktop and supported browsers retain the chosen file for subsequent saves.
+ * The fallback input cannot expose a writable path, so its first save is Save As. */
+export async function chooseProjectToOpen(): Promise<
+  { name: string; text: string; target: Destination } | null | 'fallback'
+> {
+  if (isTauri()) {
+    const path = await open({
+      title: 'Open project',
+      multiple: false,
+      filters: [{ name: 'Alpha0 project', extensions: ['a0', 'a0t', 'json', 'kinetic'] }],
+    });
+    if (!path) return null;
+    return {
+      name: path.split(/[\\/]/).pop() || path,
+      text: await readTextFile(path),
+      target: { kind: 'desktop', path },
+    };
+  }
+  type OpenHandle = BrowserHandle & { getFile: () => Promise<File> };
+  type OpenPicker = (options: {
+    multiple: boolean;
+    types: { description: string; accept: Record<string, string[]> }[];
+  }) => Promise<OpenHandle[]>;
+  const picker = (window as Window & { showOpenFilePicker?: OpenPicker }).showOpenFilePicker;
+  if (!picker) return 'fallback';
+  try {
+    const [handle] = await picker.call(window, {
+      multiple: false,
+      types: [
+        {
+          description: 'Alpha0 project',
+          accept: { 'application/json': ['.a0', '.a0t', '.json', '.kinetic'] },
+        },
+      ],
+    });
+    if (!handle) return null;
+    const file = await handle.getFile();
+    return { name: file.name, text: await file.text(), target: { kind: 'browser', handle } };
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') return null;
+    throw error;
+  }
+}
+
+/** Projects are replaced only after a complete sibling file has been synced. */
+export async function writeProjectDestination(target: Destination, blob: Blob): Promise<void> {
+  if (target.kind !== 'desktop') return writeDestination(target, blob);
+  const path = new TextEncoder().encode(target.path);
+  if (!path.length || path.length > 65536 || blob.size > 128 * 1024 * 1024)
+    throw Error('Project path or file exceeds the safe-write limit');
+  const payload = new Uint8Array(4 + path.length + blob.size);
+  new DataView(payload.buffer).setUint32(0, path.length, true);
+  payload.set(path, 4);
+  payload.set(new Uint8Array(await blob.arrayBuffer()), 4 + path.length);
+  await invoke('save_project_atomic', payload);
 }

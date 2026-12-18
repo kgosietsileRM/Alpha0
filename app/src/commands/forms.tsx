@@ -1,3 +1,5 @@
+import { confirmProjectTransition } from '@/engine/projectGuard';
+import { saveProject } from '@/engine/io';
 import { preferences, spaceDefaults } from '@/studio/Preferences';
 import { settings } from '@/studio/settings';
 import { setMode } from '@/timeline/viewport';
@@ -34,7 +36,7 @@ import {
 import formStyles from '@/components/Fields.module.css';
 import { audioGain, peakAt } from '@/engine/audio';
 import { invalidate, setParent, sources, monitorEdit } from '@/engine/compositor';
-import { replaceProject, scheduleSave, saveProject } from '@/engine/io';
+import { replaceProject, scheduleSave } from '@/engine/io';
 import { pause } from '@/engine/transport';
 import { EASE, FX, palette } from '@/model/constants';
 import { compileExpr } from '@/model/expressions';
@@ -65,7 +67,8 @@ import { assertEditable, mutate, ParameterEdit } from '@/state/history';
 import { syncEdits } from '@/reel/guard';
 import { defaults, type EditorUI } from '@/state/view';
 import { useState, type ReactNode } from 'react';
-export function showSceneSettings(mode = 'edit') {
+export async function showSceneSettings(mode = 'edit') {
+  if (mode === 'project' && !(await confirmProjectTransition(saveProject))) return;
   let s = scene(),
     isNew = mode !== 'edit',
     proj = mode === 'project',
@@ -124,7 +127,6 @@ export function showSceneSettings(mode = 'edit') {
           });
           replaceProject(p);
           useEditor.setState({ dirty: true });
-          void saveProject();
           return;
         }
         if (isNew) {

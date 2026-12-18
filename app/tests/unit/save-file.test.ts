@@ -1,9 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-const native = vi.hoisted(() => ({ enabled: false, save: vi.fn(), write: vi.fn() }));
+const native = vi.hoisted(() => ({
+  enabled: false,
+  save: vi.fn(),
+  write: vi.fn(),
+  open: vi.fn(),
+  read: vi.fn(),
+}));
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => native.enabled }));
-vi.mock('@tauri-apps/plugin-dialog', () => ({ save: native.save }));
-vi.mock('@tauri-apps/plugin-fs', () => ({ writeFile: native.write }));
-import { chooseDestination, destinationMessage, writeDestination } from '@/engine/saveFile';
+vi.mock('@tauri-apps/plugin-dialog', () => ({ save: native.save, open: native.open }));
+vi.mock('@tauri-apps/plugin-fs', () => ({ writeFile: native.write, readTextFile: native.read }));
+import {
+  chooseDestination,
+  chooseProjectToOpen,
+  destinationMessage,
+  writeDestination,
+} from '@/engine/saveFile';
 
 describe('choosing and writing output files', () => {
   beforeEach(() => {
@@ -76,5 +87,30 @@ describe('choosing and writing output files', () => {
     const fallback = await chooseDestination('scene.png', 'png', 'image/png', 'PNG image');
     expect(fallback).toEqual({ kind: 'download', name: 'scene.png' });
     expect(destinationMessage(fallback!)).toContain('check your browser downloads');
+  });
+  it('retains the selected desktop project path for overwriting', async () => {
+    native.enabled = true;
+    native.open.mockResolvedValue('/projects/scene.a0');
+    native.read.mockResolvedValue('{"project":{}}');
+    expect(await chooseProjectToOpen()).toEqual({
+      name: 'scene.a0',
+      text: '{"project":{}}',
+      target: { kind: 'desktop', path: '/projects/scene.a0' },
+    });
+    expect(native.read).toHaveBeenCalledWith('/projects/scene.a0');
+  });
+  it('retains browser file handles or falls back to the file input', async () => {
+    expect(await chooseProjectToOpen()).toBe('fallback');
+    const handle = {
+      name: 'edit.a0',
+      getFile: async () => ({ name: 'edit.a0', text: async () => '{"ok":true}' }),
+      createWritable: vi.fn(),
+    };
+    vi.stubGlobal('window', { showOpenFilePicker: vi.fn().mockResolvedValue([handle]) });
+    expect(await chooseProjectToOpen()).toEqual({
+      name: 'edit.a0',
+      text: '{"ok":true}',
+      target: { kind: 'browser', handle },
+    });
   });
 });

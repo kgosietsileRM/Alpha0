@@ -6,14 +6,21 @@ import { exportArchive } from './archive';
 import { modes, type RenderMode } from '@/space/data';
 import { $, makeCanvas, waitFrame } from '@/app/dom';
 import { closeDialog, modal, say, type FormValues } from '@/app/overlays';
-import { Options, field, toggleField } from '@/components/Fields';
+import { Options, field, toggleField, confirmAction } from '@/components/Fields';
+import { assets } from '@/space/assets';
 import formStyles from '@/components/Fields.module.css';
 import { audibles, audioPlay, getAudio, mixAudio, stopSound, type NodeAudioTap } from '@/engine/audio';
 import { renderAudioMix } from '@/engine/nativeMix';
 import { paintPreview, renderScene, sources } from '@/engine/compositor';
 import { renderSamples } from '@/engine/footage';
 import { bundle, canRecord, safeName } from '@/engine/io';
-import { chooseDestination, writeDestination, destinationMessage, type Destination } from './saveFile';
+import {
+  chooseDestination,
+  writeDestination,
+  writeProjectDestination,
+  destinationMessage,
+  type Destination,
+} from './saveFile';
 import { type RenderTask } from '@/engine/types';
 import { clamp, pad } from '@/model/math';
 import { isIn } from '@/model/tracks';
@@ -29,6 +36,17 @@ import { Icon, tip } from '@/components/controls';
 import { useRenderProof } from './proof';
 import { outputShot, shotWindow, outputRange, outputSize } from './outputRange';
 
+export function offlineMedia() {
+  return workingProject().media.filter(
+    (m) =>
+      !m.builtin &&
+      !m.scene &&
+      (m.type === 'model'
+        ? !assets.has(m.id)
+        : ['image', 'video', 'audio'].includes(m.type) && !sources[m.id])
+  );
+}
+
 export let renderTask: RenderTask | null = null;
 export function cancelRender() {
   if (renderTask) renderTask.cancel = true;
@@ -42,9 +60,7 @@ function ExportFields({ sc, formats, initial }: { sc: Scene; formats: string[][]
   );
   const video = ['webm', 'mp4'].includes(format);
   const linked = workingProject().media.filter((m) => m.linked),
-    offline = workingProject().media.filter(
-      (m) => ['video', 'audio'].includes(m.type) && !m.builtin && !sources[m.id]
-    );
+    offline = offlineMedia();
   const animated = video || ['seq', 'gif', 'wav', 'sheet'].includes(format);
   const resolution = !['project', 'template', 'script', 'wav', 'sheet'].includes(format);
   const png = format === 'png',
@@ -367,6 +383,17 @@ function ExportWindow() {
     });
     for (const checkbox of form.querySelectorAll<HTMLInputElement>('input[type=checkbox]'))
       if (checkbox.name) values[checkbox.name] = checkbox.checked ? '1' : '';
+    const offline = offlineMedia();
+    if (
+      !['project', 'template', 'script', 'sheet'].includes(values.format) &&
+      offline.length &&
+      !(await confirmAction(
+        'Offline media',
+        `${offline.length} media source(s) are offline. The export may be incomplete. Render anyway?`,
+        'Render anyway'
+      ))
+    )
+      return;
     const spec = exportFileSpec(values, sc.n, readUI().frame);
     const revision = editor().revision,
       projectId = workingProject().uid,
@@ -536,7 +563,8 @@ async function renderOutput(v: FormValues, target: Destination) {
         : fmt === 'script'
           ? new Blob([workingProject().story?.script ?? ''], { type: 'text/plain;charset=utf-8' })
           : new Blob([sheetCSV(sc, a, b)], { type: 'text/csv' });
-    await writeDestination(target, blob);
+    if (fmt === 'project' || fmt === 'template') await writeProjectDestination(target, blob);
+    else await writeDestination(target, blob);
     say(
       `${target.kind === 'download' ? 'Download started' : 'Export saved'}: ${destinationMessage(target)}`,
       'FileDown'

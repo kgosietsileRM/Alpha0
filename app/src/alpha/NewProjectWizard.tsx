@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { closeDialog, modal, say } from '@/app/overlays';
 import { Icon } from '@/components/controls';
 import { replaceProject, preserveCurrentRecent, rememberCurrentProject, saveProject } from '@/engine/io';
+import { confirmProjectTransition } from '@/engine/projectGuard';
 import { newProject } from '@/model/factory';
 import { spaceDefaults } from '@/studio/Preferences';
 import { settings } from '@/studio/settings';
@@ -142,8 +143,7 @@ function Wizard() {
     closeDialog();
     useAlpha.getState().go('Artist');
     window.dispatchEvent(new Event('resize'));
-    say(`Created ${project.name} · choose where to save your project`, 'FilePlus');
-    void saveProject();
+    say(`Created ${project.name} · save your project when ready`, 'FilePlus');
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -407,7 +407,7 @@ function Wizard() {
         ) : (
           <button type="button" className="button primary" onClick={create}>
             <Icon name="FilePlus" size={15} />
-            Create & save project
+            Create project
           </button>
         )}
       </footer>
@@ -420,7 +420,8 @@ function truncated(value: number): string {
   return String(Math.round(value * 100) / 100);
 }
 
-export function openNewProjectWizard() {
+export async function openNewProjectWizard() {
+  if (!(await confirmProjectTransition(saveProject))) return;
   modal('New project', <Wizard />, {
     width: 660,
     icon: 'FilePlus',

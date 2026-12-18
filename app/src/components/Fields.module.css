@@ -71,11 +71,11 @@
 }
 .chip-row button:hover {
   color: var(--accent);
-  background: #ff784b18;
+  background: var(--accent-wash);
 }
 .codebox {
   font: 12px var(--mono);
-  color: #ffad85 !important;
+  color: var(--accent-light) !important;
 }
 .progress {
   height: 6px;
@@ -121,9 +121,9 @@
   flex-wrap: wrap;
 }
 .key-row[aria-current] {
-  background: #fe855016;
+  background: var(--accent-wash);
   box-shadow: inset 2px 0 var(--accent);
-  color: #ffae89;
+  color: var(--accent-light);
 }
 .key-row:hover {
   background: #ffffff0a;
@@ -152,7 +152,7 @@
   background: #ffffff0b;
   border-radius: 3px;
   padding: 2px 4px;
-  color: #f5b08e;
+  color: var(--accent-light);
 }
 .editor-inline {
   position: relative;
@@ -185,7 +185,7 @@
   overflow: hidden;
 }
 .editor-inline pre .variable {
-  color: #ef9f7b;
+  color: var(--accent-light);
 }
 .editor-inline pre .numeric {
   color: #74d4c4;
@@ -274,7 +274,7 @@
   flex: 1;
 }
 .proof-head output {
-  color: #fca27e;
+  color: var(--accent-light);
   font: 11px var(--mono);
 }
 .export-thumb {

@@ -15,7 +15,8 @@ import { begin, commit } from '@/state/history';
 import { grips, oppositeGrip, gripCursor, gripScale } from './box';
 import { shiftOn, altOn } from './contact';
 import { meter } from './devices';
-import { snapScene } from './snap';
+import { snapScene, selectable } from './snap';
+import { multiTransformGrip } from './multiTransform';
 
 /** Grips are addressed explicitly. A pointer anywhere else — including the
  * pivot in normal Select mode — can still move the selected object. */
@@ -24,6 +25,13 @@ export function transformGrip(e: PointerEvent, id: number, at: (ev: PointerEvent
     sc = scene(),
     ui = readUI();
   if (!l || l.space || lockedArt(sc, l) || !live(l, ui.frame, sc) || ui.tool !== 'select') return;
+  if (ui.sel.length > 1) {
+    const solo = sc.layers.some((o) => o.solo && o.type !== 'audio' && o.type !== 'camera');
+    const layers = ui.sel
+      .map((id) => sc.layers.find((o) => o.id === id))
+      .filter((o): o is NonNullable<typeof o> => !!o && selectable(o, sc, ui.frame, solo));
+    if (layers.length > 1) return multiTransformGrip(e, id, at, layers);
+  }
   const pivot = id === 9,
     rotate = id === 8,
     centered = altOn(e);

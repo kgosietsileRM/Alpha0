@@ -5,6 +5,7 @@ import { settings as userSettings } from '@/studio/settings';
 import { proofState, isolateChannel } from '@/desk/proof';
 import { timelineVisible } from '@/state/view';
 import { asPicture } from '@/nodes/evaluate';
+import { pathPaint } from '@/nodes/appearance';
 import { previewSample } from '@/reel/players';
 import { lensFor, pictureTools } from '@/fx/catalog';
 import { chain, pass } from '@/reel/specs';
@@ -590,22 +591,49 @@ export function boxFor(l: Layer, f = readUI().frame, sc = scene()): Box {
       h = Math.max(1, v('height'));
     return [-w / 2, -h / 2, w, h];
   }
-  if (l.type === 'text' && l.layout)
-    return typeBounds(makeCanvas(1, 1).getContext('2d')!, l, Math.max(1, v('size')));
+  if (l.type === 'text') {
+    const size = Math.max(1, v('size'));
+    const c = makeCanvas(1, 1).getContext('2d')!;
+    const pad = Math.max(0, v('stroke')) / 2;
+    if (l.layout) {
+      const [x, y, w, h] = typeBounds(c, l, size);
+      return [x - pad, y - pad, w + pad * 2, h + pad * 2];
+    }
+    c.font = `${l.italic ? 'italic ' : ''}${l.bold ? '750' : '500'} ${size}px ${l.font || 'Inter'},sans-serif`;
+    c.textAlign = l.align || 'center';
+    c.textBaseline = 'middle';
+    const lines = (l.text || '').split('\n');
+    const pts: Point[] = [];
+    lines.forEach((line, i) => {
+      const m = c.measureText(line);
+      const y = (i - (lines.length - 1) / 2) * size * 1.14;
+      pts.push([-m.actualBoundingBoxLeft - pad, y - m.actualBoundingBoxAscent - pad]);
+      pts.push([m.actualBoundingBoxRight + pad, y + m.actualBoundingBoxDescent + pad]);
+    });
+    return extent(pts);
+  }
   if (l.inkPath || l.pixelPlane) {
-    const index = celAt(l, l.in + localTime(l, f, sc))?.d;
+    const index = liveNumber(l, 'nodeDrawing', f, sc) ?? celAt(l, l.in + localTime(l, f, sc))?.d;
     const box = strokeBounds(l.drawings?.[index || 0]);
     if (box) return box;
   }
-  if (l.type === 'shape' || l.type === 'guide')
-    return [-v('width') / 2, -v('height') / 2, v('width'), v('height')];
-  if (l.type === 'text') {
-    let size = v('size'),
-      w = (l.text || '').length * size * 0.58;
-    return [-w / 2, -0.6 * size, w, 1.2 * size];
+  if (l.type === 'shape' || l.type === 'guide') {
+    const w = Math.max(0.1, v('width')),
+      h = Math.max(0.1, v('height'));
+    const contour =
+      l.shape === 'Path' && l.points?.length
+        ? tweenVertices(l, v('morph') / 100).map(([x, y]): Point => [x * w, y * h])
+        : undefined;
+    const [x, y, bw, bh] = contour?.length ? extent(contour) : [-w / 2, -h / 2, w, h];
+    // Canvas uses miter joins for polygonal shapes, which can extend well
+    // beyond half the line width at acute corners.
+    const stroke = l.guide ? v('stroke') || 3 : Math.max(0, v('stroke'));
+    const pad = stroke * (contour || l.shape === 'Star' || l.shape === 'Triangle' ? 5 : 0.5);
+    return [x - pad, y - pad, bw + 2 * pad, bh + 2 * pad];
   }
-  if (l.src === 'rider') return [-435, -250, 874, 522];
-  if (l.src === 'scarf') return [-237, -65, 521, 135];
+  if (l.src === 'rider') return [-589, -322, 1102, 618];
+  if (l.src === 'scarf') return [-296, -128, 592, 256];
+  if (l.src === 'city') return [-980, -471, 2250, 767];
   if (l.src === 'road') return [-960, 160, 1920, 253];
   let m = media(l.src),
     nest = workingProject().scenes[l.child || ''];
@@ -635,6 +663,86 @@ export function instanceScene(l: Layer, sc: Scene, f: number, child: Scene) {
   return { ...child, layers };
 }
 
+/** Graph pictures can contain transformed member layers as well as generated
+ * paths and rasters. Measure them in the same scene and group coordinates as
+ * paintParts rather than assuming every graph fills a centered scene canvas. */
+function graphSelectionBounds(group: Layer, sc: Scene, f: number): Box | undefined {
+  const inverse = objectMatrix(group, f, sc).inverse();
+  if (!Number.isFinite(inverse.a)) return;
+  const points: Point[] = [];
+  let effectPad = 0;
+  const add = (box: Box, matrix: DOMMatrix) => {
+    const [x, y, w, h] = box;
+    for (const a of [x, x + w])
+      for (const b of [y, y + h]) {
+        const q: Point = [matrix.a * a + matrix.c * b + matrix.e, matrix.b * a + matrix.d * b + matrix.f];
+        if (q.every(Number.isFinite)) {
+          const px = effectPad * (Math.abs(inverse.a) + Math.abs(inverse.c));
+          const py = effectPad * (Math.abs(inverse.b) + Math.abs(inverse.d));
+          points.push([q[0] - px, q[1] - py], [q[0] + px, q[1] + py]);
+        }
+      }
+  };
+  for (const picture of groupResult(group, sc, f)?.images ?? [])
+    for (const part of picture.parts) {
+      if (part.opacity === 0) continue;
+      // Image operators apply to the rendered scene-sized intermediate, around
+      // the scene center, after its source has been placed.
+      const post = mat(sc.w / 2 + (part.x || 0), sc.h / 2 + (part.y || 0))
+        .rotate(part.rotation || 0)
+        .scale(clamp(part.scale ?? 1, -1e4, 1e4))
+        .translate(-sc.w / 2, -sc.h / 2);
+      effectPad = Math.max(
+        0,
+        ...(part.filters ?? [])
+          .filter((filter) => filter.name === 'Blur (px)')
+          .map((filter) => filter.amount * 3)
+      );
+      if (part.warps?.length) {
+        // Displacement can move any pixel in the scene-sized intermediate.
+        add([0, 0, sc.w, sc.h], inverse.multiply(post));
+        continue;
+      }
+      const src = part.id ? L(part.id, sc) : undefined;
+      if (src) {
+        if (!drawn(src) || !live(src, f, sc)) continue;
+        const mesh = src.skeleton?.skin ? fieldFor(src, sc, f, skinBox(src, sc, f)) : undefined;
+        add(
+          mesh ? pointBounds(mesh.vertices) : boxFor(src, f, sc),
+          inverse.multiply(post).multiply(objectMatrix(src, f, sc))
+        );
+      } else {
+        if (part.geometry) {
+          const m = inverse.multiply(post).multiply(objectMatrix(group, f, sc));
+          for (const path of part.geometry.paths) {
+            if (!path.points.length) continue;
+            const paint = pathPaint(path);
+            const pad = paint.stroke
+              ? (Math.max(0, paint.width ?? 2) * (paint.join === 'miter' ? (paint.miter ?? 10) : 1)) / 2
+              : 0;
+            const [x, y, w, h] = pointBounds(path.points);
+            add([x - pad, y - pad, w + 2 * pad, h + 2 * pad], m);
+          }
+        }
+        if (part.raster) {
+          const r = part.raster;
+          add(
+            [r.x - r.width / 2, r.y - r.height / 2, r.width, r.height],
+            inverse.multiply(post).multiply(objectMatrix(group, f, sc))
+          );
+        }
+        if (part.drawing || part.space) {
+          add(
+            [-sc.w / 2, -sc.h / 2, sc.w, sc.h],
+            inverse.multiply(post).multiply(objectMatrix(group, f, sc))
+          );
+        }
+      }
+    }
+  const box = pointBounds(points);
+  return points.length && box.every(Number.isFinite) && box[2] > 0.1 && box[3] > 0.1 ? box : undefined;
+}
+
 /** Character compositions retain a full, transparent source canvas. Use the
  * actual posed artwork for picking and handles, never that transparent margin.
  * This is also the reference span when seeding a rig on a draw group. */
@@ -645,22 +753,61 @@ export function selectionBounds(l: Layer, sc = scene(), f = readUI().frame): Box
     const mesh = o.skeleton?.skin ? fieldFor(o, view, time, skinBox(o, view, time)) : undefined;
     return mesh ? pointBounds(mesh.vertices) : boxFor(o, time, view);
   };
-  if (!character && (l.type !== 'group' || l.nodeGraph)) return bounds(l, f, sc);
+  if (l.nodeGraph && !l.nodeGraph.disabled) return graphSelectionBounds(l, sc, f) ?? bounds(l, f, sc);
+  if (!character && l.type !== 'group') {
+    let box = bounds(l, f, sc);
+    const inverse = objectMatrix(l, f, sc).inverse();
+    if (!Number.isFinite(inverse.a)) return box;
+    for (const owner of skinOwners(l, sc, f)) {
+      const mesh = fieldFor(owner, sc, f, skinBox(owner, sc, f), false, l.id);
+      if (!mesh) continue;
+      const m = inverse.multiply(objectMatrix(owner, f, sc));
+      const pts: Point[] = mesh.vertices.map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]);
+      if (pts.length && pts.every(([x, y]) => Number.isFinite(x + y)))
+        box = unionBounds(box, pointBounds(pts));
+    }
+    return box;
+  }
   const view = character ? instanceScene(l, sc, f, child) : sc;
   const frame = character ? Math.floor((localTime(l, f, sc) * child.fps) / sc.fps) : f;
   const toLocal = character ? mat(-child.w / 2, -child.h / 2) : objectMatrix(l, f, sc).inverse();
   const points: Point[] = [];
   const parts = character ? view.layers : members(sc, l.id);
   for (const part of parts) {
+    if (part.nodeGraph && !part.nodeGraph.disabled && live(part, frame, view)) {
+      const box = graphSelectionBounds(part, view, frame);
+      if (box) {
+        const m = toLocal.multiply(objectMatrix(part, frame, view));
+        const [x, y, w, h] = box;
+        for (const a of [x, x + w])
+          for (const b of [y, y + h]) points.push([m.a * a + m.c * b + m.e, m.b * a + m.d * b + m.f]);
+      }
+      continue;
+    }
     if (!drawn(part) || part.space || part.guide || part.type === 'adjust' || !live(part, frame, view))
       continue;
     if (part.inkPath || part.pixelPlane) {
-      const index = celAt(part, part.in + localTime(part, frame, view))?.d;
-      if (!index || (!part.drawings?.[index]?.strokes.length && !part.drawings?.[index]?.pixels)) continue;
+      const index =
+        liveNumber(part, 'nodeDrawing', frame, view) ??
+        celAt(part, part.in + localTime(part, frame, view))?.d;
+      const drawing = index ? part.drawings?.[index] : undefined;
+      if (
+        !drawing ||
+        (!drawing.strokes?.length &&
+          !drawing.pixels &&
+          !drawing.chart &&
+          !drawing.src &&
+          !(drawing.variant && part.src))
+      )
+        continue;
     }
     const m = toLocal.multiply(objectMatrix(part, frame, view));
     if (!Number.isFinite(m.a)) continue;
     const [x, y, w, h] = bounds(part, frame, view);
+    if (!character && l.skeleton?.skin && skinOwners(part, view, frame).some((owner) => owner.id === l.id)) {
+      const mesh = fieldFor(l, view, frame, skinBox(l, view, frame), false, part.id);
+      if (mesh) points.push(...mesh.vertices);
+    }
     for (const i of [x, x + w])
       for (const j of [y, y + h]) points.push([m.a * i + m.c * j + m.e, m.b * i + m.d * j + m.f]);
   }

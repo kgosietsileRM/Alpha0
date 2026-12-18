@@ -91,7 +91,7 @@
   position: absolute;
   top: 2px;
   right: 2px;
-  background: #65cdba;
+  background: var(--accent);
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--bar);
 }
@@ -194,7 +194,7 @@
   flex-basis: var(--slot);
 }
 .tools:has([data-ink-group]) :global(.btn)[data-v='tools'] {
-  color: #ffb18c;
+  color: var(--accent-light);
   border: 1px solid var(--accent-edge);
   background: var(--accent-wash);
   margin-block: 2px;

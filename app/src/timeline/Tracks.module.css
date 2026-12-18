@@ -435,11 +435,11 @@
   z-index: 3;
   top: 0;
   height: 100%;
-  background: #ffab6326;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
   border-radius: 0;
   border: 0;
-  border-left: 1px solid #ff9467ab;
-  border-right: 1px solid #ff9467ab;
+  border-left: 1px solid color-mix(in srgb, var(--accent) 67%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--accent) 67%, transparent);
   pointer-events: none;
 }
 @media (min-width: 1700px) {
@@ -726,11 +726,11 @@
 }
 .clip.graph-clip.draw-clip.is-selected {
   border-color: #efb562;
-  box-shadow: 0 0 0 1px #ffba62;
+  box-shadow: 0 0 0 1px var(--accent);
 }
 .draw-clip .graph-strip,
 .draw-clip .graph-strip button {
-  color: #ffcf91;
+  color: var(--hot);
 }
 
 .label-row .bone-toggle:global(.btn) {
@@ -743,9 +743,9 @@
   margin-right: 2px;
 }
 .label-row .bone-toggle:global(.active) {
-  color: #ff976e;
-  background: #ff804226;
-  box-shadow: 0 0 0 1px #ff8a504a;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 29%, transparent);
 }
 .label-row .bone-toggle:hover {
   color: #fff;

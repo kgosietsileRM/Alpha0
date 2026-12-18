@@ -11,6 +11,7 @@ mod image;
 mod mixer;
 mod motion;
 mod regions;
+mod project_file;
 
 #[tauri::command]
 async fn encode_pcm_wav(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
@@ -439,10 +440,26 @@ async fn fill_gradient_region(request: tauri::ipc::Request<'_>) -> Result<tauri:
         .await.map_err(|error| error.to_string())?.map(tauri::ipc::Response::new)
 }
 
+#[tauri::command]
+async fn save_project_atomic(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    use tauri_plugin_fs::FsExt;
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= project_file::LIMIT + 65540 => bytes.clone(),
+        _ => return Err("Invalid project write request".into()),
+    };
+    let (path, _) = project_file::decode(&bytes)?;
+    if !app.fs_scope().is_allowed(path) { return Err("Project path is not authorized. Choose Save As to select it again.".into()); }
+    tauri::async_runtime::spawn_blocking(move || {
+        let (path, contents) = project_file::decode(&bytes)?;
+        project_file::write_atomic(path, contents)
+    }).await.map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            save_project_atomic,
             encode_pcm_wav,
             mix_direct_audio,
             mix_console_audio,

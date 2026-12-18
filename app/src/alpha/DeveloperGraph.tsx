@@ -1,6 +1,8 @@
+import { confirmAction } from '@/components/Fields';
 import { useGraphHistory } from './useGraphHistory';
 import { useEffect, useRef, useState } from 'react';
-import { download, safeName } from '@/engine/io';
+import { safeName } from '@/engine/io';
+import { exportFile } from '@/engine/exportFile';
 import { uid } from '@/model/math';
 import { PluginPanel } from './PluginPanel';
 import { GraphNavigator } from './GraphNavigator';
@@ -844,9 +846,11 @@ export function DeveloperGraph() {
             e.target.value = '';
             if (!file) return;
             if (
-              !window.confirm(
-                'Replace the current local graph draft? Export it first if you want to keep it.'
-              )
+              !(await confirmAction(
+                'Confirm',
+                'Replace the current local graph draft? Export it first if you want to keep it.',
+                'Continue'
+              ))
             )
               return;
             try {
@@ -874,11 +878,13 @@ export function DeveloperGraph() {
                 <button
                   role="menuitem"
                   key={item.id}
-                  onClick={() => {
+                  onClick={async () => {
                     if (
-                      !window.confirm(
-                        'Replace the current local graph draft? Export it first if you want to keep it.'
-                      )
+                      !(await confirmAction(
+                        'Confirm',
+                        'Replace the current local graph draft? Export it first if you want to keep it.',
+                        'Continue'
+                      ))
                     )
                       return;
                     void item.file
@@ -903,11 +909,10 @@ export function DeveloperGraph() {
           onClick={() => {
             try {
               const p = exportDocument(doc);
-              download(
+              void exportFile(
                 new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }),
                 safeName(p.name) + '.a0x'
               );
-              setMessage('Exported validated plugin.');
             } catch (e) {
               setMessage(e instanceof Error ? e.message : 'Invalid graph');
             }
@@ -925,9 +930,11 @@ export function DeveloperGraph() {
                 const plugin = exportDocument(doc);
                 const actions = requiredActions(plugin).map((action) => actionLabels[action]);
                 if (
-                  !window.confirm(
-                    `Install ${plugin.name} ${plugin.version}?\n\nBuilt-in actions: ${actions.join(', ') || 'None'}. No external code runs.`
-                  )
+                  !(await confirmAction(
+                    'Confirm',
+                    `Install ${plugin.name} ${plugin.version}?\n\nBuilt-in actions: ${actions.join(', ') || 'None'}. No external code runs.`,
+                    'Continue'
+                  ))
                 )
                   return;
                 const name = safeName(plugin.name) + '.a0x';
@@ -943,7 +950,11 @@ export function DeveloperGraph() {
                       'The local plugin changed since it was opened. Reopen it before updating to avoid overwriting newer changes.'
                     );
                   if (
-                    !window.confirm(`Replace the local copy ${original.name} with this graph and install it?`)
+                    !(await confirmAction(
+                      'Confirm',
+                      `Replace the local copy ${original.name} with this graph and install it?`,
+                      'Continue'
+                    ))
                   )
                     return;
                   const content = JSON.stringify(plugin, null, 2);
@@ -956,7 +967,11 @@ export function DeveloperGraph() {
                 const existing = items.filter((item) => item.name === name);
                 if (
                   existing.length &&
-                  !window.confirm(`A local file named ${name} already exists. Install another copy?`)
+                  !(await confirmAction(
+                    'Confirm',
+                    `A local file named ${name} already exists. Install another copy?`,
+                    'Continue'
+                  ))
                 )
                   return;
                 const content = JSON.stringify(plugin, null, 2);
@@ -976,8 +991,8 @@ export function DeveloperGraph() {
         </button>
         <button
           className={s.tool}
-          onClick={() => {
-            if (window.confirm('Clear this local graph draft?')) {
+          onClick={async () => {
+            if (await confirmAction('Confirm', 'Clear this local graph draft?', 'Continue')) {
               setDoc(initial());
               setSource(null);
               setSelected(undefined);
@@ -1909,7 +1924,7 @@ export function DeveloperGraph() {
                   <button
                     type="button"
                     className="button"
-                    onClick={() => {
+                    onClick={async () => {
                       if (
                         currentPages(doc).some(
                           (p) =>
@@ -1920,7 +1935,14 @@ export function DeveloperGraph() {
                         setMessage('Remove calls to this page before deleting it.');
                         return;
                       }
-                      if (!window.confirm('Delete this page and its page variables?')) return;
+                      if (
+                        !(await confirmAction(
+                          'Confirm',
+                          'Delete this page and its page variables?',
+                          'Continue'
+                        ))
+                      )
+                        return;
                       setDoc((d) => {
                         const id = d.activePage,
                           pages = currentPages(d).filter((p) => p.id !== id),
