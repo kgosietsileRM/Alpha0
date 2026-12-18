@@ -57,6 +57,7 @@ describe('native direct-clip audio mix', () => {
     expect(plan.sources[0].right).toBe(saved.channels![1]!);
     expect(plan.events).toHaveLength(2);
     expect(plan.events[0].start).toBe(0);
+    expect(plan.events[1].layers[0].fromMinusFrame).toBeCloseTo(0.0005, 10);
     expect(plan.events[0].count + plan.events[1].count).toBe(plan.frames);
     const first = plan.events[0].layers[0];
     expect(first.source).toBe(0);

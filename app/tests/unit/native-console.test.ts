@@ -79,6 +79,7 @@ describe('native console audio mix', () => {
     expect(plan.events[0].layers[0].strip).toBe(trackIndex);
     expect(plan.events[0].layers[0].passes).toHaveLength(0);
     expect(plan.events[0].layers[0].fromMinusFrame).toBe(0);
+    expect(plan.events[1].layers[0].fromMinusFrame).toBeCloseTo(0.0005, 10);
     expect(plan.events.every((e) => e.layers.length === 1)).toBe(true);
     expect(lane.sends?.echo).toBe(50);
     expect(master.duck).toBeUndefined();

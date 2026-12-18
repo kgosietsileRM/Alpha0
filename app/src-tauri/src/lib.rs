@@ -6,6 +6,7 @@ mod draw_gradient;
 mod draw_move;
 mod draw_project;
 mod gif;
+mod graph_mix;
 mod image;
 mod mixer;
 mod motion;
@@ -50,6 +51,21 @@ async fn mix_console_audio(
         _ => return Err("Expected binary console mix data".into()),
     };
     tauri::async_runtime::spawn_blocking(move || mixer::mix_console_audio(&bytes))
+        .await
+        .map_err(|error| error.to_string())?
+        .map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+async fn mix_graph_audio(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
+        tauri::ipc::InvokeBody::Raw(_) => return Err("Graph mix request too large".into()),
+        _ => return Err("Expected binary graph mix data".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || graph_mix::mix_graph_audio(&bytes))
         .await
         .map_err(|error| error.to_string())?
         .map(tauri::ipc::Response::new)
@@ -447,6 +463,7 @@ pub fn run() {
             encode_pcm_wav,
             mix_direct_audio,
             mix_console_audio,
+            mix_graph_audio,
             decode_local_pcm,
             build_export_zip,
             build_normal_map,

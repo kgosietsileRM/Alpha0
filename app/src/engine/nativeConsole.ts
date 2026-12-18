@@ -273,7 +273,7 @@ export function consoleMixPlan(
         key: keyForLayer(l),
         source: sourceIndex.get(l.src)!,
         strip: stripIndex.get(laneId(l)) ?? -1,
-        fromMinusFrame: from - k,
+        fromMinusFrame: from + j * step - k,
         step,
         sourceStart: start + shift,
         sourceDelta: delta,

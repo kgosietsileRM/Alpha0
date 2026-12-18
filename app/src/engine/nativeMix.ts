@@ -113,6 +113,7 @@ export function encodeDirectMixPlan(plan: DirectMixPlan): Uint8Array<ArrayBuffer
 }
 
 import { consoleMixPlan, encodeConsoleMixPlan } from './nativeConsole';
+import { encodeGraphMixPlan, graphMixPlan } from './nativeGraphMix';
 
 /** Offline direct-clip or console mix in Rust. Undefined keeps the TypeScript mixer. */
 export async function mixAudioNative(
@@ -137,6 +138,22 @@ export async function mixAudioNative(
       return [left, right];
     } catch (error) {
       console.warn('Native audio mix unavailable; using browser mixer.', error);
+      return;
+    }
+  }
+  const graph = graphMixPlan(sc, from, frames, rate, sr),
+    graphInput = graph && encodeGraphMixPlan(graph);
+  if (graph && graphInput) {
+    try {
+      const output = await invoke<ArrayBuffer>('mix_graph_audio', graphInput);
+      if (!(output instanceof ArrayBuffer) || output.byteLength !== graph.frames * 8)
+        throw Error('Invalid native graph mix response');
+      return [
+        new Float32Array(output, 0, graph.frames).slice(),
+        new Float32Array(output, graph.frames * 4, graph.frames).slice(),
+      ];
+    } catch (error) {
+      console.warn('Native graph mix unavailable; using browser mixer.', error);
       return;
     }
   }
