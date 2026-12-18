@@ -34,7 +34,7 @@ import {
 import formStyles from '@/components/Fields.module.css';
 import { audioGain, peakAt } from '@/engine/audio';
 import { invalidate, setParent, sources, monitorEdit } from '@/engine/compositor';
-import { replaceProject, scheduleSave } from '@/engine/io';
+import { replaceProject, scheduleSave, saveProject } from '@/engine/io';
 import { pause } from '@/engine/transport';
 import { EASE, FX, palette } from '@/model/constants';
 import { compileExpr } from '@/model/expressions';
@@ -53,6 +53,7 @@ import {
 import { L, chosen, cur, editable, fixF, frameMax, put, scene, setValue } from '@/state/access';
 import {
   editor,
+  useEditor,
   patchUI,
   readUI,
   resetSelection,
@@ -122,6 +123,8 @@ export function showSceneSettings(mode = 'edit') {
             work: [0, +v.n],
           });
           replaceProject(p);
+          useEditor.setState({ dirty: true });
+          void saveProject();
           return;
         }
         if (isNew) {
