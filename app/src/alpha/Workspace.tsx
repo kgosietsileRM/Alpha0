@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { enterScene } from '@/commands/forms';
-import { download } from '@/engine/io';
+import { exportFile } from '@/engine/exportFile';
 import { exportDialog } from '@/engine/export';
 import { uid } from '@/model/math';
 import type { StoryDocument } from '@/model/types';
 import { useEditor, workingProject } from '@/state/editor';
-import { mutate } from '@/state/history';
+import { mutate, ParameterEdit } from '@/state/history';
 import { useAlpha, type AlphaMode } from './state';
 import { localItems, localWrite, type LocalItem } from './library';
 import {
@@ -20,6 +20,7 @@ import { CreativeDeveloper } from './CreativeDeveloper';
 import devStyles from './DeveloperGraph.module.css';
 import { parsePlugin, actionLabels, requiredActions } from './plugins';
 import { confirmDialog } from '@/components/Fields';
+import { say } from '@/app/overlays';
 import { HomeScreen } from './HomeScreen';
 import s from './Workspace.module.css';
 
@@ -31,6 +32,28 @@ function Writer() {
   const project = useEditor((state) => state.project);
   const story = project.story ?? emptyStory();
   const [tab, setTab] = useState<'Script' | 'Storyboard' | 'Planning'>('Script');
+  const edit = useRef(new ParameterEdit());
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const finish = () => {
+    clearTimeout(timer.current);
+    edit.current.finish();
+  };
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      edit.current.finish();
+    },
+    []
+  );
+  const writeEdit = (change: (story: StoryDocument) => void) => {
+    edit.current.preview(() => changeStory(change));
+    clearTimeout(timer.current);
+    timer.current = setTimeout(finish, 800);
+  };
+  const writeText = (key: 'script' | 'notes', value: string) =>
+    writeEdit((st) => {
+      st[key] = value;
+    });
   return (
     <div className={s.workspace}>
       <div className={s.heading}>
@@ -58,11 +81,8 @@ function Writer() {
             id="alpha-script"
             placeholder={'INT. LOCATION — DAY\n\nStart writing your story…'}
             value={story.script}
-            onChange={(e) =>
-              changeStory((st) => {
-                st.script = e.target.value;
-              })
-            }
+            onChange={(e) => writeText('script', e.target.value)}
+            onBlur={finish}
           />
         </section>
       )}
@@ -74,11 +94,8 @@ function Writer() {
             id="alpha-notes"
             placeholder="Start planning…"
             value={story.notes}
-            onChange={(e) =>
-              changeStory((st) => {
-                st.notes = e.target.value;
-              })
-            }
+            onChange={(e) => writeText('notes', e.target.value)}
+            onBlur={finish}
           />
         </section>
       )}
@@ -118,24 +135,28 @@ function Writer() {
                   Title
                   <input
                     value={shot.title}
-                    onChange={(e) =>
-                      changeStory((st) => {
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      writeEdit((st) => {
                         const item = st.shots.find((x) => x.id === shot.id);
-                        if (item) item.title = e.target.value;
-                      })
-                    }
+                        if (item) item.title = value;
+                      });
+                    }}
+                    onBlur={finish}
                   />
                 </label>
                 <label>
                   Action / framing
                   <textarea
                     value={shot.description}
-                    onChange={(e) =>
-                      changeStory((st) => {
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      writeEdit((st) => {
                         const item = st.shots.find((x) => x.id === shot.id);
-                        if (item) item.description = e.target.value;
-                      })
-                    }
+                        if (item) item.description = value;
+                      });
+                    }}
+                    onBlur={finish}
                   />
                 </label>
                 <label>
@@ -243,7 +264,7 @@ function Marketplace() {
       if (data && typeof data === 'object' && 'alpha0Creative' in data) {
         parseCreative(raw);
         useAlpha.getState().go('Artist');
-        window.alert('In Artist, open a Node Graph and choose Presets → Installed plugins.');
+        say('In Artist, open a Node Graph and choose Presets → Installed plugins.', 'Info');
       } else openPlugin(parsePlugin(raw));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Invalid plugin package');
@@ -347,7 +368,7 @@ function Marketplace() {
                     Review & install
                   </button>
                 ))}
-              <button className="button" onClick={() => download(item.file, item.name)}>
+              <button className="button" onClick={() => exportFile(item.file, item.name)}>
                 Download
               </button>
               <button

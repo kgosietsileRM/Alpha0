@@ -1,9 +1,11 @@
+import { openProject } from '@/engine/io';
 import { useEffect, useState } from 'react';
 import { run } from '@/commands/registry';
 import { confirmDialog } from '@/components/Fields';
 import { Icon } from '@/components/controls';
-import { bundle, download, openStoredRecent, rememberCurrentProject, safeName } from '@/engine/io';
-import { workingProject } from '@/state/editor';
+import { bundle, openStoredRecent, rememberCurrentProject, safeName } from '@/engine/io';
+import { chooseDestination, writeProjectDestination, destinationMessage } from '@/engine/saveFile';
+import { editor, workingProject } from '@/state/editor';
 import {
   clearRecentProjects,
   hydrateRecentProjects,
@@ -16,14 +18,27 @@ import { openNewProjectWizard } from './NewProjectWizard';
 import { useAlpha } from './state';
 import s from './HomeScreen.module.css';
 
-function saveTemplate() {
+async function saveTemplate() {
   try {
-    download(
-      new Blob([JSON.stringify(bundle())], { type: 'application/json' }),
-      safeName(workingProject().name) + '.a0t'
+    const projectId = workingProject().uid,
+      revision = editor().revision;
+    const target = await chooseDestination(
+      safeName(workingProject().name) + '.a0t',
+      'a0t',
+      'application/json',
+      'Alpha0 template'
     );
+    if (!target) return;
+    if (workingProject().uid !== projectId || editor().revision !== revision || editor().pending) {
+      say('The project changed while choosing a destination. Please export again.', 'Info');
+      return;
+    }
+    await writeProjectDestination(target, new Blob([JSON.stringify(bundle())], { type: 'application/json' }));
     rememberCurrentProject();
-    say('Template file prepared', 'FileDown');
+    say(
+      (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
+      'FileDown'
+    );
   } catch (error) {
     say(error instanceof Error ? error.message : 'Could not save template', 'CircleAlert');
   }
@@ -148,13 +163,18 @@ export function HomeScreen() {
   }
 
   function removeRecent(item: RecentProjectMeta) {
-    void removeRecentProject(item.id);
+    confirmDialog(
+      'Remove recent project',
+      `Remove “${item.name}” and its local snapshot? Unsaved work in this snapshot may be lost. Saved project files are not deleted.`,
+      'Remove snapshot',
+      () => void removeRecentProject(item.id)
+    );
   }
 
   function clearRecents() {
     confirmDialog(
       'Clear recent projects',
-      'Remove every project from this list? The projects already saved to files on this device are not deleted.',
+      'Remove every recent project and its local snapshot? Unsaved projects in this list may be lost. Project files saved on this device are not deleted.',
       'Clear list',
       () => void clearRecentProjects()
     );
@@ -178,7 +198,7 @@ export function HomeScreen() {
             type="button"
             className={`${s.actionCard} ${s.newAction}`}
             aria-label="New project"
-            onClick={openNewProjectWizard}
+            onClick={() => void openNewProjectWizard()}
           >
             <span className={s.actionIcon} aria-hidden="true">
               <Icon name="FilePlus" size={22} />
@@ -195,7 +215,11 @@ export function HomeScreen() {
             type="button"
             className={s.actionCard}
             aria-label="Open project"
-            onClick={() => document.getElementById('fileInput')?.click()}
+            onClick={() =>
+              void openProject().then((opened) => {
+                if (opened) useAlpha.getState().go('Artist');
+              })
+            }
           >
             <span className={s.actionIcon} aria-hidden="true">
               <Icon name="FolderOpen" size={21} />
@@ -210,7 +234,7 @@ export function HomeScreen() {
           </button>
 
           <div className={s.utilityLinks} aria-label="Resources">
-            <button type="button" className={s.utilityLink} onClick={saveTemplate}>
+            <button type="button" className={s.utilityLink} onClick={() => void saveTemplate()}>
               <Icon name="FileDown" size={16} />
               Save current project as template
             </button>

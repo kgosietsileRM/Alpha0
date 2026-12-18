@@ -80,8 +80,8 @@
   border: 1px solid #ffffff1c;
 }
 .choice[aria-checked='true'] {
-  background: #ff794418;
-  color: #ffa783;
+  background: var(--accent-wash);
+  color: var(--accent-light);
 }
 .choice[aria-checked='true'] > svg {
   color: var(--hot);

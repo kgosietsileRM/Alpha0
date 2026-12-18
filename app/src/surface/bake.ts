@@ -1,9 +1,12 @@
 import { ids } from './model';
 import { normals, isolate, packScalar, type Lab } from './channels';
-import { zipSync, strToU8 } from 'fflate';
+import { exportIsolate, exportNormals, exportOrm, type OrmSource } from './nativeChannels';
+import { strToU8 } from 'fflate';
+import { exportArchive } from '@/engine/archive';
 import { makeCanvas } from '@/app/dom';
 import { say } from '@/app/overlays';
-import { download, safeName } from '@/engine/io';
+import { safeName } from '@/engine/io';
+import { chooseDestination, writeDestination, destinationMessage } from '@/engine/saveFile';
 import { skinBox, paintSkinned } from '@/engine/compositor';
 import { pointBounds } from '@/nodes/contours';
 import type { Material, MapID } from './model';
@@ -32,8 +35,19 @@ export function mappedTile(sc: Scene, l: Layer, f: number, m: Material, k: MapID
 }
 export async function exportMap(sc: Scene, l: Layer, f: number, m: Material, k: MapID, mapped = false) {
   try {
+    const target = await chooseDestination(
+      safeName(m.name) + '-' + k + '.png',
+      'png',
+      'image/png',
+      'Material map'
+    );
+    if (!target) return;
     const c = mapped ? mappedTile(sc, l, f, m, k) : texture(k, m, l, sc, f, { proof: true, output: true });
-    download(await png(c), safeName(m.name) + '-' + k + '.png');
+    await writeDestination(target, await png(c));
+    say(
+      (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
+      'FileDown'
+    );
   } catch {
     say('Could not render this map', 'Info');
   }
@@ -42,6 +56,13 @@ export async function exportMap(sc: Scene, l: Layer, f: number, m: Material, k: 
  * aspect ratio and bounds. These are object-local maps, not scene stills. */
 export async function bakeCard(sc: Scene, l: Layer, f: number, m: Material) {
   try {
+    const target = await chooseDestination(
+      safeName(l.name) + '-maps.zip',
+      'zip',
+      'application/zip',
+      'Surface maps'
+    );
+    if (!target) return;
     let box = skinBox(l, sc, f);
     if (l.skeleton?.skin) {
       const mesh = fieldFor(l, sc, f, box);
@@ -80,10 +101,11 @@ export async function bakeCard(sc: Scene, l: Layer, f: number, m: Material) {
         2
       )
     );
-    const archive = zipSync(files, { level: 0 });
-    download(
-      new Blob([new Uint8Array(archive)], { type: 'application/zip' }),
-      safeName(l.name) + '-maps.zip'
+    const archive = await exportArchive(files);
+    await writeDestination(target, new Blob([new Uint8Array(archive)], { type: 'application/zip' }));
+    say(
+      (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
+      'FileDown'
     );
   } catch {
     say('Could not export the surface maps', 'Info');
@@ -135,14 +157,58 @@ const suffix: Record<MapID, string> = {
 };
 export async function saveLab(sc: Scene, l: Layer, f: number, m: Material, k: MapID, lab: Lab) {
   try {
-    const c = labTile(sc, l, f, m, k, lab);
     const name =
       lab.pass === 'ORM'
         ? 'ORM'
         : lab.pass === 'Normal'
           ? 'Normal-' + (lab.directX ? 'DX' : 'GL')
           : suffix[k] + (lab.pass === 'RGBA' ? '' : '-' + lab.pass);
-    download(await png(c), safeName(m.name) + '_' + name + '.png');
+    const target = await chooseDestination(
+      safeName(m.name) + '_' + name + '.png',
+      'png',
+      'image/png',
+      'Material texture'
+    );
+    if (!target) return;
+    let c: HTMLCanvasElement;
+    if (lab.pass === 'Normal') {
+      c = mappedTile(sc, l, f, m, k);
+      const ctx = c.getContext('2d')!,
+        image = ctx.getImageData(0, 0, m.size, m.size);
+      await exportNormals(image.data, m.size, lab.relief, lab.directX);
+      ctx.putImageData(image, 0, 0);
+    } else if (lab.pass === 'ORM') {
+      c = makeCanvas(m.size, m.size);
+      const ctx = c.getContext('2d')!,
+        image = ctx.getImageData(0, 0, m.size, m.size);
+      const { mt_rough, mt_metal } = values(l, sc, f);
+      const sources = (
+        [
+          ['ao', 0],
+          ['rough', mt_rough],
+          ['metal', mt_metal],
+        ] as const
+      ).map(([key, bias]) => {
+        const map = m.maps[key],
+          tile = map.enabled ? mappedTile(sc, l, f, m, key) : undefined;
+        const data = tile?.getContext('2d')!.getImageData(0, 0, m.size, m.size).data;
+        if (tile) tile.width = 1;
+        return { data, strength: map.strength, bias };
+      }) as [OrmSource, OrmSource, OrmSource];
+      await exportOrm(image.data, sources);
+      ctx.putImageData(image, 0, 0);
+    } else if (lab.pass !== 'RGBA') {
+      c = mappedTile(sc, l, f, m, k);
+      const ctx = c.getContext('2d')!,
+        image = ctx.getImageData(0, 0, m.size, m.size);
+      await exportIsolate(image.data, lab.pass);
+      ctx.putImageData(image, 0, 0);
+    } else c = labTile(sc, l, f, m, k, lab);
+    await writeDestination(target, await png(c));
+    say(
+      (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
+      'FileDown'
+    );
   } catch {
     say('Could not export this texture', 'Info');
   }
@@ -151,6 +217,13 @@ export async function tileArchive(sc: Scene, l: Layer, f: number, m: Material) {
   try {
     const maps = ids.filter((k) => m.maps[k].enabled);
     if (!maps.length) return say('Enable at least one map first.', 'Info');
+    const target = await chooseDestination(
+      safeName(m.name) + '-tiles.zip',
+      'zip',
+      'application/zip',
+      'Texture set'
+    );
+    if (!target) return;
     const files: Record<string, Uint8Array> = {};
     // Freeze every pass at the same frame before yielding to PNG encoding.
     const blobs = await Promise.all(maps.map((k) => png(mappedTile(sc, l, f, m, k))));
@@ -170,9 +243,10 @@ export async function tileArchive(sc: Scene, l: Layer, f: number, m: Material) {
         2
       )
     );
-    download(
-      new Blob([new Uint8Array(zipSync(files, { level: 0 }))], { type: 'application/zip' }),
-      safeName(m.name) + '-tiles.zip'
+    await writeDestination(target, new Blob([await exportArchive(files)], { type: 'application/zip' }));
+    say(
+      (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
+      'FileDown'
     );
   } catch {
     say('Could not export the texture set', 'Info');

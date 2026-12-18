@@ -190,6 +190,7 @@ export function mainMenu(kind: string): MenuEntries {
         ...projectItems,
         '-',
         ['Save project', 'save', 'Save', 'Ctrl S'],
+        ['Save project as…', 'save-as', 'FileDown'],
         ['Save as template…', 'save-template', 'FileDown'],
         ['Open project…', 'open', 'FolderOpen', 'Ctrl O'],
         ['New project…', 'new', 'FilePlus'],
@@ -198,7 +199,8 @@ export function mainMenu(kind: string): MenuEntries {
       return [
         ['New project…', 'new', 'FilePlus', 'Ctrl N'],
         ['Open project…', 'open', 'FolderOpen', 'Ctrl O'],
-        ['Save project…', 'save', 'Save', 'Ctrl S'],
+        ['Save project', 'save', 'Save', 'Ctrl S'],
+        ['Save project as…', 'save-as', 'FileDown'],
         ['Save as template…', 'save-template', 'FileDown'],
         ['Restore autosave…', 'restore', 'History'],
         ['Import media…', 'import', 'Import', 'Ctrl I'],
@@ -265,7 +267,7 @@ export function mainMenu(kind: string): MenuEntries {
         ['Quick guide', 'guide', 'BookOpen'],
         ['Keyboard shortcuts', 'shortcuts', 'Keyboard', '?'],
         ['Search commands', 'palette', 'Search', 'Ctrl K'],
-        ['About Kinetic', 'about', 'Info'],
+        ['About Alpha0', 'about', 'Info'],
       ];
     default:
       return [

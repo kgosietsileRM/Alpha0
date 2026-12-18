@@ -16,7 +16,8 @@ import { pointBounds } from '@/nodes/contours';
 import { go } from '@/engine/transport';
 import { mapping, sourceTile, localOffset } from './texture';
 import { mappedTile, labTile, tileSheet } from './bake';
-import { histogram, labelFor } from './channels';
+import { labelFor } from './channels';
+import { histogramQueue } from './histogramQueue';
 import { materialPreview, values } from './shade';
 import { extend } from './tools';
 import { read, sourceAt, type Study, type View } from './studio';
@@ -24,7 +25,7 @@ import { channels, type Dab, type Material } from './model';
 import { B } from './StudioFields';
 import s from './Studio.module.css';
 
-function renderProof(p: Study, m: Material, rig: Rig) {
+function renderProof(p: Study, m: Material, rig: Rig, measure: (pixels: Uint8ClampedArray) => void) {
   const { view, l, sc, f, channel: k } = p;
   if (view === 'Source')
     return sourceTile(
@@ -40,7 +41,7 @@ function renderProof(p: Study, m: Material, rig: Rig) {
   if (view === 'Tile') {
     if (p.tab !== 'Tools') return mappedTile(sc, l, f, m, k);
     const out = labTile(sc, l, f, m, k, p.lab);
-    if (m === p.m) p.measure(histogram(out.getContext('2d')!.getImageData(0, 0, out.width, out.height).data));
+    if (m === p.m) measure(out.getContext('2d')!.getImageData(0, 0, out.width, out.height).data);
     return p.lab.repeat ? tileSheet(out) : out;
   }
   if (view === 'Sphere') {
@@ -68,6 +69,8 @@ function renderProof(p: Study, m: Material, rig: Rig) {
 }
 const glass = ['Checks', 'Dark', 'Light'] as const;
 export function Proof({ p, original, cancel }: { p: Study; original: Material; cancel: () => void }) {
+  const readings = useRef<ReturnType<typeof histogramQueue> | null>(null);
+  if (!readings.current) readings.current = histogramQueue();
   const pad = useRef<HTMLCanvasElement>(null),
     ball = useRef<HTMLCanvasElement>(null),
     holder = useRef<HTMLDivElement>(null),
@@ -116,7 +119,7 @@ export function Proof({ p, original, cancel }: { p: Study; original: Material; c
   useLayoutEffect(() => {
     if (folded || !holder.current?.clientWidth) return;
     const fill = (to: HTMLCanvasElement, material: Material) => {
-      const sample = renderProof(p, material, rig);
+      const sample = renderProof(p, material, rig, (data) => readings.current!.submit(data, p.measure));
       to.width = sample.width;
       to.height = sample.height;
       const g = to.getContext('2d', { willReadFrequently: true })!;
@@ -131,11 +134,15 @@ export function Proof({ p, original, cancel }: { p: Study; original: Material; c
         if (ball.current) materialPreview(ball.current, m, l, sc, f, rig);
         warn('');
       } catch {
+        readings.current?.cancel();
         if (p.tab === 'Tools') p.measure(undefined);
         warn('Preview unavailable at this frame. Try Tile or choose another source.');
       }
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      readings.current?.cancel();
+    };
   }, [folded, size.w > 0, view, m, l, sc, f, k, mask, id, before, rig, original, p.tab, p.lab]);
   function paint(e: PointerEvent<HTMLCanvasElement>) {
     if (e.button > 1) return;

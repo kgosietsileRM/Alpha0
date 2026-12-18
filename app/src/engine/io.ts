@@ -1,3 +1,11 @@
+import { confirmProjectTransition } from './projectGuard';
+import {
+  chooseDestination,
+  chooseProjectToOpen,
+  writeProjectDestination,
+  destinationMessage,
+  type Destination,
+} from './saveFile';
 import { materialInputs } from '@/surface/model';
 import { snapshot, restore, type Named } from '@/studio/arrangement';
 import { surfaceIssue } from '@/surface/model';
@@ -24,7 +32,8 @@ import { say } from '@/app/overlays';
 import { refresh, workLayout } from '@/app/workspace';
 import { layerFromMedia } from '@/commands/edit';
 import { confirmDialog } from '@/components/Fields';
-import { getAudio, waveSource, localPCM } from '@/engine/audio';
+import { getAudio } from '@/engine/audio';
+import { decodeStudioPCM, importedWaveSource } from '@/engine/nativeAudio';
 import { fileData, invalidate, loadImg, paintPreview, sources } from '@/engine/compositor';
 import { renderTask } from '@/engine/export';
 import { thumbURLs } from '@/engine/thumbnails';
@@ -39,11 +48,7 @@ import { type LayerType, type MediaItem, type Project, type ProjectFile } from '
 import { media, scene } from '@/state/access';
 import { editor, patchUI, readUI, useEditor, workingProject } from '@/state/editor';
 import { mutate } from '@/state/history';
-import {
-  getRecentProject,
-  rememberExistingProject,
-  rememberRecentProject,
-} from '@/state/recentProjects';
+import { getRecentSnapshot, rememberExistingProject, rememberRecentProject } from '@/state/recentProjects';
 import { defaults, type EditorUI } from '@/state/view';
 
 /* Project transport, media handling, local recovery, and client-side renders. */
@@ -114,10 +119,17 @@ interface Slots {
 export function store<K extends keyof Slots>(key: K, value?: Slots[K]): Promise<Slots[K] | undefined> {
   if (!db) return Promise.reject(Error('Browser storage unavailable'));
   return new Promise((res, rej) => {
-    let op = db!.transaction('studio', value === undefined ? 'readonly' : 'readwrite').objectStore('studio');
-    let req = value === undefined ? op.get(key) : op.put(value, key);
-    req.onsuccess = () => res(req.result);
+    const tx = db!.transaction('studio', value === undefined ? 'readonly' : 'readwrite');
+    const op = tx.objectStore('studio');
+    const req = value === undefined ? op.get(key) : op.put(value, key);
+    let result: Slots[K] | undefined;
+    req.onsuccess = () => {
+      result = req.result;
+    };
     req.onerror = () => rej(req.error);
+    tx.oncomplete = () => res(result);
+    tx.onerror = () => rej(tx.error);
+    tx.onabort = () => rej(tx.error ?? Error('Storage transaction aborted'));
   });
 }
 
@@ -127,7 +139,6 @@ export function scheduleSave() {
   autoTimer = window.setTimeout(async () => {
     // Do not persist a provisional drag (including its temporary scene end).
     if (editor().pending) return scheduleSave();
-    let start = editor().revision;
     try {
       let doc = bundle();
       if (settings().backup) {
@@ -137,7 +148,6 @@ export function scheduleSave() {
       await store('recovery', doc);
       savedAt = doc.time;
       patchUI({ saveFailed: false });
-      if (editor().revision === start) useEditor.setState({ dirty: false });
     } catch {
       patchUI({ saveFailed: true });
     }
@@ -205,7 +215,11 @@ export async function recovery(load = false, earlier = false) {
     'Restore recovery copy',
     data.project.name + ' · ' + new Date(data.time).toLocaleString() + '. This replaces the current scene.',
     'Restore',
-    () => loadProject(data)
+    () => {
+      void confirmProjectTransition(saveProject).then(async (proceed) => {
+        if (proceed && (await loadProject(data))) useEditor.setState({ dirty: true });
+      });
+    }
   );
 }
 
@@ -230,26 +244,94 @@ export function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-export function saveProject() {
-  const issue = rigError(workingProject()) ?? reelIssue(workingProject()) ?? surfaceIssue(workingProject());
-  if (issue) return say(issue, 'CircleAlert');
-  const doc = bundle();
-  download(new Blob([JSON.stringify(doc)], { type: 'application/json' }), safeName(workingProject().name) + '.a0');
-  void rememberRecentProject(doc);
-  useEditor.setState({ dirty: false });
-  const linked = workingProject().media.filter((m) => m.linked).length;
-  say(
-    linked
-      ? `Project prepared · keep ${linked} linked ${linked === 1 ? 'file' : 'files'} separately`
-      : 'Project file prepared',
-    'FileDown'
-  );
+let projectSavePending = false;
+let projectFile: { uid: string; target: Exclude<Destination, { kind: 'download' }> } | undefined;
+// Native dialog grants are session-scoped; never trust a path restored from storage.
+const desktopRecent = new Map<string, Extract<Destination, { kind: 'desktop' }>>();
+export async function saveProject(saveAs = false): Promise<boolean> {
+  if (projectSavePending) return false;
+  if (editor().pending) {
+    say('Finish or cancel the current edit before saving.', 'Info');
+    return false;
+  }
+  projectSavePending = true;
+  try {
+    const issue = rigError(workingProject()) ?? reelIssue(workingProject()) ?? surfaceIssue(workingProject());
+    if (issue) {
+      say(issue, 'CircleAlert');
+      return false;
+    }
+    const doc = bundle(),
+      revision = editor().revision,
+      projectId = workingProject().uid;
+    const target =
+      !saveAs && projectFile?.uid === projectId
+        ? projectFile.target
+        : await chooseDestination(
+            safeName(doc.project.name) + '.a0',
+            'a0',
+            'application/json',
+            'Alpha0 project'
+          );
+    if (!target) {
+      say('Project was not saved. Choose Save project to try again.', 'Info');
+      return false;
+    }
+    if (workingProject().uid !== projectId || editor().revision !== revision) {
+      say('The project changed while choosing a destination. Please save again.', 'Info');
+      return false;
+    }
+    if (target.kind === 'browser' && target.handle.queryPermission) {
+      let permission = await target.handle.queryPermission({ mode: 'readwrite' });
+      if (permission !== 'granted' && target.handle.requestPermission)
+        permission = await target.handle.requestPermission({ mode: 'readwrite' });
+      if (permission !== 'granted') {
+        say('Permission to save was not granted. Use Save As to choose another file.', 'Info');
+        return false;
+      }
+    }
+    if (workingProject().uid !== projectId || editor().revision !== revision) return false;
+    const serialized = JSON.stringify(doc);
+    await writeProjectDestination(target, new Blob([serialized], { type: 'application/json' }));
+    if (target.kind !== 'download' && workingProject().uid === projectId) {
+      projectFile = { uid: projectId, target };
+      if (target.kind === 'desktop') desktopRecent.set(projectId, target);
+      else desktopRecent.delete(projectId);
+    }
+    void rememberRecentProject(JSON.parse(serialized) as ProjectFile, {
+      handle: target.kind === 'browser' ? target.handle : undefined,
+      dirty: target.kind === 'download',
+    });
+    if (target.kind !== 'download' && workingProject().uid === projectId && editor().revision === revision)
+      useEditor.setState({ dirty: false });
+    const linked = doc.project.media.filter((m) => m.linked).length;
+    say(
+      `${target.kind === 'download' ? 'Download started' : 'Project saved'}: ${destinationMessage(target)}${linked ? ` · Keep ${linked} linked ${linked === 1 ? 'file' : 'files'} separately` : ''}`,
+      'FileDown'
+    );
+    return target.kind !== 'download' && workingProject().uid === projectId && editor().revision === revision;
+  } catch (error) {
+    say('Could not save project: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
+    return false;
+  } finally {
+    projectSavePending = false;
+  }
+}
+
+function recentAssociation() {
+  return {
+    handle:
+      projectFile?.uid === workingProject().uid && projectFile.target.kind === 'browser'
+        ? projectFile.target.handle
+        : undefined,
+    dirty: editor().dirty,
+  };
 }
 
 export function rememberCurrentProject() {
   try {
     const doc = bundle();
-    void rememberRecentProject(doc);
+    void rememberRecentProject(doc, recentAssociation());
   } catch {
     // An invalid current draft cannot become a reopenable recent snapshot.
   }
@@ -258,7 +340,7 @@ export function rememberCurrentProject() {
 export function preserveCurrentRecent(): Promise<void> {
   try {
     const doc = bundle();
-    return rememberExistingProject(doc);
+    return rememberExistingProject(doc, recentAssociation());
   } catch {
     return Promise.resolve();
   }
@@ -271,13 +353,23 @@ export function rememberDemoProject() {
 }
 
 export async function openStoredRecent(id: string): Promise<boolean> {
+  if (!(await confirmProjectTransition(saveProject))) return false;
   await preserveCurrentRecent();
-  const file = await getRecentProject(id);
-  if (!file) {
+  const snapshot = await getRecentSnapshot(id);
+  if (!snapshot) {
     say('The recent project snapshot is no longer available', 'CircleAlert');
     return false;
   }
-  return loadProject(file);
+  const loaded = await loadProject(snapshot.data, false);
+  if (loaded) {
+    const native = desktopRecent.get(workingProject().uid);
+    if (snapshot.handle?.createWritable)
+      projectFile = { uid: workingProject().uid, target: { kind: 'browser', handle: snapshot.handle } };
+    else if (native) projectFile = { uid: workingProject().uid, target: native };
+    useEditor.setState({ dirty: snapshot.dirty ?? true });
+    void rememberRecentProject(snapshot.data, recentAssociation());
+  }
+  return loaded;
 }
 
 async function asData(file: File) {
@@ -295,7 +387,14 @@ function unpackAudio(url: string) {
   for (let i = 0; i < text.length; i++) data[i] = text.charCodeAt(i);
   return data.buffer;
 }
-export async function decodeMedia(id: string, type: LayerType, url: string, file?: File, studio = false) {
+export async function decodeMedia(
+  id: string,
+  type: LayerType,
+  url: string,
+  file?: File,
+  studio = false,
+  playbackId = id
+) {
   const info: Source = {};
   if (type === 'model') {
     if (!assets.has(id) || fileData[id] !== url) await decode3(id, url);
@@ -346,7 +445,7 @@ export async function decodeMedia(id: string, type: LayerType, url: string, file
       if (
         !editor().playing &&
         !renderTask &&
-        scene().layers.some((l) => l.src === id || media(l.src)?.proxy === id)
+        scene().layers.some((l) => l.src === playbackId || media(l.src)?.proxy === playbackId)
       )
         paintPreview(true);
     };
@@ -354,14 +453,14 @@ export async function decodeMedia(id: string, type: LayerType, url: string, file
   if (type === 'audio' || type === 'video') {
     try {
       const bytes = file ? await file.arrayBuffer() : unpackAudio(url);
-      const pcm = studio && localPCM(bytes);
+      const pcm = studio && (await decodeStudioPCM(bytes));
       if (pcm) Object.assign(info, pcm);
       else {
         const ac = getAudio() || new OfflineAudioContext(2, 2, 44100),
           a = await ac.decodeAudioData(bytes);
         Object.assign(
           info,
-          waveSource(
+          await importedWaveSource(
             Array.from({ length: Math.min(a.numberOfChannels, 2) }, (_, i) => a.getChannelData(i)),
             a.sampleRate
           )
@@ -418,7 +517,8 @@ export async function importFiles(files: File[], attach?: (items: MediaItem[]) =
   const models = files.filter((file) => mainFormat.test(file.name));
   const warnings: string[] = [];
   for (let file of models.length ? models : files) {
-    if (!attach && /\.(json|kinetic)$/i.test(file.name)) {
+    if (!attach && /\.(a0t?|json|kinetic)$/i.test(file.name)) {
+      if (!(await confirmProjectTransition(saveProject))) return;
       await openFile(file);
       return;
     }
@@ -542,16 +642,49 @@ export async function importFiles(files: File[], attach?: (items: MediaItem[]) =
   relinkID = null;
 }
 
-export async function openFile(f?: File) {
-  if (!f) return;
+async function openProjectText(text: string, name: string, target?: Destination): Promise<boolean> {
   try {
-    let data = JSON.parse(await f.text(), (k, v) =>
+    const data = JSON.parse(text, (k, v) =>
       ['__proto__', 'prototype', 'constructor'].includes(k) ? undefined : v
     );
-    if (f.name.toLowerCase().endsWith('.a0t') && data?.project) data.project.uid = uid();
-    await loadProject(data);
-  } catch (err) {
+    const template = name.toLowerCase().endsWith('.a0t');
+    if (template && data?.project) data.project.uid = uid();
+    const loaded = await loadProject(data);
+    if (loaded && !template && target && target.kind !== 'download') {
+      projectFile = { uid: workingProject().uid, target };
+      if (target.kind === 'desktop') desktopRecent.set(workingProject().uid, target);
+      else desktopRecent.delete(workingProject().uid);
+      void rememberRecentProject(data, recentAssociation());
+    }
+    if (loaded && template) useEditor.setState({ dirty: true });
+    return loaded;
+  } catch {
     say('Open a valid .a0 project or .a0t template', 'CircleAlert');
+    return false;
+  }
+}
+export async function openFile(f?: File): Promise<boolean> {
+  if (!f) return false;
+  try {
+    return await openProjectText(await f.text(), f.name);
+  } catch {
+    say('Could not read project file', 'CircleAlert');
+    return false;
+  }
+}
+/** Open via a writable native/browser file handle when available. */
+export async function openProject(): Promise<boolean> {
+  if (!(await confirmProjectTransition(saveProject))) return false;
+  try {
+    const choice = await chooseProjectToOpen();
+    if (choice === 'fallback') {
+      $('fileInput').click();
+      return false;
+    }
+    if (!choice) return false;
+    return await openProjectText(choice.text, choice.name, choice.target);
+  } catch (error) {
+    say('Could not open project: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
     return false;
   }
 }
@@ -738,58 +871,90 @@ export function validateDoc(p: Project) {
   if (network) throw Error(network);
 }
 
-async function loadProject(data: ProjectFile): Promise<boolean> {
+async function loadProject(data: ProjectFile, remember = true): Promise<boolean> {
+  const staged: { id: string; temporary: string; type: LayerType; embedded?: string; ok: boolean }[] = [];
+  const cleanup = () => {
+    for (const entry of staged) {
+      releaseModel(entry.temporary);
+      delete sources[entry.temporary];
+      delete fileData[entry.temporary];
+      delete thumbURLs[entry.temporary];
+    }
+  };
+  const revision = editor().revision,
+    original = workingProject().uid;
   try {
-    let p = data.project;
+    const p = data.project;
     validateDoc(p);
     for (const sc of Object.values(p.scenes))
       for (const l of sc.layers) {
         const source = p.scenes[l.child || ''];
         if (source?.character) syncInstance(l, source);
+        if (l.nodeGraph) upgradePaint(l.nodeGraph);
       }
-    for (const sc of Object.values(p.scenes))
-      for (const layer of sc.layers) if (layer.nodeGraph) upgradePaint(layer.nodeGraph);
-    let missing = [];
-    for (let m of p.media) {
+    // Preserve before decoding. Staging under fresh IDs keeps the open project
+    // and its recovery snapshot untouched when IDs overlap or loading fails.
+    if (p.uid !== original) await preserveCurrentRecent();
+    const missing: string[] = [];
+    for (const m of p.media) {
       if (m.builtin || m.scene) continue;
+      const temporary = uid(),
+        embedded = data.files?.[m.id];
+      const entry = { id: m.id, temporary, type: m.type, embedded, ok: false };
+      staged.push(entry);
       try {
         if (m.linked) throw Error('Relink local media');
-        await decodeMedia(m.id, m.type, data.files[m.id], undefined, !!m.soundOrigin);
+        await decodeMedia(temporary, m.type, embedded, undefined, !!m.soundOrigin, m.id);
+        entry.ok = true;
       } catch {
-        if (m.type === 'model') {
-          releaseModel(m.id);
-          delete fileData[m.id];
-          delete sources[m.id];
-        }
-        if (['video', 'audio'].includes(m.type)) {
-          freeLocal(m.id);
-          delete sources[m.id];
-          // A browser without this codec must not destroy the embedded
-          // recording when it re-saves an otherwise usable project.
-          const dataURL = data.files?.[m.id];
-          if (!m.linked && typeof dataURL === 'string' && /^data:(?:audio|video)\//.test(dataURL))
-            fileData[m.id] = dataURL;
-          else delete fileData[m.id];
-        }
         missing.push(m.name);
       }
     }
-    if (p.uid !== workingProject().uid) await preserveCurrentRecent();
+    if (workingProject().uid !== original || editor().revision !== revision || editor().pending) {
+      cleanup();
+      say('The project changed while opening. Please try again.', 'Info');
+      return false;
+    }
+    for (const entry of staged) {
+      freeLocal(entry.id);
+      releaseModel(entry.id);
+      delete sources[entry.id];
+      delete fileData[entry.id];
+      delete thumbURLs[entry.id];
+      if (entry.ok) {
+        sources[entry.id] = sources[entry.temporary];
+        if (fileData[entry.temporary]) fileData[entry.id] = fileData[entry.temporary];
+        const model = assets.get(entry.temporary);
+        if (model) {
+          assets.delete(entry.temporary);
+          assets.set(entry.id, model);
+        }
+      } else if (
+        entry.embedded &&
+        /^data:(?:audio|video|image|application\/octet-stream)/.test(entry.embedded)
+      ) {
+        // Keep bytes even if this device cannot currently decode them.
+        fileData[entry.id] = entry.embedded;
+      }
+    }
+    cleanup();
     replaceProject(p, data.scene, data.frame);
     if (p.media.some((m) => m.linked && !sources[m.id])) missingPrompt();
-    void rememberRecentProject(data);
+    if (remember) void rememberRecentProject(data, { dirty: true });
     say(
       missing.length ? 'Missing sources: ' + missing.join(', ') + ' · Use Relink' : 'Opened ' + p.name,
       missing.length ? 'CircleAlert' : 'File'
     );
     return true;
   } catch (e) {
+    cleanup();
     say('Could not read project: ' + (e instanceof Error ? e.message : 'Unknown error'), 'CircleAlert');
     return false;
   }
 }
 
 export function replaceProject(p: Project, sceneID: string | null = null, f = 0) {
+  projectFile = undefined;
   pause();
   clearSaveTimer();
   for (const id of local.keys())

@@ -279,7 +279,7 @@ export function showGuide() {
         light and dark backgrounds. This never changes your brush width or rendered image.
       </p>
       <p>
-        Choose <b>Kinetic → Customize workspace</b> or right-click the header. Drag a command to the header or
+        Choose <b>Alpha0 → Customize workspace</b> or right-click the header. Drag a command to the header or
         floating toolbox. Click its name to rename it. You can also edit the menus, reorder views and rooms or
         give a particular task its own toolbar. <b>Done</b> keeps your changes.
       </p>
@@ -296,7 +296,7 @@ export function showGuide() {
       </p>
       <h3>Paint and light a surface</h3>
       <p>
-        Open <b>Kinetic → Material Studio</b>. Drag the title or resize any edge. Use Compact or minimize the
+        Open <b>Alpha0 → Material Studio</b>. Drag the title or resize any edge. Use Compact or minimize the
         panel to work on the canvas without closing it. Pin the artwork to keep editing it when you select
         another layer. Choose <b>Create fabric sample</b> to try it on a new layer. Select Patina in the
         material dropdown. Choose Clouds and click <b>+ Layer</b>. Try Overlay, add a radial mask, then use{' '}
@@ -316,7 +316,7 @@ export function showGuide() {
         <b> Open in Node Graph</b>.
       </p>
       <p>
-        Choose <b>Kinetic → Try Tideglass · Materials</b>. It adds four scenes, leaving your existing layers
+        Choose <b>Alpha0 → Try Tideglass · Materials</b>. It adds four scenes, leaving your existing layers
         intact. Press Space for the sail animation. Open the scene navigator above the viewer to edit the
         Block print, scrub Under strain for the tearing cloth, or see the print on a 3D card in Enamel.
       </p>
@@ -410,7 +410,7 @@ export function showGuide() {
         segments, choose Path Eraser. The pencil in the header adds a draw group.
       </p>
       <p>
-        Choose <b>Try Orbit garden</b> in the Kinetic menu to open an editable vector example. Change the
+        Choose <b>Try Orbit garden</b> in the Alpha0 menu to open an editable vector example. Change the
         star's point count, or expand Painted planet to reshape the stripes. Use <kbd>Shift M</kbd> to mute,{' '}
         <kbd>=</kbd> to zoom the timeline in and <kbd>Alt −</kbd> to zoom out.
       </p>
@@ -582,7 +582,7 @@ export function showGuide() {
         a shot or a custom range. Previewing does not move the timeline playhead.
       </p>
       <p>
-        Save an editable .kinetic.json file with <kbd>Ctrl S</kbd>. The recovery slot is local and is not a
+        Save an editable .a0 project file with <kbd>Ctrl S</kbd>. The recovery slot is local and is not a
         backup. Use a normal browser tab if an embedded viewer blocks storage, media or downloads.
       </p>
     </div>,

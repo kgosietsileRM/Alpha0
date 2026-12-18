@@ -1,18 +1,32 @@
+import { isTauri } from '@tauri-apps/api/core';
+import { createDesktopGif } from './nativeGif';
+import { mapGifPalette, quantizeGifPalette } from './gifPalette';
+import { exportWav, wavBytes } from './wav';
+import { exportArchive } from './archive';
 import { modes, type RenderMode } from '@/space/data';
 import { $, makeCanvas, waitFrame } from '@/app/dom';
 import { closeDialog, modal, say, type FormValues } from '@/app/overlays';
-import { Options, field, toggleField } from '@/components/Fields';
+import { Options, field, toggleField, confirmAction } from '@/components/Fields';
+import { assets } from '@/space/assets';
 import formStyles from '@/components/Fields.module.css';
 import { audibles, audioPlay, getAudio, mixAudio, stopSound, type NodeAudioTap } from '@/engine/audio';
+import { renderAudioMix } from '@/engine/nativeMix';
 import { paintPreview, renderScene, sources } from '@/engine/compositor';
 import { renderSamples } from '@/engine/footage';
-import { bundle, canRecord, download, safeName } from '@/engine/io';
+import { bundle, canRecord, safeName } from '@/engine/io';
+import {
+  chooseDestination,
+  writeDestination,
+  writeProjectDestination,
+  destinationMessage,
+  type Destination,
+} from './saveFile';
 import { type RenderTask } from '@/engine/types';
 import { clamp, pad } from '@/model/math';
 import { isIn } from '@/model/tracks';
 import { type Scene } from '@/model/types';
 import { celAt, clock, keyRefs, scene } from '@/state/access';
-import { patchUI, readUI, useEditor, workingProject } from '@/state/editor';
+import { editor, patchUI, readUI, useEditor, workingProject } from '@/state/editor';
 import { create } from 'zustand';
 import { useWindowFrame } from '@/components/WindowFrame';
 import panelStyles from './ExportPanel.module.css';
@@ -21,6 +35,17 @@ import { useMemo, useRef, useState } from 'react';
 import { Icon, tip } from '@/components/controls';
 import { useRenderProof } from './proof';
 import { outputShot, shotWindow, outputRange, outputSize } from './outputRange';
+
+export function offlineMedia() {
+  return workingProject().media.filter(
+    (m) =>
+      !m.builtin &&
+      !m.scene &&
+      (m.type === 'model'
+        ? !assets.has(m.id)
+        : ['image', 'video', 'audio'].includes(m.type) && !sources[m.id])
+  );
+}
 
 export let renderTask: RenderTask | null = null;
 export function cancelRender() {
@@ -35,9 +60,7 @@ function ExportFields({ sc, formats, initial }: { sc: Scene; formats: string[][]
   );
   const video = ['webm', 'mp4'].includes(format);
   const linked = workingProject().media.filter((m) => m.linked),
-    offline = workingProject().media.filter(
-      (m) => ['video', 'audio'].includes(m.type) && !m.builtin && !sources[m.id]
-    );
+    offline = offlineMedia();
   const animated = video || ['seq', 'gif', 'wav', 'sheet'].includes(format);
   const resolution = !['project', 'template', 'script', 'wav', 'sheet'].includes(format);
   const png = format === 'png',
@@ -179,6 +202,7 @@ function ExportFields({ sc, formats, initial }: { sc: Scene; formats: string[][]
         </div>
       </div>
       <div className={formStyles.exportOptions}>
+        <div className={panelStyles.sectionTitle}>Output settings</div>
         {field('File name', 'name', safeName(workingProject().name), 'text', { required: true })}
         <label className={formStyles.formField}>
           <span>Format</span>
@@ -272,6 +296,28 @@ function ExportFields({ sc, formats, initial }: { sc: Scene; formats: string[][]
               Hide 3D skies for transparency
             </label>
           )}
+          {video && (
+            <label className={formStyles.formField}>
+              <span>Video bitrate</span>
+              <select name="bitrate" defaultValue="0">
+                <option value="0">Automatic · based on resolution</option>
+                <option value="4000000">4 Mbps · smaller file</option>
+                <option value="8000000">8 Mbps · standard</option>
+                <option value="16000000">16 Mbps · high</option>
+                <option value="32000000">32 Mbps · maximum</option>
+              </select>
+            </label>
+          )}
+          {format === 'jpeg' && (
+            <label className={formStyles.formField}>
+              <span>JPEG quality</span>
+              <select name="quality" defaultValue="0.92">
+                <option value="0.75">Standard · smaller file</option>
+                <option value="0.92">High</option>
+                <option value="0.98">Maximum</option>
+              </select>
+            </label>
+          )}
           {(video || format === 'seq') && toggleField('Include audio', 'sound', true)}
         </div>
       </div>
@@ -280,30 +326,12 @@ function ExportFields({ sc, formats, initial }: { sc: Scene; formats: string[][]
 }
 
 export function getAudioWav(sc: Scene, a: number, b: number, tap?: NodeAudioTap) {
-  let s = 32000,
-    arr = mixAudio(sc, a, b - a, 1, s, 0, tap),
-    size = arr[0].length * 4,
-    res = new ArrayBuffer(44 + size),
-    v = new DataView(res);
-  const str = (i: number, val: string) =>
-      Array.from(val).forEach((x, j) => v.setUint8(i + j, x.charCodeAt(0))),
-    v32 = (x: number, y: number) => v.setUint32(x, y, true),
-    v16 = (x: number, y: number) => v.setUint16(x, y, true);
-  str(0, 'RIFF');
-  v32(4, size + 36);
-  str(8, 'WAVEfmt ');
-  v32(16, 16);
-  v16(20, 1);
-  v16(22, 2);
-  v32(24, s);
-  v32(28, s * 4);
-  v16(32, 4);
-  v16(34, 16);
-  str(36, 'data');
-  v32(40, size);
-  for (let i = 0; i < arr[0].length; i++)
-    for (let j = 0; j < 2; j++) v.setInt16(44 + 4 * i + 2 * j, clamp(arr[j][i], -1, 1) * 32767, true);
-  return new Uint8Array(res);
+  const rate = 32000;
+  return wavBytes(mixAudio(sc, a, b - a, 1, rate, 0, tap), rate);
+}
+export async function getExportAudioWav(sc: Scene, a: number, b: number, tap?: NodeAudioTap) {
+  const rate = 32000;
+  return exportWav(await renderAudioMix(sc, a, b - a, 1, rate, tap), rate);
 }
 
 const useExportPanel = create<{ open: boolean; show: () => void; hide: () => void }>((set) => ({
@@ -330,6 +358,8 @@ function ExportWindow() {
   const formRef = useRef<HTMLFormElement>(null);
   const frame = useWindowFrame(ref, 'Export', { width: 702, minWidth: 320, minHeight: 260, key: 'Export' });
   const hide = useExportPanel((state) => state.hide);
+  const [choosing, setChoosing] = useState(false);
+  const choosingRef = useRef(false);
   const formats = [
     ...(canRecord() ? [['webm', 'WebM video']] : []),
     ['gif', 'Animated GIF · silent'],
@@ -344,18 +374,54 @@ function ExportWindow() {
   ];
   if (canRecord() && MediaRecorder.isTypeSupported('video/mp4')) formats.unshift(['mp4', 'MP4 video']);
   const initial = formats.find(([id]) => id === readUI().lastFormat)?.[0] || formats[0][0];
-  function submit(form: HTMLFormElement) {
-    if (!form.reportValidity()) return;
+  async function submit(form: HTMLFormElement) {
+    if (choosingRef.current || !form.reportValidity()) return;
+    if (renderTask) return void say('An export is already in progress.', 'Info');
     const values: FormValues = Object.create(null);
     new FormData(form).forEach((value, key) => {
       values[key] = String(value);
     });
     for (const checkbox of form.querySelectorAll<HTMLInputElement>('input[type=checkbox]'))
       if (checkbox.name) values[checkbox.name] = checkbox.checked ? '1' : '';
-    patchUI({ lastFormat: values.format });
-    hide();
-    void renderOutput(values);
+    const offline = offlineMedia();
+    if (
+      !['project', 'template', 'script', 'sheet'].includes(values.format) &&
+      offline.length &&
+      !(await confirmAction(
+        'Offline media',
+        `${offline.length} media source(s) are offline. The export may be incomplete. Render anyway?`,
+        'Render anyway'
+      ))
+    )
+      return;
+    const spec = exportFileSpec(values, sc.n, readUI().frame);
+    const revision = editor().revision,
+      projectId = workingProject().uid,
+      originalScene = readUI().scene;
+    choosingRef.current = true;
+    setChoosing(true);
+    try {
+      const target = await chooseDestination(spec.name, spec.extension, spec.mime, spec.description);
+      if (!target) return;
+      if (
+        editor().revision !== revision ||
+        workingProject().uid !== projectId ||
+        readUI().scene !== originalScene
+      ) {
+        say('The project changed while choosing a destination. Please export again.', 'Info');
+        return;
+      }
+      patchUI({ lastFormat: values.format });
+      hide();
+      await renderOutput(values, target);
+    } catch (error) {
+      say('Export failed: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
+    } finally {
+      choosingRef.current = false;
+      setChoosing(false);
+    }
   }
+
   return (
     <div className={panelStyles.host}>
       <div
@@ -379,7 +445,7 @@ function ExportWindow() {
             if (formRef.current) submit(formRef.current);
           } else if (e.key === 'Escape') {
             e.stopPropagation();
-            hide();
+            if (!choosing) hide();
           }
         }}
       >
@@ -388,7 +454,13 @@ function ExportWindow() {
           <strong>Export</strong>
           <span>{sc.name}</span>
           {frame.buttons}
-          <button className="btn" type="button" aria-label="Close export panel" onClick={hide}>
+          <button
+            className="btn"
+            type="button"
+            aria-label="Close export panel"
+            disabled={choosing}
+            onClick={hide}
+          >
             <Icon name="X" size={16} />
           </button>
         </header>
@@ -401,21 +473,25 @@ function ExportWindow() {
         >
           <div className={panelStyles.body}>
             <ExportFields sc={sc} formats={formats} initial={initial} />
+            <div className={panelStyles.destination}>
+              <Icon name="FolderOpen" size={16} />
+              <div>
+                <strong>Save destination</strong>
+                <p>
+                  {isTauri()
+                    ? 'Choose a file and location before rendering.'
+                    : 'Choose where to save when supported; otherwise use your browser downloads.'}
+                </p>
+              </div>
+            </div>
           </div>
           <footer>
-            <span>Settings follow the active scene.</span>
-            <button type="button" className="button" onClick={hide}>
+            <span>Review settings, then choose a destination.</span>
+            <button type="button" className="button" disabled={choosing} onClick={hide}>
               Cancel
             </button>
-            <button
-              type="submit"
-              className="button primary"
-              onClick={(e) => {
-                e.preventDefault();
-                if (formRef.current) submit(formRef.current);
-              }}
-            >
-              Export
+            <button type="submit" className="button primary" disabled={choosing}>
+              {choosing ? 'Choosing location…' : 'Choose location & export'}
             </button>
           </footer>
         </form>
@@ -449,32 +525,50 @@ export function sheetCSV(sc: Scene, a: number, b: number) {
     ]);
   return rows.map((row) => row.map(esc).join(',')).join('\r\n');
 }
+export function exportFileSpec(v: FormValues, frames: number, currentFrame: number) {
+  const formats: Record<string, [string, string, string]> = {
+    mp4: ['mp4', 'video/mp4', 'MP4 video'],
+    webm: ['webm', 'video/webm', 'WebM video'],
+    gif: ['gif', 'image/gif', 'Animated GIF'],
+    png: ['png', 'image/png', 'PNG image'],
+    jpeg: ['jpg', 'image/jpeg', 'JPEG image'],
+    seq: ['zip', 'application/zip', 'PNG sequence'],
+    wav: ['wav', 'audio/wav', 'WAV audio'],
+    sheet: ['csv', 'text/csv', 'Exposure sheet'],
+    project: ['a0', 'application/json', 'Alpha0 project'],
+    template: ['a0t', 'application/json', 'Alpha0 template'],
+    script: ['txt', 'text/plain', 'Writer script'],
+  };
+  const [extension, mime, description] = formats[v.format] ?? formats.webm;
+  let base = safeName(v.name);
+  if (v.format === 'script') base += '-script';
+  if (v.format === 'png' || v.format === 'jpeg')
+    base += '-' + pad(clamp(Math.round(+(v.frame ?? currentFrame)), 0, frames - 1), 4);
+  return { name: `${base}.${extension}`, extension, mime, description };
+}
 const canvasBlob = (c: HTMLCanvasElement, type = 'image/png', quality?: number) =>
   new Promise<Blob>((res, rej) =>
     c.toBlob((b) => (b ? res(b) : rej(Error('Image encoding failed'))), type, quality)
   );
-async function renderOutput(v: FormValues) {
+async function renderOutput(v: FormValues, target: Destination) {
   let sc = scene(),
     [a, b] = outputRange(sc, readUI().frame, v.range, +v.from, +v.to),
     n = b - a,
     file = safeName(v.name),
     fmt = v.format;
-  if (fmt === 'project' || fmt === 'template') {
-    download(
-      new Blob([JSON.stringify(bundle())], { type: 'application/json' }),
-      file + (fmt === 'project' ? '.a0' : '.a0t')
+  if (fmt === 'project' || fmt === 'template' || fmt === 'script' || fmt === 'sheet') {
+    const blob =
+      fmt === 'project' || fmt === 'template'
+        ? new Blob([JSON.stringify(bundle())], { type: 'application/json' })
+        : fmt === 'script'
+          ? new Blob([workingProject().story?.script ?? ''], { type: 'text/plain;charset=utf-8' })
+          : new Blob([sheetCSV(sc, a, b)], { type: 'text/csv' });
+    if (fmt === 'project' || fmt === 'template') await writeProjectDestination(target, blob);
+    else await writeDestination(target, blob);
+    say(
+      `${target.kind === 'download' ? 'Download started' : 'Export saved'}: ${destinationMessage(target)}`,
+      'FileDown'
     );
-    return;
-  }
-  if (fmt === 'script') {
-    download(
-      new Blob([workingProject().story?.script ?? ''], { type: 'text/plain;charset=utf-8' }),
-      file + '-script.txt'
-    );
-    return;
-  }
-  if (fmt === 'sheet') {
-    download(new Blob([sheetCSV(sc, a, b)], { type: 'text/csv' }), file + '.csv');
     return;
   }
   let task = { cancel: false };
@@ -511,9 +605,8 @@ async function renderOutput(v: FormValues) {
   }
   try {
     await waitFrame();
-    let blob: Blob | null = null,
-      ext = fmt;
-    if (fmt === 'wav') blob = new Blob([getAudioWav(sc, a, b)], { type: 'audio/wav' });
+    let blob: Blob | null = null;
+    if (fmt === 'wav') blob = new Blob([await getExportAudioWav(sc, a, b)], { type: 'audio/wav' });
     else if (fmt === 'png' || fmt === 'jpeg') {
       const frame = clamp(Math.round(+(v.frame ?? readUI().frame)), 0, sc.n - 1);
       await paint(frame);
@@ -525,12 +618,14 @@ async function renderOutput(v: FormValues) {
         ctx.fillRect(0, 0, c.width, c.height);
         ctx.restore();
       }
-      blob = await canvasBlob(c, fmt === 'jpeg' ? 'image/jpeg' : 'image/png', 0.92);
-      if (fmt === 'jpeg') ext = 'jpg';
-      file += '-' + pad(frame, 4);
+      blob = await canvasBlob(
+        c,
+        fmt === 'jpeg' ? 'image/jpeg' : 'image/png',
+        clamp(+v.quality || 0.92, 0.1, 1)
+      );
     } else if (fmt === 'seq' || fmt === 'gif') {
       const GIF = fmt === 'gif' ? await import('gifenc') : undefined;
-      const gif = GIF?.GIFEncoder();
+      const gif = GIF ? (isTauri() ? createDesktopGif(GIF) : GIF.GIFEncoder()) : undefined;
       const zip: Record<string, Uint8Array> = {};
       let total = 0,
         palette: Palette | undefined;
@@ -542,9 +637,12 @@ async function renderOutput(v: FormValues) {
           let rgba = c
             .getContext('2d', { willReadFrequently: true })!
             .getImageData(0, 0, c.width, c.height).data;
-          if (!palette || f % 12 === 0) palette = GIF.quantize(rgba, 256);
-          let index = GIF.applyPalette(rgba, palette);
-          gif.writeFrame(index, c.width, c.height, { palette, delay: 1000 / sc.fps, repeat: 0 });
+          if (!palette || f % 12 === 0) palette = await quantizeGifPalette(rgba, GIF.quantize);
+          if (task.cancel) return;
+          let index = await mapGifPalette(rgba, palette, GIF.applyPalette);
+          if (task.cancel) return;
+          await gif.writeFrame(index, c.width, c.height, { palette, delay: 1000 / sc.fps, repeat: 0 });
+          if (task.cancel) return;
         } else {
           let png = new Uint8Array(await (await canvasBlob(c)).arrayBuffer());
           zip[`frames/${file}-${pad(f + sc.start, 5)}.png`] = png;
@@ -557,14 +655,23 @@ async function renderOutput(v: FormValues) {
         gif.finish();
         blob = new Blob([gif.bytes()], { type: 'image/gif' });
       } else {
-        const { zipSync } = await import('fflate');
-        if (v.sound) zip[file + '.wav'] = getAudioWav(sc, a, b);
-        blob = new Blob([new Uint8Array(zipSync(zip, { level: 0 }))], { type: 'application/zip' });
-        ext = 'zip';
+        if (v.sound) zip[file + '.wav'] = await getExportAudioWav(sc, a, b);
+        blob = new Blob([await exportArchive(zip)], { type: 'application/zip' });
       }
     } else if (canEncode()) {
       try {
-        blob = await encodeVideo(task, c, sc, a, b, fmt, !!v.sound && audibles().length > 0, paint, show);
+        blob = await encodeVideo(
+          task,
+          c,
+          sc,
+          a,
+          b,
+          fmt,
+          !!v.sound && audibles().length > 0,
+          paint,
+          show,
+          +v.bitrate || 0
+        );
       } catch (e) {
         console.warn(
           'Offline codec unavailable, switching to stream capture.',
@@ -579,7 +686,7 @@ async function renderOutput(v: FormValues) {
         ac = getAudio(),
         target = ac?.createMediaStreamDestination();
       if (target && v.sound && audibles().length) stream.addTrack(target.stream.getAudioTracks()[0]);
-      let recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 9000000 }),
+      let recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: +v.bitrate || 9000000 }),
         chunks: Blob[] = [];
       recorder.ondataavailable = (e) => {
         if (e.data.size) chunks.push(e.data);
@@ -611,9 +718,13 @@ async function renderOutput(v: FormValues) {
       if (!blob.size) throw Error('Video export unavailable. Try a PNG sequence.');
     }
     if (!task.cancel) {
-      download(blob!, file + '.' + ext);
+      $('export-info').textContent = 'Saving file…';
+      await writeDestination(target, blob!);
       closeDialog();
-      say('Exported ' + file + '.' + ext, 'FileDown');
+      say(
+        `${target.kind === 'download' ? 'Download started' : 'Export saved'}: ${destinationMessage(target)}`,
+        'FileDown'
+      );
     }
   } catch (e) {
     if (!task.cancel) {
@@ -650,7 +761,8 @@ async function encodeVideo(
   fmt: string,
   sound: boolean,
   paint: (frame: number) => Promise<void>,
-  show: (frame: number) => void
+  show: (frame: number) => void,
+  bitrate: number
 ) {
   let mp4 = fmt === 'mp4',
     rate = sc.fps,
@@ -662,7 +774,9 @@ async function encodeVideo(
     width: w,
     height: ht,
     framerate: rate,
-    bitrate: clamp(Math.round(w * ht * rate * 0.2), 1000000, 26000000),
+    bitrate: bitrate
+      ? clamp(bitrate, 1000000, 32000000)
+      : clamp(Math.round(w * ht * rate * 0.2), 1000000, 26000000),
     latencyMode: 'realtime',
   };
   let videoTrack = mp4 ? 'avc' : 'V_VP8';
@@ -709,7 +823,7 @@ async function encodeVideo(
     ae;
   try {
     ve.configure(videoConfig);
-    const cc = sound ? mixAudio(sc, a, b - a, 1, sr) : null;
+    const cc = sound ? await renderAudioMix(sc, a, b - a, 1, sr) : null;
     if (cc) {
       ae = new AudioEncoder({ output: (c, meta) => mux.addAudioChunk(c, meta), error: (e) => (error = e) });
       ae.configure(audioConfig);

@@ -41,7 +41,7 @@ export function waveSource(channels: Float32Array[], sr: number): Sound {
 /** Studio SFX and recorded takes are stored as uncomplicated PCM16 WAVs.
  * Read these at their original rate instead of resampling them on every
  * project reload according to the listener's current audio device. */
-export function localPCM(bytes: ArrayBuffer) {
+export function localPCMLayout(bytes: ArrayBuffer) {
   if (bytes.byteLength <= 44) return;
   const v = new DataView(bytes);
   const channels = v.getUint16(22, true),
@@ -62,6 +62,13 @@ export function localPCM(bytes: ArrayBuffer) {
     return;
   const count = (bytes.byteLength - 44) / channels / 2;
   if (!Number.isInteger(count)) return;
+  return { channels, rate, count };
+}
+export function localPCM(bytes: ArrayBuffer) {
+  const layout = localPCMLayout(bytes);
+  if (!layout) return;
+  const { channels, rate, count } = layout,
+    v = new DataView(bytes);
   const data = Array.from({ length: channels }, () => new Float32Array(count));
   for (let i = 0; i < count; i++)
     for (let c = 0; c < channels; c++) data[c][i] = v.getInt16(44 + (i * channels + c) * 2, true) / 32768;
@@ -371,7 +378,7 @@ function mixGraphAudio(
   return channels;
 }
 
-function hasHistory(sc: Scene) {
+export function hasHistory(sc: Scene) {
   return (
     !!sc.mix?.some((row) => row.rack?.length || row.duck || row.sends) ||
     sc.layers.some(
@@ -381,6 +388,124 @@ function hasHistory(sc: Scene) {
     )
   );
 }
+export interface DirectMixSource {
+  sr: number;
+  left: Float32Array;
+  right: Float32Array;
+}
+export interface DirectMixLayer {
+  source: number;
+  fromMinusFrame: number;
+  step: number;
+  sourceStart: number;
+  sourceDelta: number;
+  frameSize: number;
+  leftGain: number;
+  leftFade: number;
+  rightGain: number;
+  rightFade: number;
+}
+export interface DirectMixEvent {
+  start: number;
+  count: number;
+  layers: DirectMixLayer[];
+}
+export interface DirectMixPlan {
+  sr: number;
+  frames: number;
+  sources: DirectMixSource[];
+  events: DirectMixEvent[];
+}
+
+/** Bounded native offline path for plain audio clips without mixer DSP.
+ * Returns undefined whenever the existing graph/console renderer must run. */
+export function directMixPlan(
+  sc: Scene,
+  from: number,
+  frames: number,
+  rate = 1,
+  sr = 32000
+): DirectMixPlan | undefined {
+  if (
+    !Number.isFinite(rate) ||
+    rate === 0 ||
+    !Number.isFinite(from) ||
+    !Number.isFinite(frames) ||
+    frames < 0 ||
+    sc.mix?.length ||
+    hasHistory(sc) ||
+    sc.layers.some((l) => l.nodeGraph || l.child || l.reel) ||
+    sc.layers.some((l) => l.type !== 'audio' && sources[l.src]?.channels)
+  )
+    return;
+  const tracks = new Map(sc.layers.filter((l) => sources[l.src]?.channels).map((l) => [l.id, l])),
+    planSources: DirectMixSource[] = [],
+    sourceIndex = new Map<string, number>();
+  for (const l of tracks.values()) {
+    if (sourceIndex.has(l.src)) continue;
+    const s = sources[l.src] as Sound;
+    sourceIndex.set(l.src, planSources.length);
+    planSources.push({ sr: s.sr, left: s.channels[0], right: s.channels[1] ?? s.channels[0] });
+  }
+  const n = Math.max(1, Math.round(((frames / sc.fps) * sr) / Math.abs(rate))),
+    step = (rate * sc.fps) / sr,
+    solo = sc.layers.some((l) => l.solo && (l.type === 'audio' || l.type === 'group')),
+    passesSolo = (l: Layer) => !solo || l.solo || inGroup(l, sc, (p) => p.solo),
+    audible = (l: Layer, k: number) =>
+      !l.reel?.reference &&
+      !l.reel?.silent &&
+      mediaActive(l, k, sc, true) &&
+      isVisible(l, sc, k) &&
+      audioOn(l, sc, k) &&
+      !inGroup(l, sc, (p) => !isVisible(p, sc, k) || !audioOn(p, sc, k)),
+    events: DirectMixEvent[] = [];
+  for (let j = 0; j < n;) {
+    const k = Math.floor(from + j * step + 1e-8);
+    let end = j + 1;
+    while (end < n && Math.floor(from + end * step + 1e-8) === k) end++;
+    const layers: DirectMixLayer[] = [];
+    for (const l of tracks.values()) {
+      if (!audible(l, k) || !passesSolo(l)) continue;
+      let gain = 1,
+        pan = 0,
+        nextGain = 1,
+        nextPan = 0;
+      for (const a of [l, ...ancestors(l, sc)]) {
+        gain *= ampAt(a, k, sc);
+        pan += val(a, 'pan', k, sc);
+        nextGain *= ampAt(a, k + 1, sc);
+        nextPan += val(a, 'pan', k + 1, sc);
+      }
+      if (!gain && !nextGain) continue;
+      const left = gain * clamp(1 - pan / 100, 0, 1),
+        right = gain * clamp(1 + pan / 100, 0, 1),
+        fadeL = nextGain * clamp(1 - nextPan / 100, 0, 1) - left,
+        fadeR = nextGain * clamp(1 + nextPan / 100, 0, 1) - right,
+        start = localTime(l, k, sc),
+        after = localTime(l, k + 1, sc);
+      let delta = after - start;
+      if (Math.abs(delta) > 10)
+        delta = (layerAt(l, sc, k).reverse ? -1 : 1) * (liveNumber(l, 'nodeRate', k, sc) ?? l.rate ?? 1);
+      const s = sources[l.src] as Sound;
+      layers.push({
+        source: sourceIndex.get(l.src)!,
+        fromMinusFrame: from - k,
+        step,
+        sourceStart: start,
+        sourceDelta: delta,
+        frameSize: s.sr / sc.fps,
+        leftGain: left,
+        leftFade: fadeL,
+        rightGain: right,
+        rightFade: fadeR,
+      });
+    }
+    if (layers.length) events.push({ start: j, count: end - j, layers });
+    j = end;
+  }
+  return { sr, frames: n, sources: planSources, events };
+}
+
 export function mixAudio(
   sc: Scene,
   from: number,

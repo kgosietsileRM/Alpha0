@@ -120,7 +120,7 @@
   max-width: 66px;
   border-radius: 3px;
   border: 1px solid #ffffff3d;
-  background: linear-gradient(135deg, #ffb07d, #ff784b 55%, #b4482d);
+  background: linear-gradient(135deg, var(--accent-light), var(--accent) 55%, color-mix(in srgb, var(--accent) 65%, black));
   box-shadow: 0 5px 16px #0007;
 }
 .preset[aria-pressed='true'] .presetSheet {
@@ -326,7 +326,7 @@
   max-width: 54px;
   border-radius: 3px;
   border: 1px solid #ffffff5c;
-  background: linear-gradient(135deg, #ffb07d, #ff784b 55%, #b4482d);
+  background: linear-gradient(135deg, var(--accent-light), var(--accent) 55%, color-mix(in srgb, var(--accent) 65%, black));
   box-shadow: 0 5px 14px #0007;
 }
 .summary > div {

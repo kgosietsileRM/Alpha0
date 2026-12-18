@@ -9,13 +9,13 @@
   stroke-linejoin: round;
 }
 .frame {
-  color: #63d5ff;
+  color: var(--accent-light);
 }
 .frame[data-locked] {
-  color: #c4c8d1;
+  color: var(--dim);
 }
 .frame[data-primary='false'] {
-  color: #a9f0e3;
+  color: color-mix(in srgb, var(--accent-light) 65%, white);
   stroke-dasharray: 5 3;
 }
 .under {
@@ -27,13 +27,13 @@
   stroke-width: 1.18;
 }
 .grip {
-  stroke: #143649;
+  stroke: var(--edge);
   stroke-width: 1.25;
-  fill: #f6fcff;
+  fill: var(--white);
 }
 .grip circle {
   fill: currentColor;
-  stroke: #102735;
+  stroke: var(--edge);
   stroke-width: 1.45;
 }
 .frame[data-locked] .grip {

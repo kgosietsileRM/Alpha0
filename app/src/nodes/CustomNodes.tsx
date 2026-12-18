@@ -2,7 +2,8 @@ import { useState, useRef } from 'react';
 import { closeDialog, modal, say } from '@/app/overlays';
 import { confirmDialog } from '@/components/Fields';
 import { Icon, tip, styleVars } from '@/components/controls';
-import { download, safeName } from '@/engine/io';
+import { safeName } from '@/engine/io';
+import { exportFile } from '@/engine/exportFile';
 import { copy } from '@/model/math';
 import { useEditor, workingProject } from '@/state/editor';
 import { mutate } from '@/state/history';
@@ -49,7 +50,7 @@ export function exportType(type: NodeType) {
 function exportPack(bundle: Bundle) {
   const json = JSON.stringify(bundle);
   if (bytes(json) > byteLimit) return say('Use a definition smaller than 5 MB', 'Info');
-  download(
+  exportFile(
     new Blob([json], { type: 'application/json' }),
     safeName(bundle.roots && bundle.roots.length > 1 ? 'Node-collection' : root(bundle).name) + '.and'
   );

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { ProjectFile } from '@/model/types';
+import type { BrowserHandle } from '@/engine/saveFile';
 
 export interface RecentProjectMeta {
   id: string;
@@ -15,10 +16,13 @@ export interface RecentProjectMeta {
   thumbnail?: string;
 }
 
-interface RecentSnapshot {
+export interface RecentSnapshot {
   id: string;
   data: ProjectFile;
+  handle?: BrowserHandle;
+  dirty?: boolean;
 }
+export type RecentAssociation = Pick<RecentSnapshot, 'handle' | 'dirty'>;
 
 interface RecentState {
   items: RecentProjectMeta[];
@@ -135,55 +139,45 @@ async function deleteEntry(db: IDBDatabase, id: string): Promise<void> {
   await done(tx);
 }
 
-async function pruneTo(db: IDBDatabase, keep: Set<string>): Promise<void> {
-  const tx = db.transaction([STORE_META, STORE_SNAPSHOTS], 'readwrite');
-  const meta = tx.objectStore(STORE_META);
-  const snapshots = tx.objectStore(STORE_SNAPSHOTS);
-  await Promise.all([
-    new Promise<void>((resolve, reject) => {
-      const keys = meta.getAllKeys();
-      keys.onsuccess = () => {
-        for (const key of keys.result) if (!keep.has(String(key))) meta.delete(key);
-        resolve();
-      };
-      keys.onerror = () => reject(keys.error ?? Error('Storage request failed'));
-    }),
-    new Promise<void>((resolve, reject) => {
-      const keys = snapshots.getAllKeys();
-      keys.onsuccess = () => {
-        for (const key of keys.result) if (!keep.has(String(key))) snapshots.delete(key);
-        resolve();
-      };
-      keys.onerror = () => reject(keys.error ?? Error('Storage request failed'));
-    }),
-  ]);
-  await done(tx);
-}
-
-async function writeRecent(db: IDBDatabase, file: ProjectFile): Promise<void> {
+async function writeRecent(
+  db: IDBDatabase,
+  file: ProjectFile,
+  association: RecentAssociation = {}
+): Promise<void> {
   const current = await readMeta(db);
   const existing = current.find((item) => item.id === file.project.uid);
   const meta = metaFrom(file, existing);
-  let keep = sortItems([meta, ...current.filter((item) => item.id !== meta.id)]).slice(
-    0,
-    MAX_RECENT_PROJECTS
-  );
-  for (let attempt = 0; attempt <= MAX_RECENT_PROJECTS; attempt++) {
+  const items = sortItems([meta, ...current.filter((item) => item.id !== meta.id)]);
+  // Never evict another project to make room: snapshots can be the only copy.
+  // If storage is full, surface the error and leave all existing entries intact.
+  try {
+    const tx = db.transaction([STORE_META, STORE_SNAPSHOTS], 'readwrite');
     try {
-      const tx = db.transaction([STORE_META, STORE_SNAPSHOTS], 'readwrite');
       tx.objectStore(STORE_META).put(meta);
-      tx.objectStore(STORE_SNAPSHOTS).put({ id: meta.id, data: file } satisfies RecentSnapshot);
-      await done(tx);
-      await pruneTo(db, new Set(keep.map((item) => item.id)));
-      useRecentProjects.setState({ items: keep, ready: true, error: '' });
-      return;
+      tx.objectStore(STORE_SNAPSHOTS).put({
+        id: meta.id,
+        data: file,
+        ...association,
+      } satisfies RecentSnapshot);
     } catch (error) {
-      const oldest = keep[keep.length - 1];
-      if (!oldest || keep.length <= 1 || oldest.id === meta.id) throw error;
-      await deleteEntry(db, oldest.id).catch(() => undefined);
-      keep = keep.slice(0, -1);
+      // A synchronous DataCloneError must not leave the metadata write queued
+      // in a transaction that can commit without its matching snapshot.
+      tx.abort();
+      throw error;
     }
+    await done(tx);
+  } catch (error) {
+    if (!association.handle || !(error instanceof Error) || error.name !== 'DataCloneError') throw error;
+    const tx = db.transaction([STORE_META, STORE_SNAPSHOTS], 'readwrite');
+    tx.objectStore(STORE_META).put(meta);
+    tx.objectStore(STORE_SNAPSHOTS).put({
+      id: meta.id,
+      data: file,
+      dirty: association.dirty,
+    } satisfies RecentSnapshot);
+    await done(tx);
   }
+  useRecentProjects.setState({ items, ready: true, error: '' });
 }
 
 export function hydrateRecentProjects(): Promise<void> {
@@ -191,7 +185,7 @@ export function hydrateRecentProjects(): Promise<void> {
   return enqueue(async () => {
     try {
       const db = await openDb();
-      const items = (await readMeta(db)).slice(0, MAX_RECENT_PROJECTS);
+      const items = await readMeta(db);
       useRecentProjects.setState({ items, loading: false, ready: true, error: '' });
     } catch (error) {
       useRecentProjects.setState({
@@ -203,21 +197,24 @@ export function hydrateRecentProjects(): Promise<void> {
   });
 }
 
-export function rememberRecentProject(file: ProjectFile): Promise<void> {
+export function rememberRecentProject(file: ProjectFile, association: RecentAssociation = {}): Promise<void> {
   if (!file?.project?.uid) return Promise.resolve();
   // Snapshot the plain project data before the queue so later edits cannot change it.
   const snapshot = structuredClone(file);
   return enqueue(async () => {
     try {
       const db = await openDb();
-      await writeRecent(db, snapshot);
+      await writeRecent(db, snapshot, association);
     } catch (error) {
       useRecentProjects.setState({ error: message(error, 'Could not update recent projects') });
     }
   });
 }
 
-export function rememberExistingProject(file: ProjectFile): Promise<void> {
+export function rememberExistingProject(
+  file: ProjectFile,
+  association: RecentAssociation = {}
+): Promise<void> {
   const id = file?.project?.uid;
   if (!id) return Promise.resolve();
   const snapshot = structuredClone(file);
@@ -225,27 +222,27 @@ export function rememberExistingProject(file: ProjectFile): Promise<void> {
     try {
       const db = await openDb();
       const tx = db.transaction(STORE_META, 'readonly');
-      const existing = await request(tx.objectStore(STORE_META).get(id) as IDBRequest<
-        RecentProjectMeta | undefined
-      >);
+      const existing = await request(
+        tx.objectStore(STORE_META).get(id) as IDBRequest<RecentProjectMeta | undefined>
+      );
       await done(tx);
-      if (existing) await writeRecent(db, snapshot);
+      if (existing) await writeRecent(db, snapshot, association);
     } catch (error) {
       useRecentProjects.setState({ error: message(error, 'Could not update recent projects') });
     }
   });
 }
 
-export function getRecentProject(id: string): Promise<ProjectFile | null> {
+export function getRecentSnapshot(id: string): Promise<RecentSnapshot | null> {
   return enqueue(async () => {
     try {
       const db = await openDb();
       const tx = db.transaction(STORE_SNAPSHOTS, 'readonly');
-      const snapshot = await request(tx.objectStore(STORE_SNAPSHOTS).get(id) as IDBRequest<
-        RecentSnapshot | undefined
-      >);
+      const snapshot = await request(
+        tx.objectStore(STORE_SNAPSHOTS).get(id) as IDBRequest<RecentSnapshot | undefined>
+      );
       await done(tx);
-      return snapshot?.data ?? null;
+      return snapshot ?? null;
     } catch {
       return null;
     }
@@ -257,7 +254,7 @@ export function removeRecentProject(id: string): Promise<void> {
     try {
       const db = await openDb();
       await deleteEntry(db, id);
-      const items = (await readMeta(db)).slice(0, MAX_RECENT_PROJECTS);
+      const items = await readMeta(db);
       useRecentProjects.setState({ items, error: '', ready: true });
     } catch (error) {
       useRecentProjects.setState({ error: message(error, 'Could not remove the recent project') });

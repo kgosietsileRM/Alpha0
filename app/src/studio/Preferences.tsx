@@ -27,7 +27,8 @@ import {
 } from './settings';
 import { editor, readUI, patchUI, useEditor, selectScene } from '@/state/editor';
 import { invalidate } from '@/engine/compositor';
-import { download, store, recovery, replaceProject, clearSaveTimer } from '@/engine/io';
+import { store, recovery, replaceProject, clearSaveTimer } from '@/engine/io';
+import { exportFile } from '@/engine/exportFile';
 import { workLayout, refresh } from '@/app/workspace';
 import { hotList, keyName } from '@/commands/shortcuts';
 import { run } from '@/commands/registry';
@@ -402,7 +403,7 @@ function SettingsPage({ page }: { page: string }) {
       replace(p);
       message('Imported · Review, then Apply. Devices unchanged.');
     } catch {
-      message('Not a Kinetic preferences file');
+      message('Not an Alpha0 preferences file');
     }
   };
   const effective = (row: string[]) =>
@@ -735,11 +736,11 @@ function SettingsPage({ page }: { page: string }) {
         <button
           type="button"
           onClick={() =>
-            download(
+            exportFile(
               new Blob([JSON.stringify({ format: 'kinetic-preferences-1', ...config }, null, 2)], {
                 type: 'application/json',
               }),
-              'Kinetic-preferences.json'
+              'Alpha0-preferences.json'
             )
           }
         >

@@ -60,7 +60,7 @@
 .hgrip:hover,
 .vgrip:hover,
 .split-col:hover {
-  background: #ff835561;
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
   transition: background 0.2s 0.2s;
 }
 .dock {

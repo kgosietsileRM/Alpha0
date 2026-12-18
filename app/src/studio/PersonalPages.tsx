@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Icon, tip } from '@/components/controls';
-import { download, safeName } from '@/engine/io';
+import { safeName } from '@/engine/io';
+import { exportFile } from '@/engine/exportFile';
 import { readUI } from '@/state/editor';
 import {
   snapshot,
@@ -141,7 +142,7 @@ export function profileData(
   return cleanProfile({ name, settings, kit, keys, panels })!;
 }
 export function exportProfile(profile: Profile) {
-  download(
+  exportFile(
     new Blob([JSON.stringify({ format: 'kinetic-preferences-1', ...profile }, null, 2)], {
       type: 'application/json',
     }),

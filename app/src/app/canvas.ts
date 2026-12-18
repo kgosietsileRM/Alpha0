@@ -1,8 +1,10 @@
 import { placeVideo } from '@/reel/Place';
+import { canvasCoordinates } from './canvasCoordinates';
 import { radiusAt } from '@/puppet/handles';
 import { surfaceFor } from '@/puppet/performance';
 import { reflections } from '@/draw/symmetry';
 import { axes } from '@/ink/targets';
+import { writable } from '@/state/channels';
 import { snapScene, moveTargets, clearCue } from '@/draw/snap';
 import { shiftOn, altOn, targetSize, constrainedBox, snapPointer } from '@/draw/contact';
 import { holdContact, meter, scrollZoom } from '@/draw/devices';
@@ -61,21 +63,10 @@ import { assertEditable, begin, commit, mutate } from '@/state/history';
 import { measureTimeline, pointerFrame } from '@/timeline/viewport';
 
 export function stagePoint(e: PointerEvent) {
-  let r = $('preview').getBoundingClientRect();
-  if (readUI().viewAngle) {
-    const a = (-readUI().viewAngle * Math.PI) / 180,
-      x = e.clientX - r.left - r.width / 2,
-      y = e.clientY - r.top - r.height / 2,
-      k = zoom();
-    return new DOMPoint(
-      scene().w / 2 + (x * Math.cos(a) - y * Math.sin(a)) / k,
-      scene().h / 2 + (x * Math.sin(a) + y * Math.cos(a)) / k
-    );
-  }
-  return new DOMPoint(
-    ((e.clientX - r.left) * scene().w) / r.width,
-    ((e.clientY - r.top) * scene().h) / r.height
-  );
+  const r = $('preview').getBoundingClientRect(),
+    sc = scene(),
+    [x, y] = canvasCoordinates(e.clientX, e.clientY, r, sc.w, sc.h, readUI().viewAngle);
+  return new DOMPoint(x, y);
 }
 
 export function drawingPoint(e: PointerEvent): Point {
@@ -100,15 +91,23 @@ function localPoint(l: Layer, e: PointerEvent, plane?: ReturnType<typeof cardPro
   return [rnd(p.x, 1), rnd(p.y, 1)];
 }
 
-function pickLayer(pt: DOMPoint, skip?: Layer) {
+function pickLayer(pt: DOMPoint, skip?: Layer, drill = false) {
   let s = scene();
   let inBox = (l: Layer | undefined) => {
-    if (!l || l.space || !drawn(l) || l.type === 'adjust' || lockedArt(s, l) || !live(l, readUI().frame, s))
+    if (
+      !l ||
+      l.space ||
+      (!drawn(l) && l !== cur()) ||
+      l.type === 'adjust' ||
+      lockedArt(s, l) ||
+      !live(l, readUI().frame, s)
+    )
       return false;
     if (skip && !canBind(s, skip, l)) return false;
     const [x, y, w, ht] = selectionBounds(l),
       matrix = objectMatrix(l),
       p = pt.matrixTransform(matrix.inverse());
+    if (l.plane && !inPolygon([p.x, p.y], l.plane.corners)) return false;
     if (l.cut && !l.cut.some((q) => inPolygon([p.x, p.y], q))) return false;
     if (!skip && !l.plane && l.inkPath && !l.skeleton && !l.pins.length) {
       const lines = l.drawings?.[visibleDrawing(l, readUI().frame, s)]?.strokes;
@@ -122,10 +121,15 @@ function pickLayer(pt: DOMPoint, skip?: Layer) {
     return p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + ht;
   };
   const current = cur();
-  if (current && inBox(current) && !['city', 'road', 'lines'].includes(current.src)) return current;
+  if (!drill && current && inBox(current) && !['city', 'road', 'lines'].includes(current.src)) return current;
+  const hit = s.layers.find(
+    (l) => !(l.src === 'lines' || (l.src === 'road' && pt.y < scene().h * 0.7)) && drawn(l) && inBox(l)
+  );
+  if (!hit || skip || drill) return hit;
   return (
-    s.layers.find((l) => !(l.src === 'lines' || (l.src === 'road' && pt.y < scene().h * 0.7)) && inBox(l)) ||
-    (skip || current?.space ? undefined : current)
+    ancestors(hit, s)
+      .filter((group) => !lockedArt(s, group) && live(group, readUI().frame, s))
+      .at(-1) ?? hit
   );
 }
 
@@ -170,9 +174,8 @@ export function brushFootprint(e: PointerEvent, el: SVGPathElement) {
   const weights =
     active?.id === ui.rigLayer && !!active?.skeleton && ui.rigTool === 'weights' && ui.tool === 'select';
   const target = weights ? active : layer || group;
-  const area = $('preview').getBoundingClientRect(),
-    k = ui.viewAngle ? zoom() : area.width / sc.w,
-    sy = ui.viewAngle ? zoom() : area.height / sc.h;
+  const k = zoom(),
+    sy = k;
   const r = weights ? ui.brushRadius : (ui.pen * widthFor(e, ui.art)) / 2;
   const plane = target ? rigPlane(target, sc, ui.frame) : undefined;
   const point = weights ? stagePoint(e) : undefined;
@@ -509,7 +512,11 @@ function startStageGesture(e: PointerEvent) {
     return;
   }
   let l = pickLayer(a);
-  if (!l || lockedArt(scene(), l)) return;
+  if (!l) {
+    if (!shiftOn(e)) editor().clearSelection();
+    return;
+  }
+  if (lockedArt(scene(), l)) return;
   if (!readUI().sel.includes(l.id) || shiftOn(e)) {
     selectLayer(l.id, shiftOn(e));
     measureTimeline();
@@ -522,7 +529,8 @@ function startStageGesture(e: PointerEvent) {
     ),
     sc
   );
-  if (!roots.length) return;
+  const scaling = altOn(e);
+  if (!roots.length || !roots.every((l) => writable(l, scaling ? ['sx', 'sy'] : ['x', 'y'], true))) return;
   const start = roots.map((l) => ({
     l,
     inverse: dragBasis(l),
@@ -541,11 +549,11 @@ function startStageGesture(e: PointerEvent) {
       const axis = shiftOn(ev) ? (Math.abs(mx) > Math.abs(my) ? 1 : 0) : undefined;
       if (axis === 0) mx = 0;
       if (axis === 1) my = 0;
-      if (altOn(ev)) clearCue();
+      if (scaling) clearCue();
       else if (align) [mx, my] = align([mx, my], ev, axis);
       for (let { l, x, y, sx, sy, inverse } of start) {
-        if (altOn(ev)) {
-          let v = 1 + dx / 180;
+        if (scaling) {
+          let v = Math.max(0.002, 1 + dx / 180);
           setValue(l, 'sx', sx * v);
           setValue(l, 'sy', sy * v);
         } else {
@@ -630,6 +638,15 @@ export function stageDoubleClick(e: MouseEvent) {
   if (readUI().tool === 'viewRotate') return rotateView(0);
   if (readUI().tool === 'sliceSelect' || readUI().tool === 'artboard') return areaDialog();
   if (readUI().tool === 'select' && !eventTarget(e).closest<HTMLElement>('button,[data-transform-handle]')) {
+    if (cur()?.type === 'group') {
+      const child = pickLayer(stagePoint(e as PointerEvent), undefined, true);
+      if (child) {
+        selectLayer(child.id);
+        measureTimeline();
+        paintOverlay();
+      }
+      return;
+    }
     if (cur()?.photo) return frameDialog();
     if (currentDrawing()?.chart) return chartDialog();
     if (cur()?.type === 'comp') run('open-comp');

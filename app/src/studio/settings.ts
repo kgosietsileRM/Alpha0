@@ -118,7 +118,7 @@ export const sections: { name: string; icon: string; info: string; fields: Field
       flag('showStatus', 'Project save indicator', true),
       flag('menuHints', 'Menu key hints', true),
       flag('menuGlyphs', 'Menu icons', true),
-      flag('showLogo', 'Kinetic wordmark', true, 'The K menu is always available.'),
+      flag('showLogo', 'Alpha0 wordmark', true, 'The main menu is always available.'),
     ],
   },
   {

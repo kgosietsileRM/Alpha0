@@ -14,7 +14,10 @@ import { BenchDocks } from '@/studio/Workbench';
 import { Theme } from '@/studio/Preferences';
 import { Monitor } from '@/components/Monitor';
 import { OverlayHost } from '@/components/OverlayHost';
-import { importFiles, openFile } from '@/engine/io';
+import { importFiles, openFile, saveProject } from '@/engine/io';
+import { confirmProjectTransition } from '@/engine/projectGuard';
+import { editor } from '@/state/editor';
+import { isTauri } from '@tauri-apps/api/core';
 import { ExportPanel } from '@/engine/export';
 import { useView } from '@/state/editor';
 import { timelineVisible } from '@/state/view';
@@ -27,6 +30,51 @@ import { useStudio } from './useStudio';
 import { closeDrawer } from './workspace';
 
 export function App() {
+  useEffect(() => {
+    let disposed = false,
+      allowClose = false,
+      prompting = false;
+    let unlisten: (() => void) | undefined;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (!isTauri() && (editor().dirty || editor().pending)) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    if (isTauri())
+      void import('@tauri-apps/api/window')
+        .then(async ({ getCurrentWindow }) => {
+          const win = getCurrentWindow();
+          const stop = await win.onCloseRequested((event) => {
+            if (allowClose || (!editor().dirty && !editor().pending)) return;
+            event.preventDefault();
+            if (prompting) return;
+            prompting = true;
+            void confirmProjectTransition(saveProject)
+              .then(async (ok) => {
+                if (ok && !disposed) {
+                  allowClose = true;
+                  await win.close();
+                }
+              })
+              .catch(() => {
+                allowClose = false;
+              })
+              .finally(() => {
+                prompting = false;
+              });
+          });
+          if (disposed) stop();
+          else unlisten = stop;
+        })
+        .catch(() => {});
+    return () => {
+      disposed = true;
+      window.removeEventListener('beforeunload', beforeUnload);
+      unlisten?.();
+    };
+  }, []);
   useEffect(() => {
     const stop = useCreativePlugins.subscribe(() => {
       invalidate();
@@ -103,8 +151,9 @@ export function App() {
         onChange={(e) => {
           const file = e.currentTarget.files?.[0];
           if (file) {
-            void openFile(file);
-            useAlpha.getState().go('Artist');
+            void openFile(file).then((opened) => {
+              if (opened) useAlpha.getState().go('Artist');
+            });
           }
           e.currentTarget.value = '';
         }}

@@ -13,16 +13,33 @@ import { dist, minus, plus } from '@/ink/curves';
 import type { At } from '@/ink/input';
 import { zoom } from '@/ink/targets';
 import type { Point, Layer } from '@/model/types';
-import { readUI } from '@/state/editor';
+import { editor, readUI } from '@/state/editor';
 import { type ArtTool, masks, brushTools } from '../catalog';
 import { setting } from '../memory';
 import { convex, corners, inside, rect } from '../geometry';
 import { trace } from '../gestures';
 import { paintType } from '../letters';
 import type { Operation } from './filters';
-import { contrast, index, combineMasks, magnetic, region, subject, stamps, type Mask } from './regions';
+import {
+  contrast,
+  index,
+  combineMasks,
+  magnetic,
+  region,
+  subject,
+  stamps,
+  type Mask,
+  type Plane,
+} from './regions';
+import { nativeRegion } from './nativeRegion';
+import { nativeSubject } from './nativeSubject';
+import { SelectionJobs } from './selectionJobs';
 import {
   activeRegion,
+  invalidatePixelEdits,
+  pixelEditPending,
+  keyFor,
+  pixelLayer,
   capture,
   editPixels,
   surface,
@@ -40,6 +57,60 @@ function raster(s: Surface, paint: (c: Ctx) => void) {
   for (let i = 0; i < mask.length; i++) mask[i] = d[4 * i + 3];
   return mask;
 }
+const selections = new SelectionJobs<Mask>();
+const invalidateSelection = () => selections.invalidate();
+
+function scheduleMask(
+  s: Surface,
+  job: Promise<Mask | undefined> | undefined,
+  fallback: () => Mask,
+  mode: Parameters<typeof combineMasks>[2]
+) {
+  const revision = editor().revision,
+    shot = scene(),
+    area = session().area;
+  const { tool, artMode, drawAs, frame, art } = readUI();
+  const apply = (mask: Mask) => {
+    if (!setSelection(s, combineMasks(activeRegion()?.mask, mask, mode))) say('Selection is empty', 'Info');
+  };
+  if (!job) return apply(fallback());
+  selections.run(
+    job,
+    () => {
+      const current = readUI();
+      return (
+        !editor().pending &&
+        editor().revision === revision &&
+        scene() === shot &&
+        keyFor(pixelLayer()) === s.key &&
+        session().area === area &&
+        current.tool === tool &&
+        current.artMode === artMode &&
+        current.drawAs === drawAs &&
+        current.frame === frame &&
+        current.art === art
+      );
+    },
+    fallback,
+    apply
+  );
+}
+function selectByColor(
+  s: Surface,
+  image: Plane,
+  seeds: Point[],
+  tolerance: number,
+  connected: boolean,
+  adaptive: boolean,
+  mode: Parameters<typeof combineMasks>[2]
+) {
+  return scheduleMask(
+    s,
+    nativeRegion(image, seeds, tolerance, connected, adaptive),
+    () => region(image, seeds, tolerance, connected, adaptive),
+    mode
+  );
+}
 function pickRegion(s: Surface, t: ArtTool, pts: Point[], mode: Parameters<typeof combineMasks>[2]) {
   const { art: opt, pen } = readUI(),
     w = s.w,
@@ -47,7 +118,7 @@ function pickRegion(s: Surface, t: ArtTool, pts: Point[], mode: Parameters<typeo
     a = pts[0],
     b = pts.at(-1)!;
   let fresh: Mask;
-  if (t === 'wand') fresh = region(capture(s), [a], opt.tolerance, opt.contiguous);
+  if (t === 'wand') return selectByColor(s, capture(s), [a], opt.tolerance, opt.contiguous, false, mode);
   else if (t === 'quick') {
     const image = capture(s),
       seeds: Point[] = [];
@@ -62,9 +133,16 @@ function pickRegion(s: Surface, t: ArtTool, pts: Point[], mode: Parameters<typeo
           seeds.push(q);
       }
     });
-    fresh = region(image, seeds, opt.tolerance, true, true);
-  } else if (t === 'objectSelect') fresh = subject(capture(s), a, b, opt.tolerance);
-  else {
+    return selectByColor(s, image, seeds, opt.tolerance, true, true, mode);
+  } else if (t === 'objectSelect') {
+    const image = capture(s);
+    return scheduleMask(
+      s,
+      nativeSubject(image, a, b, opt.tolerance),
+      () => subject(image, a, b, opt.tolerance),
+      mode
+    );
+  } else {
     if (t === 'magnet') pts = magnetic(capture(s), pts, Math.round(opt.magnetRadius));
     fresh = raster(s, (c) => {
       if (t === 'colSelect') return c.fillRect(Math.floor(a[0]), 0, 1, h);
@@ -99,6 +177,8 @@ const options = (t: Operation['tool'], pts: Point[], alt = false): Operation => 
   };
 };
 export function pixelAction(v: string) {
+  invalidateSelection();
+  invalidatePixelEdits();
   if (v === 'deselect' || v === 'cancel') {
     update(v === 'cancel' ? { quad: undefined, polygon: undefined } : { area: undefined });
     paintOverlay();
@@ -176,6 +256,14 @@ export function pixelAction(v: string) {
   }
 }
 export function pixelKey(k: string) {
+  if (k === 'Escape' && pixelEditPending()) {
+    invalidatePixelEdits();
+    return true;
+  }
+  if (k === 'Escape' && selections.pending) {
+    invalidateSelection();
+    return true;
+  }
   const { quad, polygon } = session();
   if (polygon && (k === 'Backspace' || k === 'Delete') && document.activeElement?.id === 'stage') {
     update({ polygon: polygon.pts.length > 1 ? { ...polygon, pts: polygon.pts.slice(0, -1) } : undefined });
@@ -203,6 +291,8 @@ export function pixelKey(k: string) {
   return false;
 }
 export function pixelDown(t: ArtTool, e: PointerEvent, at: At) {
+  invalidateSelection();
+  invalidatePixelEdits();
   const s = surface();
   if (!s) return;
   const { source, polygon, quad } = session(),
@@ -215,7 +305,7 @@ export function pixelDown(t: ArtTool, e: PointerEvent, at: At) {
     modal(
       'Type mask',
       <>
-        {field('Text', 'text', 'Kinetic', 'text', { focus: true, required: true })}
+        {field('Text', 'text', 'Alpha0', 'text', { focus: true, required: true })}
         {numField('Type size', 'size', opt.fontSize, 1, 2000)}
       </>,
       {

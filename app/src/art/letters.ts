@@ -129,8 +129,14 @@ export function layout(c: Ctx, l: TypeStyle, size: number): Glyph[] {
   return list;
 }
 export function typeBounds(c: Ctx, l: TypeStyle, size: number): Box {
-  if (l.layout?.box && !l.layout.letters) return l.layout.box;
-  const pts: Point[] = [];
+  // Glyphs, outlines and per-letter transforms can extend beyond the layout box.
+  const box = l.layout?.box;
+  const pts: Point[] = box
+    ? [
+        [box[0], box[1]],
+        [box[0] + box[2], box[1] + box[3]],
+      ]
+    : [];
   for (const g of layout(c, l, size))
     for (const a of [-1, 1])
       for (const b of [-1, 1])

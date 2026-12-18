@@ -7,11 +7,27 @@ export function normalized(row: number[]) {
   const s = row.reduce((a, b) => a + b, 0);
   return s > 1e-14 ? row.map((v) => v / s) : row.map(() => 0);
 }
-export function withInfluence(row: number[], i: number, value: number) {
+export function withInfluence(row: number[], i: number, value: number, fallback?: number[]) {
   const v = unit(value),
     others = row.reduce((s, n, j) => (i === j ? s : s + n), 0);
-  if (others < 1e-12) return row.map((_, j) => (j === i && v > 0 ? 1 : 0));
-  return row.map((n, j) => (j === i ? v : (n * (1 - v)) / others));
+  if (others >= 1e-12) return row.map((n, j) => (j === i ? v : (n * (1 - v)) / others));
+  // A fully assigned vertex still needs somewhere to transfer influence.
+  // Prefer eligible bones on the same silhouette; never create an unweighted
+  // vertex just because the original row had no other non-zero entries.
+  const choices = row.map((_, j) => (j === i ? 0 : (fallback?.[j] ?? 1)));
+  const total = choices.reduce((a, b) => a + b, 0);
+  if (total < 1e-12) return row.map((_, j) => (j === i ? 1 : 0));
+  return row.map((_, j) => (j === i ? v : (choices[j] * (1 - v)) / total));
+}
+// Grid vertices can lie just outside opaque pixels but still control visible
+// triangles. Use the same bounded coverage sample as mesh binding does.
+function coveragePoint(s: Surface, p: Point, mask = coverage(s.box, s.mask)) {
+  return mask.near(p, (1.35 * Math.max(s.box[2], s.box[3])) / s.steps);
+}
+function eligibleBones(s: Surface, bones: Bone2[], i: number, point?: Point) {
+  const mask = coverage(s.box, s.mask),
+    p = point ?? coveragePoint(s, s.rest[i], mask);
+  return bones.map((bone) => (p && mask.accepts(p, bone) ? 1 : 0));
 }
 export function remap(value: number, factor?: Factor) {
   if (!factor) return value;
@@ -91,7 +107,11 @@ export function sampleWeights(s: Surface, bones: Bone2[], f: number) {
     const row = rows[i],
       sum = [...set.values()].reduce((a, b) => a + b, 0),
       other = row.reduce((a, b, j) => (set.has(j) ? a : a + b), 0);
-    const next = row.map((n, j) => set.get(j) ?? (other > 1e-12 ? (n * Math.max(0, 1 - sum)) / other : 0));
+    const fallback = other > 1e-12 ? row : eligibleBones(s, bones, i).map((v, j) => (set.has(j) ? 0 : v));
+    const available = fallback.reduce((a, n, j) => (set.has(j) ? a : a + n), 0);
+    const next = row.map(
+      (_, j) => set.get(j) ?? (available > 1e-12 ? (fallback[j] * Math.max(0, 1 - sum)) / available : 0)
+    );
     rows[i] = normalized(next);
   }
   return rows;
@@ -108,7 +128,7 @@ export function writeWeights(
   const index = bones.findIndex((b) => b.id === bone);
   if (index < 0 || !touched.size) return;
   if (f === undefined) {
-    for (const i of touched) s.weights[i] = withInfluence(s.weights[i], index, rows[i][index]);
+    for (const i of touched) s.weights[i] = withInfluence(s.weights[i], index, rows[i][index], rows[i]);
     return;
   }
   let key = s.keys.find((k) => k.f === f && k.bone === bone);
@@ -147,7 +167,8 @@ export function seedBone(s: Surface, bones: Bone2[], newBone: Bone2) {
   const mask = coverage(s.box, s.mask),
     j = bones.indexOf(newBone);
   const gain = s.rest.map((v, i) => {
-    if (!mask.accepts(v, newBone)) return 0;
+    const sample = coveragePoint(s, v, mask);
+    if (!sample || !mask.accepts(sample, newBone)) return 0;
     const [a, b] = newBone.a,
       dx = newBone.b[0] - a,
       dy = newBone.b[1] - b;
@@ -198,6 +219,11 @@ export function brushIndex(
     j = rig.bones.indexOf(bone);
   const cells = new Map<string, number[]>(),
     adjacency = Array.from({ length: posed.length }, () => new Set<number>());
+  const samples = new Map<number, Point | undefined>();
+  const sample = (i: number) => {
+    if (!samples.has(i)) samples.set(i, coveragePoint(s, s.rest[i], mask));
+    return samples.get(i);
+  };
   const bin = (v: number, k: number) => Math.floor((v * axis[k]) / radius);
   posed.forEach(([x, y], i) => {
     const k = bin(x, 0) + ',' + bin(y, 1),
@@ -224,29 +250,40 @@ export function brushIndex(
     for (let a = x - 1; a <= x + 1; a++)
       for (let b = y - 1; b <= y + 1; b++)
         for (const i of cells.get(a + ',' + b) ?? []) {
-          const v = s.rest[i],
-            q = posed[i];
+          const q = posed[i];
           const d = Math.hypot((q[0] - p[0]) * axis[0], (q[1] - p[1]) * axis[1]) / radius;
-          if (d >= 1 || !mask.connected(rest, v) || !mask.accepts(v, bone)) continue;
+          if (d >= 1) continue;
+          const covered = sample(i);
+          if (!covered || !mask.connected(rest, covered) || !mask.accepts(covered, bone)) continue;
           const edge = d <= hardness ? 0 : (d - hardness) / (1 - hardness);
           const gain = unit((1 - edge * edge) ** 2 * pressure),
             start = rows[i][j];
           let n = op === 'Replace' ? mix(start, replace, gain) : start + (op === 'Subtract' ? -gain : gain);
           if (op === 'Smooth') {
-            const local = [...adjacency[i]].filter(
-              (h) => mask.connected(v, s.rest[h]) && mask.accepts(s.rest[h], bone)
-            );
+            const local = [...adjacency[i]].filter((h) => {
+              const neighbour = sample(h);
+              return !!neighbour && mask.connected(covered, neighbour) && mask.accepts(neighbour, bone);
+            });
             n = local.length
               ? mix(start, local.reduce((sum, h) => sum + rows[h][j], 0) / local.length, gain)
               : start;
           }
           if (Math.abs(unit(n) - start) > 1e-8) change.set(i, n);
         }
+    let applied = 0;
     for (const [i, n] of change) {
-      rows[i] = withInfluence(rows[i], j, n);
-      touched.add(i);
+      const before = rows[i];
+      const fallback = before.some((v, index) => index !== j && v > 1e-12)
+        ? undefined
+        : eligibleBones(s, rig.bones, i, sample(i));
+      const next = withInfluence(before, j, n, fallback);
+      if (next.some((v, index) => Math.abs(v - before[index]) > 1e-8)) {
+        rows[i] = next;
+        touched.add(i);
+        applied++;
+      }
     }
-    return change.size;
+    return applied;
   };
 }
 export function keyAtFrame(keys: WeightKey[], f: number) {

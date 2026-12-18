@@ -1,3 +1,4 @@
+import { writable } from '@/state/channels';
 import { distort } from './distort';
 export { distort } from './distort';
 import { dabs } from './pixel/dabs';
@@ -106,6 +107,19 @@ export function transform(t: ArtTool, e: PointerEvent, at: At) {
           : index >= 0
             ? 'scaleArt'
             : 'move';
+  const channels =
+    mode === 'move'
+      ? ['x', 'y']
+      : mode === 'scaleArt'
+        ? ['x', 'y', 'sx', 'sy']
+        : mode === 'rotateArt'
+          ? ['x', 'y', 'rot']
+          : mode === 'reflect'
+            ? ['x', 'y', 'rot', 'sx']
+            : mode === 'shear'
+              ? ['x', 'y', 'skew']
+              : [];
+  if (!writable(l, channels, true)) return;
   const local = f.from(p),
     pivot = index >= 0 && index < 4 && mode === 'scaleArt' ? f.from(grips[(index + 2) % 4]) : pivotOf(l),
     anchor = f.to(pivot),

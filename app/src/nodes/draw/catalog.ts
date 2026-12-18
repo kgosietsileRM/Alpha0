@@ -582,7 +582,7 @@ for (const t of [...typeTools, 'textMask', 'verticalMask'] as ArtTool[]) {
             : 'Set text, font, size and spacing. Feed the text or rendered image into another node.',
     {
       Quick: [
-        text('text', 'Text', 'Kinetic'),
+        text('text', 'Text', 'Alpha0'),
         ...(onPath ? [geo] : mask ? [image] : []),
         ...(mask ? [] : [colorA]),
         ...typography.slice(0, 3),

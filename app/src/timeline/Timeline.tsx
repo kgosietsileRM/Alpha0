@@ -9,6 +9,7 @@ import { clock } from '@/state/access';
 import { patchUI, readUI, selectCurrent, selectScene, useEditor, useView } from '@/state/editor';
 import { lazy, Suspense, useLayoutEffect, useRef } from 'react';
 import { PreviewToggle } from './PreviewWindow';
+import { MonitorVolume } from './MonitorVolume';
 import { ExposureSheet } from './ExposureSheet';
 import { frameLabel, secondsAt } from './duration';
 import { Graph, GraphChannels } from './Graph';
@@ -196,6 +197,7 @@ function Modebar() {
         <Divider />
         <Btn act="timeline-options" icon="Settings2" label="Timeline settings" size={17} />
         <PreviewToggle />
+        <MonitorVolume />
         <Btn
           act="maximize"
           icon={uiMode === 'time' ? 'Minimize2' : 'Maximize2'}

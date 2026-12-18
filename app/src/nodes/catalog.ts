@@ -127,7 +127,7 @@ export const catalog = {
     'Enter text or a prefix for a live label.',
     [],
     [socket('text', 'Text', 'text')],
-    [field('text', 'Text', 'text', 'Kinetic')],
+    [field('text', 'Text', 'text', 'Alpha0')],
     'Type'
   ),
   format: spec(

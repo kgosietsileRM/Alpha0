@@ -95,7 +95,7 @@ export function inkMode(active?: Layer, group?: Layer, request?: InkMode): InkMo
   );
 }
 export function strokeBounds(d?: Drawing): Box | undefined {
-  if (!d || (!d.pixels && !d.strokes?.length)) return;
+  if (!d || (!d.pixels && !d.chart && !d.strokes?.length)) return;
   let x = Infinity,
     y = Infinity,
     r = -Infinity,
@@ -107,12 +107,12 @@ export function strokeBounds(d?: Drawing): Box | undefined {
     b = y + d.pixels.h;
   }
   if (d.chart) {
-    x = -d.chart.w * 0.5;
-    y = -d.chart.h * 0.5;
-    r = -x;
-    b = -y;
+    x = Math.min(x, -d.chart.w * 0.5);
+    y = Math.min(y, -d.chart.h * 0.5);
+    r = Math.max(r, d.chart.w * 0.5);
+    b = Math.max(b, d.chart.h * 0.5);
   }
-  for (const line of d.strokes) {
+  for (const line of d.strokes ?? []) {
     if (line.eraser) continue;
     const pad = (line.w / 2) * Math.max(1, ...(line.art?.widths || []).map((a) => a.scale)) + 1;
     if (line.art) {

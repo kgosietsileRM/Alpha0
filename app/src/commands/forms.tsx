@@ -1,3 +1,5 @@
+import { confirmProjectTransition } from '@/engine/projectGuard';
+import { saveProject } from '@/engine/io';
 import { preferences, spaceDefaults } from '@/studio/Preferences';
 import { settings } from '@/studio/settings';
 import { setMode } from '@/timeline/viewport';
@@ -53,6 +55,7 @@ import {
 import { L, chosen, cur, editable, fixF, frameMax, put, scene, setValue } from '@/state/access';
 import {
   editor,
+  useEditor,
   patchUI,
   readUI,
   resetSelection,
@@ -64,7 +67,8 @@ import { assertEditable, mutate, ParameterEdit } from '@/state/history';
 import { syncEdits } from '@/reel/guard';
 import { defaults, type EditorUI } from '@/state/view';
 import { useState, type ReactNode } from 'react';
-export function showSceneSettings(mode = 'edit') {
+export async function showSceneSettings(mode = 'edit') {
+  if (mode === 'project' && !(await confirmProjectTransition(saveProject))) return;
   let s = scene(),
     isNew = mode !== 'edit',
     proj = mode === 'project',
@@ -122,6 +126,7 @@ export function showSceneSettings(mode = 'edit') {
             work: [0, +v.n],
           });
           replaceProject(p);
+          useEditor.setState({ dirty: true });
           return;
         }
         if (isNew) {

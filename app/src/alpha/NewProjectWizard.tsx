@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { closeDialog, modal, say } from '@/app/overlays';
 import { Icon } from '@/components/controls';
-import { replaceProject, preserveCurrentRecent, rememberCurrentProject } from '@/engine/io';
+import { replaceProject, preserveCurrentRecent, rememberCurrentProject, saveProject } from '@/engine/io';
+import { confirmProjectTransition } from '@/engine/projectGuard';
 import { newProject } from '@/model/factory';
 import { spaceDefaults } from '@/studio/Preferences';
 import { settings } from '@/studio/settings';
 import { MAX_FRAMES } from '@/timeline/duration';
 import { useAlpha } from './state';
+import { useEditor } from '@/state/editor';
 import s from './NewProjectWizard.module.css';
 
 interface Preset {
@@ -67,9 +69,7 @@ function Wizard() {
   const fpsValue = Number(fps);
   const secondsValue = Number(seconds);
   const frames =
-    Number.isFinite(fpsValue) && Number.isFinite(secondsValue)
-      ? Math.round(fpsValue * secondsValue)
-      : NaN;
+    Number.isFinite(fpsValue) && Number.isFinite(secondsValue) ? Math.round(fpsValue * secondsValue) : NaN;
 
   function choosePreset(next: Preset) {
     setPreset(next.id);
@@ -95,14 +95,7 @@ function Wizard() {
     if (!projectName) return { error: 'Enter a project name.', focus: 'name' };
     const w = Number(width);
     const h = Number(height);
-    if (
-      !Number.isInteger(w) ||
-      !Number.isInteger(h) ||
-      w < 16 ||
-      w > 7680 ||
-      h < 16 ||
-      h > 4320
-    )
+    if (!Number.isInteger(w) || !Number.isInteger(h) || w < 16 || w > 7680 || h < 16 || h > 4320)
       return {
         error: 'Resolution must be whole numbers: 16–7680 px wide and 16–4320 px high.',
         focus: 'width',
@@ -145,11 +138,12 @@ function Wizard() {
     });
     preserveCurrentRecent();
     replaceProject(project);
+    useEditor.setState({ dirty: true });
     rememberCurrentProject();
     closeDialog();
     useAlpha.getState().go('Artist');
     window.dispatchEvent(new Event('resize'));
-    say(`Created ${project.name}`, 'FilePlus');
+    say(`Created ${project.name} · save your project when ready`, 'FilePlus');
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -198,10 +192,7 @@ function Wizard() {
                 onClick={() => choosePreset(item)}
               >
                 <span className={s.presetArt} aria-hidden="true">
-                  <span
-                    className={s.presetSheet}
-                    style={{ aspectRatio: `${item.w} / ${item.h}` }}
-                  />
+                  <span className={s.presetSheet} style={{ aspectRatio: `${item.w} / ${item.h}` }} />
                 </span>
                 <span className={s.presetText}>
                   <strong>{item.name}</strong>
@@ -357,10 +348,7 @@ function Wizard() {
           <div className={s.summary} aria-label="Project summary">
             <span className={s.summaryArt} aria-hidden="true">
               {Number.isFinite(summaryW) && Number.isFinite(summaryH) && summaryW > 0 && summaryH > 0 && (
-                <span
-                  className={s.summarySheet}
-                  style={{ aspectRatio: `${summaryW} / ${summaryH}` }}
-                />
+                <span className={s.summarySheet} style={{ aspectRatio: `${summaryW} / ${summaryH}` }} />
               )}
             </span>
             <div>
@@ -432,7 +420,8 @@ function truncated(value: number): string {
   return String(Math.round(value * 100) / 100);
 }
 
-export function openNewProjectWizard() {
+export async function openNewProjectWizard() {
+  if (!(await confirmProjectTransition(saveProject))) return;
   modal('New project', <Wizard />, {
     width: 660,
     icon: 'FilePlus',

@@ -50,6 +50,7 @@ export function artAt(p: Point, prefer = true) {
     if (!f) return false;
     const q = f.from(p);
     if (!inside(selectionBounds(l), q, targetSize(4) / zoom())) return false;
+    if (l.plane && !inPolygon(q, l.plane.corners)) return false;
     if (l.cut && !l.cut.some((pts) => inPolygon(q, pts))) return false;
     if (!l.plane && l.inkPath) {
       const a = targets(l);

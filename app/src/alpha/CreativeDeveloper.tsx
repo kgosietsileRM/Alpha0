@@ -1,7 +1,9 @@
+import { confirmAction } from '@/components/Fields';
 import { useGraphHistory } from './useGraphHistory';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/controls';
-import { download, safeName } from '@/engine/io';
+import { safeName } from '@/engine/io';
+import { exportFile } from '@/engine/exportFile';
 import { uid } from '@/model/math';
 import { catalog, categories, portColors, specFor, type NodeKind } from '@/nodes/catalog';
 import { connect, createNode, removeNodes } from '@/nodes/graph';
@@ -297,8 +299,15 @@ export function CreativeDeveloper() {
     setMessage('Creative graph opened.');
     requestAnimationFrame(() => fit(p.graph));
   }
-  function replace(kind: CreativeKind) {
-    if (!window.confirm('Replace the current creative draft? Export it first to keep it.')) return;
+  async function replace(kind: CreativeKind) {
+    if (
+      !(await confirmAction(
+        'Confirm',
+        'Replace the current creative draft? Export it first to keep it.',
+        'Continue'
+      ))
+    )
+      return;
     setDoc(fresh(kind));
     setActivePage('main');
     setSelected(undefined);
@@ -452,10 +461,11 @@ export function CreativeDeveloper() {
           type="file"
           accept=".a0x,application/json"
           aria-label="Open creative plugin file"
-          onChange={(e) => {
+          onChange={async (e) => {
             const f = e.target.files?.[0];
             e.target.value = '';
-            if (!f || !window.confirm('Replace the current creative draft?')) return;
+            if (!f || !(await confirmAction('Confirm', 'Replace the current creative draft?', 'Continue')))
+              return;
             if (f.size > 100000) {
               setMessage('Plugin exceeds 100 KB');
               return;
@@ -481,8 +491,9 @@ export function CreativeDeveloper() {
                 <button
                   role="menuitem"
                   key={item.id}
-                  onClick={() => {
-                    if (!window.confirm('Replace the current creative draft?')) return;
+                  onClick={async () => {
+                    if (!(await confirmAction('Confirm', 'Replace the current creative draft?', 'Continue')))
+                      return;
                     void item.file
                       .text()
                       .then(open)
@@ -503,11 +514,10 @@ export function CreativeDeveloper() {
           onClick={() => {
             try {
               const p = clean();
-              download(
+              void exportFile(
                 new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }),
                 safeName(p.name) + '.a0x'
               );
-              setMessage('Exported validated creative plugin.');
             } catch (e) {
               setMessage(e instanceof Error ? e.message : 'Invalid graph');
             }
@@ -517,19 +527,21 @@ export function CreativeDeveloper() {
         </button>
         <button
           className={s.tool}
-          onClick={() => {
+          onClick={async () => {
             try {
               const p = clean();
               if (
-                !window.confirm(
+                !(await confirmAction(
+                  'Confirm',
                   `Install ${p.name} ${p.version}?\nPanel actions: ${
                     p.panel
                       ? requiredActions(p.panel)
                           .map((action) => actionLabels[action])
                           .join(', ') || 'None'
                       : 'None'
-                  }. This graph uses validated built-in nodes only.`
-                )
+                  }. This graph uses validated built-in nodes only.`,
+                  'Continue'
+                ))
               )
                 return;
               void installCreative(p)
@@ -963,8 +975,15 @@ export function CreativeDeveloper() {
                   <button
                     type="button"
                     className="button"
-                    onClick={() => {
-                      if (!window.confirm('Delete this creative page and its page variables?')) return;
+                    onClick={async () => {
+                      if (
+                        !(await confirmAction(
+                          'Confirm',
+                          'Delete this creative page and its page variables?',
+                          'Continue'
+                        ))
+                      )
+                        return;
                       setDoc((d) => ({
                         ...d,
                         workspace: {
@@ -1198,10 +1217,14 @@ export function CreativeDeveloper() {
                             <button
                               role="menuitem"
                               key={item.id}
-                              onClick={() => {
+                              onClick={async () => {
                                 if (
                                   doc.panel &&
-                                  !window.confirm('Replace the linked panel and remove its bindings?')
+                                  !(await confirmAction(
+                                    'Confirm',
+                                    'Replace the linked panel and remove its bindings?',
+                                    'Continue'
+                                  ))
                                 )
                                   return;
                                 void item.file
@@ -1231,8 +1254,14 @@ export function CreativeDeveloper() {
                           </small>
                           <button
                             type="button"
-                            onClick={() => {
-                              if (window.confirm('Unlink panel and remove all bindings?'))
+                            onClick={async () => {
+                              if (
+                                await confirmAction(
+                                  'Confirm',
+                                  'Unlink panel and remove all bindings?',
+                                  'Continue'
+                                )
+                              )
                                 setDoc((d) => {
                                   const next = { ...d };
                                   delete next.panel;

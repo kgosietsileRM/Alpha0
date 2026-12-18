@@ -68,9 +68,9 @@
 .tiles button[aria-pressed='true'],
 .presets button[aria-pressed='true'],
 .pair button[aria-pressed='true'] {
-  color: #ffa279;
-  background: #ff774c19;
-  border-color: #ff885652;
+  color: var(--accent-light);
+  background: var(--accent-wash);
+  border-color: var(--accent-edge);
 }
 .tiles button[aria-pressed='true'] > svg {
   color: var(--hot);
@@ -435,12 +435,12 @@
 }
 .options .done {
   color: var(--hot);
-  border-color: #ff784038;
-  background: #ff784015;
+  border-color: var(--accent-edge);
+  background: var(--accent-wash);
   font-size: var(--sm);
 }
 .options .done:hover {
-  background: #ff784026;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
 }
 .point {
   padding: 7px;

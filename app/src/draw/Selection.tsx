@@ -13,6 +13,7 @@ import { selectScene, useView, useEditor } from '@/state/editor';
 import { timelineVisible } from '@/state/view';
 import { useContact } from './contact';
 import { gripCursor, grips, gripNames, oppositeGrip } from './box';
+import { multiBounds } from './multiTransform';
 import s from './Selection.module.css';
 
 /** Paused viewer chrome. Keep the boxes off both image canvases: sampling a
@@ -46,6 +47,9 @@ function Frames() {
   const moving = tool === 'select' && !rig && !(pixel && region && activeRegion());
   const special = ['free', 'rotateArt', 'scaleArt', 'reflect', 'shear', 'perspSelect'].includes(tool);
   const byId = new Map(sc.layers.map((l) => [l.id, l]));
+  const multi = sel.map((id) => byId.get(id)).filter((l): l is Layer => !!l && match(l));
+  const groupBox =
+    moving && multi.length > 1 && multi.every((l) => !l.space) ? multiBounds(multi, sc, frame) : undefined;
   return (
     <svg
       className={s.frames}
@@ -63,18 +67,24 @@ function Frames() {
           const [x, y] = axes2.to(q);
           return [x * z, y * z];
         };
-        const pts = (l.plane?.corners || corners(selectionBounds(l, sc, frame))).map(to);
+        const pts =
+          i === 0 && groupBox
+            ? groupBox.map(([x, y]): Point => [x * z, y * z])
+            : (l.plane?.corners || corners(selectionBounds(l, sc, frame))).map(to);
         if (!pts.every(([x, y]) => Number.isFinite(x + y))) return null;
         const primary = i === 0,
           locked = lockedArt(sc, l),
           active = primary && moving && !locked && !l.space;
-        const pivotPoint = to(
-          special
-            ? pivot?.id === id
-              ? pivot.p
-              : pivotOf(l)
-            : [val(l, 'ax', frame, sc), val(l, 'ay', frame, sc)]
-        );
+        const pivotPoint =
+          groupBox && i === 0
+            ? ([(pts[0][0] + pts[2][0]) / 2, (pts[0][1] + pts[2][1]) / 2] as Point)
+            : to(
+                special
+                  ? pivot?.id === id
+                    ? pivot.p
+                    : pivotOf(l)
+                  : [val(l, 'ax', frame, sc), val(l, 'ay', frame, sc)]
+              );
         const g = grips(pts, 1),
           [x, y] = pivotPoint;
         const path = `M${pts.join(' ')}Z` + (primary ? ` M${g[4]} L${g[8]}` : '');
@@ -136,7 +146,7 @@ function Frames() {
                   <g transform={`translate(${x},${y})`} data-grip="pivot" className={s.axis}>
                     <circle r={anchor ? 6 : 4.25} />
                     <path d="M-7 0h5M2 0h5M0 -7v5M0 2v5" />
-                    {active && anchor && (
+                    {active && anchor && !groupBox && (
                       <circle
                         className={s.hit}
                         r={touch ? 12 : 8}

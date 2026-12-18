@@ -1,3 +1,5 @@
+import { confirmProjectTransition } from '@/engine/projectGuard';
+import { chooseDestination, writeProjectDestination, destinationMessage } from '@/engine/saveFile';
 import { uses as graphDocuments } from '@/nodes/modules';
 import { mapStudio } from '@/surface/MapStudio';
 import { createPatch } from '@/surface/Materials';
@@ -41,12 +43,12 @@ import { exportDialog } from '@/engine/export';
 import { buildPreview, footageSettings } from '@/engine/footage';
 import {
   bundle,
-  download,
   rememberDemoProject,
   safeName,
   recovery,
   restoreWorkspace,
   saveProject,
+  openProject,
   saveWorkspace,
   savedAt,
   setRelink,
@@ -76,7 +78,7 @@ register({
       ['Reset layout', 'reset-layout', 'PanelsTopLeft'],
       '-',
       ['Keyboard shortcuts', 'shortcuts', 'Keyboard', '?'],
-      ['About Kinetic', 'about', 'Info'],
+      ['About Alpha0', 'about', 'Info'],
     ]),
   'edit-profile': () =>
     inputDialog(
@@ -100,7 +102,7 @@ register({
   'close-dialog': () => closeDialog(),
   undo: () => historyStep(),
   redo: () => historyStep(false),
-  new: () => openNewProjectWizard(),
+  new: () => void openNewProjectWizard(),
   'scene-settings': (v) => showSceneSettings(v || 'edit'),
   dimensions: (v) => {
     let [w, ht] = v.split(' × ');
@@ -119,17 +121,31 @@ register({
       }
     ),
   save: () => saveProject(),
-  'save-template': () => {
+  'save-as': () => saveProject(true),
+  'save-template': async () => {
     try {
-      download(
-        new Blob([JSON.stringify(bundle())], { type: 'application/json' }),
-        safeName(workingProject().name) + '.a0t'
+      const projectId = workingProject().uid,
+        revision = editor().revision;
+      const name = safeName(workingProject().name) + '.a0t';
+      const target = await chooseDestination(name, 'a0t', 'application/json', 'Alpha0 template');
+      if (!target) return;
+      if (workingProject().uid !== projectId || editor().revision !== revision || editor().pending) {
+        say('The project changed while choosing a destination. Please export again.', 'Info');
+        return;
+      }
+      await writeProjectDestination(
+        target,
+        new Blob([JSON.stringify(bundle())], { type: 'application/json' })
       );
-    } catch {
-      say('Could not save template', 'CircleAlert');
+      say(
+        (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
+        'FileDown'
+      );
+    } catch (error) {
+      say('Could not save template: ' + String(error), 'CircleAlert');
     }
   },
-  open: () => $('fileInput').click(),
+  open: () => void openProject(),
   restore: () => recovery(true),
   import: () => {
     setRelink(null);
@@ -158,17 +174,21 @@ register({
       'Load Sunset Run',
       'This replaces your open project with the original example.',
       'Load demo',
-      () => rememberDemoProject()
+      () => {
+        void confirmProjectTransition(saveProject).then((proceed) => {
+          if (proceed) rememberDemoProject();
+        });
+      }
     ),
   palette: () => hotDialog(true),
   shortcuts: () => hotDialog(false),
   guide: () => showGuide(),
   about: () =>
     modal(
-      'About Kinetic',
+      'About Alpha0',
       <>
         <p>
-          <b>Kinetic</b> is a standalone, local-first timeline editor. No account, network connection or
+          <b>Alpha0</b> is a standalone, local-first timeline editor. No account, network connection or
           plug-ins required.
         </p>
         {help(

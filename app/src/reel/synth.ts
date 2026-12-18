@@ -142,8 +142,14 @@ export function wavPCM(s: Sound) {
       v.setInt16(44 + 2 * (i * count + j), Math.round(clamp(s.channels[j][i], -1, 1) * 32767), true);
   return data;
 }
-export function saveSound(sound: Sound, name: string, tags: string, tone?: Tone) {
-  const bytes = wavPCM(sound);
+export function saveSound(
+  sound: Sound,
+  name: string,
+  tags: string,
+  tone?: Tone,
+  preparedBytes?: Uint8Array<ArrayBuffer>
+) {
+  const bytes = preparedBytes ?? wavPCM(sound);
   let text = '';
   for (let j = 0; j < bytes.length; j += 24576)
     text += btoa(String.fromCharCode(...bytes.subarray(j, j + 24576)));
@@ -158,7 +164,7 @@ export function saveSound(sound: Sound, name: string, tags: string, tone?: Tone)
       tone,
     };
   fileData[id] = 'data:audio/wav;base64,' + text;
-  sources[id] = localPCM(bytes.buffer) ?? sound;
+  sources[id] = preparedBytes ? sound : (localPCM(bytes.buffer) ?? sound);
   workingProject().media.push(m);
   patchUI({ asset: id, assetQ: '' });
   return m;

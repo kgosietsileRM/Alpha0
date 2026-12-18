@@ -1,12 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LinkButton } from '@/components/controls';
 import { Property } from '@/components/PropertyFields';
 import { confirmDialog } from '@/components/Fields';
 import { say } from '@/app/overlays';
-import { artworkMask, paintPreview, paintOverlay } from '@/engine/compositor';
+import { artworkAlpha, paintPreview, paintOverlay } from '@/engine/compositor';
 import { go } from '@/engine/transport';
 import { influence } from '@/flat/rig';
-import { selectScene, patchUI, useEditor } from '@/state/editor';
+import { editor, readUI, selectScene, patchUI, useEditor } from '@/state/editor';
+import { cur } from '@/state/access';
+import { nativeMask, packMask, primeCoverage } from './coverage';
+import type { Box } from '@/model/types';
+import type { Coverage } from './types';
 import { editLayer } from '@/state/history';
 import { type RigProps, Head, Button, Num, Row, Range, Check, Choice, Pick } from './Fields';
 import { settings } from './session';
@@ -71,7 +75,16 @@ function SurfaceEditor({
     u = ui.puppet;
   const [steps, density] = useState(mesh?.steps ?? 12),
     [kind, change] = useState<Surface['kind']>(mesh?.kind ?? 'Grid');
-  const [mistake, fail] = useState('');
+  const [mistake, fail] = useState(''),
+    [busy, setBusy] = useState(false);
+  const active = useRef(true),
+    running = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const f = poseTime(r.loop, ui.frame);
   const draft = u.draft?.surface === mesh?.id ? u.draft : undefined;
   function edit(fn: (t: Surface) => void) {
@@ -80,9 +93,51 @@ function SurfaceEditor({
       if (s) fn(s);
     });
   }
-  function generate(refine = false) {
+  async function generate(refine = false) {
+    if (running.current) return;
+    const state = editor(),
+      revision = state.revision,
+      documentVersion = state.documentVersion;
     try {
-      const { box, mask } = mesh && refine ? mesh : artworkMask(l, sc, ui.frame, part);
+      let box: Box, mask: Coverage | undefined, preparation: Promise<void> | undefined;
+      if (mesh && refine) {
+        box = mesh.box;
+        mask = mesh.mask;
+        preparation = mask && primeCoverage(mask);
+      } else {
+        const capture = artworkAlpha(l, sc, ui.frame, part);
+        box = capture.box;
+        const native = nativeMask(capture.width, capture.height, capture.pixels);
+        if (native)
+          preparation = native.then((value) => {
+            mask = value;
+          });
+        else mask = packMask(capture.width, capture.height, capture.pixels, 4);
+      }
+      if (preparation) {
+        running.current = true;
+        setBusy(true);
+        await preparation;
+        if (!active.current) return;
+        const now = editor(),
+          current = readUI();
+        if (
+          now.revision !== revision ||
+          now.documentVersion !== documentVersion ||
+          now.pending ||
+          current.scene !== ui.scene ||
+          current.frame !== ui.frame ||
+          current.rigLayer !== ui.rigLayer ||
+          current.rigTool !== ui.rigTool ||
+          current.puppet.layer !== ui.puppet.layer ||
+          current.puppet.draft ||
+          current.puppet.factor ||
+          cur()?.id !== l.id
+        ) {
+          fail('The scene or rig changed. Bind the mesh again.');
+          return;
+        }
+      }
       const next = makeSurface(r, box, refine && mesh ? mesh.kind : kind, steps, mask, mesh, refine);
       if (!mesh) next.volume = 0.65;
       next.layer = part;
@@ -97,7 +152,10 @@ function SurfaceEditor({
       settings({ wire: true });
       paintOverlay();
     } catch (e) {
-      fail(e instanceof Error ? e.message : 'Could not bind the surface');
+      if (active.current) fail(e instanceof Error ? e.message : 'Could not bind the surface');
+    } finally {
+      running.current = false;
+      if (active.current) setBusy(false);
     }
   }
   const keyed = mesh?.keys.filter((k) => k.bone === b.id) ?? [];
@@ -267,21 +325,22 @@ function SurfaceEditor({
         <Choice
           name="Mesh topology"
           value={kind}
+          disabled={busy}
           items={['Grid', 'Silhouette'] as const}
           set={(v) => change(v)}
         />
         <Row label="Steps">
-          <Num name="Mesh density" whole min={2} max={32} n={steps} set={density} />
+          <Num name="Mesh density" whole min={2} max={32} n={steps} set={density} disabled={busy} />
           <span className={s.meta}>2 – 32</span>
         </Row>
         <div className={s.actions}>
-          <Button hot={!mesh} disabled={!!draft || !!u.factor} icon="Grid3X3" on={() => generate()}>
-            {mesh ? 'Regenerate' : 'Bind mesh'}
+          <Button hot={!mesh} disabled={busy || !!draft || !!u.factor} icon="Grid3X3" on={() => generate()}>
+            {busy ? 'Preparing mesh…' : mesh ? 'Regenerate' : 'Bind mesh'}
           </Button>
           {mesh && (
             <Button
               hot
-              disabled={!!draft || !!u.factor || mesh.steps >= 32}
+              disabled={busy || !!draft || !!u.factor || mesh.steps >= 32}
               on={() => {
                 if (steps <= mesh.steps) {
                   density(Math.min(32, mesh.steps * 2));

@@ -104,6 +104,24 @@ export function confirmDialog(title: string, message: string, ok: string, submit
   const danger = /delete|remove|discard|replace|reset|clear|erase|unlink/i.test(ok);
   modal(title, <p>{message}</p>, { ok, submit, danger, icon: danger ? 'TriangleAlert' : 'CircleHelp' });
 }
+/** Promise-based confirmation that resolves on either cancel or dismissal. */
+export function confirmAction(title: string, message: string, ok: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: boolean) => {
+      if (!settled) {
+        settled = true;
+        resolve(value);
+      }
+    };
+    modal(title, <p>{message}</p>, {
+      ok,
+      icon: 'TriangleAlert',
+      submit: () => finish(true),
+      onclose: () => finish(false),
+    });
+  });
+}
 const terms = [
   'time',
   'frame',

@@ -6,9 +6,10 @@ import { say } from '@/app/overlays';
 import { layerFromMedia } from '@/commands/edit';
 import { graphEdit, graphDocument } from '@/commands/nodes';
 import { paintPicture } from '@/engine/compositor';
-import { exportDialog, getAudioWav } from '@/engine/export';
+import { exportDialog, getExportAudioWav } from '@/engine/export';
 import { renderSamples } from '@/engine/footage';
-import { download, importFiles, safeName } from '@/engine/io';
+import { importFiles, safeName } from '@/engine/io';
+import { chooseDestination, writeDestination, destinationMessage } from '@/engine/saveFile';
 import { inChildTree } from '@/engine/shapes';
 import { pause } from '@/engine/transport';
 import { copy, uid } from '@/model/math';
@@ -23,17 +24,29 @@ import type { GraphNode, NodeGraph } from './types';
 
 /** None of these actions are executed by the evaluator. Files are only read or
  * downloaded from a user gesture, including in projects supplied by others. */
-export function saveNodes(group: GraphLayer) {
-  const data = {
-    kineticNodes: 1,
-    definitions: bundled(workingProject().nodeTypes ?? [], dependencies(group.nodeGraph)),
-    graph: group.nodeGraph,
-    bindings: members(scene(), group.id.split(':')[0]).map(({ id, name, type }) => ({ id, name, type })),
-  };
-  download(
-    new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
-    safeName(group.name) + '.nodes.json'
-  );
+export async function saveNodes(group: GraphLayer) {
+  try {
+    const target = await chooseDestination(
+      safeName(group.name) + '.nodes.json',
+      'json',
+      'application/json',
+      'Node graph'
+    );
+    if (!target) return;
+    const data = {
+      kineticNodes: 1,
+      definitions: bundled(workingProject().nodeTypes ?? [], dependencies(group.nodeGraph)),
+      graph: group.nodeGraph,
+      bindings: members(scene(), group.id.split(':')[0]).map(({ id, name, type }) => ({ id, name, type })),
+    };
+    await writeDestination(target, new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    say(
+      (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
+      'FileDown'
+    );
+  } catch (e) {
+    say('Could not export node graph: ' + String(e), 'CircleAlert');
+  }
 }
 export function parseNodes(text: string, group: GraphLayer, definitions: NodeType[] = []) {
   const data = JSON.parse(text, (key, value) =>
@@ -167,6 +180,11 @@ export async function writeFile(view: GraphLayer, node: GraphNode) {
   const name = safeName(`${workingProject().name}-${group.name}`);
   const input = (f: number) => sceneFrame(sc, f).graphs.get(groupId)?.inputs.get(path);
   try {
+    const ext = port === 'image' ? 'png' : port === 'audio' ? 'wav' : 'csv';
+    const filename = port === 'image' ? `${name}-${frame}.png` : `${name}.${ext}`;
+    const mime = port === 'image' ? 'image/png' : port === 'audio' ? 'audio/wav' : 'text/csv';
+    const target = await chooseDestination(filename, ext, mime, 'Node output');
+    if (!target) return;
     if (port === 'image') {
       const p = asPicture(input(frame)?.image);
       if (!p?.parts.length) return say('No image at this socket', 'Info');
@@ -176,12 +194,12 @@ export async function writeFile(view: GraphLayer, node: GraphNode) {
       paintPicture(canvas, p, group, sc, frame, { output: true, videoFrames });
       const data = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!data) throw Error('Image encoding failed');
-      download(data, `${name}-${frame}.png`);
+      await writeDestination(target, data);
     } else if (port === 'audio') {
       if ((sc.work[1] - sc.work[0]) / sc.fps > 600)
         return say('Choose a shorter work area (up to 10 minutes)', 'Info');
-      const bytes = getAudioWav(sc, sc.work[0], sc.work[1], { group: groupId, node: path });
-      download(new Blob([bytes], { type: 'audio/wav' }), name + '.wav');
+      const bytes = await getExportAudioWav(sc, sc.work[0], sc.work[1], { group: groupId, node: path });
+      await writeDestination(target, new Blob([bytes], { type: 'audio/wav' }));
     } else {
       const rows = ['frame,value'];
       for (let i = sc.work[0]; i < sc.work[1]; i++) {
@@ -189,9 +207,12 @@ export async function writeFile(view: GraphLayer, node: GraphNode) {
         if (typeof v !== 'number') throw Error('Missing number');
         rows.push(`${i},${v}`);
       }
-      download(new Blob([rows.join('\n')], { type: 'text/csv' }), name + '.csv');
+      await writeDestination(target, new Blob([rows.join('\n')], { type: 'text/csv' }));
     }
-    say('File prepared', 'FileDown');
+    say(
+      (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
+      'FileDown'
+    );
   } catch {
     say('Could not render this connection', 'CircleAlert');
   }

@@ -5,7 +5,8 @@ import {
   type CreativePackage,
   type CreativeKind,
 } from '@/alpha/creativePlugins';
-import { download, safeName } from '@/engine/io';
+import { safeName } from '@/engine/io';
+import { exportFile } from '@/engine/exportFile';
 import { PluginPanel } from '@/alpha/PluginPanel';
 import { exportType } from './CustomNodes';
 import { boundarySide } from './groupSlots';
@@ -957,19 +958,20 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
               graph,
             });
             if (v.destination === 'install') {
-              if (
-                !window.confirm(
-                  `Install ${plugin.name} ${plugin.version} locally? This validated graph uses built-in nodes only and runs no external code.`
-                )
-              )
-                return false;
-              void installCreative(plugin)
-                .then(() => say('Creative plugin installed. Find it under Presets → Installed plugins.'))
-                .catch((error: unknown) =>
-                  say(error instanceof Error ? error.message : 'Could not install plugin', 'CircleAlert')
-                );
+              confirmDialog(
+                'Install creative plugin',
+                `Install ${plugin.name} ${plugin.version} locally? This validated graph uses built-in nodes only and runs no external code.`,
+                'Install',
+                () =>
+                  void installCreative(plugin)
+                    .then(() => say('Creative plugin installed. Find it under Presets → Installed plugins.'))
+                    .catch((error: unknown) =>
+                      say(error instanceof Error ? error.message : 'Could not install plugin', 'CircleAlert')
+                    )
+              );
+              return false;
             } else {
-              download(
+              exportFile(
                 new Blob([JSON.stringify(plugin, null, 2)], { type: 'application/json' }),
                 safeName(plugin.name) + '.a0x'
               );

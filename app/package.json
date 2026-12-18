@@ -21,7 +21,7 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "icons": "tauri icon src-tauri/app-icon.svg"
+    "icons": "tauri icon src-tauri/app-icon.png"
   },
   "dependencies": {
     "@kninnug/constrainautor": "4.1.0",

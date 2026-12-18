@@ -3,8 +3,8 @@
   position: fixed;
   z-index: 22;
   pointer-events: none;
-  background: #ff886832;
-  border: 1px solid #ff8b69bf;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 75%, transparent);
   border-radius: 2px;
 }
 .tip,
