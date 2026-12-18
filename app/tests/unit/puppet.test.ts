@@ -813,3 +813,58 @@ describe('projected rig handles', () => {
     expect(rows[11]).toEqual(s.weights[11]);
   });
 });
+
+describe('fully assigned weight painting', () => {
+  it('redistributes influence and preserves it in rest weights and weight keys', () => {
+    const { s, r, a } = skin();
+    s.weights = s.weights.map(() => [1, 0]);
+    const rows = sampleWeights(s, r.bones, 0),
+      touched = new Set<number>();
+    brushIndex(s, r, a, s.rest, 22, [1, 1], 1)(rows, touched, [50, 0], [50, 0], 'Subtract', 0.25);
+    expect(rows[12]).toEqual([0.75, 0.25]);
+    expect(touched.has(12)).toBe(true);
+    writeWeights(s, r.bones, a.id, 8, rows, touched);
+    expect(sampleWeights(s, r.bones, 8)[12]).toEqual([0.75, 0.25]);
+    writeWeights(s, r.bones, a.id, undefined, rows, touched);
+    expect(s.weights[12]).toEqual([0.75, 0.25]);
+  });
+  it('does not produce unweighted vertices or phantom changes with only one bone', () => {
+    expect(withInfluence([1], 0, 0)).toEqual([1]);
+    expect(withInfluence([1, 0], 0, 0)).toEqual([0, 1]);
+  });
+});
+
+describe('silhouette-aware weight painting', () => {
+  it('paints grid vertices just outside the opaque edge without painting across a gap', () => {
+    const { r, a, b } = rig();
+    a.a = [25, 45];
+    a.b = [35, 45];
+    b.a = [27, 55];
+    b.b = [37, 55];
+    const mask = packed([
+      '..........',
+      '..........',
+      '..........',
+      '..##..##..',
+      '..##..##..',
+      '..##..##..',
+      '..##..##..',
+      '..........',
+      '..........',
+      '..........',
+    ]);
+    const s = makeSurface(r, [0, 0, 100, 100], 'Grid', 4, mask);
+    const rows = s.weights.map(() => [1, 0]),
+      changed = new Set<number>();
+    brushIndex(s, r, b, s.rest, 80, [1, 1], 1)(rows, changed, [30, 45], [30, 45], 'Replace', 1, 1);
+    const m = coverage(s.box, mask);
+    const edge = s.rest.findIndex(([x, y]) => x === 25 && y === 25);
+    expect(m.group(s.rest[edge])).toBe(0);
+    expect(changed.has(edge)).toBe(true);
+    const right = s.rest.findIndex(([x, y]) => x === 75 && y === 50);
+    expect(changed.has(right)).toBe(false);
+    const before = rows.map((row) => [...row]);
+    expect(brushIndex(s, r, b, s.rest, 80)(rows, changed, [50, 45], [50, 45], 'Add', 1)).toBe(0);
+    expect(rows).toEqual(before);
+  });
+});
