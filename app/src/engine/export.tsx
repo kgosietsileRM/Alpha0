@@ -9,6 +9,7 @@ import { closeDialog, modal, say, type FormValues } from '@/app/overlays';
 import { Options, field, toggleField } from '@/components/Fields';
 import formStyles from '@/components/Fields.module.css';
 import { audibles, audioPlay, getAudio, mixAudio, stopSound, type NodeAudioTap } from '@/engine/audio';
+import { renderAudioMix } from '@/engine/nativeMix';
 import { paintPreview, renderScene, sources } from '@/engine/compositor';
 import { renderSamples } from '@/engine/footage';
 import { bundle, canRecord, download, safeName } from '@/engine/io';
@@ -290,7 +291,7 @@ export function getAudioWav(sc: Scene, a: number, b: number, tap?: NodeAudioTap)
 }
 export async function getExportAudioWav(sc: Scene, a: number, b: number, tap?: NodeAudioTap) {
   const rate = 32000;
-  return exportWav(mixAudio(sc, a, b - a, 1, rate, 0, tap), rate);
+  return exportWav(await renderAudioMix(sc, a, b - a, 1, rate, tap), rate);
 }
 
 const useExportPanel = create<{ open: boolean; show: () => void; hide: () => void }>((set) => ({
@@ -698,7 +699,7 @@ async function encodeVideo(
     ae;
   try {
     ve.configure(videoConfig);
-    const cc = sound ? mixAudio(sc, a, b - a, 1, sr) : null;
+    const cc = sound ? await renderAudioMix(sc, a, b - a, 1, sr) : null;
     if (cc) {
       ae = new AudioEncoder({ output: (c, meta) => mux.addAudioChunk(c, meta), error: (e) => (error = e) });
       ae.configure(audioConfig);

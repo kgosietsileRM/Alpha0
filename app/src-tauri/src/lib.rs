@@ -1,14 +1,15 @@
-mod audio;
 mod archive;
-mod image;
-mod coverage;
-mod motion;
-mod gif;
+mod audio;
 mod beats;
-mod regions;
+mod coverage;
+mod draw_gradient;
 mod draw_move;
 mod draw_project;
-mod draw_gradient;
+mod gif;
+mod image;
+mod mixer;
+mod motion;
+mod regions;
 
 #[tauri::command]
 async fn encode_pcm_wav(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
@@ -24,7 +25,39 @@ async fn encode_pcm_wav(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::
 }
 
 #[tauri::command]
-async fn decode_local_pcm(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn mix_direct_audio(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
+        tauri::ipc::InvokeBody::Raw(_) => return Err("Audio mix request too large".into()),
+        _ => return Err("Expected binary audio mix data".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || audio::mix_direct_audio(&bytes))
+        .await
+        .map_err(|error| error.to_string())?
+        .map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+async fn mix_console_audio(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
+        tauri::ipc::InvokeBody::Raw(_) => return Err("Console mix request too large".into()),
+        _ => return Err("Expected binary console mix data".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || mixer::mix_console_audio(&bytes))
+        .await
+        .map_err(|error| error.to_string())?
+        .map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+async fn decode_local_pcm(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("PCM request too large".into()),
@@ -37,7 +70,9 @@ async fn decode_local_pcm(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc
 }
 
 #[tauri::command]
-async fn build_export_zip(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn build_export_zip(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Archive request too large".into()),
@@ -50,7 +85,9 @@ async fn build_export_zip(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc
 }
 
 #[tauri::command]
-async fn build_normal_map(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn build_normal_map(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Image request too large".into()),
@@ -76,7 +113,9 @@ async fn pack_orm_map(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Re
 }
 
 #[tauri::command]
-async fn calculate_waveform_peaks(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn calculate_waveform_peaks(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Audio request too large".into()),
@@ -89,7 +128,9 @@ async fn calculate_waveform_peaks(request: tauri::ipc::Request<'_>) -> Result<ta
 }
 
 #[tauri::command]
-async fn calculate_image_histogram(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn calculate_image_histogram(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Image request too large".into()),
@@ -102,7 +143,9 @@ async fn calculate_image_histogram(request: tauri::ipc::Request<'_>) -> Result<t
 }
 
 #[tauri::command]
-async fn isolate_image_channel(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn isolate_image_channel(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Image request too large".into()),
@@ -115,9 +158,13 @@ async fn isolate_image_channel(request: tauri::ipc::Request<'_>) -> Result<tauri
 }
 
 #[tauri::command]
-async fn label_silhouette(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn label_silhouette(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
-        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 12 + (512 * 512 + 1) * 4 => bytes.clone(),
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 12 + (512 * 512 + 1) * 4 => {
+            bytes.clone()
+        }
         tauri::ipc::InvokeBody::Raw(_) => return Err("Coverage request too large".into()),
         _ => return Err("Expected binary coverage data".into()),
     };
@@ -128,7 +175,9 @@ async fn label_silhouette(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc
 }
 
 #[tauri::command]
-async fn build_silhouette(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn build_silhouette(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 8 + 512 * 512 * 4 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Alpha request too large".into()),
@@ -141,7 +190,9 @@ async fn build_silhouette(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc
 }
 
 #[tauri::command]
-async fn encode_pcm_wav_planar(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn encode_pcm_wav_planar(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("PCM request too large".into()),
@@ -154,7 +205,9 @@ async fn encode_pcm_wav_planar(request: tauri::ipc::Request<'_>) -> Result<tauri
 }
 
 #[tauri::command]
-async fn estimate_footage_motion(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn estimate_footage_motion(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 8 + 176 * 176 * 8 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Motion request too large".into()),
@@ -167,7 +220,9 @@ async fn estimate_footage_motion(request: tauri::ipc::Request<'_>) -> Result<tau
 }
 
 #[tauri::command]
-async fn warp_footage_frame(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn warp_footage_frame(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Motion frame request too large".into()),
@@ -193,7 +248,9 @@ async fn map_gif_palette(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc:
 }
 
 #[tauri::command]
-async fn encode_studio_take(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn encode_studio_take(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Take request too large".into()),
@@ -206,7 +263,9 @@ async fn encode_studio_take(request: tauri::ipc::Request<'_>) -> Result<tauri::i
 }
 
 #[tauri::command]
-async fn analyze_audio_beats(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn analyze_audio_beats(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Beat request too large".into()),
@@ -219,7 +278,9 @@ async fn analyze_audio_beats(request: tauri::ipc::Request<'_>) -> Result<tauri::
 }
 
 #[tauri::command]
-async fn compress_gif_frame(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn compress_gif_frame(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("GIF frame too large".into()),
@@ -232,7 +293,9 @@ async fn compress_gif_frame(request: tauri::ipc::Request<'_>) -> Result<tauri::i
 }
 
 #[tauri::command]
-async fn quantize_gif_palette(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn quantize_gif_palette(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("GIF frame too large".into()),
@@ -245,7 +308,9 @@ async fn quantize_gif_palette(request: tauri::ipc::Request<'_>) -> Result<tauri:
 }
 
 #[tauri::command]
-async fn select_pixel_region(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn select_pixel_region(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Selection request too large".into()),
@@ -258,7 +323,9 @@ async fn select_pixel_region(request: tauri::ipc::Request<'_>) -> Result<tauri::
 }
 
 #[tauri::command]
-async fn fill_pixel_region(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn fill_pixel_region(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Fill request too large".into()),
@@ -271,7 +338,9 @@ async fn fill_pixel_region(request: tauri::ipc::Request<'_>) -> Result<tauri::ip
 }
 
 #[tauri::command]
-async fn crop_or_clear_pixels(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn crop_or_clear_pixels(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Pixel request too large".into()),
@@ -284,7 +353,9 @@ async fn crop_or_clear_pixels(request: tauri::ipc::Request<'_>) -> Result<tauri:
 }
 
 #[tauri::command]
-async fn select_pixel_subject(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn select_pixel_subject(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Selection request too large".into()),
@@ -297,7 +368,9 @@ async fn select_pixel_subject(request: tauri::ipc::Request<'_>) -> Result<tauri:
 }
 
 #[tauri::command]
-async fn move_pixel_selection(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn move_pixel_selection(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Pixel move request too large".into()),
@@ -310,31 +383,67 @@ async fn move_pixel_selection(request: tauri::ipc::Request<'_>) -> Result<tauri:
 }
 
 #[tauri::command]
-async fn project_pixel_plane(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn project_pixel_plane(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Pixel projection request too large".into()),
         _ => return Err("Expected binary projection data".into()),
     };
     tauri::async_runtime::spawn_blocking(move || draw_project::project(&bytes))
-        .await.map_err(|error| error.to_string())?.map(tauri::ipc::Response::new)
+        .await
+        .map_err(|error| error.to_string())?
+        .map(tauri::ipc::Response::new)
 }
 
 #[tauri::command]
-async fn paint_pixel_gradient(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn paint_pixel_gradient(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
         tauri::ipc::InvokeBody::Raw(_) => return Err("Gradient request too large".into()),
         _ => return Err("Expected binary gradient data".into()),
     };
     tauri::async_runtime::spawn_blocking(move || draw_gradient::paint(&bytes))
-        .await.map_err(|error| error.to_string())?.map(tauri::ipc::Response::new)
+        .await
+        .map_err(|error| error.to_string())?
+        .map(tauri::ipc::Response::new)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![encode_pcm_wav, decode_local_pcm, build_export_zip, build_normal_map, pack_orm_map, calculate_waveform_peaks, calculate_image_histogram, isolate_image_channel, label_silhouette, build_silhouette, encode_pcm_wav_planar, estimate_footage_motion, warp_footage_frame, map_gif_palette, encode_studio_take, analyze_audio_beats, compress_gif_frame, quantize_gif_palette, select_pixel_region, fill_pixel_region, crop_or_clear_pixels, select_pixel_subject, move_pixel_selection, project_pixel_plane, paint_pixel_gradient])
+        .invoke_handler(tauri::generate_handler![
+            encode_pcm_wav,
+            mix_direct_audio,
+            mix_console_audio,
+            decode_local_pcm,
+            build_export_zip,
+            build_normal_map,
+            pack_orm_map,
+            calculate_waveform_peaks,
+            calculate_image_histogram,
+            isolate_image_channel,
+            label_silhouette,
+            build_silhouette,
+            encode_pcm_wav_planar,
+            estimate_footage_motion,
+            warp_footage_frame,
+            map_gif_palette,
+            encode_studio_take,
+            analyze_audio_beats,
+            compress_gif_frame,
+            quantize_gif_palette,
+            select_pixel_region,
+            fill_pixel_region,
+            crop_or_clear_pixels,
+            select_pixel_subject,
+            move_pixel_selection,
+            project_pixel_plane,
+            paint_pixel_gradient
+        ])
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
