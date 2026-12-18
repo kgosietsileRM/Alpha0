@@ -331,10 +331,21 @@ async fn paint_pixel_gradient(request: tauri::ipc::Request<'_>) -> Result<tauri:
         .await.map_err(|error| error.to_string())?.map(tauri::ipc::Response::new)
 }
 
+#[tauri::command]
+async fn fill_gradient_region(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
+        tauri::ipc::InvokeBody::Raw(_) => return Err("Gradient fill request too large".into()),
+        _ => return Err("Expected binary gradient fill data".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || draw_gradient::bucket(&bytes))
+        .await.map_err(|error| error.to_string())?.map(tauri::ipc::Response::new)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![encode_pcm_wav, decode_local_pcm, build_export_zip, build_normal_map, pack_orm_map, calculate_waveform_peaks, calculate_image_histogram, isolate_image_channel, label_silhouette, build_silhouette, encode_pcm_wav_planar, estimate_footage_motion, warp_footage_frame, map_gif_palette, encode_studio_take, analyze_audio_beats, compress_gif_frame, quantize_gif_palette, select_pixel_region, fill_pixel_region, crop_or_clear_pixels, select_pixel_subject, move_pixel_selection, project_pixel_plane, paint_pixel_gradient])
+        .invoke_handler(tauri::generate_handler![encode_pcm_wav, decode_local_pcm, build_export_zip, build_normal_map, pack_orm_map, calculate_waveform_peaks, calculate_image_histogram, isolate_image_channel, label_silhouette, build_silhouette, encode_pcm_wav_planar, estimate_footage_motion, warp_footage_frame, map_gif_palette, encode_studio_take, analyze_audio_beats, compress_gif_frame, quantize_gif_palette, select_pixel_region, fill_pixel_region, crop_or_clear_pixels, select_pixel_subject, move_pixel_selection, project_pixel_plane, paint_pixel_gradient, fill_gradient_region])
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())

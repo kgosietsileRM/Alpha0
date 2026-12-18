@@ -257,3 +257,44 @@ describe('native pixel gradients', () => {
     warn.mockRestore();
   });
 });
+
+describe('native gradient bucket fill', () => {
+  beforeEach(() => {
+    native.enabled = false;
+    native.invoke.mockReset();
+  });
+  it.each([true, false])('serializes flood settings and mask, contiguous=%s', async (contiguous) => {
+    const image = img();
+    const op: Operation = {
+      ...operation('clear'),
+      tool: 'bucket',
+      opt: { ...defaults, fill: 'Gradient', gradient: 'Diamond', contiguous, tolerance: 24 },
+    };
+    const expected = img();
+    applyEffect(expected, op);
+    native.enabled = true;
+    native.invoke.mockResolvedValue(expected.data.buffer);
+    expect(await nativeGradient(image, op)).toEqual(expected.data);
+    const [name, payload] = native.invoke.mock.calls[0];
+    const view = new DataView(payload.buffer);
+    expect(name).toBe('fill_gradient_region');
+    expect([view.getUint32(0, true), view.getUint32(4, true), view.getFloat64(8, true)]).toEqual([
+      0,
+      Number(contiguous),
+      24,
+    ]);
+    expect([view.getUint32(16, true), view.getUint32(20, true), view.getUint32(36, true)]).toEqual([4, 4, 4]);
+    expect(payload.slice(88 + 64)).toEqual(op.mask);
+    expect(image.data).toEqual(img().data);
+  });
+  it('skips non-gradient buckets and falls back on failed native invocation', async () => {
+    const op: Operation = { ...operation('clear'), tool: 'bucket', opt: { ...defaults, fill: 'Gradient' } };
+    native.enabled = true;
+    expect(nativeGradient(img(), { ...op, opt: { ...op.opt, fill: 'Color' } })).toBeUndefined();
+    native.invoke.mockRejectedValue(new Error('not available'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await nativeGradient(img(), op)).toBeUndefined();
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+});
