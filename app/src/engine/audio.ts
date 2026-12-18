@@ -489,7 +489,7 @@ export function directMixPlan(
       const s = sources[l.src] as Sound;
       layers.push({
         source: sourceIndex.get(l.src)!,
-        fromMinusFrame: from - k,
+        fromMinusFrame: from + j * step - k,
         step,
         sourceStart: start,
         sourceDelta: delta,
