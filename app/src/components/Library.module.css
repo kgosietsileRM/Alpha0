@@ -455,6 +455,29 @@
   color: #8f929d;
   flex-shrink: 0;
 }
+.ext-thumb-box {
+  width: 46px;
+  height: 28px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff0d;
+  box-shadow: inset 0 0 0 1px #ffffff0c;
+}
+.ext-thumb-fill {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ext-wave {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
 .ext-info {
   min-width: 0;
   flex: 1;

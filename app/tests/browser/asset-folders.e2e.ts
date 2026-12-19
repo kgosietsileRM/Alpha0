@@ -134,4 +134,35 @@ test('Asset folders: register a folder in Settings, browse it by tab, insert a d
   await library.locator('[data-external]').filter({ hasText: 'Cube.glb' }).dblclick();
   await tab(p, 'Project').click();
   await expect(library.locator('[data-asset][data-used]').filter({ hasText: 'Cube.glb' })).toBeVisible();
+
+  // The Eye button opens the floating preview without inserting: a 3D model
+  // renders a snapshot, audio shows a playable waveform.
+  await tab(p, '3D').click();
+  await library
+    .locator('[data-external]')
+    .filter({ hasText: 'Cube.glb' })
+    .getByRole('button', { name: 'Preview Cube.glb' })
+    .click();
+  const preview = p.locator('[data-asset-preview]');
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText('Triangles');
+  await p.keyboard.press('Escape');
+  await expect(preview).toHaveCount(0);
+
+  await tab(p, 'Audio').click();
+  await library
+    .locator('[data-external]')
+    .filter({ hasText: 'theme.wav' })
+    .getByRole('button', { name: 'Preview theme.wav' })
+    .click();
+  await expect(preview).toBeVisible();
+  await expect(preview.getByRole('button', { name: 'Play preview' })).toBeVisible();
+  await tab(p, 'Project').click();
+  await library
+    .locator('[data-asset]')
+    .filter({ hasText: 'hero.png' })
+    .getByRole('button', { name: 'Preview hero.png' })
+    .click();
+  await expect(preview).toBeVisible();
+  await expect(preview.locator('img')).toBeVisible();
 });

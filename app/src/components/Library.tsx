@@ -32,7 +32,9 @@ import {
 } from '@/studio/assetFolders';
 import { uses as graphDocuments } from '@/nodes/modules';
 import { exportType } from '@/nodes/CustomNodes';
+import { drawPeaks, loadAudioPeaks, modelPreview, videoPosterForAsset } from '@/engine/preview';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import AssetPreview, { useAssetPreview, type PreviewTarget } from './AssetPreview';
 import s from './Library.module.css';
 import { Btn, Icon, Spacer, cmd, cx, tip } from './controls';
 
@@ -126,6 +128,23 @@ const kindForTab: Record<Exclude<AssetTabId, 'project' | 'items' | 'files'>, Ass
  * procedural drawing/vector assets. These make up the Files tab. */
 const rawFileTypes = new Set(['image', 'video', 'audio', 'model']);
 
+function PreviewBtn({ target, name }: { target: PreviewTarget; name: string }) {
+  return (
+    <button
+      type="button"
+      className="btn"
+      {...tip('Preview ' + name)}
+      aria-label={'Preview ' + name}
+      onClick={(e) => {
+        e.stopPropagation();
+        useAssetPreview.getState().open(target);
+      }}
+    >
+      <Icon name="Eye" size={14} />
+    </button>
+  );
+}
+
 function AssetRow({
   item,
   used,
@@ -147,7 +166,7 @@ function AssetRow({
       tabIndex={0}
       role="button"
       {...cmd('asset', item.id)}
-      {...tip(item.name + ' • Double-click to insert')}
+      {...tip(item.name + ' • Double-click to insert · Eye to preview')}
       aria-label={item.name}
       onDoubleClick={() => insertAsset(item.id)}
     >
@@ -161,6 +180,7 @@ function AssetRow({
         </div>
       </div>
       <div className={s.assetActions}>
+        <PreviewBtn target={{ type: 'media', id: item.id }} name={item.name} />
         <Btn act="asset-more" value={item.id} icon="Ellipsis" label="Asset menu" />
       </div>
     </div>
@@ -263,15 +283,15 @@ function ProjectFiles({ search }: { search: string }) {
             tabIndex={0}
             role="button"
             {...cmd('asset', item.id)}
-            {...tip(item.name + ' • Double-click to insert')}
+            {...tip(item.name + ' • Double-click to insert · Eye to preview')}
             aria-label={item.name}
             onDoubleClick={() => insertAsset(item.id)}
           >
-            <span className={s.fileExt}>{ext}</span>
+            <Thumbnail item={item} />
             <div className={s.extInfo}>
               <div className={s.extName}>{item.name}</div>
               <div className={s.meta}>
-                {assetDescription(item)} ·{' '}
+                {ext} · {assetDescription(item)} ·{' '}
                 {item.builtin
                   ? 'Built-in file'
                   : item.linked
@@ -281,6 +301,7 @@ function ProjectFiles({ search }: { search: string }) {
             </div>
             <span className={isUsed ? s.usedPill : s.unusedPill}>{isUsed ? 'Used' : 'Unused'}</span>
             <div className={s.assetActions}>
+              <PreviewBtn target={{ type: 'media', id: item.id }} name={item.name} />
               <Btn act="asset-more" value={item.id} icon="Ellipsis" label="Asset menu" />
             </div>
           </div>
@@ -340,28 +361,85 @@ function externalIcon(asset: ExternalAsset): string {
   if (asset.kind === 'audio') return 'AudioLines';
   return isVideoExt(asset.ext) ? 'Film' : 'FileBox';
 }
-function ExternalThumb({ asset }: { asset: ExternalAsset }) {
-  const [url, setUrl] = useState<string>();
+/** True once the element has scrolled near the viewport — keeps heavy
+ * previews (model renders, audio decodes, video posters) offscreen-lazy. */
+function useNearVisible<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [visible, setVisible] = useState(false);
   useEffect(() => {
-    if (asset.kind !== 'drawing' || (asset.size ?? 0) > 25_000_000) return;
+    const el = ref.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '160px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, visible };
+}
+function ExternalThumb({ asset }: { asset: ExternalAsset }) {
+  const { ref, visible } = useNearVisible<HTMLSpanElement>();
+  const [url, setUrl] = useState<string>();
+  const [peaks, setPeaks] = useState<number[]>();
+  const waveRef = useRef<HTMLCanvasElement>(null);
+  const isVideo = isVideoExt(asset.ext);
+  useEffect(() => {
+    if (!visible) return;
     let alive = true,
       created = '';
-    void externalFile(asset)
-      .then((file) => {
-        if (!alive) return;
-        created = URL.createObjectURL(file);
-        setUrl(created);
-      })
-      .catch(() => {});
+    if (asset.kind === 'drawing' && (asset.size ?? 0) <= 25_000_000) {
+      void externalFile(asset)
+        .then((file) => {
+          if (!alive) return;
+          created = URL.createObjectURL(file);
+          setUrl(created);
+        })
+        .catch(() => {});
+    } else if (asset.kind === 'audio') {
+      void loadAudioPeaks(asset, 24)
+        .then((p) => alive && setPeaks(p))
+        .catch(() => {});
+    } else if (asset.kind === '3d') {
+      void modelPreview(asset, 160, 120)
+        .then((p) => alive && p && setUrl(p.url))
+        .catch(() => {});
+    } else if (isVideo) {
+      void videoPosterForAsset(asset)
+        .then((u) => alive && u && setUrl(u))
+        .catch(() => {});
+    }
     return () => {
       alive = false;
       if (created) URL.revokeObjectURL(created);
     };
-  }, [asset.id, asset.kind, asset.size]);
-  if (url) return <img className={s.extThumb} src={url} alt="" />;
+  }, [visible, asset.id, asset.kind, asset.ext, asset.size, isVideo]);
+  useEffect(() => {
+    const canvas = waveRef.current;
+    if (canvas && peaks) {
+      canvas.width = 92;
+      canvas.height = 56;
+      drawPeaks(canvas, peaks);
+    }
+  }, [peaks]);
   return (
-    <span className={s.extIcon}>
-      <Icon name={externalIcon(asset)} size={15} />
+    <span ref={ref} className={url || peaks ? s.extThumbBox : s.extIcon}>
+      {url ? (
+        <img className={s.extThumbFill} src={url} alt="" />
+      ) : peaks ? (
+        <canvas ref={waveRef} className={s.extWave} aria-hidden="true" />
+      ) : (
+        <Icon name={externalIcon(asset)} size={15} />
+      )}
     </span>
   );
 }
@@ -387,7 +465,7 @@ function ExternalRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: numbe
           '|' +
           asset.relPath +
           (insertable
-            ? ' · Double-click to import & insert'
+            ? ' · Double-click to import & insert · Eye to preview'
             : ' · Preview only — this file type cannot be inserted')
       )}
       aria-label={asset.name}
@@ -414,6 +492,7 @@ function ExternalRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: numbe
           {[dir, formatBytes(asset.size), asset.ext.toUpperCase()].filter(Boolean).join(' · ')}
         </div>
       </div>
+      <PreviewBtn target={{ type: 'external', asset }} name={asset.name} />
       {insertable && (
         <button
           type="button"
@@ -591,6 +670,23 @@ function ExternalAssets({ kind, search }: { kind: AssetKind; search: string }) {
   );
 }
 
+function CompThumb({ id }: { id: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const ready = useEditor((st) => st.ready);
+  useLayoutEffect(() => {
+    if (ref.current && ready) miniAsset(ref.current, id);
+  }, [id, ready]);
+  return <canvas ref={ref} width={128} height={72} className={s.extThumb} aria-hidden="true" />;
+}
+
+const itemKindForGroup: Record<string, 'comp' | 'node' | 'material' | 'preset' | 'pose'> = {
+  Compositions: 'comp',
+  'Custom nodes': 'node',
+  Materials: 'material',
+  'Effect presets': 'preset',
+  'Pose libraries': 'pose',
+};
+
 interface ItemRow {
   id: string;
   name: string;
@@ -719,15 +815,27 @@ function ProjectItems({ search }: { search: string }) {
             const scene = scenes.find((sc) => sc.id === r.id && g.title === 'Compositions');
             const preset = g.title === 'Effect presets';
             const material = g.title === 'Materials';
+            const compMedia = scene ? project.media.find((m) => m.scene === scene.id) : undefined;
+            const previewKind = itemKindForGroup[g.title];
             return (
               <div key={r.id} className={s.itemRow} data-item={r.id}>
-                <span className={s.itemIcon}>
-                  <Icon name={r.icon} size={15} />
-                </span>
+                {compMedia ? (
+                  <CompThumb id={compMedia.id} />
+                ) : (
+                  <span className={s.itemIcon}>
+                    <Icon name={r.icon} size={15} />
+                  </span>
+                )}
                 <div className={s.extInfo}>
                   <div className={s.extName}>{r.name}</div>
                   <div className={s.meta}>{r.meta}</div>
                 </div>
+                {previewKind && (
+                  <PreviewBtn
+                    target={{ type: 'item', kind: previewKind, id: r.id, name: r.name }}
+                    name={r.name}
+                  />
+                )}
                 {scene && r.action && (
                   <button type="button" className="btn" {...cmd('scene', scene.id)} {...tip(r.action.tip)}>
                     <Icon name={r.action.icon} size={14} />
@@ -932,6 +1040,7 @@ export function Library() {
         </div>
       )}
       <Scrollbar panel="asset" />
+      <AssetPreview />
     </aside>
   );
 }

@@ -667,7 +667,7 @@ export async function externalFile(asset: ExternalAsset): Promise<File> {
   const fileHandle = await dir.getFileHandle(parts.at(-1) || asset.name);
   return fileHandle.getFile();
 }
-async function siblingFiles(asset: ExternalAsset): Promise<File[]> {
+export async function siblingFiles(asset: ExternalAsset): Promise<File[]> {
   const scan = useAssetFolders.getState().scans[asset.folderId];
   if (!scan) return [];
   const dir = asset.relPath.split('/').slice(0, -1).join('/');
