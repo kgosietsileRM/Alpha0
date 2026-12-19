@@ -90,6 +90,22 @@ describe('native console audio mix', () => {
     expect(input.byteLength).toBeLessThan(64 * 1024 * 1024);
   });
 
+  it('includes custom returns and send destinations in the native plan', () => {
+    const { sc, lane } = setup();
+    const effect = newUnit('avLow');
+    sc.mix!.push({ id: 'custom-return', kind: 'return', name: 'Custom', level: -2, pan: 0, rack: [effect] });
+    lane.sends = { 'custom-return': 0.4 };
+    const rows = consoleRows(sc),
+      plan = consoleMixPlan(sc, 0, 6, 1, 32000)!;
+    const track = rows.findIndex((row) => row.id === lane.id);
+    const custom = rows.findIndex((row) => row.id === 'custom-return');
+    expect(custom).toBeGreaterThanOrEqual(0);
+    expect(plan.strips[custom].kind).toBe(3);
+    expect(plan.strips[custom].rack).toHaveLength(1);
+    expect(plan.strips[track].sends).toEqual([{ target: custom, amount: 0.4 }]);
+    expect(encodeConsoleMixPlan(plan)).toBeDefined();
+  });
+
   it('uses native console output when direct planning is unavailable', async () => {
     native.enabled = true;
     const { sc } = setup(),

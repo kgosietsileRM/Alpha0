@@ -25,6 +25,7 @@ import {
   convertCut,
   closeRemoved,
   setReference,
+  removeMixerChannel,
 } from '@/reel/ops';
 import {
   pair,
@@ -51,6 +52,30 @@ import { spectrum, onsets, response } from '@/reel/bands';
 import { bakeResponse, detect, snapPose, snapStart, stamp, tempo } from '@/reel/cues';
 import type { Placement, Reaction } from '@/reel/types';
 import { selectTake, keepTake } from '@/reel/voice';
+
+describe('custom mixer returns', () => {
+  it('removes a custom return and its sends without deleting built-in channels', () => {
+    const project = newProject();
+    editor().replace(project);
+    const id = 'custom',
+      sc = scene();
+    sc.mix = [{ id, kind: 'return', name: 'Custom', level: 0, pan: 0 }];
+    expect(consoleRows(sc).find((row) => row.id === id)?.kind).toBe('return');
+    sc.mix!.push({
+      id: 'track',
+      kind: 'audio',
+      name: 'Track',
+      level: 0,
+      pan: 0,
+      sends: { [id]: 0.6, room: 0.2 },
+    });
+    expect(removeMixerChannel(sc, id)).toBe(true);
+    expect(sc.mix!.find((row) => row.id === 'track')!.sends).toEqual({ room: 0.2 });
+    expect(consoleRows(sc).some((row) => row.id === id)).toBe(false);
+    expect(removeMixerChannel(sc, 'room')).toBe(false);
+    expect(consoleRows(sc).some((row) => row.id === 'room')).toBe(true);
+  });
+});
 
 const sr = 12000;
 const a: MediaItem = { id: 'source_a', type: 'video', name: 'Pine', w: 320, h: 180, duration: 2 };

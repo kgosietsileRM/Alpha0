@@ -43,7 +43,7 @@ import { pause } from '@/engine/transport';
 import { type Source } from '@/engine/types';
 import { FX, types } from '@/model/constants';
 import { effectBlends, fxControls } from '@/model/finishing';
-import type { Effect, PropertyTrack } from '@/model/types';
+import type { Effect, Layer, PropertyTrack } from '@/model/types';
 import { newProject } from '@/model/factory';
 import { uid } from '@/model/math';
 import { type LayerType, type MediaItem, type Project, type ProjectFile } from '@/model/types';
@@ -148,8 +148,6 @@ export async function exportLibraryAsset(id: string): Promise<void> {
   const item = workingProject().media.find((m) => m.id === id);
   const source = item?.scene && workingProject().scenes[item.scene];
   if (!item || !source) return void say('Only composition assets can be exported as .aa0.', 'Info');
-  if (source.mix || source.desk || source.views || source.space || Object.keys(source.notes).length)
-    return void say('This asset contains scene features that are not supported for export yet.', 'Info');
   await exportAssetLayers(
     source.id,
     source.layers.map((layer) => layer.id),
@@ -178,9 +176,14 @@ async function exportAssetLayers(
     }
     const { simpleAssetDocument } = await import('./simpleAsset');
     const { encodeAssetArchive } = await import('./assetArchive');
-    const doc = simpleAssetDocument(bundle(), sceneId, selected, { preserveCharacter });
+    const doc = simpleAssetDocument(bundle(), sceneId, selected, {
+      preserveCharacter,
+      preserveSceneMarkers: preserveCharacter,
+      preserveSceneMetadata: preserveCharacter,
+    });
     const missing: string[] = [];
     for (const item of doc.project.media) {
+      if (item.type === 'comp') continue;
       if (item.linked && local.has(item.id)) {
         try {
           const response = await fetch(local.get(item.id)!);
@@ -239,7 +242,16 @@ export async function importAssetFile(file: File): Promise<boolean> {
   try {
     if (file.size > 128 * 1024 * 1024) throw Error('Asset archive exceeds the 128 MiB limit');
     const { decodeAssetArchive } = await import('./assetArchive');
-    const { simpleAssetScene, simpleAssetMaterials } = await import('./simpleAsset');
+    const {
+      simpleAssetScene,
+      simpleAssetMaterials,
+      remapAssetInstances,
+      assetMaterialScenes,
+      remapAssetPoseChannels,
+      simpleAssetNodeTypes,
+      assetGraphDependencies,
+      remapAssetGraphChannels,
+    } = await import('./simpleAsset');
     const bytes = new Uint8Array(await file.arrayBuffer());
     let data: ReturnType<typeof decodeAssetArchive>;
     try {
@@ -272,10 +284,24 @@ export async function importAssetFile(file: File): Promise<boolean> {
       ...assets.keys(),
       ...project.media.map((m) => m.id),
       ...(project.materials ?? []).map((m) => m.id),
-      ...(project.nodeTypes ?? []).map((node) => node.id),
-      ...Object.values(project.scenes).flatMap((s) =>
-        s.layers.flatMap((l) => [
+      ...(project.nodeTypes ?? []).flatMap((type) => [
+        type.id,
+        ...type.body.nodes.map((node) => node.id),
+        ...(type.body.frames ?? []).map((frame) => frame.id),
+        ...(type.body.guides ?? []).map((guide) => guide.id),
+        ...(type.body.notes ?? []).map((note) => note.id),
+      ]),
+      ...Object.values(project.scenes).flatMap((s) => [
+        ...(s.views ?? []).map((view) => view.id),
+        ...s.markers.map((marker) => marker.id),
+        ...(s.mix ?? []).flatMap((strip) => [strip.id, ...(strip.rack ?? []).map((unit) => unit.id)]),
+        ...s.layers.flatMap((l) => [
           l.id,
+          ...l.fx.map((item) => item.id),
+          ...l.masks.map((item) => item.id),
+          ...(l.pins ?? []).map((item) => item.id),
+          ...(l.reel?.rack ?? []).map((unit) => unit.id),
+          ...(l.reel?.lane ? [l.reel.lane] : []),
           ...(l.skeleton?.bones ?? []).map((bone) => bone.id),
           ...(l.skeleton?.magnets ?? []).map((magnet) => magnet.id),
           ...(l.skeleton?.poses ?? []).map((pose) => pose.id),
@@ -286,8 +312,8 @@ export async function importAssetFile(file: File): Promise<boolean> {
           ...(l.nodeGraph?.frames ?? []).map((frame) => frame.id),
           ...(l.nodeGraph?.guides ?? []).map((guide) => guide.id),
           ...(l.nodeGraph?.notes ?? []).map((note) => note.id),
-        ])
-      ),
+        ]),
+      ]),
     ]);
     const fresh = () => {
       let id;
@@ -300,8 +326,8 @@ export async function importAssetFile(file: File): Promise<boolean> {
     const mediaIds = new Map<string, string>();
     for (const item of data.project.media) {
       if (
-        !['image', 'audio', 'video'].includes(item.type) ||
-        item.scene ||
+        !['image', 'audio', 'video', 'comp'].includes(item.type) ||
+        (item.type === 'comp' ? !item.scene : !!item.scene) ||
         item.builtin ||
         item.proxy ||
         mediaIds.has(item.id)
@@ -314,12 +340,78 @@ export async function importAssetFile(file: File): Promise<boolean> {
       if (materialIds.has(material.id)) throw Error('This asset contains duplicate materials.');
       materialIds.set(material.id, fresh());
     }
-    const imported = simpleAssetScene(data, fresh, mediaIds, materialIds);
-    const sourceLayers = data.project.scenes[data.alpha0Asset.scene].layers.filter((layer) =>
-      data.alpha0Asset.included.includes(layer.id)
-    );
-    const layerIds = new Map(sourceLayers.map((layer, index) => [layer.id, imported.layers[index].id]));
-    const importedMaterials = simpleAssetMaterials(data, materialIds, mediaIds, layerIds);
+    const typeIds = new Map<string, string>();
+    for (const type of data.project.nodeTypes ?? []) {
+      if (typeIds.has(type.id)) throw Error('This asset contains duplicate custom node definitions.');
+      typeIds.set(type.id, fresh());
+    }
+    const sceneIds = new Map<string, string>();
+    const active = new Set<string>();
+    const collectScenes = (id: string) => {
+      if (active.has(id)) throw Error('Circular asset compositions are not supported.');
+      if (sceneIds.has(id)) return;
+      const scene = data.project.scenes[id];
+      if (!scene || scene.id !== id) throw Error('Asset composition scene is missing.');
+      sceneIds.set(id, fresh());
+      active.add(id);
+      const layers =
+        id === data.alpha0Asset.scene
+          ? scene.layers.filter((layer) => data.alpha0Asset.included.includes(layer.id))
+          : scene.layers;
+      for (const layer of layers) {
+        if (layer.child) collectScenes(layer.child);
+        if (layer.surface?.id) {
+          const material = data.project.materials?.find((item) => item.id === layer.surface!.id);
+          if (!material) throw Error('Asset material is missing.');
+          for (const child of assetMaterialScenes(material)) collectScenes(child);
+        }
+      }
+      active.delete(id);
+    };
+    collectScenes(data.alpha0Asset.scene);
+    if (sceneIds.size !== Object.keys(data.project.scenes).length)
+      throw Error('Asset contains unreferenced scenes.');
+    const importedScenes: typeof project.scenes = {};
+    const layerIds = new Map<string, string>();
+    for (const [id] of sceneIds) {
+      const source = data.project.scenes[id];
+      const selected =
+        id === data.alpha0Asset.scene
+          ? source.layers.filter((layer) => data.alpha0Asset.included.includes(layer.id))
+          : source.layers;
+      const ids = new Set(selected.map((layer) => layer.id));
+      for (const layer of selected) {
+        if (layerIds.has(layer.id)) throw Error('Duplicate layer IDs across asset scenes.');
+        layerIds.set(layer.id, fresh());
+        if (
+          layer.nodeGraph &&
+          assetGraphDependencies(layer.nodeGraph, data.project.nodeTypes ?? []).some((ref) => !ids.has(ref))
+        )
+          throw Error('Asset custom node references a missing scene layer.');
+      }
+    }
+    const importedTypes = simpleAssetNodeTypes(data, fresh, typeIds, layerIds);
+    const importedLayers = new Map<string, Layer>();
+    for (const [id] of sceneIds) {
+      const source = data.project.scenes[id];
+      const sourceLayers =
+        id === data.alpha0Asset.scene
+          ? source.layers.filter((layer) => data.alpha0Asset.included.includes(layer.id))
+          : source.layers;
+      const part = {
+        ...data,
+        alpha0Asset: { ...data.alpha0Asset, scene: id, included: sourceLayers.map((layer) => layer.id) },
+      };
+      const scene = simpleAssetScene(part, fresh, mediaIds, materialIds, sceneIds, typeIds, layerIds);
+      for (let i = 0; i < sourceLayers.length; i++) {
+        importedLayers.set(sourceLayers[i].id, scene.layers[i]);
+      }
+      importedScenes[scene.id] = scene;
+    }
+    remapAssetGraphChannels(data, importedLayers, importedTypes);
+    remapAssetInstances(data, importedLayers);
+    const imported = importedScenes[sceneIds.get(data.alpha0Asset.scene)!];
+    const importedMaterials = simpleAssetMaterials(data, materialIds, mediaIds, layerIds, sceneIds);
     const importedPoses: typeof project.poses = {};
     const poseNames = new Set(Object.keys(project.poses));
     for (const [name, entries] of Object.entries(data.project.poses ?? {})) {
@@ -330,17 +422,28 @@ export async function importAssetFile(file: File): Promise<boolean> {
       importedPoses[dest] = entries.map((pose) => {
         const id = layerIds.get(pose.id);
         if (!id) throw Error('Asset pose refers to a missing layer.');
-        return { ...structuredClone(pose), id };
+        const old = Object.values(data.project.scenes)
+          .flatMap((scene) => scene.layers)
+          .find((layer) => layer.id === pose.id);
+        const next = importedLayers.get(pose.id);
+        if (!old || !next) throw Error('Asset pose layer is missing.');
+        return { ...structuredClone(pose), id, channels: remapAssetPoseChannels(old, next, pose.channels) };
       });
     }
     importedSceneId = imported.id;
     const imageItems = data.project.media.map((m) => {
       const copy = { ...m, id: mediaIds.get(m.id)! };
+      if (m.type === 'comp') {
+        const scene = m.scene && sceneIds.get(m.scene);
+        if (!scene) throw Error('Asset composition media references a missing scene.');
+        copy.scene = scene;
+      }
       if (data.files[m.id]) delete copy.linked;
       return copy;
     });
     let missing = 0;
     for (const item of data.project.media) {
+      if (item.type === 'comp') continue;
       const packed = data.files[item.id];
       if (!packed) {
         missing++;
@@ -364,7 +467,7 @@ export async function importAssetFile(file: File): Promise<boolean> {
       throw Error('The project changed while importing. Please try again.');
     let stagedIndex = 0;
     for (const item of data.project.media) {
-      if (!data.files[item.id]) continue;
+      if (item.type === 'comp' || !data.files[item.id]) continue;
       const temp = staged[stagedIndex++],
         id = mediaIds.get(item.id)!;
       if (sources[temp]) sources[id] = sources[temp];
@@ -382,8 +485,12 @@ export async function importAssetFile(file: File): Promise<boolean> {
       h: imported.h,
     };
     mutate(() => {
-      workingProject().scenes[imported.id] = imported;
+      Object.assign(workingProject().scenes, importedScenes);
       workingProject().media.push(...imageItems, mediaItem);
+      if (importedTypes.length) {
+        workingProject().nodeTypes ??= [];
+        workingProject().nodeTypes!.push(...importedTypes);
+      }
       if (importedMaterials.length) {
         workingProject().materials ??= [];
         workingProject().materials!.push(...importedMaterials);
