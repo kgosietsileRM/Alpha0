@@ -355,6 +355,44 @@ export function newGroup() {
   });
   return id;
 }
+/** Add a shared effect return without modifying the built-in Room or Echo channels. */
+export function newReturn() {
+  let id = '';
+  mutate(() => {
+    const sc = scene();
+    id = uid();
+    (sc.mix ??= []).push({
+      id,
+      kind: 'return',
+      name:
+        'Return ' +
+        (1 + sc.mix.filter((t) => t.kind === 'return' && t.id !== 'room' && t.id !== 'echo').length),
+      level: 0,
+      pan: 0,
+    });
+  });
+  return id;
+}
+/** Remove a user-created channel and clear references to it in the same edit. */
+export function removeMixerChannel(sc: Scene, id: string) {
+  const channel = sc.mix?.find((row) => row.id === id);
+  if (
+    !channel ||
+    id === 'master' ||
+    id === 'room' ||
+    id === 'echo' ||
+    (channel.kind === 'bus' && ['dialogue', 'music', 'sfx'].includes(id)) ||
+    ((channel.kind === 'audio' || channel.kind === 'video') && ordered(sc, id).length)
+  )
+    return false;
+  sc.mix = sc.mix!.filter((row) => row.id !== id);
+  for (const row of sc.mix) {
+    if (row.route === id) delete row.route;
+    if (row.duck?.source === id) delete row.duck;
+    if (row.sends) delete row.sends[id];
+  }
+  return true;
+}
 export function clipHere() {
   const l = cur();
   return isClip(l) ? l : undefined;

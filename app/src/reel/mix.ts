@@ -212,6 +212,8 @@ export function consoleRows(sc: Scene) {
     }
     rows.push(row);
   }
+  for (const row of sc.mix ?? [])
+    if (row.kind === 'return' && !rows.some((existing) => existing.id === row.id)) rows.push(row);
   rows.push(known.get('master') ?? strip('master', 'master', 'Master'));
   return rows;
 }

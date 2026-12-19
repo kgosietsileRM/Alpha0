@@ -420,12 +420,6 @@ function remapLayer(layer: Layer, maps: RemapMaps) {
     const mapped = maps.layers.get(motion.layer);
     if (mapped) motion.layer = mapped;
   }
-  for (const fx of layer.fx ?? []) {
-    if (!fx.light) continue;
-    const mapped = maps.layers.get(fx.light);
-    if (mapped) fx.light = mapped;
-    else delete fx.light;
-  }
   for (const k of ['target', 'ikTarget', 'pole', 'focusTarget'] as const) {
     const ref = layer.space?.[k];
     if (!ref) continue;
