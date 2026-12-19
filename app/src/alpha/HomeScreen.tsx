@@ -105,7 +105,11 @@ function RecentCard({
       >
         <span className={s.thumb} aria-hidden="true">
           <span className={s.thumbCanvas} style={thumbBox(item)}>
-            <span className={s.thumbInitial}>{initial}</span>
+            {item.thumbnail ? (
+              <img className={s.thumbImage} src={item.thumbnail} alt="" />
+            ) : (
+              <span className={s.thumbInitial}>{initial}</span>
+            )}
             <span className={s.thumbPlay}>
               <Icon name="Play" size={11} />
             </span>

@@ -448,6 +448,9 @@ export const settingsKey = 'kinetic.settings.2';
 export function normalize(input: unknown) {
   const v = { ...factory };
   if (!input || typeof input !== 'object') return v;
+  // Migrate the equivalent preference used by earlier versions.
+  if (!(input as Settings).assetImport && (input as Settings).importAsset === 'Import and place in scene')
+    v.assetImport = 'Place in scene';
   for (const f of fields) {
     const a = (input as Settings)[f.id];
     if (typeof a !== typeof f.init || (f.options && !f.options.includes(a))) continue;

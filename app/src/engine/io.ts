@@ -36,7 +36,7 @@ import { layerFromMedia } from '@/commands/edit';
 import { confirmDialog, confirmAction } from '@/components/Fields';
 import { getAudio } from '@/engine/audio';
 import { decodeStudioPCM, importedWaveSource } from '@/engine/nativeAudio';
-import { fileData, invalidate, loadImg, paintPreview, sources } from '@/engine/compositor';
+import { fileData, invalidate, loadImg, paintPreview, renderScene, sources } from '@/engine/compositor';
 import { renderTask } from '@/engine/export';
 import { thumbURLs } from '@/engine/thumbnails';
 import { pause } from '@/engine/transport';
@@ -629,6 +629,7 @@ export async function saveProject(saveAs = false): Promise<boolean> {
     void rememberRecentProject(packaged.data, {
       handle: target.kind === 'browser' ? target.handle : undefined,
       dirty: target.kind === 'download',
+      thumbnail: renderProjectThumbnail(),
     });
     if (target.kind !== 'download' && workingProject().uid === projectId && editor().revision === revision)
       useEditor.setState({ dirty: false });
@@ -646,6 +647,31 @@ export async function saveProject(saveAs = false): Promise<boolean> {
   }
 }
 
+const THUMB_MAX = 320;
+/** Render the root scene of the current project to a small JPEG data URL for
+ * recent-project thumbnails. Never blocks the save path: failures fall back to
+ * no thumbnail rather than an error. */
+export function renderProjectThumbnail(): string | undefined {
+  try {
+    const project = workingProject();
+    const sc = project.scenes[project.root];
+    if (!sc) return undefined;
+    const big = document.createElement('canvas');
+    big.width = Math.max(1, Math.round(sc.w));
+    big.height = Math.max(1, Math.round(sc.h));
+    renderScene(big, sc, 0, { output: true });
+    const scale = Math.min(1, THUMB_MAX / big.width, THUMB_MAX / big.height);
+    const thumb = document.createElement('canvas');
+    thumb.width = Math.max(1, Math.round(big.width * scale));
+    thumb.height = Math.max(1, Math.round(big.height * scale));
+    const ctx = thumb.getContext('2d')!;
+    ctx.drawImage(big, 0, 0, thumb.width, thumb.height);
+    return thumb.toDataURL('image/jpeg', 0.72);
+  } catch {
+    return undefined;
+  }
+}
+
 function recentAssociation() {
   return {
     handle:
@@ -653,6 +679,7 @@ function recentAssociation() {
         ? projectFile.target.handle
         : undefined,
     dirty: editor().dirty,
+    thumbnail: renderProjectThumbnail(),
   };
 }
 
