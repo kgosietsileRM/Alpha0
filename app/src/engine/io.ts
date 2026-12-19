@@ -91,6 +91,13 @@ export function bundle(): ProjectFile {
   };
 }
 
+/** A source can retain raw bytes even when the current runtime cannot decode it. */
+function unreadableMedia(item: MediaItem): boolean {
+  if (item.builtin || item.scene) return false;
+  if (item.type === 'model') return !assets.has(item.id);
+  return ['image', 'audio', 'video'].includes(item.type) && !sources[item.id];
+}
+
 /** Snapshot linked sources while they are still accessible. Missing sources remain explicit. */
 export async function packageProject(): Promise<{ data: ProjectFile; missing: string[] }> {
   const data = structuredClone(bundle());
@@ -108,7 +115,7 @@ export async function packageProject(): Promise<{ data: ProjectFile; missing: st
         /* reported below */
       }
     }
-    if (!data.files[m.id]) missing.push(m.name);
+    if (!data.files[m.id] || unreadableMedia(m)) missing.push(m.name);
   }
   return { data, missing };
 }
@@ -119,7 +126,7 @@ export async function projectArchiveBlob(): Promise<{ blob: Blob; data: ProjectF
     missing.length &&
     !(await confirmAction(
       'Missing project media',
-      `The archive will not contain ${missing.length} missing source(s): ${missing.slice(0, 5).join(', ')}. Save an incomplete archive?`,
+      `${missing.length} source(s) are missing or unreadable: ${missing.slice(0, 5).join(', ')}. Save an incomplete archive?`,
       'Save incomplete'
     ))
   )
@@ -141,23 +148,22 @@ export async function exportLibraryAsset(id: string): Promise<void> {
   const item = workingProject().media.find((m) => m.id === id);
   const source = item?.scene && workingProject().scenes[item.scene];
   if (!item || !source) return void say('Only composition assets can be exported as .aa0.', 'Info');
-  if (
-    source.character ||
-    source.mix ||
-    source.desk ||
-    source.views ||
-    source.space ||
-    Object.keys(source.notes).length
-  )
+  if (source.mix || source.desk || source.views || source.space || Object.keys(source.notes).length)
     return void say('This asset contains scene features that are not supported for export yet.', 'Info');
   await exportAssetLayers(
     source.id,
     source.layers.map((layer) => layer.id),
-    item.name
+    item.name,
+    true
   );
 }
 
-async function exportAssetLayers(sceneId: string, selected: string[], assetName: string): Promise<void> {
+async function exportAssetLayers(
+  sceneId: string,
+  selected: string[],
+  assetName: string,
+  preserveCharacter = false
+): Promise<void> {
   if (editor().pending) return void say('Finish the current edit before exporting.', 'Info');
   const revision = editor().revision,
     projectId = workingProject().uid;
@@ -172,7 +178,7 @@ async function exportAssetLayers(sceneId: string, selected: string[], assetName:
     }
     const { simpleAssetDocument } = await import('./simpleAsset');
     const { encodeAssetArchive } = await import('./assetArchive');
-    const doc = simpleAssetDocument(bundle(), sceneId, selected);
+    const doc = simpleAssetDocument(bundle(), sceneId, selected, { preserveCharacter });
     const missing: string[] = [];
     for (const item of doc.project.media) {
       if (item.linked && local.has(item.id)) {
@@ -188,13 +194,13 @@ async function exportAssetLayers(sceneId: string, selected: string[], assetName:
           /* warn below */
         }
       }
-      if (!doc.files[item.id]) missing.push(item.name);
+      if (!doc.files[item.id] || unreadableMedia(item)) missing.push(item.name);
     }
     if (
       missing.length &&
       !(await confirmAction(
         'Missing asset media',
-        `The asset will not include ${missing.length} missing source(s): ${missing.slice(0, 5).join(', ')}. Export it anyway?`,
+        `${missing.length} source(s) are missing or unreadable: ${missing.slice(0, 5).join(', ')}. Export an incomplete asset?`,
         'Export incomplete'
       ))
     )
@@ -231,9 +237,24 @@ export async function importAssetFile(file: File): Promise<boolean> {
     }
   };
   try {
+    if (file.size > 128 * 1024 * 1024) throw Error('Asset archive exceeds the 128 MiB limit');
     const { decodeAssetArchive } = await import('./assetArchive');
-    const { simpleAssetScene } = await import('./simpleAsset');
-    const data = decodeAssetArchive(new Uint8Array(await file.arrayBuffer()));
+    const { simpleAssetScene, simpleAssetMaterials } = await import('./simpleAsset');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let data: ReturnType<typeof decodeAssetArchive>;
+    try {
+      data = decodeAssetArchive(bytes);
+    } catch (error) {
+      // Earlier builds wrote a distinct scene-based archive. Only migrate its
+      // supported subset; preserve explicit errors for incompatible content.
+      const { decodeLegacyAsset } = await import('./legacyAsset');
+      try {
+        data = decodeLegacyAsset(bytes);
+      } catch (legacyError) {
+        if (legacyError instanceof Error && legacyError.message.includes('not supported')) throw legacyError;
+        throw error;
+      }
+    }
     validateDoc(data.project);
     if (
       workingProject().uid !== projectId ||
@@ -245,8 +266,28 @@ export async function importAssetFile(file: File): Promise<boolean> {
     const project = workingProject();
     const taken = new Set([
       ...Object.keys(project.scenes),
+      ...Object.keys(sources),
+      ...Object.keys(fileData),
+      ...local.keys(),
+      ...assets.keys(),
       ...project.media.map((m) => m.id),
-      ...Object.values(project.scenes).flatMap((s) => s.layers.map((l) => l.id)),
+      ...(project.materials ?? []).map((m) => m.id),
+      ...(project.nodeTypes ?? []).map((node) => node.id),
+      ...Object.values(project.scenes).flatMap((s) =>
+        s.layers.flatMap((l) => [
+          l.id,
+          ...(l.skeleton?.bones ?? []).map((bone) => bone.id),
+          ...(l.skeleton?.magnets ?? []).map((magnet) => magnet.id),
+          ...(l.skeleton?.poses ?? []).map((pose) => pose.id),
+          ...(l.skeleton?.symbols ?? []).map((symbol) => symbol.id),
+          ...(l.skeleton?.surfaces ?? []).map((surface) => surface.id),
+          ...(l.skeleton?.views ?? []).map((view) => view.id),
+          ...(l.nodeGraph?.nodes ?? []).map((node) => node.id),
+          ...(l.nodeGraph?.frames ?? []).map((frame) => frame.id),
+          ...(l.nodeGraph?.guides ?? []).map((guide) => guide.id),
+          ...(l.nodeGraph?.notes ?? []).map((note) => note.id),
+        ])
+      ),
     ]);
     const fresh = () => {
       let id;
@@ -258,11 +299,40 @@ export async function importAssetFile(file: File): Promise<boolean> {
     };
     const mediaIds = new Map<string, string>();
     for (const item of data.project.media) {
-      if (item.type !== 'image' || item.scene || item.builtin || item.proxy || mediaIds.has(item.id))
+      if (
+        !['image', 'audio', 'video'].includes(item.type) ||
+        item.scene ||
+        item.builtin ||
+        item.proxy ||
+        mediaIds.has(item.id)
+      )
         throw Error('This asset contains unsupported or duplicate media.');
       mediaIds.set(item.id, fresh());
     }
-    const imported = simpleAssetScene(data, fresh, mediaIds);
+    const materialIds = new Map<string, string>();
+    for (const material of data.project.materials ?? []) {
+      if (materialIds.has(material.id)) throw Error('This asset contains duplicate materials.');
+      materialIds.set(material.id, fresh());
+    }
+    const imported = simpleAssetScene(data, fresh, mediaIds, materialIds);
+    const sourceLayers = data.project.scenes[data.alpha0Asset.scene].layers.filter((layer) =>
+      data.alpha0Asset.included.includes(layer.id)
+    );
+    const layerIds = new Map(sourceLayers.map((layer, index) => [layer.id, imported.layers[index].id]));
+    const importedMaterials = simpleAssetMaterials(data, materialIds, mediaIds, layerIds);
+    const importedPoses: typeof project.poses = {};
+    const poseNames = new Set(Object.keys(project.poses));
+    for (const [name, entries] of Object.entries(data.project.poses ?? {})) {
+      let dest = name,
+        suffix = 2;
+      while (poseNames.has(dest)) dest = `${name} (imported ${suffix++})`;
+      poseNames.add(dest);
+      importedPoses[dest] = entries.map((pose) => {
+        const id = layerIds.get(pose.id);
+        if (!id) throw Error('Asset pose refers to a missing layer.');
+        return { ...structuredClone(pose), id };
+      });
+    }
     importedSceneId = imported.id;
     const imageItems = data.project.media.map((m) => {
       const copy = { ...m, id: mediaIds.get(m.id)! };
@@ -279,7 +349,7 @@ export async function importAssetFile(file: File): Promise<boolean> {
       const temp = fresh();
       staged.push(temp);
       try {
-        await decodeMedia(temp, 'image', packed);
+        await decodeMedia(temp, item.type, packed, undefined, false, mediaIds.get(item.id)!);
       } catch {
         fileData[temp] = packed;
         missing++;
@@ -314,13 +384,18 @@ export async function importAssetFile(file: File): Promise<boolean> {
     mutate(() => {
       workingProject().scenes[imported.id] = imported;
       workingProject().media.push(...imageItems, mediaItem);
+      if (importedMaterials.length) {
+        workingProject().materials ??= [];
+        workingProject().materials!.push(...importedMaterials);
+      }
+      Object.assign(workingProject().poses, importedPoses);
       if (settings().assetImport === 'Place in scene') layerFromMedia(mediaItem, readUI().frame);
     }, 'Imported ' + mediaItem.name);
     if (!workingProject().scenes[imported.id]) {
       cleanup(installed);
       return false;
     }
-    if (missing) say(`Imported asset with ${missing} offline image(s). Use Relink.`, 'CircleAlert');
+    if (missing) say(`Imported asset with ${missing} offline media source(s). Use Relink.`, 'CircleAlert');
     return true;
   } catch (error) {
     cleanup(staged);
@@ -925,9 +1000,10 @@ async function openProjectData(bytes: Uint8Array, name: string, target?: Destina
 export async function openFile(f?: File): Promise<boolean> {
   if (!f) return false;
   try {
+    if (f.size > 128 * 1024 * 1024) throw Error('Project exceeds the 128 MiB limit');
     return await openProjectData(new Uint8Array(await f.arrayBuffer()), f.name);
   } catch {
-    say('Could not read project file', 'CircleAlert');
+    say('Could not read project file or file exceeds the 128 MiB limit', 'CircleAlert');
     return false;
   }
 }
