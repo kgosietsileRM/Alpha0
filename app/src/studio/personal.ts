@@ -69,7 +69,7 @@ export const tools: Record<string, readonly [string, string, string, string?, st
   guide: ['Quick guide', 'BookOpen', 'guide'],
 };
 export const views = ['timeline', 'comp', 'dope', 'graph', 'sheet', 'nodes', 'edit'];
-export const roomList = ['Cut', 'Effects', 'Mixer', 'Sounds', 'Record', 'Sync'];
+export const roomList = ['Cut', 'Effects', 'Mixer', 'Record', 'Sync'];
 export const menuNames = ['Main', 'File', 'Edit', 'Layer', 'Animation', 'View', 'Help', 'Project'];
 export const defaultQuick = ['new', 'open', 'save', 'import', 'draw', 'ink', 'shape', 'text', 'node'];
 const defaultShelf = ['select', 'pan', 'ink', 'shape', 'text', 'maps', 'studio', 'key', 'play', 'marker'];

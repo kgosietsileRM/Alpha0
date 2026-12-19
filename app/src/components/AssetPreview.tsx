@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon, tip } from '@/components/controls';
+import FloatWindow from '@/components/FloatWindow';
 import { fileData, sources } from '@/engine/compositor';
 import {
   downsamplePeaks,
@@ -337,14 +338,22 @@ function Waveform({
   onSeek?: (ratio: number) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [w, setW] = useState(312);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ro = new ResizeObserver(() => setW(canvas.clientWidth || 312));
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  }, []);
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = 312 * dpr;
+    canvas.width = Math.max(1, Math.round(w * dpr));
     canvas.height = 84 * dpr;
     drawPeaks(canvas, bars, progress);
-  }, [bars, progress]);
+  }, [bars, progress, w]);
   const seek = (event: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     onSeek?.((event.clientX - rect.left) / rect.width);
@@ -497,17 +506,6 @@ export default function AssetPreview() {
   const target = useAssetPreview((s) => s.target);
   const close = useAssetPreview((s) => s.close);
   const shown = usePreviewData(target);
-  const windowRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ dx: number; dy: number } | null>(null);
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
-    };
-    addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
-  }, [close]);
 
   if (!target) return null;
   const isLoading = shown === 'loading';
@@ -523,51 +521,17 @@ export default function AssetPreview() {
         ? useEditor.getState().project.media.find((m) => m.scene === target.id)?.id
         : undefined;
 
-  const onHeaderPointerDown = (event: React.PointerEvent<HTMLElement>) => {
-    if ((event.target as HTMLElement).closest('button')) return;
-    const box = windowRef.current?.getBoundingClientRect();
-    if (!box) return;
-    dragRef.current = { dx: event.clientX - box.left, dy: event.clientY - box.top };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const onHeaderPointerMove = (event: React.PointerEvent<HTMLElement>) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    setPos({
-      x: Math.max(0, Math.min(window.innerWidth - 90, event.clientX - drag.dx)),
-      y: Math.max(0, Math.min(window.innerHeight - 60, event.clientY - drag.dy)),
-    });
-  };
-  const onHeaderPointerUp = () => {
-    dragRef.current = null;
-  };
-
-  const style: React.CSSProperties = pos ? { left: pos.x, top: pos.y } : { right: 12, top: 56 };
-
   return (
-    <div
-      ref={windowRef}
-      className={styles.window}
-      style={style}
-      role="dialog"
-      aria-label={`Preview ${title}`}
-      data-asset-preview=""
+    <FloatWindow
+      title={title}
+      sub={sub}
+      icon={icon}
+      onClose={close}
+      width={336}
+      defaultTop={64}
+      ariaLabel={`Preview ${title}`}
+      rootProps={{ 'data-asset-preview': '' }}
     >
-      <div
-        className={styles.head}
-        onPointerDown={onHeaderPointerDown}
-        onPointerMove={onHeaderPointerMove}
-        onPointerUp={onHeaderPointerUp}
-      >
-        <Icon name={icon} size={17} />
-        <div className={styles.titles}>
-          <b>{title}</b>
-          {sub && <small>{sub}</small>}
-        </div>
-        <button type="button" className={styles.hbtn} onClick={close} {...tip('Close preview')}>
-          <Icon name="X" size={15} />
-        </button>
-      </div>
       <div className={styles.body}>
         {isLoading ? (
           <div className={styles.loading}>Preparing preview…</div>
@@ -615,6 +579,6 @@ export default function AssetPreview() {
           </div>
         )}
       </div>
-    </div>
+    </FloatWindow>
   );
 }

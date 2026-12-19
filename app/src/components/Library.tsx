@@ -35,6 +35,7 @@ import { exportType } from '@/nodes/CustomNodes';
 import { drawPeaks, loadAudioPeaks, modelPreview, videoPosterForAsset } from '@/engine/preview';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AssetPreview, { useAssetPreview, type PreviewTarget } from './AssetPreview';
+import { SoundsBrowser, SoundDesignFloat, countSounds } from '@/reel/Sounds';
 import s from './Library.module.css';
 import { Btn, Icon, Spacer, cmd, cx, tip } from './controls';
 
@@ -99,6 +100,12 @@ const assetTabs = [
     info: 'Audio files — Alpha0 defaults plus your asset folders',
   },
   {
+    id: 'sounds',
+    label: 'Sounds',
+    icon: 'ListMusic',
+    info: 'Studio sound effects and project audio — preview, design and place sounds',
+  },
+  {
     id: 'items',
     label: 'Items',
     icon: 'Shapes',
@@ -118,7 +125,7 @@ const assetTabs = [
   },
 ] as const;
 type AssetTabId = (typeof assetTabs)[number]['id'];
-const kindForTab: Record<Exclude<AssetTabId, 'project' | 'items' | 'files'>, AssetKind> = {
+const kindForTab: Record<Exclude<AssetTabId, 'project' | 'items' | 'files' | 'sounds'>, AssetKind> = {
   drawing: 'drawing',
   '3d': '3d',
   audio: 'audio',
@@ -625,26 +632,12 @@ function ExternalAssets({ kind, search }: { kind: AssetKind; search: string }) {
           <Icon name="FolderOpen" size={28} />
           <span>No asset folders yet</span>
           <small className={s.emptyHint}>
-            Add folders in Settings and Alpha0 scans them here, read-only. Files are imported into the project
-            only when you insert them.
+            Use the gear above to add folders in Settings — Alpha0 scans them here, read-only. Files are
+            imported into the project only when you insert them.
           </small>
-          <button type="button" className="button" {...cmd('asset-folders')}>
-            Add asset folders in Settings
-          </button>
         </div>
       );
-    return (
-      <>
-        {defaultsSection}
-        <div className={s.notice}>
-          <Icon name="FolderOpen" size={14} />
-          <span>Add your own folders in Settings to find more files here.</span>
-          <button type="button" className="button" {...cmd('asset-folders')}>
-            Manage
-          </button>
-        </div>
-      </>
-    );
+    return <>{defaultsSection}</>;
   }
   const anyVisible = defaultsVisible || folders.some((f) => (scans[f.id]?.assets ?? []).some(matches));
   const anyStatus = folders.some((f) => scans[f.id] && scans[f.id].status !== 'ready');
@@ -653,11 +646,6 @@ function ExternalAssets({ kind, search }: { kind: AssetKind; search: string }) {
       <div className="empty">
         <Icon name="FolderOpen" size={28} />
         <span>{search ? 'No matching files' : 'No files of this kind in your asset folders'}</span>
-        {!search && (
-          <button type="button" className="button" {...cmd('asset-folders')}>
-            Manage asset folders
-          </button>
-        )}
       </div>
     );
   return (
@@ -883,6 +871,7 @@ function AssetTabs({ tab }: { tab: AssetTabId }) {
   const rawFileCount = useEditor(
     (s) => s.project.media.filter((m) => rawFileTypes.has(m.type) && !m.scene).length
   );
+  const soundCount = useEditor((s) => countSounds(s.project.media));
   const counts: Record<AssetTabId, number> = useMemo(() => {
     // Every scan contributes: registered folders and the built-in defaults.
     const external = Object.values(scans).flatMap((scan) => scan.assets);
@@ -891,11 +880,12 @@ function AssetTabs({ tab }: { tab: AssetTabId }) {
       drawing: external.filter((a) => a.kind === 'drawing').length,
       '3d': external.filter((a) => a.kind === '3d').length,
       audio: external.filter((a) => a.kind === 'audio').length,
+      sounds: soundCount,
       items: itemCount,
       leftover: external.filter((a) => a.kind === 'other').length,
       files: rawFileCount,
     };
-  }, [scans, mediaCount, itemCount, rawFileCount]);
+  }, [scans, mediaCount, itemCount, rawFileCount, soundCount]);
   const scanning = folders.some((f) => scans[f.id]?.status === 'scanning');
   return (
     <>
@@ -944,10 +934,16 @@ function AssetTabs({ tab }: { tab: AssetTabId }) {
   );
 }
 
-export function Library() {
-  const { lib, assetQ, layout, favOnly, assetTab } = useView(
-    ({ lib, assetQ, layout, favOnly, assetTab }) => ({ lib, assetQ, layout, favOnly, assetTab })
-  );
+export function Library({ embedded = false }: { embedded?: boolean }) {
+  const {
+    lib: rawLib,
+    assetQ,
+    layout,
+    favOnly,
+    assetTab,
+  } = useView(({ lib, assetQ, layout, favOnly, assetTab }) => ({ lib, assetQ, layout, favOnly, assetTab }));
+  // Embedded in the Edit media panel: always the asset browser itself.
+  const lib = embedded ? 'assets' : rawLib;
   const objects = lib === 'scene';
   const fx = lib === 'fx',
     grid = layout === 'grid',
@@ -959,10 +955,15 @@ export function Library() {
     void useAssetFolders.getState().init();
   }, []);
   const editing = useEditor((st) => st.ui.mode === 'edit' && timelineVisible(st.ui));
-  if (editing) return <aside id="library" hidden />;
+  if (!embedded && editing) return <aside id="library" hidden />;
   if (lib === 'tools') return <ToolShelf />;
   return (
-    <aside id="library" className={cx(s.library, app.dock)} aria-label="Project library">
+    <aside
+      id={embedded ? undefined : 'library'}
+      className={cx(s.library, app.dock)}
+      style={embedded ? { height: '100%' } : undefined}
+      aria-label="Project library"
+    >
       <div className={cx(s.libraryHead, app.dockHead)} id="library-head">
         {lib === 'assets' ? (
           <AssetTabs tab={tab} />
@@ -982,7 +983,7 @@ export function Library() {
           className={s.shelfPlus}
           size={18}
         />
-        <Btn act="dock-close" icon="PanelLeftClose" value="library" label="Close library" />
+        {!embedded && <Btn act="dock-close" icon="PanelLeftClose" value="library" label="Close library" />}
       </div>
       <div id="search-assets" className={s.searchAssets}>
         <div className="searchbox">
@@ -1032,6 +1033,8 @@ export function Library() {
             <ProjectAssets search={search} grid={grid} />
           ) : tab === 'items' ? (
             <ProjectItems search={search} />
+          ) : tab === 'sounds' ? (
+            <SoundsBrowser query={assetQ} />
           ) : tab === 'files' ? (
             <ProjectFiles search={search} />
           ) : (
@@ -1041,6 +1044,7 @@ export function Library() {
       )}
       <Scrollbar panel="asset" />
       <AssetPreview />
+      <SoundDesignFloat />
     </aside>
   );
 }

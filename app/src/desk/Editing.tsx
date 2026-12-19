@@ -14,7 +14,7 @@ import { L, setValue } from '@/state/access';
 import { closePop, pop } from '@/app/overlays';
 import { Action, Heading, Param, Line, Hint } from '@/reel/Common';
 import { pair, laneId, team, isClip, during } from '@/reel/timing';
-import { desk, pickClip, useDesk, showEdit } from '@/reel/desk';
+import { desk, pickClip, useDesk, showEdit, showSounds } from '@/reel/desk';
 import { placeVideo } from '@/reel/Place';
 import { patchClip, unlink, keepOverlap, squeeze, setReference } from '@/reel/ops';
 import { pref, useLayout } from './prefs';
@@ -276,7 +276,7 @@ export function Sequence({ l, sc }: { l?: Layer; sc: Scene }) {
           <Action label="Add video clip" icon="Film" onClick={() => placeVideo()}>
             Video
           </Action>
-          <Action label="Open sounds" icon="AudioLines" onClick={() => showEdit('Sounds')}>
+          <Action label="Open sounds" icon="AudioLines" onClick={() => showSounds()}>
             Sounds
           </Action>
         </Line>

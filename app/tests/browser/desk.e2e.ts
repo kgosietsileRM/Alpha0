@@ -46,7 +46,7 @@ test('Desk: resize, float, tab and recall named layouts without touching project
   const old = await width();
   await drag(p, p.locator('[data-resize-panel=media]'), 46, 38);
   expect(await width()).toBeGreaterThan(old + 32);
-  await ui(p, 'Maximize Media pool').click();
+  await ui(p, 'Maximize Assets').click();
   await expect(pane(p, 'timeline')).toBeHidden();
   await p.keyboard.press('Escape');
   await expect(pane(p, 'timeline')).toBeVisible();
@@ -250,7 +250,8 @@ test('Desk: mixer patch points, a relative pan gesture and compact strips agree 
 test('Desk: audition favorites, set a punch window without arming the mic, and edit sync cues', async ({
   page: p,
 }) => {
-  await room(p, 'Sounds');
+  await room(p);
+  await p.locator('[data-asset-tab="sounds"]').click();
   await ui(p, 'Pin Low tide').click();
   await ui(p, 'Favorites sounds').click();
   await expect(p.locator('#reel [draggable=true]')).toHaveCount(1);
@@ -286,7 +287,6 @@ test('Desk: on a narrow screen each room keeps the viewer and every relevant pan
     Cut: ['clip', 'layers', 'media', 'timeline'],
     Effects: ['catalog', 'media', 'rack'],
     Mixer: ['meters', 'strip', 'mixer'],
-    Sounds: ['shelves', 'media', 'design', 'sounds'],
     Record: ['input', 'takes', 'recording'],
     Sync: ['detect', 'response', 'cues'],
   })) {

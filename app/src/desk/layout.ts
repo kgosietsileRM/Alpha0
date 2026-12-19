@@ -3,7 +3,7 @@ import { clamp } from '@/model/math';
 
 /** Layouts are per artist, never part of the project or its undo log. */
 export const panels = {
-  media: ['Media pool', 'FolderOpen'],
+  media: ['Assets', 'FolderOpen'],
   layers: ['Layers', 'Layers3'],
   clip: ['Inspector', 'SlidersHorizontal'],
   timeline: ['Timeline', 'Clapperboard'],
@@ -45,7 +45,6 @@ export const profiles: Record<Room, Profile> = {
   Cut: { left: ['media', 'layers'], right: ['clip'], lower: ['timeline'], split: 0.439 },
   Effects: { left: ['catalog', 'media'], right: ['parameters'], lower: ['rack'], split: 0.367, wide: 336 },
   Mixer: { left: ['meters'], right: ['strip'], lower: ['mixer'], split: 0.583, wide: 315 },
-  Sounds: { left: ['shelves', 'media'], right: ['design'], lower: ['sounds'], split: 0.487 },
   Record: { left: ['input'], right: ['takes'], lower: ['recording'], split: 0.407 },
   Sync: { left: ['detect'], right: ['response'], lower: ['cues'], split: 0.41, wide: 345 },
 };

@@ -219,7 +219,7 @@ function Layouts({ close }: { close: () => void }) {
             label={'Load layout ' + p.label}
             onClick={() => {
               loadLayout(p);
-              desk({ tab: p.tab });
+              desk({ tab: Object.hasOwn(rooms, p.tab) ? p.tab : 'Cut' });
               restore();
               close();
             }}

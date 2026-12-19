@@ -14,7 +14,7 @@ import { sources } from '@/engine/compositor';
 import { go } from '@/engine/transport';
 import { VoiceSession, selectTake, type Readout } from './voice';
 import { audition, stopAudition } from './synth';
-import { showEdit } from './desk';
+import { showEdit, showSounds } from './desk';
 import { Peaks } from './Sounds';
 import { Action, Field, Heading, Hint, Line, List, Name, Blank } from './Common';
 import s from './Desk.module.css';
@@ -438,7 +438,7 @@ export function RecordRoom() {
                 {msg ? (
                   <div className={v.error} role="alert">
                     {msg}{' '}
-                    <button type="button" onClick={() => showEdit('Sounds')}>
+                    <button type="button" onClick={() => showSounds()}>
                       Import audio instead
                     </button>
                   </div>

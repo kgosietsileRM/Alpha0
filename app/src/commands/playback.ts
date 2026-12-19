@@ -1,5 +1,5 @@
 import { maximized } from '@/timeline/maximized';
-import { desk, useDesk, showEdit, rooms, type Room } from '@/reel/desk';
+import { desk, useDesk, showEdit, showSounds, rooms, type Room } from '@/reel/desk';
 import { isArt } from '@/art/catalog';
 import { memory } from '@/art/memory';
 import { leaveRig } from '@/flat/rigActions';
@@ -32,6 +32,7 @@ register({
     );
   },
   'reel-room': (v) => {
+    if (v === 'Sounds') return showSounds();
     if (Object.hasOwn(rooms, v)) showEdit(v as Room);
   },
   tool: (v) => {
