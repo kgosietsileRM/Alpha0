@@ -696,8 +696,12 @@ function AssetTabs({ tab }: { tab: AssetTabId }) {
           onClick={() => patchUI({ assetTab: t.id })}
         >
           <Icon name={t.icon} size={13} />
-          {t.label}
-          <small>{counts[t.id]}</small>
+          {tab === t.id && (
+            <>
+              {t.label}
+              <small>{counts[t.id]}</small>
+            </>
+          )}
         </button>
       ))}
       <Spacer />

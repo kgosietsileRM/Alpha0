@@ -301,6 +301,10 @@
   background: #ffffff08;
   color: #fff;
 }
+.asset-tab:not(.picked) {
+  padding-left: 6px;
+  padding-right: 6px;
+}
 .asset-tab.picked {
   background: #35363d;
   color: #fff;
