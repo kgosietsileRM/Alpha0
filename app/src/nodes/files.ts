@@ -27,8 +27,8 @@ import type { GraphNode, NodeGraph } from './types';
 export async function saveNodes(group: GraphLayer) {
   try {
     const target = await chooseDestination(
-      safeName(group.name) + '.nodes.json',
-      'json',
+      safeName(group.name) + '.and',
+      'and',
       'application/json',
       'Node graph'
     );
@@ -57,7 +57,7 @@ export function parseNodes(text: string, group: GraphLayer, definitions: NodeTyp
     definitions?: NodeType[];
     bindings?: { id: string; name: string; type: string }[];
   };
-  if (data?.kineticNodes !== 1) throw Error('Select a .nodes.json file');
+  if (data?.kineticNodes !== 1) throw Error('Select an .and node graph file');
   const { list: defs } = cloneTypes(data.definitions ?? [], [data.graph]);
   definitions.push(...defs);
   upgradePaint(data.graph);

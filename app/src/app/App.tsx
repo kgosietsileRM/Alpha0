@@ -136,7 +136,7 @@ export function App() {
         type="file"
         multiple
         id="mediaInput"
-        accept="audio/*,video/*,image/*,.json,.kinetic,.glb,.gltf,.bin,.fbx,.obj,.mtl,.tga"
+        accept="audio/*,video/*,image/*,.aa0,.json,.kinetic,.glb,.gltf,.bin,.fbx,.obj,.mtl,.tga"
         hidden
         onChange={(e) => {
           if (e.currentTarget.files?.length) void importFiles(Array.from(e.currentTarget.files));

@@ -8,7 +8,7 @@ const native = vi.hoisted(() => ({
 }));
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => native.enabled }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: native.save, open: native.open }));
-vi.mock('@tauri-apps/plugin-fs', () => ({ writeFile: native.write, readTextFile: native.read }));
+vi.mock('@tauri-apps/plugin-fs', () => ({ writeFile: native.write, readFile: native.read }));
 import {
   chooseDestination,
   chooseProjectToOpen,
@@ -91,10 +91,10 @@ describe('choosing and writing output files', () => {
   it('retains the selected desktop project path for overwriting', async () => {
     native.enabled = true;
     native.open.mockResolvedValue('/projects/scene.a0');
-    native.read.mockResolvedValue('{"project":{}}');
+    native.read.mockResolvedValue(new TextEncoder().encode('{"project":{}}'));
     expect(await chooseProjectToOpen()).toEqual({
       name: 'scene.a0',
-      text: '{"project":{}}',
+      data: new TextEncoder().encode('{"project":{}}'),
       target: { kind: 'desktop', path: '/projects/scene.a0' },
     });
     expect(native.read).toHaveBeenCalledWith('/projects/scene.a0');
@@ -103,13 +103,16 @@ describe('choosing and writing output files', () => {
     expect(await chooseProjectToOpen()).toBe('fallback');
     const handle = {
       name: 'edit.a0',
-      getFile: async () => ({ name: 'edit.a0', text: async () => '{"ok":true}' }),
+      getFile: async () => ({
+        name: 'edit.a0',
+        arrayBuffer: async () => new TextEncoder().encode('{"ok":true}').buffer,
+      }),
       createWritable: vi.fn(),
     };
     vi.stubGlobal('window', { showOpenFilePicker: vi.fn().mockResolvedValue([handle]) });
     expect(await chooseProjectToOpen()).toEqual({
       name: 'edit.a0',
-      text: '{"ok":true}',
+      data: new TextEncoder().encode('{"ok":true}'),
       target: { kind: 'browser', handle },
     });
   });

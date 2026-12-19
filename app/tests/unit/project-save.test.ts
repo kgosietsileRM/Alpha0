@@ -25,17 +25,40 @@ vi.mock('@/app/workspace', async (importOriginal) => ({
 vi.mock('@/engine/compositor', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/engine/compositor')>()),
   invalidate: vi.fn(),
+  paintPreview: vi.fn(),
+  monitorEdit: vi.fn(),
   loadImg: mocks.loadImg,
+}));
+vi.mock('@/engine/cache', async (original) => ({
+  ...(await original<typeof import('@/engine/cache')>()),
+  invalidateChanges: vi.fn(),
+}));
+vi.mock('@/state/history', async (original) => ({
+  ...(await original<typeof import('@/state/history')>()),
+  mutate: (action: () => void) => {
+    const state = useEditor.getState();
+    state.beginEdit();
+    action();
+    state.commitEdit();
+  },
 }));
 vi.mock('@/state/recentProjects', () => ({
   rememberRecentProject: mocks.recent,
   rememberExistingProject: vi.fn(),
   getRecentSnapshot: mocks.snapshot,
 }));
-import { saveProject, openProject, openStoredRecent, bundle } from '@/engine/io';
-import { useEditor } from '@/state/editor';
-import { newProject } from '@/model/factory';
+import {
+  saveProject,
+  openProject,
+  openStoredRecent,
+  bundle,
+  exportSelectedAsset,
+  importAssetFile,
+} from '@/engine/io';
+import { useEditor, patchUI } from '@/state/editor';
+import { newProject, makeLayer } from '@/model/factory';
 import { sources, fileData } from '@/engine/compositor';
+import { useConfig } from '@/studio/settings';
 
 describe('project save lifecycle', () => {
   beforeEach(() => {
@@ -65,7 +88,7 @@ describe('project save lifecycle', () => {
     );
     mocks.open.mockResolvedValue({
       name: 'project.a0',
-      text: JSON.stringify(data),
+      data: new TextEncoder().encode(JSON.stringify(data)),
       target: { kind: 'desktop', path: '/project.a0' },
     });
     const job = openProject();
@@ -78,6 +101,55 @@ describe('project save lifecycle', () => {
     expect(fileData.shared_image).toBe('old bytes');
     delete sources.shared_image;
     delete fileData.shared_image;
+  });
+  it('saves a ZIP project that can be opened again with its file association', async () => {
+    mocks.choose.mockResolvedValue({ kind: 'desktop', path: '/zip.a0' });
+    mocks.write.mockResolvedValue(undefined);
+    expect(await saveProject()).toBe(true);
+    const blob = mocks.write.mock.calls[0][1] as Blob;
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    expect([...bytes.slice(0, 4)]).toEqual([80, 75, 3, 4]);
+    mocks.open.mockResolvedValue({
+      name: 'zip.a0',
+      data: bytes,
+      target: { kind: 'desktop', path: '/zip.a0' },
+    });
+    expect(await openProject()).toBe(true);
+    mocks.choose.mockClear();
+    await saveProject();
+    expect(mocks.choose).not.toHaveBeenCalled();
+    expect(mocks.write).toHaveBeenLastCalledWith({ kind: 'desktop', path: '/zip.a0' }, expect.any(Blob));
+  });
+  it('exports and imports a self-contained selected asset into the library', async () => {
+    const source = newProject();
+    const shape = makeLayer('shape', 'Portable shape', '', source.scenes.main);
+    source.scenes.main.layers.push(shape);
+    useEditor.getState().replace(source);
+    patchUI({ sel: [shape.id], autosave: false });
+    mocks.choose.mockResolvedValue({ kind: 'desktop', path: '/shape.aa0' });
+    mocks.write.mockResolvedValue(undefined);
+    await exportSelectedAsset();
+    expect(mocks.choose).toHaveBeenCalledWith('Portable-shape.aa0', 'aa0', 'application/zip', 'Alpha0 asset');
+    const blob = mocks.write.mock.calls[0][1] as Blob;
+    useEditor.getState().replace(newProject());
+    patchUI({ autosave: false });
+    const file = { name: 'shape.aa0', arrayBuffer: () => blob.arrayBuffer() } as File;
+    const imported = await importAssetFile(file);
+    expect(imported, JSON.stringify(mocks.say.mock.calls)).toBe(true);
+    const project = useEditor.getState().project;
+    const item = project.media.find((m) => m.name === 'shape');
+    expect(item?.scene).toBeTruthy();
+    expect(project.scenes[item!.scene!].layers[0].name).toBe('Portable shape');
+    expect(project.scenes.main.layers).toHaveLength(0);
+    useConfig.setState((state) => ({ values: { ...state.values, assetImport: 'Place in scene' } }));
+    try {
+      expect(await importAssetFile(file)).toBe(true);
+      const placed = useEditor.getState().project.scenes.main.layers;
+      expect(placed).toHaveLength(1);
+      expect(placed[0].child).toBeTruthy();
+    } finally {
+      useConfig.setState((state) => ({ values: { ...state.values, assetImport: 'Library only' } }));
+    }
   });
   it('does not mark the project saved on cancellation or write failure', async () => {
     mocks.choose
@@ -184,7 +256,7 @@ describe('project save lifecycle', () => {
     const document = JSON.stringify(bundle());
     mocks.open.mockResolvedValueOnce({
       name: 'original.a0',
-      text: document,
+      data: new TextEncoder().encode(document),
       target: { kind: 'desktop', path: '/original.a0' },
     });
     mocks.write.mockResolvedValue(undefined);
@@ -194,7 +266,7 @@ describe('project save lifecycle', () => {
     expect(mocks.write).toHaveBeenLastCalledWith({ kind: 'desktop', path: '/original.a0' }, expect.any(Blob));
     mocks.open.mockResolvedValueOnce({
       name: 'template.a0t',
-      text: document,
+      data: new TextEncoder().encode(document),
       target: { kind: 'desktop', path: '/template.a0t' },
     });
     expect(await openProject()).toBe(true);

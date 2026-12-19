@@ -50,6 +50,12 @@ export const sections: { name: string; icon: string; info: string; fields: Field
       num('newRate', 'Frame rate · fps', 24, 1, 240, 0.01),
       num('newFrames', 'Duration · frames', 144, 1, 36000),
       pick('units', 'Ruler units', ['time', 'frames', 'seconds']),
+      pick(
+        'assetImport',
+        'When importing an Alpha0 asset',
+        ['Library only', 'Place in scene'],
+        'Choose whether imported assets are placed immediately.'
+      ),
     ],
   },
   {

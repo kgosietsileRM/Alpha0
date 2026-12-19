@@ -43,6 +43,7 @@ import { exportDialog } from '@/engine/export';
 import { buildPreview, footageSettings } from '@/engine/footage';
 import {
   bundle,
+  exportSelectedAsset,
   rememberDemoProject,
   safeName,
   recovery,
@@ -122,6 +123,7 @@ register({
     ),
   save: () => saveProject(),
   'save-as': () => saveProject(true),
+  'export-asset': () => void exportSelectedAsset(),
   'save-template': async () => {
     try {
       const projectId = workingProject().uid,

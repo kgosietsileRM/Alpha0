@@ -744,7 +744,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
         );
       else load();
     } catch {
-      say('Choose a valid .nodes.json file', 'CircleAlert');
+      say('Choose a valid .and node graph file', 'CircleAlert');
     }
   }
   function setLens(mode: GraphMode) {
@@ -1968,7 +1968,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
           aria-label="Load graph file"
           ref={file}
           hidden
-          accept=".json"
+          accept=".and,.json"
           onChange={(e) => {
             const f = e.currentTarget.files?.[0];
             e.currentTarget.value = '';

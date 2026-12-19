@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { readTextFile, writeFile } from '@tauri-apps/plugin-fs';
+import { readFile, writeFile } from '@tauri-apps/plugin-fs';
 
 /** A destination is selected before expensive rendering, but written only on success. */
 export type BrowserHandle = {
@@ -83,7 +83,7 @@ export function destinationMessage(target: Destination): string {
 /** Desktop and supported browsers retain the chosen file for subsequent saves.
  * The fallback input cannot expose a writable path, so its first save is Save As. */
 export async function chooseProjectToOpen(): Promise<
-  { name: string; text: string; target: Destination } | null | 'fallback'
+  { name: string; data: Uint8Array; target: Destination } | null | 'fallback'
 > {
   if (isTauri()) {
     const path = await open({
@@ -94,7 +94,7 @@ export async function chooseProjectToOpen(): Promise<
     if (!path) return null;
     return {
       name: path.split(/[\\/]/).pop() || path,
-      text: await readTextFile(path),
+      data: await readFile(path),
       target: { kind: 'desktop', path },
     };
   }
@@ -111,13 +111,17 @@ export async function chooseProjectToOpen(): Promise<
       types: [
         {
           description: 'Alpha0 project',
-          accept: { 'application/json': ['.a0', '.a0t', '.json', '.kinetic'] },
+          accept: { 'application/zip': ['.a0'], 'application/json': ['.a0t', '.json', '.kinetic'] },
         },
       ],
     });
     if (!handle) return null;
     const file = await handle.getFile();
-    return { name: file.name, text: await file.text(), target: { kind: 'browser', handle } };
+    return {
+      name: file.name,
+      data: new Uint8Array(await file.arrayBuffer()),
+      target: { kind: 'browser', handle },
+    };
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') return null;
     throw error;

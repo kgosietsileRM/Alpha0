@@ -13,7 +13,7 @@ import { audibles, audioPlay, getAudio, mixAudio, stopSound, type NodeAudioTap }
 import { renderAudioMix } from '@/engine/nativeMix';
 import { paintPreview, renderScene, sources } from '@/engine/compositor';
 import { renderSamples } from '@/engine/footage';
-import { bundle, canRecord, safeName } from '@/engine/io';
+import { bundle, canRecord, safeName, projectArchiveBlob } from '@/engine/io';
 import {
   chooseDestination,
   writeDestination,
@@ -535,7 +535,7 @@ export function exportFileSpec(v: FormValues, frames: number, currentFrame: numb
     seq: ['zip', 'application/zip', 'PNG sequence'],
     wav: ['wav', 'audio/wav', 'WAV audio'],
     sheet: ['csv', 'text/csv', 'Exposure sheet'],
-    project: ['a0', 'application/json', 'Alpha0 project'],
+    project: ['a0', 'application/zip', 'Alpha0 project'],
     template: ['a0t', 'application/json', 'Alpha0 template'],
     script: ['txt', 'text/plain', 'Writer script'],
   };
@@ -557,12 +557,25 @@ async function renderOutput(v: FormValues, target: Destination) {
     file = safeName(v.name),
     fmt = v.format;
   if (fmt === 'project' || fmt === 'template' || fmt === 'script' || fmt === 'sheet') {
+    const revision = editor().revision,
+      projectId = workingProject().uid;
+    const packaged = fmt === 'project' ? await projectArchiveBlob() : null;
+    if (fmt === 'project' && !packaged) return;
+    if (
+      fmt === 'project' &&
+      (editor().revision !== revision || workingProject().uid !== projectId || editor().pending)
+    ) {
+      say('The project changed while preparing the archive. Please export again.', 'Info');
+      return;
+    }
     const blob =
-      fmt === 'project' || fmt === 'template'
-        ? new Blob([JSON.stringify(bundle())], { type: 'application/json' })
-        : fmt === 'script'
-          ? new Blob([workingProject().story?.script ?? ''], { type: 'text/plain;charset=utf-8' })
-          : new Blob([sheetCSV(sc, a, b)], { type: 'text/csv' });
+      fmt === 'project'
+        ? packaged!.blob
+        : fmt === 'template'
+          ? new Blob([JSON.stringify(bundle())], { type: 'application/json' })
+          : fmt === 'script'
+            ? new Blob([workingProject().story?.script ?? ''], { type: 'text/plain;charset=utf-8' })
+            : new Blob([sheetCSV(sc, a, b)], { type: 'text/csv' });
     if (fmt === 'project' || fmt === 'template') await writeProjectDestination(target, blob);
     else await writeDestination(target, blob);
     say(

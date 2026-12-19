@@ -1,8 +1,10 @@
+import { encodeProjectArchive, decodeProjectArchive } from './projectArchive';
 import { confirmProjectTransition } from './projectGuard';
 import {
   chooseDestination,
   chooseProjectToOpen,
   writeProjectDestination,
+  writeDestination,
   destinationMessage,
   type Destination,
 } from './saveFile';
@@ -31,7 +33,7 @@ import { $ } from '@/app/dom';
 import { say } from '@/app/overlays';
 import { refresh, workLayout } from '@/app/workspace';
 import { layerFromMedia } from '@/commands/edit';
-import { confirmDialog } from '@/components/Fields';
+import { confirmDialog, confirmAction } from '@/components/Fields';
 import { getAudio } from '@/engine/audio';
 import { decodeStudioPCM, importedWaveSource } from '@/engine/nativeAudio';
 import { fileData, invalidate, loadImg, paintPreview, sources } from '@/engine/compositor';
@@ -87,6 +89,226 @@ export function bundle(): ProjectFile {
     scene: readUI().scene,
     frame: readUI().frame,
   };
+}
+
+/** Snapshot linked sources while they are still accessible. Missing sources remain explicit. */
+export async function packageProject(): Promise<{ data: ProjectFile; missing: string[] }> {
+  const data = structuredClone(bundle());
+  const missing: string[] = [];
+  for (const m of data.project.media) {
+    if (m.builtin || m.scene) continue;
+    if (m.linked && local.has(m.id)) {
+      try {
+        const response = await fetch(local.get(m.id)!);
+        if (!response.ok) throw Error('Linked source unavailable');
+        const blob = await response.blob();
+        data.files[m.id] = await asData(new File([blob], m.name, { type: m.linked.mime || blob.type }));
+        delete m.linked;
+      } catch {
+        /* reported below */
+      }
+    }
+    if (!data.files[m.id]) missing.push(m.name);
+  }
+  return { data, missing };
+}
+
+export async function projectArchiveBlob(): Promise<{ blob: Blob; data: ProjectFile } | null> {
+  const { data, missing } = await packageProject();
+  if (
+    missing.length &&
+    !(await confirmAction(
+      'Missing project media',
+      `The archive will not contain ${missing.length} missing source(s): ${missing.slice(0, 5).join(', ')}. Save an incomplete archive?`,
+      'Save incomplete'
+    ))
+  )
+    return null;
+  const bytes = await encodeProjectArchive(data);
+  return { blob: new Blob([bytes], { type: 'application/zip' }), data };
+}
+
+/** Export the supported self-contained layer subset; unsupported data is never discarded. */
+export async function exportSelectedAsset(): Promise<void> {
+  if (editor().pending) return void say('Finish the current edit before exporting.', 'Info');
+  const selected = [...readUI().sel],
+    sceneId = readUI().scene;
+  const revision = editor().revision,
+    projectId = workingProject().uid;
+  try {
+    if (!selected.length) throw Error('Select one or more layers first.');
+    const name = safeName(scene().layers.find((l) => selected.includes(l.id))?.name || 'Asset') + '.aa0';
+    const target = await chooseDestination(name, 'aa0', 'application/zip', 'Alpha0 asset');
+    if (!target) return;
+    if (workingProject().uid !== projectId || editor().revision !== revision || editor().pending) {
+      say('The project changed while choosing a destination. Please export again.', 'Info');
+      return;
+    }
+    const { simpleAssetDocument } = await import('./simpleAsset');
+    const { encodeAssetArchive } = await import('./assetArchive');
+    const doc = simpleAssetDocument(bundle(), sceneId, selected);
+    const missing: string[] = [];
+    for (const item of doc.project.media) {
+      if (item.linked && local.has(item.id)) {
+        try {
+          const response = await fetch(local.get(item.id)!);
+          if (!response.ok) throw Error('Source unavailable');
+          const blob = await response.blob();
+          doc.files[item.id] = await asData(
+            new File([blob], item.name, { type: item.linked.mime || blob.type })
+          );
+          delete item.linked;
+        } catch {
+          /* warn below */
+        }
+      }
+      if (!doc.files[item.id]) missing.push(item.name);
+    }
+    if (
+      missing.length &&
+      !(await confirmAction(
+        'Missing asset media',
+        `The asset will not include ${missing.length} missing source(s): ${missing.slice(0, 5).join(', ')}. Export it anyway?`,
+        'Export incomplete'
+      ))
+    )
+      return;
+    const bytes = await encodeAssetArchive(doc);
+    if (workingProject().uid !== projectId || editor().revision !== revision || editor().pending) {
+      say('The project changed while preparing the asset. Please export again.', 'Info');
+      return;
+    }
+    await writeDestination(target, new Blob([bytes], { type: 'application/zip' }));
+    say('Asset exported: ' + destinationMessage(target), 'FileDown');
+  } catch (error) {
+    say('Could not export asset: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
+  }
+}
+
+export async function importAssetFile(file: File): Promise<boolean> {
+  if (editor().pending) {
+    say('Finish the current edit before importing.', 'Info');
+    return false;
+  }
+  const revision = editor().revision,
+    projectId = workingProject().uid,
+    currentScene = readUI().scene;
+  const staged: string[] = [],
+    installed: string[] = [];
+  let importedSceneId: string | undefined;
+  const cleanup = (ids: string[]) => {
+    for (const id of ids) {
+      releaseModel(id);
+      delete sources[id];
+      delete fileData[id];
+      delete thumbURLs[id];
+    }
+  };
+  try {
+    const { decodeAssetArchive } = await import('./assetArchive');
+    const { simpleAssetScene } = await import('./simpleAsset');
+    const data = decodeAssetArchive(new Uint8Array(await file.arrayBuffer()));
+    validateDoc(data.project);
+    if (
+      workingProject().uid !== projectId ||
+      editor().revision !== revision ||
+      editor().pending ||
+      readUI().scene !== currentScene
+    )
+      throw Error('The project changed while importing. Please try again.');
+    const project = workingProject();
+    const taken = new Set([
+      ...Object.keys(project.scenes),
+      ...project.media.map((m) => m.id),
+      ...Object.values(project.scenes).flatMap((s) => s.layers.map((l) => l.id)),
+    ]);
+    const fresh = () => {
+      let id;
+      do {
+        id = uid();
+      } while (taken.has(id));
+      taken.add(id);
+      return id;
+    };
+    const mediaIds = new Map<string, string>();
+    for (const item of data.project.media) {
+      if (item.type !== 'image' || item.scene || item.builtin || item.proxy || mediaIds.has(item.id))
+        throw Error('This asset contains unsupported or duplicate media.');
+      mediaIds.set(item.id, fresh());
+    }
+    const imported = simpleAssetScene(data, fresh, mediaIds);
+    importedSceneId = imported.id;
+    const imageItems = data.project.media.map((m) => {
+      const copy = { ...m, id: mediaIds.get(m.id)! };
+      if (data.files[m.id]) delete copy.linked;
+      return copy;
+    });
+    let missing = 0;
+    for (const item of data.project.media) {
+      const packed = data.files[item.id];
+      if (!packed) {
+        missing++;
+        continue;
+      }
+      const temp = fresh();
+      staged.push(temp);
+      try {
+        await decodeMedia(temp, 'image', packed);
+      } catch {
+        fileData[temp] = packed;
+        missing++;
+      }
+    }
+    if (
+      workingProject().uid !== projectId ||
+      editor().revision !== revision ||
+      editor().pending ||
+      readUI().scene !== currentScene
+    )
+      throw Error('The project changed while importing. Please try again.');
+    let stagedIndex = 0;
+    for (const item of data.project.media) {
+      if (!data.files[item.id]) continue;
+      const temp = staged[stagedIndex++],
+        id = mediaIds.get(item.id)!;
+      if (sources[temp]) sources[id] = sources[temp];
+      if (fileData[temp]) fileData[id] = fileData[temp];
+      installed.push(id);
+    }
+    cleanup(staged);
+    staged.length = 0;
+    const mediaItem: MediaItem = {
+      id: fresh(),
+      type: 'comp',
+      scene: imported.id,
+      name: file.name.replace(/\.aa0$/i, '') || 'Asset',
+      w: imported.w,
+      h: imported.h,
+    };
+    mutate(() => {
+      workingProject().scenes[imported.id] = imported;
+      workingProject().media.push(...imageItems, mediaItem);
+      if (settings().assetImport === 'Place in scene') layerFromMedia(mediaItem, readUI().frame);
+    }, 'Imported ' + mediaItem.name);
+    if (!workingProject().scenes[imported.id]) {
+      cleanup(installed);
+      return false;
+    }
+    if (missing) say(`Imported asset with ${missing} offline image(s). Use Relink.`, 'CircleAlert');
+    return true;
+  } catch (error) {
+    cleanup(staged);
+    if (importedSceneId && workingProject().scenes[importedSceneId]) {
+      say(
+        'Asset was imported, but the editor could not refresh. Please save and reopen the project.',
+        'CircleAlert'
+      );
+      return true;
+    }
+    cleanup(installed);
+    say('Could not import asset: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
+    return false;
+  }
 }
 
 function storeReady() {
@@ -270,7 +492,7 @@ export async function saveProject(saveAs = false): Promise<boolean> {
         : await chooseDestination(
             safeName(doc.project.name) + '.a0',
             'a0',
-            'application/json',
+            'application/zip',
             'Alpha0 project'
           );
     if (!target) {
@@ -291,20 +513,25 @@ export async function saveProject(saveAs = false): Promise<boolean> {
       }
     }
     if (workingProject().uid !== projectId || editor().revision !== revision) return false;
-    const serialized = JSON.stringify(doc);
-    await writeProjectDestination(target, new Blob([serialized], { type: 'application/json' }));
+    const packaged = await projectArchiveBlob();
+    if (!packaged) return false;
+    if (workingProject().uid !== projectId || editor().revision !== revision || editor().pending) {
+      say('The project changed while preparing the archive. Please save again.', 'Info');
+      return false;
+    }
+    await writeProjectDestination(target, packaged.blob);
     if (target.kind !== 'download' && workingProject().uid === projectId) {
       projectFile = { uid: projectId, target };
       if (target.kind === 'desktop') desktopRecent.set(projectId, target);
       else desktopRecent.delete(projectId);
     }
-    void rememberRecentProject(JSON.parse(serialized) as ProjectFile, {
+    void rememberRecentProject(packaged.data, {
       handle: target.kind === 'browser' ? target.handle : undefined,
       dirty: target.kind === 'download',
     });
     if (target.kind !== 'download' && workingProject().uid === projectId && editor().revision === revision)
       useEditor.setState({ dirty: false });
-    const linked = doc.project.media.filter((m) => m.linked).length;
+    const linked = packaged.data.project.media.filter((m) => m.linked).length;
     say(
       `${target.kind === 'download' ? 'Download started' : 'Project saved'}: ${destinationMessage(target)}${linked ? ` · Keep ${linked} linked ${linked === 1 ? 'file' : 'files'} separately` : ''}`,
       'FileDown'
@@ -509,6 +736,14 @@ function typedMedia(file: File) {
     : file;
 }
 export async function importFiles(files: File[], attach?: (items: MediaItem[]) => void) {
+  if (files.some((file) => /\.aa0$/i.test(file.name))) {
+    if (attach || files.length !== 1) {
+      say('Import one asset file at a time outside the node editor.', 'Info');
+      return;
+    }
+    await importAssetFile(files[0]);
+    return;
+  }
   const original = workingProject(),
     requested = relinkID;
   if (!attach) relinkID = null;
@@ -642,11 +877,9 @@ export async function importFiles(files: File[], attach?: (items: MediaItem[]) =
   relinkID = null;
 }
 
-async function openProjectText(text: string, name: string, target?: Destination): Promise<boolean> {
+async function openProjectData(bytes: Uint8Array, name: string, target?: Destination): Promise<boolean> {
   try {
-    const data = JSON.parse(text, (k, v) =>
-      ['__proto__', 'prototype', 'constructor'].includes(k) ? undefined : v
-    );
+    const data = decodeProjectArchive(bytes);
     const template = name.toLowerCase().endsWith('.a0t');
     if (template && data?.project) data.project.uid = uid();
     const loaded = await loadProject(data);
@@ -666,7 +899,7 @@ async function openProjectText(text: string, name: string, target?: Destination)
 export async function openFile(f?: File): Promise<boolean> {
   if (!f) return false;
   try {
-    return await openProjectText(await f.text(), f.name);
+    return await openProjectData(new Uint8Array(await f.arrayBuffer()), f.name);
   } catch {
     say('Could not read project file', 'CircleAlert');
     return false;
@@ -682,7 +915,7 @@ export async function openProject(): Promise<boolean> {
       return false;
     }
     if (!choice) return false;
-    return await openProjectText(choice.text, choice.name, choice.target);
+    return await openProjectData(choice.data, choice.name, choice.target);
   } catch (error) {
     say('Could not open project: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
     return false;
