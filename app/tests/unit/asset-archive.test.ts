@@ -9,6 +9,7 @@ import {
 } from '@/engine/assetArchive';
 import { makeLayer, makeScene, newProject } from '@/model/factory';
 import { surface } from '@/surface/model';
+import { settings } from '@/studio/settings';
 import type { Project } from '@/model/types';
 import type { NodeType } from '@/nodes/types';
 
@@ -204,6 +205,57 @@ describe('.aa0 asset archives', () => {
       target.media.find((m) => m.name === 'Texture.png')?.id
     );
     expect(target.media.some((m) => m.id === 'unused')).toBe(false);
+  });
+
+  it('imports as active scenes when not library only', () => {
+    const project = fixture(),
+      archive = decodeAssetArchive(
+        buildAssetArchive(
+          project,
+          ['main'],
+          {
+            vid: 'data:video/quicktime;base64,AQID',
+            tex: 'data:image/png;base64,AQID',
+          },
+          'Hero'
+        ).bytes
+      ),
+      target = newProject();
+    const beforeScenes = Object.keys(target.scenes).length;
+    const result = importAssetArchive(target, archive, { libraryOnly: false });
+    expect(Object.keys(target.scenes)).toHaveLength(beforeScenes + 2);
+    const root = target.scenes[result.media[0].scene!];
+    expect(root).toBeTruthy();
+    expect(root!.libraryOnly).toBeFalsy();
+    const child = Object.values(target.scenes).find((s) => s.name === 'Hero art');
+    expect(child).toBeTruthy();
+    expect(child!.libraryOnly).toBeFalsy();
+    expect(target.media.find((m) => m.id === result.media[0].id)?.type).toBe('comp');
+  });
+
+  it('allocates collision-safe IDs on repeated imports', () => {
+    const project = fixture(),
+      bytes = buildAssetArchive(
+        project,
+        ['main'],
+        {
+          vid: 'data:video/quicktime;base64,AQID',
+          tex: 'data:image/png;base64,AQID',
+        },
+        'Hero'
+      ).bytes,
+      archive = decodeAssetArchive(bytes),
+      target = newProject();
+    const r1 = importAssetArchive(target, archive, { libraryOnly: true });
+    const r2 = importAssetArchive(target, archive, { libraryOnly: true });
+    expect(r1.media[0].id).not.toBe(r2.media[0].id);
+    expect(target.media.filter((m) => m.name === 'Hero')).toHaveLength(2);
+    expect(target.nodeTypes!.filter((t) => t.name === 'Hero type')).toHaveLength(2);
+    expect(target.nodeTypes!.filter((t) => t.name === 'Leaf type')).toHaveLength(2);
+  });
+
+  it('defaults to library-only import', () => {
+    expect(settings().importAsset).toBe('Library only');
   });
 
   it('rejects malformed or undeclared asset entries', () => {

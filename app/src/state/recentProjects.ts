@@ -22,7 +22,9 @@ export interface RecentSnapshot {
   handle?: BrowserHandle;
   dirty?: boolean;
 }
-export type RecentAssociation = Pick<RecentSnapshot, 'handle' | 'dirty'>;
+export type RecentAssociation = Pick<RecentSnapshot, 'handle' | 'dirty'> & {
+  thumbnail?: string;
+};
 
 interface RecentState {
   items: RecentProjectMeta[];
@@ -107,7 +109,11 @@ function message(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-function metaFrom(file: ProjectFile, existing?: RecentProjectMeta): RecentProjectMeta {
+function metaFrom(
+  file: ProjectFile,
+  existing?: RecentProjectMeta,
+  thumbnail?: string
+): RecentProjectMeta {
   const project = file.project;
   const scene = project.scenes[project.root] ?? Object.values(project.scenes)[0];
   const now = Date.now();
@@ -122,6 +128,7 @@ function metaFrom(file: ProjectFile, existing?: RecentProjectMeta): RecentProjec
     frames: Number.isFinite(scene?.n) ? Math.round(scene.n) : 0,
     media: project.media?.length ?? 0,
     scenes: Object.keys(project.scenes ?? {}).length,
+    ...(thumbnail ? { thumbnail } : existing?.thumbnail ? { thumbnail: existing.thumbnail } : {}),
   };
 }
 
@@ -146,7 +153,7 @@ async function writeRecent(
 ): Promise<void> {
   const current = await readMeta(db);
   const existing = current.find((item) => item.id === file.project.uid);
-  const meta = metaFrom(file, existing);
+  const meta = metaFrom(file, existing, association.thumbnail);
   const items = sortItems([meta, ...current.filter((item) => item.id !== meta.id)]);
   // Never evict another project to make room: snapshots can be the only copy.
   // If storage is full, surface the error and leave all existing entries intact.

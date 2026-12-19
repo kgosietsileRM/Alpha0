@@ -393,6 +393,13 @@ export const sections: { name: string; icon: string; info: string; fields: Field
         false,
         'Stores a second snapshot in this browser, subject to quota.'
       ),
+      pick(
+        'importAsset',
+        'Import assets',
+        ['Library only', 'Import and place in scene'],
+        'Library only adds the asset to the project library. Place in scene also inserts it into the active scene as a reusable composition.',
+        'Library only'
+      ),
     ],
   },
   {

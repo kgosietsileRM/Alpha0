@@ -150,7 +150,7 @@ export function App() {
         hidden
         onChange={(e) => {
           const file = e.currentTarget.files?.[0];
-          if (file) void importAssetFile(file, true);
+          if (file) void importAssetFile(file);
           e.currentTarget.value = '';
         }}
       />
