@@ -1,6 +1,7 @@
 import { unzipSync } from 'fflate';
 import type { ProjectFile } from '@/model/types';
 import { exportArchive } from './archive';
+import { decodeProjectContainer } from './archiveContainer';
 
 const MAX_ARCHIVE = 128 * 1024 * 1024;
 const MAX_ENTRIES = 4097;
@@ -46,7 +47,7 @@ export function decodeProjectArchive(bytes: Uint8Array): ProjectFile {
       if (
         ++count > MAX_ENTRIES ||
         seen.has(entry.name) ||
-        !/^(project\.json|assets\/\d+\.txt)$/.test(entry.name)
+        !/^(project\.json|assets\/\d+\.txt|manifest\.json|media\/\d+)$/.test(entry.name)
       )
         throw Error('Invalid project archive entries');
       seen.add(entry.name);
@@ -58,6 +59,7 @@ export function decodeProjectArchive(bytes: Uint8Array): ProjectFile {
       return true;
     },
   });
+  if (entries['manifest.json'] && !entries['project.json']) return decodeProjectContainer(bytes);
   if (!entries['project.json']) throw Error('Project archive has no manifest');
   const manifest = parse(decoder.decode(entries['project.json']));
   if (

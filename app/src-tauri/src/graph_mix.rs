@@ -57,6 +57,73 @@ fn waveform(wave: &str, cycles: f64) -> f64 {
     }
 }
 
+fn math(op: &str, a: f64, b: f64) -> f64 {
+    match op {
+        "Subtract" => a - b,
+        "Multiply" => a * b,
+        "Divide" => {
+            if b != 0.0 {
+                a / b
+            } else {
+                0.0
+            }
+        }
+        "Power" => a.powf(b),
+        "Modulo" => {
+            if b != 0.0 {
+                js_mod(a, b.abs())
+            } else {
+                0.0
+            }
+        }
+        "Minimum" => a.min(b),
+        "Maximum" => a.max(b),
+        "Atan2" => a.atan2(b),
+        "Sine" => a.sin(),
+        "Cosine" => a.cos(),
+        "Tangent" => a.tan(),
+        "Absolute" => a.abs(),
+        "Square root" => a.max(0.0).sqrt(),
+        "Floor" => a.floor(),
+        "Ceil" => a.ceil(),
+        "Round" => (a + 0.5).floor(),
+        "Fraction" => a - a.floor(),
+        "Degrees" => (a * 180.0) / PI,
+        "Radians" => a * PI / 180.0,
+        "Sign" => a.signum(),
+        "Logarithm" => {
+            if a > 0.0 {
+                a.ln()
+            } else {
+                0.0
+            }
+        }
+        "Exponential" => a.exp(),
+        _ => a + b,
+    }
+}
+
+fn to_int32(v: f64) -> i32 {
+    let t = v.trunc();
+    let m = t.rem_euclid(4294967296.0);
+    if m >= 2147483648.0 {
+        (m - 4294967296.0) as i32
+    } else {
+        m as i32
+    }
+}
+
+fn seed_rand(seed: f64) -> impl FnMut() -> f64 {
+    let mut s = to_int32(seed);
+    move || {
+        s = (s ^ ((s as u32) >> 15) as i32)
+            .wrapping_mul(1 | s)
+            .wrapping_add(0x6d2b79f5);
+        s ^= s.wrapping_add(((s ^ ((s as u32) >> 7) as i32).wrapping_mul(61 | s)) as i32);
+        (((s ^ ((s as u32) >> 14) as i32) as u32) as f64) / 4294967296.0
+    }
+}
+
 #[derive(Deserialize, Clone)]
 #[serde(untagged)]
 enum ScalarInput {
@@ -86,6 +153,8 @@ struct GraphNode {
     route: String,
     #[serde(default)]
     mode: String,
+    #[serde(default)]
+    op: String,
     #[serde(default)]
     curve: String,
 }
@@ -196,6 +265,80 @@ impl<'a> Evaluator<'a> {
                 self.scalars[idx] = Some(bounded(
                     base + amplitude * waveform(&node.wave, time * frequency + phase),
                 ));
+            }
+            "value" => {
+                if let Some(v) = self.input(node, "number", 1.0) {
+                    self.scalars[idx] = Some(v);
+                }
+            }
+            "math" => {
+                let (Some(a), Some(b)) = (self.input(node, "a", 0.0), self.input(node, "b", 0.0))
+                else {
+                    return Ok(());
+                };
+                self.scalars[idx] = Some(bounded(math(&node.op, a, b)));
+            }
+            "clamp" => {
+                let (Some(v), Some(min), Some(max)) = (
+                    self.input(node, "value", 0.0),
+                    self.input(node, "min", 0.0),
+                    self.input(node, "max", 1.0),
+                ) else {
+                    return Ok(());
+                };
+                self.scalars[idx] = Some(clamp(v, min.min(max), min.max(max)));
+            }
+            "mix" => {
+                let (Some(a), Some(b), Some(t)) = (
+                    self.input(node, "a", 0.0),
+                    self.input(node, "b", 1.0),
+                    self.input(node, "factor", 0.5),
+                ) else {
+                    return Ok(());
+                };
+                self.scalars[idx] = Some(bounded(a + (b - a) * t));
+            }
+            "map" => {
+                let (Some(v), Some(a), Some(b), Some(c), Some(d)) = (
+                    self.input(node, "value", 0.0),
+                    self.input(node, "a", 0.0),
+                    self.input(node, "b", 1.0),
+                    self.input(node, "c", 0.0),
+                    self.input(node, "d", 100.0),
+                ) else {
+                    return Ok(());
+                };
+                let span = b - a;
+                let u = (v - a) / if span != 0.0 { span } else { 1.0 };
+                let k = if node.mode == "Linear" {
+                    u
+                } else {
+                    clamp(u, 0.0, 1.0)
+                };
+                let t = if node.mode == "Smoothstep" {
+                    k * k * (3.0 - 2.0 * k)
+                } else {
+                    k
+                };
+                self.scalars[idx] = Some(bounded(c + (d - c) * t));
+            }
+            "noise" => {
+                let (Some(time), Some(frequency), Some(amplitude), Some(seed)) = (
+                    self.time_input(node),
+                    self.input(node, "frequency", 1.0),
+                    self.input(node, "amplitude", 50.0),
+                    self.input(node, "seed", 1.0),
+                ) else {
+                    return Ok(());
+                };
+                let p = time * frequency;
+                let j = p.floor();
+                let u = p - j;
+                let noise = |i: f64| 2.0 * seed_rand(i * 5737.0 + seed)() - 1.0;
+                let a = noise(j);
+                let b = noise(j + 1.0);
+                self.scalars[idx] =
+                    Some(bounded(amplitude * (a + (b - a) * u * u * (3.0 - 2.0 * u))));
             }
             "tone" => {
                 let (Some(frequency), Some(gain), Some(pan)) = (
@@ -311,6 +454,12 @@ fn validate_nodes(nodes: &[GraphNode]) -> Result<(), String> {
     }
     let valid = [
         "wave",
+        "value",
+        "math",
+        "clamp",
+        "mix",
+        "map",
+        "noise",
         "tone",
         "fader",
         "fadeAudio",
@@ -609,5 +758,67 @@ mod tests {
         let mut broken: serde_json::Value = serde_json::from_slice(&plan(0.0, 10.0, 0.0)).unwrap();
         broken["tracks"][0]["nodes"][0]["audio"] = json!(0);
         assert!(mix_graph_audio(&serde_json::to_vec(&broken).unwrap()).is_err());
+    }
+
+    #[test]
+    fn evaluates_math_map_and_seeded_noise_scalars() {
+        let mut nodes = vec![
+            node("value", json!({ "nums": { "number": 2.0 } })),
+            node(
+                "math",
+                json!({ "op": "Multiply", "nums": { "a": { "src": 0 }, "b": 3.0 } }),
+            ),
+            node(
+                "map",
+                json!({
+                    "mode": "Smoothstep",
+                    "nums": { "value": { "src": 1 }, "a": 0.0, "b": 6.0, "c": -18.0, "d": -6.0 }
+                }),
+            ),
+            node(
+                "noise",
+                json!({ "nums": { "frequency": 2.0, "amplitude": 50.0, "seed": 7.0 } }),
+            ),
+            node(
+                "tone",
+                json!({ "nums": { "frequency": 880.0, "gain": { "src": 2 }, "pan": 0.0 } }),
+            ),
+            node(
+                "tone",
+                json!({ "nums": { "frequency": 440.0, "gain": { "src": 3 }, "pan": 0.0 } }),
+            ),
+            node(
+                "mixer",
+                json!({ "mode": "Sum", "a": 4, "b": 5, "nums": { "factor": 0.5 } }),
+            ),
+            node(
+                "audioOut",
+                json!({ "audio": 6, "nums": { "gain": 0.0, "pan": 0.0 } }),
+            ),
+        ];
+        for (i, n) in nodes.iter_mut().enumerate() {
+            n["id"] = json!(format!("scalar-{i}"));
+        }
+        let bytes = tone_plan(
+            nodes,
+            json!({ "level": 0.0, "pan": 0.0, "start": 0.0, "end": 8.0, "fadeIn": 0.0, "fadeOut": 0.0 }),
+        );
+        let mut plan: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        plan["frames"] = json!(1600);
+        let first = mix_graph_audio(&serde_json::to_vec(&plan).unwrap()).unwrap();
+        let (left, right) = f32s(&first);
+        assert!(left.iter().all(|v| v.is_finite() && v.abs() < 1.0));
+        assert_eq!(left, right);
+        assert!(left.iter().any(|v| v.abs() > 1e-3));
+        assert!(left[..160].iter().any(|v| v.abs() > 1e-3));
+        assert_eq!(
+            first,
+            mix_graph_audio(&serde_json::to_vec(&plan).unwrap()).unwrap()
+        );
+        plan["tracks"][0]["nodes"][3]["nums"]["seed"] = json!(8.0);
+        assert_ne!(
+            first,
+            mix_graph_audio(&serde_json::to_vec(&plan).unwrap()).unwrap()
+        );
     }
 }

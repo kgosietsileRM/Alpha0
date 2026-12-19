@@ -13,7 +13,20 @@ type ScalarIn = number | { src: number };
 
 export interface GraphMixNode {
   id: string;
-  kind: 'wave' | 'tone' | 'fader' | 'fadeAudio' | 'volume' | 'audioOut' | 'mixer';
+  kind:
+    | 'wave'
+    | 'value'
+    | 'math'
+    | 'clamp'
+    | 'mix'
+    | 'map'
+    | 'noise'
+    | 'tone'
+    | 'fader'
+    | 'fadeAudio'
+    | 'volume'
+    | 'audioOut'
+    | 'mixer';
   muted: boolean;
   audio?: number;
   a?: number;
@@ -22,6 +35,7 @@ export interface GraphMixNode {
   wave?: string;
   route?: string;
   mode?: string;
+  op?: string;
   curve?: string;
 }
 
@@ -43,35 +57,68 @@ export interface GraphMixPlan {
   tracks: GraphMixTrack[];
 }
 
-const kinds = new Set(['wave', 'tone', 'fader', 'fadeAudio', 'volume', 'audioOut', 'mixer']);
-const busInputs: Record<string, string[]> = {
-  tone: [],
-  wave: [],
-  fader: ['audio'],
-  fadeAudio: ['audio'],
-  volume: ['audio'],
-  audioOut: ['audio'],
-  mixer: ['a', 'b'],
-};
-const scalarInputs: Record<string, string[]> = {
-  wave: ['time', 'frequency', 'amplitude', 'phase', 'base'],
-  tone: ['frequency', 'gain', 'pan'],
-  fader: ['level'],
-  fadeAudio: ['time', 'start', 'end', 'attack', 'release'],
-  volume: ['gain', 'pan'],
-  audioOut: ['gain', 'pan'],
-  mixer: ['factor'],
-};
-const defaults: Record<string, Record<string, number>> = {
-  wave: { frequency: 1, amplitude: 50, phase: 0, base: 0 },
-  tone: { frequency: 220, gain: -24, pan: 0 },
-  fader: { level: 75 },
-  fadeAudio: { start: 0, end: 6, attack: 0.5, release: 1 },
-  volume: { gain: 0, pan: 0 },
-  audioOut: { gain: 0, pan: 0 },
-  mixer: { factor: 0.5 },
-};
-const audioOutKinds = new Set(['tone', 'fader', 'fadeAudio', 'volume', 'mixer']);
+const kinds = new Set([
+    'wave',
+    'value',
+    'math',
+    'clamp',
+    'mix',
+    'map',
+    'noise',
+    'tone',
+    'fader',
+    'fadeAudio',
+    'volume',
+    'audioOut',
+    'mixer',
+  ]),
+  scalarSources = new Set(['wave', 'value', 'math', 'clamp', 'mix', 'map', 'noise']),
+  busInputs: Record<string, string[]> = {
+    wave: [],
+    value: [],
+    math: [],
+    clamp: [],
+    mix: [],
+    map: [],
+    noise: [],
+    tone: [],
+    fader: ['audio'],
+    fadeAudio: ['audio'],
+    volume: ['audio'],
+    audioOut: ['audio'],
+    mixer: ['a', 'b'],
+  },
+  scalarInputs: Record<string, string[]> = {
+    wave: ['time', 'frequency', 'amplitude', 'phase', 'base'],
+    value: ['number'],
+    math: ['a', 'b'],
+    clamp: ['value', 'min', 'max'],
+    mix: ['a', 'b', 'factor'],
+    map: ['value', 'a', 'b', 'c', 'd'],
+    noise: ['time', 'frequency', 'amplitude', 'seed'],
+    tone: ['frequency', 'gain', 'pan'],
+    fader: ['level'],
+    fadeAudio: ['time', 'start', 'end', 'attack', 'release'],
+    volume: ['gain', 'pan'],
+    audioOut: ['gain', 'pan'],
+    mixer: ['factor'],
+  },
+  defaults: Record<string, Record<string, number>> = {
+    wave: { frequency: 1, amplitude: 50, phase: 0, base: 0 },
+    value: { number: 1 },
+    math: { a: 0, b: 0 },
+    clamp: { value: 0, min: 0, max: 1 },
+    mix: { a: 0, b: 1, factor: 0.5 },
+    map: { value: 0, a: 0, b: 1, c: 0, d: 100 },
+    noise: { frequency: 1, amplitude: 50, seed: 1 },
+    tone: { frequency: 220, gain: -24, pan: 0 },
+    fader: { level: 75 },
+    fadeAudio: { start: 0, end: 6, attack: 0.5, release: 1 },
+    volume: { gain: 0, pan: 0 },
+    audioOut: { gain: 0, pan: 0 },
+    mixer: { factor: 0.5 },
+  },
+  audioOutKinds = new Set(['tone', 'fader', 'fadeAudio', 'volume', 'mixer']);
 
 function finite(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
@@ -155,7 +202,8 @@ function planGraph(graph: NodeGraph): GraphMixNode[] | undefined {
     if (n.kind === 'wave') out.wave = setting(n, 'wave', '');
     if (n.kind === 'tone') out.wave = setting(n, 'wave', '');
     if (n.kind === 'fadeAudio') out.curve = setting(n, 'curve', '');
-    if (n.kind === 'mixer') out.mode = setting(n, 'mode', '');
+    if (n.kind === 'mixer' || n.kind === 'map') out.mode = setting(n, 'mode', n.kind === 'map' ? 'Clamp' : '');
+    if (n.kind === 'math') out.op = setting(n, 'op', 'Add');
     if (n.kind === 'audioOut') out.route = setting(n, 'route', '');
     const buses = busInputs[n.kind] ?? [],
       scalars = scalarInputs[n.kind] ?? [];
@@ -165,7 +213,7 @@ function planGraph(graph: NodeGraph): GraphMixNode[] | undefined {
         if (!audioOutKinds.has(from.kind) || w.output !== 'audio') return;
         (out as unknown as Record<string, number>)[input] = index.get(from.id)!;
       } else if (scalars.includes(input)) {
-        if (from.kind !== 'wave' || w.output !== 'value') return;
+        if (!scalarSources.has(from.kind) || w.output !== 'value') return;
         out.nums[input] = { src: index.get(from.id)! };
       } else return;
     }

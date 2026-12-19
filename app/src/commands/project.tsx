@@ -125,6 +125,7 @@ register({
   save: () => saveProject(),
   'save-as': () => saveProject(true),
   'export-asset': () => void exportSelectedAsset(),
+  'import-asset': () => $('assetInput').click(),
   'save-template': async () => {
     try {
       const projectId = workingProject().uid,
