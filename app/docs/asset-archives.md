@@ -1,0 +1,9 @@
+# Project and asset archives
+
+New `.a0` project saves are ZIP archives. The opener also accepts legacy JSON projects and the earlier Alpha0 project ZIP format. A project archive currently has a 128 MiB limit and its ZIP entries must be stored (not compressed). Accessible linked sources are embedded on save where possible; if sources are missing, the save dialog offers a choice to cancel or save an incomplete archive. Keep original files until the archive has been verified.
+
+`.aa0` exports package selected layers and group descendants. The current implementation supports basic shapes, solids, text, groups, nulls, drawings, vectors, and local image, audio and video sources. Material bindings, local image textures and referenced layers are also included. Graphs with value, math, mix, clamp and basic layer read/write nodes are supported, including their referenced layers. Rigs with bones, painted weights, magnets, facial bindings and stored poses are supported. Rig parts, mesh surfaces, turnaround views and character controls are also included. Material sources that depend on compositions, other node graphs, nested scenes and other unsupported scene features cannot yet be exported. Missing media prompts before an incomplete asset is written.
+
+In **Settings → General → When importing an Alpha0 asset**, choose **Library only** (the default) or **Place in scene**. An asset is added to the library in both modes; the latter also adds an instance to the active scene. Earlier scene-based `.aa0` archives can be imported when they use this supported subset; archives with unsupported dependencies are rejected rather than silently stripped.
+
+Node graphs export as `.and`; older JSON graph files remain importable. Desktop file-picker and overwrite behavior should be verified on each supported operating system.

@@ -1,5 +1,4 @@
 import { confirmProjectTransition } from '@/engine/projectGuard';
-import { encodeProjectContainer } from '@/engine/archiveContainer';
 import { chooseDestination, writeProjectDestination, destinationMessage } from '@/engine/saveFile';
 import { uses as graphDocuments } from '@/nodes/modules';
 import { mapStudio } from '@/surface/MapStudio';
@@ -44,7 +43,8 @@ import { exportDialog } from '@/engine/export';
 import { buildPreview, footageSettings } from '@/engine/footage';
 import {
   bundle,
-  exportAsset,
+  exportSelectedAsset,
+  exportLibraryAsset,
   rememberDemoProject,
   safeName,
   recovery,
@@ -124,12 +124,14 @@ register({
     ),
   save: () => saveProject(),
   'save-as': () => saveProject(true),
+  'export-asset': () => void exportSelectedAsset(),
+  'import-asset': () => $('assetInput').click(),
   'save-template': async () => {
     try {
       const projectId = workingProject().uid,
         revision = editor().revision;
       const name = safeName(workingProject().name) + '.a0t';
-      const target = await chooseDestination(name, 'a0t', 'application/zip', 'Alpha0 template');
+      const target = await chooseDestination(name, 'a0t', 'application/json', 'Alpha0 template');
       if (!target) return;
       if (workingProject().uid !== projectId || editor().revision !== revision || editor().pending) {
         say('The project changed while choosing a destination. Please export again.', 'Info');
@@ -137,7 +139,7 @@ register({
       }
       await writeProjectDestination(
         target,
-        new Blob([encodeProjectContainer(bundle(), 'template')], { type: 'application/zip' })
+        new Blob([JSON.stringify(bundle())], { type: 'application/json' })
       );
       say(
         (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
@@ -147,8 +149,6 @@ register({
       say('Could not save template: ' + String(error), 'CircleAlert');
     }
   },
-  'export-asset': () => void exportAsset(),
-  'import-asset': () => $('assetInput').click(),
   open: () => void openProject(),
   restore: () => recovery(true),
   import: () => {
@@ -403,6 +403,7 @@ register({
           '',
           m.scene,
         ],
+        m.scene && ['Export asset…', 'asset-export', 'FileDown', '', v],
         ['Rename…', 'asset-rename', 'Pencil', '', v],
         !m.scene && !m.builtin && m.w && ['Footage settings…', 'footage-settings', 'Film', '', v],
         !m.scene && ['Relink media…', 'relink', 'Link', '', v],
@@ -413,6 +414,7 @@ register({
   },
   insert: (v) => insertAsset(v),
   'insert-start': (v) => insertAsset(v, 0),
+  'asset-export': (v) => void exportLibraryAsset(v),
   'asset-rename': (v) => {
     const asset = media(v);
     if (asset) inputDialog('Rename asset', 'Name', asset.name, (n) => mutate(() => (asset.name = n)));

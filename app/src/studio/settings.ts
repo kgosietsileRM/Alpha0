@@ -50,6 +50,12 @@ export const sections: { name: string; icon: string; info: string; fields: Field
       num('newRate', 'Frame rate · fps', 24, 1, 240, 0.01),
       num('newFrames', 'Duration · frames', 144, 1, 36000),
       pick('units', 'Ruler units', ['time', 'frames', 'seconds']),
+      pick(
+        'assetImport',
+        'When importing an Alpha0 asset',
+        ['Library only', 'Place in scene'],
+        'Choose whether imported assets are placed immediately.'
+      ),
     ],
   },
   {
@@ -393,13 +399,6 @@ export const sections: { name: string; icon: string; info: string; fields: Field
         false,
         'Stores a second snapshot in this browser, subject to quota.'
       ),
-      pick(
-        'importAsset',
-        'Import assets',
-        ['Library only', 'Import and place in scene'],
-        'Library only adds the asset to the project library. Place in scene also inserts it into the active scene as a reusable composition.',
-        'Library only'
-      ),
     ],
   },
   {
@@ -449,6 +448,9 @@ export const settingsKey = 'kinetic.settings.2';
 export function normalize(input: unknown) {
   const v = { ...factory };
   if (!input || typeof input !== 'object') return v;
+  // Migrate the equivalent preference used by earlier versions.
+  if (!(input as Settings).assetImport && (input as Settings).importAsset === 'Import and place in scene')
+    v.assetImport = 'Place in scene';
   for (const f of fields) {
     const a = (input as Settings)[f.id];
     if (typeof a !== typeof f.init || (f.options && !f.options.includes(a))) continue;

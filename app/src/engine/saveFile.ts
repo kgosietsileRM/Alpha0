@@ -1,7 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { readFile, writeFile } from '@tauri-apps/plugin-fs';
-import { CONTAINER_LIMIT } from './archiveContainer';
 
 /** A destination is selected before expensive rendering, but written only on success. */
 export type BrowserHandle = {
@@ -112,14 +111,17 @@ export async function chooseProjectToOpen(): Promise<
       types: [
         {
           description: 'Alpha0 project',
-          accept: { 'application/json': ['.a0', '.a0t', '.json', '.kinetic'] },
+          accept: { 'application/zip': ['.a0'], 'application/json': ['.a0t', '.json', '.kinetic'] },
         },
       ],
     });
     if (!handle) return null;
     const file = await handle.getFile();
-    if (file.size > CONTAINER_LIMIT) throw Error('Project file exceeds the 128 MiB limit');
-    return { name: file.name, data: new Uint8Array(await file.arrayBuffer()), target: { kind: 'browser', handle } };
+    return {
+      name: file.name,
+      data: new Uint8Array(await file.arrayBuffer()),
+      target: { kind: 'browser', handle },
+    };
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') return null;
     throw error;

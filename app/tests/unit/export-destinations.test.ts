@@ -24,7 +24,7 @@ describe('auxiliary export destinations', () => {
     const group = { ...makeLayer('group', 'Graph', '', sc), nodeGraph: starterGraph() };
     mocks.choose.mockResolvedValue(null);
     await saveNodes(group);
-    expect(mocks.choose).toHaveBeenCalledWith('Graph.nodes.json', 'json', 'application/json', 'Node graph');
+    expect(mocks.choose).toHaveBeenCalledWith('Graph.and', 'and', 'application/json', 'Node graph');
     expect(mocks.write).not.toHaveBeenCalled();
   });
   it('writes a graph export to the selected destination', async () => {
