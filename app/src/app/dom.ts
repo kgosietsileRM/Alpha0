@@ -1,6 +1,13 @@
 /** Stable mount points for the canvas, overlays and timeline gesture controller. */
 type Canvases = 'preview' | 'overlay' | 'cache' | 'out-pic';
-type Inputs = 'l-query' | 'a-query' | 'fileInput' | 'mediaInput' | 'hot-search' | 'timezoom';
+type Inputs =
+  | 'l-query'
+  | 'a-query'
+  | 'fileInput'
+  | 'mediaInput'
+  | 'assetInput'
+  | 'hot-search'
+  | 'timezoom';
 export function $(id: Canvases): HTMLCanvasElement;
 export function $(id: Inputs): HTMLInputElement;
 export function $(id: string): HTMLElement;

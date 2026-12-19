@@ -1,4 +1,5 @@
 import { confirmProjectTransition } from '@/engine/projectGuard';
+import { encodeProjectContainer } from '@/engine/archiveContainer';
 import { chooseDestination, writeProjectDestination, destinationMessage } from '@/engine/saveFile';
 import { uses as graphDocuments } from '@/nodes/modules';
 import { mapStudio } from '@/surface/MapStudio';
@@ -43,6 +44,7 @@ import { exportDialog } from '@/engine/export';
 import { buildPreview, footageSettings } from '@/engine/footage';
 import {
   bundle,
+  exportAsset,
   rememberDemoProject,
   safeName,
   recovery,
@@ -127,7 +129,7 @@ register({
       const projectId = workingProject().uid,
         revision = editor().revision;
       const name = safeName(workingProject().name) + '.a0t';
-      const target = await chooseDestination(name, 'a0t', 'application/json', 'Alpha0 template');
+      const target = await chooseDestination(name, 'a0t', 'application/zip', 'Alpha0 template');
       if (!target) return;
       if (workingProject().uid !== projectId || editor().revision !== revision || editor().pending) {
         say('The project changed while choosing a destination. Please export again.', 'Info');
@@ -135,7 +137,7 @@ register({
       }
       await writeProjectDestination(
         target,
-        new Blob([JSON.stringify(bundle())], { type: 'application/json' })
+        new Blob([encodeProjectContainer(bundle(), 'template')], { type: 'application/zip' })
       );
       say(
         (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
@@ -145,6 +147,8 @@ register({
       say('Could not save template: ' + String(error), 'CircleAlert');
     }
   },
+  'export-asset': () => void exportAsset(),
+  'import-asset': () => $('assetInput').click(),
   open: () => void openProject(),
   restore: () => recovery(true),
   import: () => {

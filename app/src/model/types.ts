@@ -260,6 +260,8 @@ export interface Marker {
 export type NoteField = 'dialogue' | 'phoneme' | 'action' | 'notes';
 export type FrameNotes = Partial<Record<NoteField, string>>;
 export interface Scene {
+  /** An imported reusable composition: present in the project, but not an active scene. */
+  libraryOnly?: boolean;
   mix?: import('@/reel/types').Strip[];
   desk?: import('@/art/types').Desk;
   character?: { controls: AssetControl[] };

@@ -13,6 +13,7 @@ import { audibles, audioPlay, getAudio, mixAudio, stopSound, type NodeAudioTap }
 import { renderAudioMix } from '@/engine/nativeMix';
 import { paintPreview, renderScene, sources } from '@/engine/compositor';
 import { renderSamples } from '@/engine/footage';
+import { encodeProjectContainer } from './archiveContainer';
 import { bundle, canRecord, safeName } from '@/engine/io';
 import {
   chooseDestination,
@@ -535,8 +536,8 @@ export function exportFileSpec(v: FormValues, frames: number, currentFrame: numb
     seq: ['zip', 'application/zip', 'PNG sequence'],
     wav: ['wav', 'audio/wav', 'WAV audio'],
     sheet: ['csv', 'text/csv', 'Exposure sheet'],
-    project: ['a0', 'application/json', 'Alpha0 project'],
-    template: ['a0t', 'application/json', 'Alpha0 template'],
+    project: ['a0', 'application/zip', 'Alpha0 project'],
+    template: ['a0t', 'application/zip', 'Alpha0 template'],
     script: ['txt', 'text/plain', 'Writer script'],
   };
   const [extension, mime, description] = formats[v.format] ?? formats.webm;
@@ -559,7 +560,9 @@ async function renderOutput(v: FormValues, target: Destination) {
   if (fmt === 'project' || fmt === 'template' || fmt === 'script' || fmt === 'sheet') {
     const blob =
       fmt === 'project' || fmt === 'template'
-        ? new Blob([JSON.stringify(bundle())], { type: 'application/json' })
+        ? new Blob([
+            encodeProjectContainer(bundle(), fmt === 'template' ? 'template' : 'project'),
+          ], { type: 'application/zip' })
         : fmt === 'script'
           ? new Blob([workingProject().story?.script ?? ''], { type: 'text/plain;charset=utf-8' })
           : new Blob([sheetCSV(sc, a, b)], { type: 'text/csv' });

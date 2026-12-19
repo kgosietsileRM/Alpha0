@@ -1,4 +1,6 @@
 import { confirmProjectTransition } from './projectGuard';
+import { CONTAINER_LIMIT, decodeProjectContainer, encodeProjectContainer } from './archiveContainer';
+import { buildAssetArchive, decodeAssetArchive, importAssetArchive } from './assetArchive';
 import {
   chooseDestination,
   chooseProjectToOpen,
@@ -43,7 +45,7 @@ import { FX, types } from '@/model/constants';
 import { effectBlends, fxControls } from '@/model/finishing';
 import type { Effect, PropertyTrack } from '@/model/types';
 import { newProject } from '@/model/factory';
-import { uid } from '@/model/math';
+import { copy, uid } from '@/model/math';
 import { type LayerType, type MediaItem, type Project, type ProjectFile } from '@/model/types';
 import { media, scene } from '@/state/access';
 import { editor, patchUI, readUI, useEditor, workingProject } from '@/state/editor';
@@ -248,6 +250,76 @@ let projectSavePending = false;
 let projectFile: { uid: string; target: Exclude<Destination, { kind: 'download' }> } | undefined;
 // Native dialog grants are session-scoped; never trust a path restored from storage.
 const desktopRecent = new Map<string, Extract<Destination, { kind: 'desktop' }>>();
+export async function exportAsset(): Promise<boolean> {
+  try {
+    const projectId = workingProject().uid,
+      revision = editor().revision,
+      sceneId = readUI().scene;
+    const target = await chooseDestination(
+      safeName(workingProject().name) + '.aa0',
+      'aa0',
+      'application/zip',
+      'Alpha0 asset'
+    );
+    if (!target) return false;
+    if (workingProject().uid !== projectId || editor().revision !== revision || editor().pending) {
+      say('The project changed while choosing a destination. Please export again.', 'Info');
+      return false;
+    }
+    const doc = bundle(),
+      { bytes, omitted } = buildAssetArchive(doc.project, [sceneId], doc.files, doc.project.name);
+    await writeProjectDestination(target, new Blob([bytes], { type: 'application/zip' }));
+    say(
+      (target.kind === 'download' ? 'Download started: ' : 'Asset saved: ') +
+        destinationMessage(target) +
+        (omitted.length ? ` ? ${omitted.length} linked source${omitted.length === 1 ? '' : 's'} omitted` : ''),
+      'FileDown'
+    );
+    return true;
+  } catch (error) {
+    say('Could not export asset: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
+    return false;
+  }
+}
+
+export async function importAssetFile(file: File, libraryOnly = true): Promise<boolean> {
+  try {
+    if (file.size > CONTAINER_LIMIT) throw Error('Asset archive exceeds the 128 MiB limit');
+    const decoded = decodeAssetArchive(new Uint8Array(await file.arrayBuffer())),
+      doc = decoded.manifest.document,
+      source: Project = {
+        kinetic: 1,
+        uid: 'asset_source',
+        name: decoded.manifest.name,
+        root: decoded.manifest.rootSceneId,
+        scenes: doc.scenes,
+        media: doc.media,
+        presets: {},
+        favorites: [],
+        poses: doc.poses ?? {},
+        ...(doc.materials ? { materials: doc.materials } : {}),
+        ...(doc.nodeTypes ? { nodeTypes: doc.nodeTypes } : {}),
+      };
+    validateDoc(copy(source));
+    let result: ReturnType<typeof importAssetArchive> | undefined;
+    mutate(() => {
+      result = importAssetArchive(workingProject(), decoded, { libraryOnly });
+    }, `Imported ${decoded.manifest.name} to the library`);
+    if (!result?.media.length) return false;
+    patchUI({ lib: 'assets', asset: result.media[0].id, assetQ: '' });
+    if (decoded.omitted.length)
+      say(
+        `Missing ${decoded.omitted.length} linked source${decoded.omitted.length === 1 ? '' : 's'}: ` +
+          decoded.omitted.map((item) => item.name).join(', ').slice(0, 160),
+        'Info'
+      );
+    return true;
+  } catch (error) {
+    say('Could not import asset: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
+    return false;
+  }
+}
+
 export async function saveProject(saveAs = false): Promise<boolean> {
   if (projectSavePending) return false;
   if (editor().pending) {
@@ -262,6 +334,7 @@ export async function saveProject(saveAs = false): Promise<boolean> {
       return false;
     }
     const doc = bundle(),
+      container = encodeProjectContainer(doc, 'project'),
       revision = editor().revision,
       projectId = workingProject().uid;
     const target =
@@ -270,7 +343,7 @@ export async function saveProject(saveAs = false): Promise<boolean> {
         : await chooseDestination(
             safeName(doc.project.name) + '.a0',
             'a0',
-            'application/json',
+            'application/zip',
             'Alpha0 project'
           );
     if (!target) {
@@ -292,7 +365,7 @@ export async function saveProject(saveAs = false): Promise<boolean> {
     }
     if (workingProject().uid !== projectId || editor().revision !== revision) return false;
     const serialized = JSON.stringify(doc);
-    await writeProjectDestination(target, new Blob([serialized], { type: 'application/json' }));
+    await writeProjectDestination(target, new Blob([container], { type: 'application/zip' }));
     if (target.kind !== 'download' && workingProject().uid === projectId) {
       projectFile = { uid: projectId, target };
       if (target.kind === 'desktop') desktopRecent.set(projectId, target);
@@ -642,12 +715,15 @@ export async function importFiles(files: File[], attach?: (items: MediaItem[]) =
   relinkID = null;
 }
 
-async function openProjectText(text: string, name: string, target?: Destination): Promise<boolean> {
+async function openProjectData(bytes: Uint8Array, name: string, target?: Destination): Promise<boolean> {
   try {
-    const data = JSON.parse(text, (k, v) =>
-      ['__proto__', 'prototype', 'constructor'].includes(k) ? undefined : v
-    );
-    const template = name.toLowerCase().endsWith('.a0t');
+    const template = name.toLowerCase().endsWith('.a0t'),
+      zip = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+    const data: ProjectFile = zip
+      ? decodeProjectContainer(bytes)
+      : JSON.parse(new TextDecoder().decode(bytes), (k, v) =>
+          ['__proto__', 'prototype', 'constructor'].includes(k) ? undefined : v
+        );
     if (template && data?.project) data.project.uid = uid();
     const loaded = await loadProject(data);
     if (loaded && !template && target && target.kind !== 'download') {
@@ -666,7 +742,8 @@ async function openProjectText(text: string, name: string, target?: Destination)
 export async function openFile(f?: File): Promise<boolean> {
   if (!f) return false;
   try {
-    return await openProjectText(await f.text(), f.name);
+    if (f.size > CONTAINER_LIMIT) throw Error('Project file exceeds the 128 MiB limit');
+    return await openProjectData(new Uint8Array(await f.arrayBuffer()), f.name);
   } catch {
     say('Could not read project file', 'CircleAlert');
     return false;
@@ -682,7 +759,11 @@ export async function openProject(): Promise<boolean> {
       return false;
     }
     if (!choice) return false;
-    return await openProjectText(choice.text, choice.name, choice.target);
+    return await openProjectData(
+      choice.data ?? new TextEncoder().encode((choice as { text?: string }).text ?? ''),
+      choice.name,
+      choice.target
+    );
   } catch (error) {
     say('Could not open project: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
     return false;
@@ -759,6 +840,7 @@ export function validateDoc(p: Project) {
         sc.h <= 4320 &&
         Array.isArray(sc.layers)
     );
+    if (sc.libraryOnly !== undefined) test(typeof sc.libraryOnly === 'boolean');
     if (sc.desk !== undefined) test(validDesk(sc.desk));
     if (sc.character !== undefined) test(sc.character && validDefinitions(sc.character.controls));
     if (sc.views !== undefined) test(validAngles(sc.views));

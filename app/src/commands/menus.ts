@@ -192,6 +192,8 @@ export function mainMenu(kind: string): MenuEntries {
         ['Save project', 'save', 'Save', 'Ctrl S'],
         ['Save project as…', 'save-as', 'FileDown'],
         ['Save as template…', 'save-template', 'FileDown'],
+        ['Export asset…', 'export-asset', 'FileDown'],
+        ['Import asset…', 'import-asset', 'Import'],
         ['Open project…', 'open', 'FolderOpen', 'Ctrl O'],
         ['New project…', 'new', 'FilePlus'],
       ];
@@ -202,6 +204,8 @@ export function mainMenu(kind: string): MenuEntries {
         ['Save project', 'save', 'Save', 'Ctrl S'],
         ['Save project as…', 'save-as', 'FileDown'],
         ['Save as template…', 'save-template', 'FileDown'],
+        ['Export asset…', 'export-asset', 'FileDown'],
+        ['Import asset…', 'import-asset', 'Import'],
         ['Restore autosave…', 'restore', 'History'],
         ['Import media…', 'import', 'Import', 'Ctrl I'],
         '-',

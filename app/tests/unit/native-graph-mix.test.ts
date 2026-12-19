@@ -145,6 +145,45 @@ describe('native graph audio mix', () => {
     expect(graphMixPlan(sc, 0, 24, 1, 8000)).toBeUndefined();
   });
 
+  it('plans value, math, clamp, mix, map and noise wires from wave-like scalar sources', () => {
+    const { sc, add, link } = setup();
+    const value = add('value', { number: 2 }),
+      math = add('math', { op: 'Multiply', b: 3 }),
+      clamp = add('clamp', { min: 0, max: 4 }),
+      mix = add('mix', { b: 8, factor: 0.25 }),
+      map = add('map', { a: 0, b: 4, c: 10, d: 30, mode: 'Smoothstep' }),
+      noise = add('noise', { frequency: 1, amplitude: 6, seed: 7 }),
+      tone = add('tone', { wave: 'Triangle' }),
+      out = add('audioOut');
+    link(value, 'value', math, 'a');
+    link(math, 'value', clamp, 'value');
+    link(clamp, 'value', mix, 'a');
+    link(mix, 'value', map, 'value');
+    link(map, 'value', tone, 'gain');
+    link(noise, 'value', tone, 'frequency');
+    link(tone, 'audio', out, 'audio');
+    const plan = graphMixPlan(sc, 0, 24, 1, 8000)!;
+    const nodes = plan.tracks[0].nodes;
+    expect(nodes.map((n) => n.kind)).toEqual([
+      'value',
+      'math',
+      'clamp',
+      'mix',
+      'map',
+      'noise',
+      'tone',
+      'audioOut',
+    ]);
+    expect(nodes[1].nums).toEqual({ a: { src: 0 }, b: 3 });
+    expect(nodes[2].nums.value).toEqual({ src: 1 });
+    expect(nodes[3].nums.a).toEqual({ src: 2 });
+    expect(nodes[4]).toMatchObject({ mode: 'Smoothstep', nums: { value: { src: 3 } } });
+    expect(nodes[5].nums).toMatchObject({ frequency: 1, amplitude: 6, seed: 7 });
+    expect(nodes[6].nums).toEqual({ frequency: { src: 5 }, gain: { src: 4 }, pan: 0 });
+    expect(nodes[7].audio).toBe(6);
+    expect(mixAudio(sc, 0, 24, 1, 8000)[0].some((v) => Math.abs(v) > 1e-4)).toBe(true);
+  });
+
   it('uses the native graph command and falls back to TypeScript on failures', async () => {
     const { sc, group } = setup();
     group.nodeGraph = recipe('soundDesign', [], '', sc);

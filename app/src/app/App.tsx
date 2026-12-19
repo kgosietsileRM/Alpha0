@@ -14,7 +14,7 @@ import { BenchDocks } from '@/studio/Workbench';
 import { Theme } from '@/studio/Preferences';
 import { Monitor } from '@/components/Monitor';
 import { OverlayHost } from '@/components/OverlayHost';
-import { importFiles, openFile, saveProject } from '@/engine/io';
+import { importAssetFile, importFiles, openFile, saveProject } from '@/engine/io';
 import { confirmProjectTransition } from '@/engine/projectGuard';
 import { editor } from '@/state/editor';
 import { isTauri } from '@tauri-apps/api/core';
@@ -140,6 +140,17 @@ export function App() {
         hidden
         onChange={(e) => {
           if (e.currentTarget.files?.length) void importFiles(Array.from(e.currentTarget.files));
+          e.currentTarget.value = '';
+        }}
+      />
+      <input
+        type="file"
+        id="assetInput"
+        accept=".aa0,application/zip"
+        hidden
+        onChange={(e) => {
+          const file = e.currentTarget.files?.[0];
+          if (file) void importAssetFile(file, true);
           e.currentTarget.value = '';
         }}
       />

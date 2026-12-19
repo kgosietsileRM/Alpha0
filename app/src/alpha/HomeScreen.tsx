@@ -1,4 +1,5 @@
 import { openProject } from '@/engine/io';
+import { encodeProjectContainer } from '@/engine/archiveContainer';
 import { useEffect, useState } from 'react';
 import { run } from '@/commands/registry';
 import { confirmDialog } from '@/components/Fields';
@@ -25,7 +26,7 @@ async function saveTemplate() {
     const target = await chooseDestination(
       safeName(workingProject().name) + '.a0t',
       'a0t',
-      'application/json',
+      'application/zip',
       'Alpha0 template'
     );
     if (!target) return;
@@ -33,7 +34,10 @@ async function saveTemplate() {
       say('The project changed while choosing a destination. Please export again.', 'Info');
       return;
     }
-    await writeProjectDestination(target, new Blob([JSON.stringify(bundle())], { type: 'application/json' }));
+    await writeProjectDestination(
+      target,
+      new Blob([encodeProjectContainer(bundle(), 'template')], { type: 'application/zip' })
+    );
     rememberCurrentProject();
     say(
       (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),

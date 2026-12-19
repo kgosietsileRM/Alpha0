@@ -28,10 +28,26 @@ function checked(v: Bundle) {
     v.roots !== undefined &&
     (!Array.isArray(v.roots) ||
       !v.roots.length ||
+      new Set(v.roots).size !== v.roots.length ||
+      !v.roots.includes(v.root) ||
       v.roots.some((id) => typeof id !== 'string' || !v.types.some((t) => t.id === id)))
   )
     throw Error('Invalid node collection');
   bindTypes(v.types, [], true);
+  const seen = new Set<string>(),
+    pending = [...(v.roots ?? [v.root])],
+    types = new Map(v.types.map((type) => [type.id, type]));
+  while (pending.length) {
+    const id = pending.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const type = types.get(id);
+    if (!type) throw Error('Missing custom node definition');
+    for (const node of type.body.nodes)
+      if (node.kind === 'component' && node.component && !seen.has(node.component.id))
+        pending.push(node.component.id);
+  }
+  if (seen.size !== v.types.length) throw Error('Node file contains unused definitions');
   return v;
 }
 export function fromFile(text: string) {
