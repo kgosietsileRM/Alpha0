@@ -53,10 +53,12 @@ import {
   openStoredRecent,
   bundle,
   exportSelectedAsset,
+  exportLibraryAsset,
   importAssetFile,
 } from '@/engine/io';
 import { useEditor, patchUI } from '@/state/editor';
-import { newProject, makeLayer } from '@/model/factory';
+import { newProject, makeLayer, makeScene } from '@/model/factory';
+import { decodeAssetArchive } from '@/engine/assetArchive';
 import { sources, fileData } from '@/engine/compositor';
 import { useConfig } from '@/studio/settings';
 
@@ -150,6 +152,35 @@ describe('project save lifecycle', () => {
     } finally {
       useConfig.setState((state) => ({ values: { ...state.values, assetImport: 'Library only' } }));
     }
+  });
+  it('exports the chosen library composition rather than the active selection', async () => {
+    const project = newProject();
+    const library = makeScene('Source', 640, 480, 24, 24);
+    library.layers.push(makeLayer('shape', 'Library artwork', '', library));
+    project.scenes[library.id] = library;
+    project.media.push({ id: 'library-item', type: 'comp', name: 'My Asset', scene: library.id });
+    project.scenes.main.layers.push(makeLayer('shape', 'Unrelated active layer', '', project.scenes.main));
+    useEditor.getState().replace(project);
+    mocks.choose.mockResolvedValue({ kind: 'desktop', path: '/asset.aa0' });
+    await exportLibraryAsset('library-item');
+    expect(mocks.choose).toHaveBeenCalledWith('My-Asset.aa0', 'aa0', 'application/zip', 'Alpha0 asset');
+    const blob = mocks.write.mock.calls[0][1] as Blob;
+    const doc = decodeAssetArchive(new Uint8Array(await blob.arrayBuffer()));
+    expect(doc.project.scenes.main.layers.map((layer) => layer.name)).toEqual(['Library artwork']);
+  });
+  it('does not export unsupported character assets or raw media', async () => {
+    const project = newProject();
+    const source = makeScene('Character');
+    source.character = { controls: [] };
+    project.scenes[source.id] = source;
+    project.media.push({ id: 'character', type: 'comp', name: 'Character', scene: source.id });
+    project.media.push({ id: 'image', type: 'image', name: 'Image' });
+    useEditor.getState().replace(project);
+    await exportLibraryAsset('character');
+    expect(mocks.say).toHaveBeenLastCalledWith(expect.stringContaining('not supported'), 'Info');
+    await exportLibraryAsset('image');
+    expect(mocks.say).toHaveBeenLastCalledWith(expect.stringContaining('Only composition'), 'Info');
+    expect(mocks.choose).not.toHaveBeenCalled();
   });
   it('does not mark the project saved on cancellation or write failure', async () => {
     mocks.choose

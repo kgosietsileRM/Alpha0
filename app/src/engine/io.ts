@@ -130,14 +130,40 @@ export async function projectArchiveBlob(): Promise<{ blob: Blob; data: ProjectF
 
 /** Export the supported self-contained layer subset; unsupported data is never discarded. */
 export async function exportSelectedAsset(): Promise<void> {
-  if (editor().pending) return void say('Finish the current edit before exporting.', 'Info');
   const selected = [...readUI().sel],
     sceneId = readUI().scene;
+  const name = scene().layers.find((l) => selected.includes(l.id))?.name || 'Asset';
+  await exportAssetLayers(sceneId, selected, name);
+}
+
+/** Export the composition represented by a library item, not the active selection. */
+export async function exportLibraryAsset(id: string): Promise<void> {
+  const item = workingProject().media.find((m) => m.id === id);
+  const source = item?.scene && workingProject().scenes[item.scene];
+  if (!item || !source) return void say('Only composition assets can be exported as .aa0.', 'Info');
+  if (
+    source.character ||
+    source.mix ||
+    source.desk ||
+    source.views ||
+    source.space ||
+    Object.keys(source.notes).length
+  )
+    return void say('This asset contains scene features that are not supported for export yet.', 'Info');
+  await exportAssetLayers(
+    source.id,
+    source.layers.map((layer) => layer.id),
+    item.name
+  );
+}
+
+async function exportAssetLayers(sceneId: string, selected: string[], assetName: string): Promise<void> {
+  if (editor().pending) return void say('Finish the current edit before exporting.', 'Info');
   const revision = editor().revision,
     projectId = workingProject().uid;
   try {
     if (!selected.length) throw Error('Select one or more layers first.');
-    const name = safeName(scene().layers.find((l) => selected.includes(l.id))?.name || 'Asset') + '.aa0';
+    const name = safeName(assetName) + '.aa0';
     const target = await chooseDestination(name, 'aa0', 'application/zip', 'Alpha0 asset');
     if (!target) return;
     if (workingProject().uid !== projectId || editor().revision !== revision || editor().pending) {

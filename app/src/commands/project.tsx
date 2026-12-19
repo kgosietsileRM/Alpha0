@@ -44,6 +44,7 @@ import { buildPreview, footageSettings } from '@/engine/footage';
 import {
   bundle,
   exportSelectedAsset,
+  exportLibraryAsset,
   rememberDemoProject,
   safeName,
   recovery,
@@ -401,6 +402,7 @@ register({
           '',
           m.scene,
         ],
+        m.scene && ['Export asset…', 'asset-export', 'FileDown', '', v],
         ['Rename…', 'asset-rename', 'Pencil', '', v],
         !m.scene && !m.builtin && m.w && ['Footage settings…', 'footage-settings', 'Film', '', v],
         !m.scene && ['Relink media…', 'relink', 'Link', '', v],
@@ -411,6 +413,7 @@ register({
   },
   insert: (v) => insertAsset(v),
   'insert-start': (v) => insertAsset(v, 0),
+  'asset-export': (v) => void exportLibraryAsset(v),
   'asset-rename': (v) => {
     const asset = media(v);
     if (asset) inputDialog('Rename asset', 'Name', asset.name, (n) => mutate(() => (asset.name = n)));
