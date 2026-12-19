@@ -97,6 +97,7 @@ register({
       { attrs: { maxLength: 42 } }
     ),
   profiles: () => preferences('Profiles'),
+  'asset-folders': () => preferences('Asset folders'),
   'node-preferences': () => preferences('Nodes'),
   personalize: () => customize(),
   brand: (_, el) => pop(at(el), menuFor(kit(), 'Main', mainMenu('Main')), 244, 'main:Main'),

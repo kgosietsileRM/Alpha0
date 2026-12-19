@@ -6,6 +6,7 @@ import { restore, type Named } from './arrangement';
 import { cleanProfile, type Profile } from './profiles';
 import { Looks, swatch, ProfileEditor, profileData, deviceSnapshot, PanelEditor } from './PersonalPages';
 import { ToolBuilder } from './ToolBuilder';
+import { AssetFoldersEditor } from './AssetFolders';
 import { applyLook, ratio } from './theme';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon, styleVars, tip } from '@/components/controls';
@@ -528,7 +529,7 @@ function SettingsPage({ page }: { page: string }) {
             <section key={g.name}>
               <div className={s.title}>
                 <h3>{g.name}</h3>
-                {g.name !== 'Profiles' && (
+                {g.name !== 'Profiles' && g.name !== 'Asset folders' && (
                   <button
                     type="button"
                     {...tip('Reset ' + g.name + ' defaults')}
@@ -558,6 +559,9 @@ function SettingsPage({ page }: { page: string }) {
               )}
               {!query && !modified && !pinned && g.name === 'Profiles' && (
                 <ProfileEditor current={config} use={replace} message={message} />
+              )}
+              {!query && !modified && !pinned && g.name === 'Asset folders' && (
+                <AssetFoldersEditor message={message} />
               )}
               {!query && !modified && !pinned && g.name === 'Toolbars & menus' && (
                 <>
@@ -591,12 +595,15 @@ function SettingsPage({ page }: { page: string }) {
                   Forget window positions
                 </button>
               )}
-              {query && ['Profiles', 'Toolbars & menus', 'Workspace', 'Color studio'].includes(g.name) && (
-                <button type="button" className={s.launch} onClick={() => select(g.name)}>
-                  Open {g.name}
-                  <Icon name="ArrowUpRight" size={13} />
-                </button>
-              )}
+              {query &&
+                ['Profiles', 'Asset folders', 'Toolbars & menus', 'Workspace', 'Color studio'].includes(
+                  g.name
+                ) && (
+                  <button type="button" className={s.launch} onClick={() => select(g.name)}>
+                    Open {g.name}
+                    <Icon name="ArrowUpRight" size={13} />
+                  </button>
+                )}
               {!query &&
                 !pinned &&
                 !modified &&

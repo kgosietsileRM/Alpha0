@@ -6,6 +6,7 @@ import {
   type CreativeKind,
 } from '@/alpha/creativePlugins';
 import { safeName } from '@/engine/io';
+import { externalFile, findExternalAsset } from '@/studio/assetFolders';
 import { exportFile } from '@/engine/exportFile';
 import { PluginPanel } from '@/alpha/PluginPanel';
 import { exportType } from './CustomNodes';
@@ -1397,7 +1398,18 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       void load(e.dataTransfer.files[0]);
     else if (layerId && list.some((l) => l.id === layerId)) add('ref', at, layerId);
     else if (asset) useAsset(id, asset, undefined, position);
-    else if (e.dataTransfer.files.length)
+    else if (e.dataTransfer.getData('kinetic/external-asset')) {
+      const found = findExternalAsset(e.dataTransfer.getData('kinetic/external-asset'));
+      if (found)
+        void externalFile(found)
+          .then((file) => importNodeMedia(id, [file], undefined, position))
+          .catch((error: unknown) =>
+            say(
+              error instanceof Error && error.message ? error.message : 'Could not insert that file',
+              'Info'
+            )
+          );
+    } else if (e.dataTransfer.files.length)
       void importNodeMedia(id, Array.from(e.dataTransfer.files), undefined, position);
   }
   const draftStart = drag && byId.get(drag.socket.id);

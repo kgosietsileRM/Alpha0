@@ -26,7 +26,8 @@
         { "path": "$PICTURE/**" },
         { "path": "$AUDIO/**" },
         { "path": "$VIDEO/**" },
-        { "path": "$APPDATA/**" }
+        { "path": "$APPDATA/**" },
+        { "path": "$HOME/**" }
       ]
     },
     {
@@ -38,7 +39,8 @@
         { "path": "$PICTURE/**" },
         { "path": "$AUDIO/**" },
         { "path": "$VIDEO/**" },
-        { "path": "$APPDATA/**" }
+        { "path": "$APPDATA/**" },
+        { "path": "$HOME/**" }
       ]
     },
     {

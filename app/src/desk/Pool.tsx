@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Icon, tip, cmd, styleVars } from '@/components/controls';
 import { insertAsset } from '@/commands/edit';
 import { importFiles } from '@/engine/io';
+import { findExternalAsset, insertExternalAsset } from '@/studio/assetFolders';
 import { Thumbnail, assetDescription } from '@/components/Library';
 import { selectScene, useEditor, selectLayer } from '@/state/editor';
 import { desk, pickClip } from '@/reel/desk';
@@ -57,9 +58,22 @@ export function Pool() {
       <div
         className={c.bin}
         onDragOver={(e) => {
-          if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+          if (
+            e.dataTransfer.types.includes('Files') ||
+            e.dataTransfer.types.includes('kinetic/external-asset')
+          )
+            e.preventDefault();
         }}
         onDrop={(e) => {
+          const external = findExternalAsset(e.dataTransfer.getData('kinetic/external-asset'));
+          if (external) {
+            e.preventDefault();
+            e.stopPropagation();
+            void insertExternalAsset(external, {
+              attach: (items) => items.forEach((m) => insertAsset(m.id)),
+            });
+            return;
+          }
           if (!e.dataTransfer.files.length) return;
           e.preventDefault();
           e.stopPropagation();

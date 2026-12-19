@@ -59,6 +59,12 @@ export const sections: { name: string; icon: string; info: string; fields: Field
     ],
   },
   {
+    name: 'Asset folders',
+    icon: 'FolderOpen',
+    info: 'Folders on this device that Alpha0 scans, read-only, for the asset browser. Files are imported into a project only when you insert them.',
+    fields: [],
+  },
+  {
     name: 'Appearance',
     icon: 'Palette',
     info: 'Color and type across the application.',

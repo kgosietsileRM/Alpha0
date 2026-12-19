@@ -13,7 +13,24 @@ import { FX, types } from '@/model/constants';
 import { pad } from '@/model/math';
 import type { MediaItem } from '@/model/types';
 import { patchUI, useEditor, useView } from '@/state/editor';
-import { useLayoutEffect, useRef } from 'react';
+import {
+  ASSET_SCAN_LIMIT,
+  buildAssetTree,
+  externalFile,
+  formatBytes,
+  insertExternalAsset,
+  insertableAsset,
+  isVideoExt,
+  useAssetFolders,
+  usedMediaIds,
+  type AssetFolder,
+  type AssetKind,
+  type AssetTreeNode,
+  type ExternalAsset,
+} from '@/studio/assetFolders';
+import { uses as graphDocuments } from '@/nodes/modules';
+import { exportType } from '@/nodes/CustomNodes';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import s from './Library.module.css';
 import { Btn, Icon, Spacer, cmd, cx, tip } from './controls';
 
@@ -51,11 +68,93 @@ export function Thumbnail({ item }: { item: MediaItem }) {
     </div>
   );
 }
-function Assets({ search }: { search: string }) {
-  const media = useEditor((s) => s.project.media);
+
+const assetTabs = [
+  {
+    id: 'project',
+    label: 'Project',
+    icon: 'FolderOpen',
+    info: 'Assets in this project, grouped by whether the timeline, materials or nodes use them',
+  },
+  { id: 'drawing', label: 'Drawing', icon: 'Image', info: 'Still images and drawings in your asset folders' },
+  { id: '3d', label: '3D', icon: 'Box', info: '3D models in your asset folders (GLB, glTF, OBJ, FBX)' },
+  { id: 'audio', label: 'Audio', icon: 'AudioLines', info: 'Audio files in your asset folders' },
+  {
+    id: 'items',
+    label: 'Items',
+    icon: 'Shapes',
+    info: 'Compositions, custom nodes, materials, effect presets and poses in this project',
+  },
+  {
+    id: 'leftover',
+    label: 'Leftover',
+    icon: 'FileBox',
+    info: 'Files in your asset folders that are not drawings, 3D models or audio',
+  },
+  {
+    id: 'files',
+    label: 'Files',
+    icon: 'HardDrive',
+    info: 'Every file in your asset folders, by folder tree',
+  },
+] as const;
+type AssetTabId = (typeof assetTabs)[number]['id'];
+const kindForTab: Record<Exclude<AssetTabId, 'project' | 'items'>, AssetKind | 'all'> = {
+  drawing: 'drawing',
+  '3d': '3d',
+  audio: 'audio',
+  leftover: 'other',
+  files: 'all',
+};
+
+function AssetRow({
+  item,
+  used,
+  picked,
+  itemScenes,
+}: {
+  item: MediaItem;
+  used: boolean;
+  picked: boolean;
+  itemScenes: Record<string, { character?: { controls: unknown[] } }>;
+}) {
+  return (
+    <div
+      className={cx(s.asset, picked && 'picked', !used && s.unused)}
+      draggable
+      data-asset={item.id}
+      data-used={used || undefined}
+      data-character={!!itemScenes[item.scene || '']?.character || undefined}
+      tabIndex={0}
+      role="button"
+      {...cmd('asset', item.id)}
+      {...tip(item.name + ' • Double-click to insert')}
+      aria-label={item.name}
+      onDoubleClick={() => insertAsset(item.id)}
+    >
+      <Thumbnail item={item} />
+      <div className={s.assetInfo}>
+        <div className={s.assetName}>{item.name}</div>
+        <div className={s.meta}>
+          {itemScenes[item.scene || '']?.character
+            ? 'Linked asset · ' + itemScenes[item.scene!]!.character!.controls.length + ' controls'
+            : assetDescription(item)}
+        </div>
+      </div>
+      <div className={s.assetActions}>
+        <Btn act="asset-more" value={item.id} icon="Ellipsis" label="Asset menu" />
+      </div>
+    </div>
+  );
+}
+function ProjectAssets({ search, grid }: { search: string; grid: boolean }) {
+  const project = useEditor((st) => st.project);
   const selected = useEditor((s) => s.ui.asset);
   const scenes = useEditor((s) => s.project.scenes);
-  const list = media.filter((m) => (m.name + ' ' + types[m.type]?.[0]).toLowerCase().includes(search));
+  const used = useMemo(() => usedMediaIds(project), [project]);
+  const list = project.media.filter((m) =>
+    (m.name + ' ' + types[m.type]?.[0]).toLowerCase().includes(search)
+  );
   if (!list.length)
     return (
       <div className="empty">
@@ -68,34 +167,39 @@ function Assets({ search }: { search: string }) {
         )}
       </div>
     );
-  return list.map((item) => (
-    <div
-      key={item.id}
-      className={cx(s.asset, item.id === selected && 'picked')}
-      draggable
-      data-asset={item.id}
-      data-character={!!scenes[item.scene || '']?.character || undefined}
-      tabIndex={0}
-      role="button"
-      {...cmd('asset', item.id)}
-      {...tip(item.name + ' • Double-click to insert')}
-      aria-label={item.name}
-      onDoubleClick={() => insertAsset(item.id)}
-    >
-      <Thumbnail item={item} />
-      <div className={s.assetInfo}>
-        <div className={s.assetName}>{item.name}</div>
-        <div className={s.meta}>
-          {scenes[item.scene || '']?.character
-            ? 'Linked asset · ' + scenes[item.scene!].character!.controls.length + ' controls'
-            : assetDescription(item)}
-        </div>
-      </div>
-      <div className={s.assetActions}>
-        <Btn act="asset-more" value={item.id} icon="Ellipsis" label="Asset menu" />
-      </div>
-    </div>
-  ));
+  const groups = [
+    { title: 'Used in project', items: list.filter((m) => used.has(m.id)) },
+    { title: 'Not used', items: list.filter((m) => !used.has(m.id)) },
+  ].filter((g) => g.items.length);
+  const row = (item: MediaItem, isUsed: boolean) => (
+    <AssetRow key={item.id} item={item} used={isUsed} picked={item.id === selected} itemScenes={scenes} />
+  );
+  if (grid)
+    return (
+      <>
+        {groups.map((g) => (
+          <div key={g.title} style={{ display: 'contents' }}>
+            <div className={s.groupHead}>
+              {g.title} <small>{g.items.length}</small>
+            </div>
+            {g.items.map((item) => row(item, g.title.startsWith('Used')))}
+          </div>
+        ))}
+      </>
+    );
+  return (
+    <>
+      {groups.map((g) => (
+        <details key={g.title} className={s.group} open onToggle={syncVertical}>
+          <summary>
+            <Icon name="ChevronRight" size={13} />
+            {g.title} <small>{g.items.length}</small>
+          </summary>
+          {g.items.map((item) => row(item, g.title.startsWith('Used')))}
+        </details>
+      ))}
+    </>
+  );
 }
 function Effects({ search }: { search: string }) {
   const favorites = useEditor((s) => s.project.favorites);
@@ -141,19 +245,499 @@ function Effects({ search }: { search: string }) {
     </details>
   ));
 }
+
+function externalIcon(asset: ExternalAsset): string {
+  if (asset.kind === 'drawing') return 'Image';
+  if (asset.kind === '3d') return 'Box';
+  if (asset.kind === 'audio') return 'AudioLines';
+  return isVideoExt(asset.ext) ? 'Film' : 'FileBox';
+}
+function ExternalThumb({ asset }: { asset: ExternalAsset }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    if (asset.kind !== 'drawing' || (asset.size ?? 0) > 25_000_000) return;
+    let alive = true,
+      created = '';
+    void externalFile(asset)
+      .then((file) => {
+        if (!alive) return;
+        created = URL.createObjectURL(file);
+        setUrl(created);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [asset.id, asset.kind, asset.size]);
+  if (url) return <img className={s.extThumb} src={url} alt="" />;
+  return (
+    <span className={s.extIcon}>
+      <Icon name={externalIcon(asset)} size={15} />
+    </span>
+  );
+}
+function ExternalRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: number }) {
+  const insertable = insertableAsset(asset);
+  const [busy, setBusy] = useState(false);
+  const go = () => {
+    if (!insertable || busy) return;
+    setBusy(true);
+    void insertExternalAsset(asset).finally(() => setBusy(false));
+  };
+  const dir = asset.relPath.includes('/') ? asset.relPath.slice(0, asset.relPath.lastIndexOf('/')) : '';
+  return (
+    <div
+      className={cx(s.extRow, insertable && s.extRowLive)}
+      draggable={insertable || undefined}
+      data-external={asset.id}
+      tabIndex={insertable ? 0 : -1}
+      role={insertable ? 'button' : undefined}
+      style={{ paddingLeft: 8 + depth * 15 }}
+      {...tip(
+        asset.name +
+          '|' +
+          asset.relPath +
+          (insertable
+            ? ' · Double-click to import & insert'
+            : ' · Preview only — this file type cannot be inserted')
+      )}
+      aria-label={asset.name}
+      onDoubleClick={go}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.stopPropagation();
+          go();
+        }
+      }}
+      onDragStart={
+        insertable
+          ? (e) => {
+              e.dataTransfer.setData('kinetic/external-asset', asset.id);
+              e.dataTransfer.effectAllowed = 'copy';
+            }
+          : undefined
+      }
+    >
+      <ExternalThumb asset={asset} />
+      <div className={s.extInfo}>
+        <div className={s.extName}>{asset.name}</div>
+        <div className={s.meta}>
+          {[dir, formatBytes(asset.size), asset.ext.toUpperCase()].filter(Boolean).join(' · ')}
+        </div>
+      </div>
+      {insertable && (
+        <button
+          type="button"
+          className="btn"
+          {...tip('Import & insert ' + asset.name)}
+          disabled={busy}
+          onClick={(e) => {
+            e.stopPropagation();
+            go();
+          }}
+        >
+          <Icon name="Plus" size={14} />
+        </button>
+      )}
+    </div>
+  );
+}
+function TreeView({ node, depth }: { node: AssetTreeNode; depth: number }) {
+  return (
+    <div>
+      {node.files.map((asset) => (
+        <ExternalRow key={asset.id} asset={asset} depth={depth} />
+      ))}
+      {node.folders.map((folder) => (
+        <details key={folder.path} className={s.treeFolder} open={depth < 1} onToggle={syncVertical}>
+          <summary style={{ paddingLeft: 6 + depth * 15 }}>
+            <Icon name="ChevronRight" size={12} />
+            <Icon name="Folder" size={13} />
+            <span>{folder.name}</span>
+            <small>{folder.count}</small>
+          </summary>
+          <TreeView node={folder} depth={depth + 1} />
+        </details>
+      ))}
+    </div>
+  );
+}
+function FolderSection({
+  folder,
+  kind,
+  search,
+}: {
+  folder: AssetFolder;
+  kind: AssetKind | 'all';
+  search: string;
+}) {
+  const scan = useAssetFolders((s) => s.scans[folder.id]);
+  const rescan = useAssetFolders((s) => s.rescan);
+  const reconnect = useAssetFolders((s) => s.reconnect);
+  const list = useMemo(
+    () =>
+      (scan?.assets ?? []).filter(
+        (a) =>
+          (kind === 'all' || a.kind === kind) &&
+          (!search || `${a.relPath} ${a.ext}`.toLowerCase().includes(search))
+      ),
+    [scan, kind, search]
+  );
+  const tree = useMemo(() => buildAssetTree(list), [list]);
+  if (scan?.status === 'permission')
+    return (
+      <div className={s.notice} data-folder-status="permission">
+        <Icon name="Link" size={14} />
+        <span>
+          <b>{folder.label}</b> needs permission to be read
+        </span>
+        <button type="button" className="button" onClick={() => void reconnect(folder.id)}>
+          Reconnect
+        </button>
+      </div>
+    );
+  if (scan?.status === 'missing' || scan?.status === 'error')
+    return (
+      <div className={s.notice} data-folder-status={scan.status}>
+        <Icon name="TriangleAlert" size={14} />
+        <span>
+          <b>{folder.label}</b> {scan.error || 'could not be scanned'}
+        </span>
+        <button type="button" className="button" onClick={() => void rescan(folder.id)}>
+          Rescan
+        </button>
+      </div>
+    );
+  if (!scan || (scan.status === 'scanning' && !scan.assets.length))
+    return (
+      <div className={s.notice} data-folder-status="scanning">
+        <Icon name="RefreshCw" size={14} />
+        <span>Scanning {folder.label}…</span>
+      </div>
+    );
+  if (!list.length) return null;
+  return (
+    <details className={s.folderGroup} open onToggle={syncVertical}>
+      <summary>
+        <Icon name="ChevronRight" size={13} />
+        <Icon name="FolderOpen" size={14} />
+        <span className={s.folderTitles}>
+          <b>{folder.label}</b>
+          {folder.path && <small>{folder.path}</small>}
+        </span>
+        <small>{list.length}</small>
+      </summary>
+      {search ? (
+        list.map((asset) => <ExternalRow key={asset.id} asset={asset} />)
+      ) : (
+        <TreeView node={tree} depth={0} />
+      )}
+      {scan.truncated && (
+        <div className={s.truncNote}>
+          Showing the first {ASSET_SCAN_LIMIT.toLocaleString()} files in {folder.label} — narrow the folder to
+          see the rest.
+        </div>
+      )}
+    </details>
+  );
+}
+function ExternalAssets({ kind, search }: { kind: AssetKind | 'all'; search: string }) {
+  const folders = useAssetFolders((s) => s.folders);
+  const scans = useAssetFolders((s) => s.scans);
+  if (!folders.length)
+    return (
+      <div className="empty">
+        <Icon name="FolderOpen" size={28} />
+        <span>No asset folders yet</span>
+        <small className={s.emptyHint}>
+          Add folders in Settings and Alpha0 scans them here, read-only. Files are imported into the project
+          only when you insert them.
+        </small>
+        <button type="button" className="button" {...cmd('asset-folders')}>
+          Add asset folders in Settings
+        </button>
+      </div>
+    );
+  const anyVisible = folders.some((f) =>
+    (scans[f.id]?.assets ?? []).some(
+      (a) =>
+        (kind === 'all' || a.kind === kind) &&
+        (!search || `${a.relPath} ${a.ext}`.toLowerCase().includes(search))
+    )
+  );
+  const anyStatus = folders.some((f) => scans[f.id] && scans[f.id].status !== 'ready');
+  if (!anyVisible && !anyStatus)
+    return (
+      <div className="empty">
+        <Icon name="FolderOpen" size={28} />
+        <span>{search ? 'No matching files' : 'No files of this kind in your asset folders'}</span>
+        {!search && (
+          <button type="button" className="button" {...cmd('asset-folders')}>
+            Manage asset folders
+          </button>
+        )}
+      </div>
+    );
+  return (
+    <>
+      {folders.map((folder) => (
+        <FolderSection key={folder.id} folder={folder} kind={kind} search={search} />
+      ))}
+    </>
+  );
+}
+
+interface ItemRow {
+  id: string;
+  name: string;
+  meta: string;
+  icon: string;
+  action?: { label: string; icon: string; tip: string; run: () => void };
+}
+function ProjectItems({ search }: { search: string }) {
+  const project = useEditor((s) => s.project);
+  const currentScene = useEditor((s) => s.ui.scene);
+  const nodeUses = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const graph of graphDocuments(project))
+      for (const node of graph.nodes ?? [])
+        if (node.component?.id) counts.set(node.component.id, (counts.get(node.component.id) ?? 0) + 1);
+    return counts;
+  }, [project]);
+  const scenes = Object.values(project.scenes).sort((a, b) =>
+    a.id === project.root ? -1 : b.id === project.root ? 1 : a.name.localeCompare(b.name)
+  );
+  const groups: { title: string; icon: string; rows: ItemRow[] }[] = [
+    {
+      title: 'Compositions',
+      icon: 'Clapperboard',
+      rows: scenes.map((sc) => ({
+        id: sc.id,
+        name: sc.name,
+        meta: [
+          `${sc.w} × ${sc.h}`,
+          `${sc.layers.length} layers`,
+          sc.id === project.root ? 'Main scene' : '',
+          sc.libraryOnly ? 'Library asset' : '',
+          sc.character ? 'Linked asset source' : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        icon: 'Clapperboard',
+        action:
+          sc.id === currentScene
+            ? undefined
+            : {
+                label: 'Open',
+                icon: 'ArrowUpRight',
+                tip: 'Open ' + sc.name,
+                run: () => undefined,
+              },
+      })),
+    },
+    {
+      title: 'Custom nodes',
+      icon: 'Component',
+      rows: (project.nodeTypes ?? []).map((t) => ({
+        id: t.id,
+        name: t.name,
+        meta: `${t.category || 'Custom'} · used by ${nodeUses.get(t.id) ?? 0} nodes`,
+        icon: 'Component',
+        action: {
+          label: 'Export',
+          icon: 'Download',
+          tip: 'Export ' + t.name + ' as a .and node file',
+          run: () => exportType(t),
+        },
+      })),
+    },
+    {
+      title: 'Materials',
+      icon: 'SwatchBook',
+      rows: (project.materials ?? []).map((m) => ({
+        id: m.id,
+        name: m.name,
+        meta: `${m.size}px maps · ${String(m.style)}`,
+        icon: 'SwatchBook',
+        action: {
+          label: 'Open materials',
+          icon: 'ArrowUpRight',
+          tip: 'Open the material library to assign ' + m.name,
+          run: () => undefined,
+        },
+      })),
+    },
+    {
+      title: 'Effect presets',
+      icon: 'Sparkles',
+      rows: (project.effectPresets ?? []).map((p) => ({
+        id: p.id,
+        name: p.name,
+        meta: FX[p.type]?.[0] ?? p.type,
+        icon: 'Sparkles',
+        action: {
+          label: 'Apply',
+          icon: 'Plus',
+          tip: 'Apply ' + p.name + ' to the selected layer',
+          run: () => undefined,
+        },
+      })),
+    },
+    {
+      title: 'Pose libraries',
+      icon: 'Bone',
+      rows: Object.entries(project.poses ?? {}).map(([name, entries]) => ({
+        id: name,
+        name,
+        meta: `${entries.length} poses · ${new Set(entries.map((e) => e.id)).size} layers`,
+        icon: 'Bone',
+      })),
+    },
+  ];
+  const visible = groups
+    .map((g) => ({
+      ...g,
+      rows: g.rows.filter((r) => !search || `${g.title} ${r.name} ${r.meta}`.toLowerCase().includes(search)),
+    }))
+    .filter((g) => g.rows.length);
+  if (!visible.length)
+    return <div className="empty">{search ? 'No matching items' : 'No items in this project yet'}</div>;
+  return (
+    <>
+      {visible.map((g) => (
+        <details key={g.title} className={s.group} open onToggle={syncVertical}>
+          <summary>
+            <Icon name="ChevronRight" size={13} />
+            <Icon name={g.icon} size={14} />
+            {g.title} <small>{g.rows.length}</small>
+          </summary>
+          {g.rows.map((r) => {
+            const scene = scenes.find((sc) => sc.id === r.id && g.title === 'Compositions');
+            const preset = g.title === 'Effect presets';
+            const material = g.title === 'Materials';
+            return (
+              <div key={r.id} className={s.itemRow} data-item={r.id}>
+                <span className={s.itemIcon}>
+                  <Icon name={r.icon} size={15} />
+                </span>
+                <div className={s.extInfo}>
+                  <div className={s.extName}>{r.name}</div>
+                  <div className={s.meta}>{r.meta}</div>
+                </div>
+                {scene && r.action && (
+                  <button type="button" className="btn" {...cmd('scene', scene.id)} {...tip(r.action.tip)}>
+                    <Icon name={r.action.icon} size={14} />
+                  </button>
+                )}
+                {preset && r.action && (
+                  <button type="button" className="btn" {...cmd('fx-preset', r.id)} {...tip(r.action.tip)}>
+                    <Icon name={r.action.icon} size={14} />
+                  </button>
+                )}
+                {material && r.action && (
+                  <button type="button" className="btn" {...cmd('materials')} {...tip(r.action.tip)}>
+                    <Icon name={r.action.icon} size={14} />
+                  </button>
+                )}
+                {r.action && !scene && !preset && !material && (
+                  <button type="button" className="btn" {...tip(r.action.tip)} onClick={r.action.run}>
+                    <Icon name={r.action.icon} size={14} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </details>
+      ))}
+    </>
+  );
+}
+
+function AssetTabs({ tab }: { tab: AssetTabId }) {
+  const folders = useAssetFolders((s) => s.folders);
+  const scans = useAssetFolders((s) => s.scans);
+  const rescan = useAssetFolders((s) => s.rescan);
+  const mediaCount = useEditor((s) => s.project.media.length);
+  const itemCount = useEditor((s) => {
+    const p = s.project;
+    return (
+      Object.keys(p.scenes).length +
+      (p.nodeTypes?.length ?? 0) +
+      (p.materials?.length ?? 0) +
+      (p.effectPresets?.length ?? 0) +
+      Object.keys(p.poses ?? {}).length
+    );
+  });
+  const counts: Record<AssetTabId, number> = useMemo(() => {
+    const external = folders.flatMap((f) => scans[f.id]?.assets ?? []);
+    return {
+      project: mediaCount,
+      drawing: external.filter((a) => a.kind === 'drawing').length,
+      '3d': external.filter((a) => a.kind === '3d').length,
+      audio: external.filter((a) => a.kind === 'audio').length,
+      items: itemCount,
+      leftover: external.filter((a) => a.kind === 'other').length,
+      files: external.length,
+    };
+  }, [folders, scans, mediaCount, itemCount]);
+  const scanning = folders.some((f) => scans[f.id]?.status === 'scanning');
+  return (
+    <div className={s.assetTabs} role="tablist" aria-label="Asset folders">
+      {assetTabs.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          role="tab"
+          data-asset-tab={t.id}
+          aria-selected={tab === t.id}
+          className={cx(s.assetTab, tab === t.id && 'picked')}
+          {...tip(`${t.label}|${t.info}`)}
+          onClick={() => patchUI({ assetTab: t.id })}
+        >
+          <Icon name={t.icon} size={13} />
+          {t.label}
+          <small>{counts[t.id]}</small>
+        </button>
+      ))}
+      <Spacer />
+      {tab !== 'project' && tab !== 'items' && (
+        <button
+          type="button"
+          className="btn"
+          {...tip('Rescan asset folders|Re-read every registered folder now')}
+          disabled={scanning}
+          onClick={() => folders.forEach((f) => void rescan(f.id))}
+        >
+          <Icon name="RefreshCw" size={14} />
+        </button>
+      )}
+      <button
+        type="button"
+        className="btn"
+        {...cmd('asset-folders')}
+        {...tip('Asset folders in Settings|Add or remove the folders Alpha0 scans for this browser')}
+      >
+        <Icon name="Settings" size={14} />
+      </button>
+    </div>
+  );
+}
+
 export function Library() {
-  const { lib, assetQ, layout, favOnly } = useView(({ lib, assetQ, layout, favOnly }) => ({
-    lib,
-    assetQ,
-    layout,
-    favOnly,
-  }));
+  const { lib, assetQ, layout, favOnly, assetTab } = useView(
+    ({ lib, assetQ, layout, favOnly, assetTab }) => ({ lib, assetQ, layout, favOnly, assetTab })
+  );
   const objects = lib === 'scene';
   const fx = lib === 'fx',
     grid = layout === 'grid',
     search = assetQ.trim().toLowerCase();
+  const tab: AssetTabId = assetTabs.some((t) => t.id === assetTab) ? assetTab : 'project';
   const placeholder = 'Search ' + (objects ? 'objects' : fx ? 'effects' : 'assets');
-  useLayoutEffect(syncVertical, [lib, assetQ, layout, favOnly]);
+  useLayoutEffect(syncVertical, [lib, assetQ, layout, favOnly, tab]);
+  useEffect(() => {
+    void useAssetFolders.getState().init();
+  }, []);
   const editing = useEditor((st) => st.ui.mode === 'edit' && timelineVisible(st.ui));
   if (editing) return <aside id="library" hidden />;
   if (lib === 'tools') return <ToolShelf />;
@@ -174,6 +758,7 @@ export function Library() {
         />
         <Btn act="dock-close" icon="PanelLeftClose" value="library" label="Close library" />
       </div>
+      {lib === 'assets' && <AssetTabs tab={tab} />}
       <div id="search-assets" className={s.searchAssets}>
         <div className="searchbox">
           <Icon name="Search" size={15} />
@@ -200,20 +785,31 @@ export function Library() {
           >
             <Icon size={15} name="RotateCcw" />
           </button>
-        ) : (
+        ) : fx ? (
+          <Btn act="favorites" icon="Star" label="Show favorites" active={!!favOnly} />
+        ) : tab === 'project' ? (
           <Btn
-            act={fx ? 'favorites' : 'asset-layout'}
-            icon={fx ? 'Star' : grid ? 'List' : 'LayoutGrid'}
-            label={fx ? 'Show favorites' : grid ? 'List view' : 'Grid view'}
-            active={fx && !!favOnly}
+            act="asset-layout"
+            icon={grid ? 'List' : 'LayoutGrid'}
+            label={grid ? 'List view' : 'Grid view'}
           />
+        ) : (
+          <span className="flex" />
         )}
       </div>
       {objects ? (
         <Outliner search={search} />
       ) : (
-        <div id="assets" className={cx(s.assets, 'scroll', !fx && grid && s.grid)}>
-          {fx ? <Effects search={search} /> : <Assets search={search} />}
+        <div id="assets" className={cx(s.assets, 'scroll', !fx && tab === 'project' && grid && s.grid)}>
+          {fx ? (
+            <Effects search={search} />
+          ) : tab === 'project' ? (
+            <ProjectAssets search={search} grid={grid} />
+          ) : tab === 'items' ? (
+            <ProjectItems search={search} />
+          ) : (
+            <ExternalAssets kind={kindForTab[tab]} search={search} />
+          )}
         </div>
       )}
       <Scrollbar panel="asset" />
