@@ -8,6 +8,7 @@ import { uses as graphDocuments } from '@/nodes/modules';
 import { say } from '@/app/overlays';
 import { uid } from '@/model/math';
 import type { MediaItem, Project } from '@/model/types';
+import { defaultAssetEntries } from './defaultAssets';
 
 /**
  * Asset folders are application (device) settings: the user points Alpha0 at
@@ -29,7 +30,18 @@ export interface ExternalAsset {
   ext: string;
   kind: AssetKind;
   size?: number;
+  /** Bundled-asset URL for the built-in defaults folder. */
+  url?: string;
 }
+/** The application’s own starter assets, shown as a read-only folder that is
+ * always present in the asset browser. Not user-removable. */
+export const DEFAULT_FOLDER_ID = 'alpha0-defaults';
+export const defaultFolder: AssetFolder = {
+  id: DEFAULT_FOLDER_ID,
+  label: 'Alpha0 defaults',
+  path: 'Built into Alpha0',
+};
+
 export interface AssetFolder {
   id: string;
   label: string;
@@ -121,6 +133,18 @@ export function classifyAsset(name: string): { ext: string; kind: AssetKind } {
 export function insertableAsset(asset: ExternalAsset): boolean {
   return insertableExts.has(asset.ext);
 }
+export const defaultAssets: ExternalAsset[] = defaultAssetEntries.map((entry) => {
+  const { ext, kind } = classifyAsset(entry.name);
+  return {
+    id: `${DEFAULT_FOLDER_ID}\n${entry.name}`,
+    folderId: DEFAULT_FOLDER_ID,
+    relPath: entry.name,
+    name: entry.name,
+    ext,
+    kind,
+    url: entry.url,
+  };
+});
 export function formatBytes(size?: number): string {
   if (size === undefined || !Number.isFinite(size)) return '—';
   if (size < 1024) return `${size} B`;
@@ -454,7 +478,9 @@ export const useAssetFolders = create<FolderStore>((set, get) => {
   };
   return {
     folders: [],
-    scans: {},
+    scans: {
+      [DEFAULT_FOLDER_ID]: { status: 'ready', assets: defaultAssets, scannedAt: 0 },
+    },
     init: async () => {
       if (initialized) return;
       initialized = true;
@@ -613,6 +639,12 @@ export function findExternalAsset(id: string): ExternalAsset | null {
 }
 /** Resolve a scanned asset to a File usable by the normal import pipeline. */
 export async function externalFile(asset: ExternalAsset): Promise<File> {
+  if (asset.folderId === DEFAULT_FOLDER_ID || asset.url) {
+    if (!asset.url) throw Error('That default asset is unavailable');
+    const response = await fetch(asset.url);
+    const blob = await response.blob();
+    return new File([blob], asset.name, { type: blob.type || mimeByExt[asset.ext] || '' });
+  }
   const state = useAssetFolders.getState();
   const folder = state.folders.find((f) => f.id === asset.folderId);
   if (!folder) throw Error('That asset folder is no longer registered');
@@ -652,11 +684,12 @@ async function siblingFiles(asset: ExternalAsset): Promise<File[]> {
   }
   return files;
 }
-/** Import a folder asset into the project. By default this follows the
- * existing import behaviour (models and video are placed, other media joins
- * the library); with a frame/at it imports then inserts there, and with an
- * attach callback the caller places the imported items itself (timeline
- * lanes, for example). */
+/** Import a folder asset into the project. By default (double-click, Enter
+ * or the + button in the browser) it imports and inserts at the playhead,
+ * like double-clicking a project asset; with a frame/at it inserts there,
+ * and with an attach callback the caller places the imported items itself
+ * (timeline lanes, for example). Alpha0 asset packs (.aa0) always go through
+ * the plain import path, which honours the assetImport setting. */
 export async function insertExternalAsset(
   asset: ExternalAsset,
   place?: { frame?: number; at?: string; attach?: (items: MediaItem[]) => void }
@@ -666,12 +699,16 @@ export async function insertExternalAsset(
     // 3D formats arrive with sidecars (.bin, textures, .mtl): import the
     // whole sibling set so the loader can resolve them by name.
     const files = /\.(gltf|glb|obj|fbx)$/i.test(file.name) ? [file, ...(await siblingFiles(asset))] : [file];
-    if (place?.attach) importFiles(files, place.attach);
+    if (/\.aa0$/i.test(file.name)) importFiles(files);
+    else if (place?.attach) importFiles(files, place.attach);
     else if (place && (place.frame !== undefined || place.at !== undefined))
       importFiles(files, (items) => {
         for (const item of items) insertAsset(item.id, place.frame, place.at);
       });
-    else importFiles(files);
+    else
+      importFiles(files, (items) => {
+        for (const item of items) insertAsset(item.id);
+      });
   } catch (error) {
     say(
       error instanceof Error && error.message ? error.message : `Could not insert ${asset.name}`,

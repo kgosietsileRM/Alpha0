@@ -278,8 +278,8 @@
   gap: 2px;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 3px calc(var(--side-pad) - 7px) 0;
-  flex-shrink: 0;
+  flex: 1;
+  min-width: 0;
 }
 .asset-tabs::-webkit-scrollbar {
   display: none;
@@ -537,4 +537,38 @@
   max-width: 235px;
   text-align: center;
   line-height: 1.45;
+}
+.file-row {
+  cursor: var(--cur-grab, grab);
+}
+.file-row:global(.picked) {
+  background: #35363d;
+}
+.file-ext {
+  min-width: 40px;
+  text-align: center;
+  padding: 4px 5px;
+  border-radius: 5px;
+  background: #ffffff0d;
+  color: #a8abba;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+.used-pill,
+.unused-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.used-pill {
+  background: #ffffff14;
+  color: #e8e9ef;
+}
+.unused-pill {
+  border: 1px solid #ffffff1f;
+  color: #8c8f9c;
 }

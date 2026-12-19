@@ -15,7 +15,9 @@ import type { MediaItem } from '@/model/types';
 import { patchUI, useEditor, useView } from '@/state/editor';
 import {
   ASSET_SCAN_LIMIT,
+  DEFAULT_FOLDER_ID,
   buildAssetTree,
+  defaultFolder,
   externalFile,
   formatBytes,
   insertExternalAsset,
@@ -76,9 +78,24 @@ const assetTabs = [
     icon: 'FolderOpen',
     info: 'Assets in this project, grouped by whether the timeline, materials or nodes use them',
   },
-  { id: 'drawing', label: 'Drawing', icon: 'Image', info: 'Still images and drawings in your asset folders' },
-  { id: '3d', label: '3D', icon: 'Box', info: '3D models in your asset folders (GLB, glTF, OBJ, FBX)' },
-  { id: 'audio', label: 'Audio', icon: 'AudioLines', info: 'Audio files in your asset folders' },
+  {
+    id: 'drawing',
+    label: 'Drawing',
+    icon: 'Image',
+    info: 'Still images and drawings — Alpha0 defaults plus your asset folders',
+  },
+  {
+    id: '3d',
+    label: '3D',
+    icon: 'Box',
+    info: '3D models (GLB, glTF, OBJ, FBX) — Alpha0 defaults plus your asset folders',
+  },
+  {
+    id: 'audio',
+    label: 'Audio',
+    icon: 'AudioLines',
+    info: 'Audio files — Alpha0 defaults plus your asset folders',
+  },
   {
     id: 'items',
     label: 'Items',
@@ -95,17 +112,19 @@ const assetTabs = [
     id: 'files',
     label: 'Files',
     icon: 'HardDrive',
-    info: 'Every file in your asset folders, by folder tree',
+    info: 'The raw image, video, audio and model files imported into this project',
   },
 ] as const;
 type AssetTabId = (typeof assetTabs)[number]['id'];
-const kindForTab: Record<Exclude<AssetTabId, 'project' | 'items'>, AssetKind | 'all'> = {
+const kindForTab: Record<Exclude<AssetTabId, 'project' | 'items' | 'files'>, AssetKind> = {
   drawing: 'drawing',
   '3d': '3d',
   audio: 'audio',
   leftover: 'other',
-  files: 'all',
 };
+/** Media items backed by an actual file, as opposed to compositions and
+ * procedural drawing/vector assets. These make up the Files tab. */
+const rawFileTypes = new Set(['image', 'video', 'audio', 'model']);
 
 function AssetRow({
   item,
@@ -198,6 +217,75 @@ function ProjectAssets({ search, grid }: { search: string; grid: boolean }) {
           {g.items.map((item) => row(item, g.title.startsWith('Used')))}
         </details>
       ))}
+    </>
+  );
+}
+function ProjectFiles({ search }: { search: string }) {
+  const project = useEditor((s) => s.project);
+  const selected = useEditor((s) => s.ui.asset);
+  const used = useMemo(() => usedMediaIds(project), [project]);
+  const list = project.media
+    .filter((m) => rawFileTypes.has(m.type) && !m.scene)
+    .filter((m) => !search || (m.name + ' ' + types[m.type]?.[0]).toLowerCase().includes(search))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  if (!list.length)
+    return (
+      <div className="empty">
+        <Icon name="HardDrive" size={28} />
+        <span>{search ? 'No matching files' : 'No raw media files in this project yet'}</span>
+        {!search && (
+          <button className="button" data-act="import">
+            Import media
+          </button>
+        )}
+      </div>
+    );
+  return (
+    <>
+      {list.map((item) => {
+        const isUsed = used.has(item.id);
+        const dot = item.name.lastIndexOf('.');
+        const ext =
+          dot > 0
+            ? item.name
+                .slice(dot + 1)
+                .toUpperCase()
+                .slice(0, 5)
+            : types[item.type][0].toUpperCase();
+        return (
+          <div
+            key={item.id}
+            className={cx(s.extRow, s.fileRow, item.id === selected && 'picked')}
+            draggable
+            data-asset={item.id}
+            data-file={item.id}
+            data-used={isUsed || undefined}
+            tabIndex={0}
+            role="button"
+            {...cmd('asset', item.id)}
+            {...tip(item.name + ' • Double-click to insert')}
+            aria-label={item.name}
+            onDoubleClick={() => insertAsset(item.id)}
+          >
+            <span className={s.fileExt}>{ext}</span>
+            <div className={s.extInfo}>
+              <div className={s.extName}>{item.name}</div>
+              <div className={s.meta}>
+                {assetDescription(item)} ·{' '}
+                {item.builtin
+                  ? 'Built-in file'
+                  : item.linked
+                    ? `${formatBytes(item.linked.bytes)} · Linked file`
+                    : 'Embedded in project'}
+              </div>
+            </div>
+            <span className={isUsed ? s.usedPill : s.unusedPill}>{isUsed ? 'Used' : 'Unused'}</span>
+            <div className={s.assetActions}>
+              <Btn act="asset-more" value={item.id} icon="Ellipsis" label="Asset menu" />
+            </div>
+          </div>
+        );
+      })}
     </>
   );
 }
@@ -442,30 +530,44 @@ function FolderSection({
     </details>
   );
 }
-function ExternalAssets({ kind, search }: { kind: AssetKind | 'all'; search: string }) {
+function ExternalAssets({ kind, search }: { kind: AssetKind; search: string }) {
   const folders = useAssetFolders((s) => s.folders);
   const scans = useAssetFolders((s) => s.scans);
-  if (!folders.length)
+  const matches = (a: ExternalAsset) =>
+    a.kind === kind && (!search || `${a.relPath} ${a.ext}`.toLowerCase().includes(search));
+  const defaultsVisible = (scans[DEFAULT_FOLDER_ID]?.assets ?? []).some(matches);
+  const defaultsSection = defaultsVisible ? (
+    <FolderSection folder={defaultFolder} kind={kind} search={search} />
+  ) : null;
+  if (!folders.length) {
+    if (!defaultsVisible)
+      return (
+        <div className="empty">
+          <Icon name="FolderOpen" size={28} />
+          <span>No asset folders yet</span>
+          <small className={s.emptyHint}>
+            Add folders in Settings and Alpha0 scans them here, read-only. Files are imported into the project
+            only when you insert them.
+          </small>
+          <button type="button" className="button" {...cmd('asset-folders')}>
+            Add asset folders in Settings
+          </button>
+        </div>
+      );
     return (
-      <div className="empty">
-        <Icon name="FolderOpen" size={28} />
-        <span>No asset folders yet</span>
-        <small className={s.emptyHint}>
-          Add folders in Settings and Alpha0 scans them here, read-only. Files are imported into the project
-          only when you insert them.
-        </small>
-        <button type="button" className="button" {...cmd('asset-folders')}>
-          Add asset folders in Settings
-        </button>
-      </div>
+      <>
+        {defaultsSection}
+        <div className={s.notice}>
+          <Icon name="FolderOpen" size={14} />
+          <span>Add your own folders in Settings to find more files here.</span>
+          <button type="button" className="button" {...cmd('asset-folders')}>
+            Manage
+          </button>
+        </div>
+      </>
     );
-  const anyVisible = folders.some((f) =>
-    (scans[f.id]?.assets ?? []).some(
-      (a) =>
-        (kind === 'all' || a.kind === kind) &&
-        (!search || `${a.relPath} ${a.ext}`.toLowerCase().includes(search))
-    )
-  );
+  }
+  const anyVisible = defaultsVisible || folders.some((f) => (scans[f.id]?.assets ?? []).some(matches));
   const anyStatus = folders.some((f) => scans[f.id] && scans[f.id].status !== 'ready');
   if (!anyVisible && !anyStatus)
     return (
@@ -481,6 +583,7 @@ function ExternalAssets({ kind, search }: { kind: AssetKind | 'all'; search: str
     );
   return (
     <>
+      {defaultsSection}
       {folders.map((folder) => (
         <FolderSection key={folder.id} folder={folder} kind={kind} search={search} />
       ))}
@@ -669,8 +772,12 @@ function AssetTabs({ tab }: { tab: AssetTabId }) {
       Object.keys(p.poses ?? {}).length
     );
   });
+  const rawFileCount = useEditor(
+    (s) => s.project.media.filter((m) => rawFileTypes.has(m.type) && !m.scene).length
+  );
   const counts: Record<AssetTabId, number> = useMemo(() => {
-    const external = folders.flatMap((f) => scans[f.id]?.assets ?? []);
+    // Every scan contributes: registered folders and the built-in defaults.
+    const external = Object.values(scans).flatMap((scan) => scan.assets);
     return {
       project: mediaCount,
       drawing: external.filter((a) => a.kind === 'drawing').length,
@@ -678,34 +785,35 @@ function AssetTabs({ tab }: { tab: AssetTabId }) {
       audio: external.filter((a) => a.kind === 'audio').length,
       items: itemCount,
       leftover: external.filter((a) => a.kind === 'other').length,
-      files: external.length,
+      files: rawFileCount,
     };
-  }, [folders, scans, mediaCount, itemCount]);
+  }, [scans, mediaCount, itemCount, rawFileCount]);
   const scanning = folders.some((f) => scans[f.id]?.status === 'scanning');
   return (
-    <div className={s.assetTabs} role="tablist" aria-label="Asset folders">
-      {assetTabs.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          role="tab"
-          data-asset-tab={t.id}
-          aria-selected={tab === t.id}
-          className={cx(s.assetTab, tab === t.id && 'picked')}
-          {...tip(`${t.label}|${t.info}`)}
-          onClick={() => patchUI({ assetTab: t.id })}
-        >
-          <Icon name={t.icon} size={13} />
-          {tab === t.id && (
-            <>
-              {t.label}
-              <small>{counts[t.id]}</small>
-            </>
-          )}
-        </button>
-      ))}
-      <Spacer />
-      {tab !== 'project' && tab !== 'items' && (
+    <>
+      <div className={s.assetTabs} role="tablist" aria-label="Assets">
+        {assetTabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            data-asset-tab={t.id}
+            aria-selected={tab === t.id}
+            className={cx(s.assetTab, tab === t.id && 'picked')}
+            {...tip(`${t.label}|${t.info}`)}
+            onClick={() => patchUI({ assetTab: t.id })}
+          >
+            <Icon name={t.icon} size={13} />
+            {tab === t.id && (
+              <>
+                {t.label}
+                <small>{counts[t.id]}</small>
+              </>
+            )}
+          </button>
+        ))}
+      </div>
+      {tab !== 'project' && tab !== 'items' && tab !== 'files' && (
         <button
           type="button"
           className="btn"
@@ -724,7 +832,7 @@ function AssetTabs({ tab }: { tab: AssetTabId }) {
       >
         <Icon name="Settings" size={14} />
       </button>
-    </div>
+    </>
   );
 }
 
@@ -748,11 +856,17 @@ export function Library() {
   return (
     <aside id="library" className={cx(s.library, app.dock)} aria-label="Project library">
       <div className={cx(s.libraryHead, app.dockHead)} id="library-head">
-        <div className={app.dockName}>
-          <Icon name={objects ? 'Boxes' : fx ? 'Sparkles' : 'FolderOpen'} />
-          {objects ? 'Scene' : fx ? 'Effects' : 'Assets'}
-        </div>
-        <Spacer />
+        {lib === 'assets' ? (
+          <AssetTabs tab={tab} />
+        ) : (
+          <>
+            <div className={app.dockName}>
+              <Icon name={objects ? 'Boxes' : 'Sparkles'} />
+              {objects ? 'Scene' : 'Effects'}
+            </div>
+            <Spacer />
+          </>
+        )}
         <Btn
           act={objects ? 'space-menu' : fx ? 'add-effect' : 'import'}
           icon="Plus"
@@ -762,7 +876,6 @@ export function Library() {
         />
         <Btn act="dock-close" icon="PanelLeftClose" value="library" label="Close library" />
       </div>
-      {lib === 'assets' && <AssetTabs tab={tab} />}
       <div id="search-assets" className={s.searchAssets}>
         <div className="searchbox">
           <Icon name="Search" size={15} />
@@ -811,6 +924,8 @@ export function Library() {
             <ProjectAssets search={search} grid={grid} />
           ) : tab === 'items' ? (
             <ProjectItems search={search} />
+          ) : tab === 'files' ? (
+            <ProjectFiles search={search} />
           ) : (
             <ExternalAssets kind={kindForTab[tab]} search={search} />
           )}

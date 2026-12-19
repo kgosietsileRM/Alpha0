@@ -100,15 +100,22 @@ test('Asset folders: register a folder in Settings, browse it by tab, insert a d
 
   await tab(p, 'Drawing').click();
   await expect(library.locator('[data-external]').filter({ hasText: 'hero.png' })).toBeVisible();
+  // The application's own starter assets are always there, no folder needed.
+  await expect(library).toContainText('Alpha0 defaults');
+  await expect(library.locator('[data-external]').filter({ hasText: 'Gradient sky.png' })).toBeVisible();
   await tab(p, '3D').click();
   await expect(library.locator('[data-external]').filter({ hasText: 'prop.glb' })).toBeVisible();
+  await expect(library.locator('[data-external]').filter({ hasText: 'Cube.glb' })).toBeVisible();
   await expect(library).toContainText('models');
   await tab(p, 'Audio').click();
   await expect(library.locator('[data-external]').filter({ hasText: 'theme.wav' })).toBeVisible();
+  await expect(library.locator('[data-external]').filter({ hasText: 'Pop.wav' })).toBeVisible();
   await tab(p, 'Leftover').click();
   await expect(library.locator('[data-external]').filter({ hasText: 'notes.txt' })).toBeVisible();
   await tab(p, 'Files').click();
-  await expect(library.locator('[data-external]').filter({ hasText: 'hero.png' })).toBeVisible();
+  // Files lists the raw files imported into the project, not folder contents.
+  await expect(library.locator('[data-asset][data-file]').filter({ hasText: 'Sunset city' })).toBeVisible();
+  await expect(library.locator('[data-external]')).toHaveCount(0);
 
   await tab(p, 'Items').click();
   await expect(library).toContainText('Compositions');
@@ -119,4 +126,12 @@ test('Asset folders: register a folder in Settings, browse it by tab, insert a d
   await tab(p, 'Project').click();
   // Imported and inserted, so the copy in the project counts as used.
   await expect(library.locator('[data-asset][data-used]').filter({ hasText: 'hero.png' })).toBeVisible();
+  await tab(p, 'Files').click();
+  await expect(library.locator('[data-asset][data-file]').filter({ hasText: 'hero.png' })).toBeVisible();
+
+  // A built-in default inserts like any other asset.
+  await tab(p, '3D').click();
+  await library.locator('[data-external]').filter({ hasText: 'Cube.glb' }).dblclick();
+  await tab(p, 'Project').click();
+  await expect(library.locator('[data-asset][data-used]').filter({ hasText: 'Cube.glb' })).toBeVisible();
 });

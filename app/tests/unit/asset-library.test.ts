@@ -3,6 +3,7 @@ import type { Project } from '@/model/types';
 import {
   buildAssetTree,
   classifyAsset,
+  defaultAssets,
   formatBytes,
   insertableAsset,
   usedMediaIds,
@@ -67,6 +68,19 @@ describe('folder asset classification', () => {
     expect(formatBytes(1536)).toBe('1.5 KB');
     expect(formatBytes(2048)).toBe('2 KB');
     expect(formatBytes(1_048_576)).toBe('1 MB');
+  });
+});
+
+describe('built-in default assets', () => {
+  it('ship a starter pack covering drawings, 3D and audio — all insertable', () => {
+    const kinds = new Set(defaultAssets.map((a) => a.kind));
+    expect(kinds).toEqual(new Set(['drawing', '3d', 'audio']));
+    expect(defaultAssets.some((a) => a.name === 'Cube.glb')).toBe(true);
+    expect(defaultAssets.some((a) => a.name.endsWith('.svg'))).toBe(true);
+    for (const entry of defaultAssets) {
+      expect(entry.url, entry.name).toBeTruthy();
+      expect(insertableAsset(entry), entry.name).toBe(true);
+    }
   });
 });
 
