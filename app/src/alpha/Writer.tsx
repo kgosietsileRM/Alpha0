@@ -45,13 +45,18 @@ const LINK_PATTERN = /https?:\/\/[^\s<>"']+|www\.[^\s<>"']+/g;
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-function allMatches(text: string, query: string, caseSensitive: boolean): number[] {
+function allMatches(text: string, query: string, caseSensitive: boolean, wholeWord = false): number[] {
   if (!query) return [];
   const haystack = caseSensitive ? text : text.toLowerCase();
   const needle = caseSensitive ? query : query.toLowerCase();
   const found: number[] = [];
-  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + needle.length))
-    found.push(at);
+  for (let at = haystack.indexOf(needle); at >= 0;) {
+    const beforeOk = at === 0 || !/\w/.test(text[at - 1]);
+    const end = at + needle.length;
+    const afterOk = end >= text.length || !/\w/.test(text[end]);
+    if (!wholeWord || (beforeOk && afterOk)) found.push(at);
+    at = haystack.indexOf(needle, at + (wholeWord && (!beforeOk || !afterOk) ? 1 : needle.length));
+  }
   return found;
 }
 
@@ -325,6 +330,117 @@ function classifyScriptLines(script: string): { kind: ScriptLineKind; text: stri
   return out;
 }
 
+type NotesLineKind =
+  | 'blank'
+  | 'fence'
+  | 'heading'
+  | 'task'
+  | 'bullet'
+  | 'numbered'
+  | 'quote'
+  | 'code'
+  | 'divider'
+  | 'table'
+  | 'para'
+  | 'center';
+
+function classifyNotesLines(
+  notes: string
+): { kind: NotesLineKind; text: string; level: number; done?: boolean; marker?: string }[] {
+  const out: { kind: NotesLineKind; text: string; level: number; done?: boolean; marker?: string }[] = [];
+  let inCode = false;
+  for (const raw of notes.split('\n')) {
+    const line = raw.trim();
+    if (line.startsWith('```')) {
+      inCode = !inCode;
+      out.push({ kind: 'fence', text: line, level: 0 });
+      continue;
+    }
+    if (inCode) {
+      out.push({ kind: 'code', text: raw, level: 0 });
+      continue;
+    }
+    if (!line) {
+      out.push({ kind: 'blank', text: '', level: 0 });
+      continue;
+    }
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    if (heading) {
+      out.push({ kind: 'heading', text: heading[2], level: heading[1].length });
+      continue;
+    }
+    if (/^> .* <$/.test(line)) {
+      out.push({ kind: 'center', text: line.slice(2, -2), level: 0 });
+      continue;
+    }
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) {
+      out.push({ kind: 'divider', text: line, level: 0 });
+      continue;
+    }
+    const task = line.match(/^- \[( |x|X)\]\s+(.*)$/);
+    if (task) {
+      out.push({ kind: 'task', text: task[2], level: 0, done: task[1].toLowerCase() === 'x' });
+      continue;
+    }
+    const bullet = line.match(/^[-*]\s+(.*)$/);
+    if (bullet) {
+      out.push({ kind: 'bullet', text: bullet[1], level: 0 });
+      continue;
+    }
+    const numbered = line.match(/^\d+[.)]\s+(.*)$/);
+    if (numbered) {
+      out.push({ kind: 'numbered', text: numbered[1], level: 0, marker: line.match(/^\d+[.)]/)?.[0] });
+      continue;
+    }
+    if (line.startsWith('>')) {
+      out.push({ kind: 'quote', text: line.replace(/^>\s?/, ''), level: 0 });
+      continue;
+    }
+    if (line.startsWith('|')) {
+      out.push({ kind: 'table', text: line, level: 0 });
+      continue;
+    }
+    out.push({ kind: 'para', text: line, level: 0 });
+  }
+  return out;
+}
+
+const SCRIPT_PRINT_CSS = `
+  @page { margin: 1in; }
+  body { font-family: 'Courier New', Courier, monospace; font-size: 12pt; line-height: 1.5; color: #000; margin: 0; }
+  .scene { font-weight: bold; text-transform: uppercase; margin: 20px 0 10px; }
+  .action { margin: 0 0 9px; }
+  .cue { width: 62%; margin: 14px auto 0; text-align: center; font-weight: bold; text-transform: uppercase; }
+  .dialogue { width: 64%; margin: 0 auto 9px; }
+  .paren { width: 52%; margin: 0 auto 4px; }
+  .transition { text-align: right; text-transform: uppercase; margin: 12px 0; }
+  .center { text-align: center; font-weight: bold; margin: 10px 0; }
+  .blank { height: 12px; }
+  .divider { border-top: 1px solid #999; margin: 14px auto; }
+  code { font-family: inherit; }
+  mark { background: #ffe98a; padding: 0 2px; }
+`;
+
+const NOTES_PRINT_CSS = `
+  @page { margin: 1in; }
+  body { font-family: Georgia, 'Times New Roman', serif; font-size: 11.5pt; line-height: 1.55; color: #111; margin: 0; }
+  h1 { font-size: 20pt; margin: 18px 0 8px; }
+  h2 { font-size: 16pt; margin: 16px 0 7px; }
+  h3 { font-size: 13pt; margin: 14px 0 6px; }
+  p { margin: 0 0 8px; }
+  .row { margin: 3px 0; }
+  .mark { color: #555; }
+  .done { text-decoration: line-through; color: #666; }
+  .quote { border-left: 3px solid #888; padding-left: 12px; font-style: italic; color: #333; margin: 8px 0; }
+  pre { font-family: 'Courier New', monospace; font-size: 10pt; background: #f2f2f2; padding: 8px 10px; white-space: pre-wrap; margin: 4px 0; }
+  .table { font-family: 'Courier New', monospace; font-size: 10pt; white-space: pre; overflow-x: auto; margin: 2px 0; }
+  .center { text-align: center; font-weight: bold; margin: 10px 0; }
+  .blank { height: 10px; }
+  .divider { border-top: 1px solid #999; margin: 14px auto; }
+  code { font-family: 'Courier New', monospace; font-size: 10pt; background: #f2f2f2; padding: 0 3px; }
+  mark { background: #ffe98a; padding: 0 2px; }
+`;
+
 export function Writer() {
   const project = useEditor((state) => state.project);
   const story = project.story ?? emptyStory();
@@ -362,6 +478,7 @@ export function Writer() {
   } | null>(null);
   const [replaceQuery, setReplaceQuery] = useState('');
   const [matchCase, setMatchCase] = useState(false);
+  const [wholeWord, setWholeWord] = useState(false);
   const [linted, setLinted] = useState({ script: '', notes: '' });
   const [typewriter, setTypewriter] = useState(() => {
     try {
@@ -405,6 +522,7 @@ export function Writer() {
   const sessionBaseRef = useRef<{ words: number; at: number } | null>(null);
   const [selectedShot, setSelectedShot] = useState<string | null>(null);
   const shotsRef = useRef<HTMLDivElement>(null);
+  const [commentsOpenOnly, setCommentsOpenOnly] = useState(false);
   const [composing, setComposing] = useState<{
     source: 'script' | 'notes';
     quote: string;
@@ -617,12 +735,12 @@ export function Writer() {
   const findSource = tab === 'Planning' ? 'notes' : 'script';
   const findText = findSource === 'script' ? story.script : story.notes;
   const scriptMatches = useMemo(
-    () => allMatches(story.script, findQuery, matchCase),
-    [story.script, findQuery, matchCase]
+    () => allMatches(story.script, findQuery, matchCase, wholeWord),
+    [story.script, findQuery, matchCase, wholeWord]
   );
   const notesMatches = useMemo(
-    () => allMatches(story.notes, findQuery, matchCase),
-    [story.notes, findQuery, matchCase]
+    () => allMatches(story.notes, findQuery, matchCase, wholeWord),
+    [story.notes, findQuery, matchCase, wholeWord]
   );
   const totalMatches = scriptMatches.length + notesMatches.length;
 
@@ -651,6 +769,9 @@ export function Writer() {
       .map((s) => (s.sceneId ? project.scenes[s.sceneId]?.name.trim().toLowerCase() : undefined))
       .filter((n): n is string => !!n)
   );
+  const shotCountByScene = new Map<string, number>();
+  for (const s of story.shots)
+    if (s.sceneId) shotCountByScene.set(s.sceneId, (shotCountByScene.get(s.sceneId) ?? 0) + 1);
 
   const issues = useMemo(
     () => [...lintSource(linted.script, 'script', 60), ...lintSource(linted.notes, 'notes', 60)],
@@ -671,6 +792,7 @@ export function Writer() {
   const sortedComments = [...comments].sort(
     (a, b) => Number(a.resolved) - Number(b.resolved) || a.createdAt - b.createdAt
   );
+  const visibleComments = commentsOpenOnly ? sortedComments.filter((c) => !c.resolved) : sortedComments;
 
   function goScene(sceneId: string) {
     enterScene(sceneId);
@@ -759,7 +881,7 @@ export function Writer() {
       setFindPos(null);
       return;
     }
-    const at = allMatches(findText, value, matchCase)[0] ?? -1;
+    const at = allMatches(findText, value, matchCase, wholeWord)[0] ?? -1;
     if (at >= 0) {
       setFindPos({ source: findSource, index: 0 });
       requestAnimationFrame(() => {
@@ -773,7 +895,9 @@ export function Writer() {
     }
     const other = findSource === 'script' ? 'notes' : 'script';
     const otherText = other === 'script' ? story.script : story.notes;
-    setFindPos(allMatches(otherText, value, matchCase).length ? { source: other, index: 0 } : null);
+    setFindPos(
+      allMatches(otherText, value, matchCase, wholeWord).length ? { source: other, index: 0 } : null
+    );
   }
 
   function duplicateShot(id: string) {
@@ -1007,7 +1131,7 @@ export function Writer() {
     const next = text.slice(0, at) + replaceQuery + text.slice(at + findQuery.length);
     writeText(source, next);
     requestAnimationFrame(() => {
-      const found = allMatches(next, findQuery, matchCase);
+      const found = allMatches(next, findQuery, matchCase, wholeWord);
       const following = found.find((pos) => pos >= at + replaceQuery.length) ?? found[0];
       if (following === undefined) {
         setFindPos(null);
@@ -1022,7 +1146,11 @@ export function Writer() {
 
   function replaceAllMatches() {
     if (!findQuery) return;
-    const makeRe = () => new RegExp(escapeRegExp(findQuery), matchCase ? 'g' : 'gi');
+    const makeRe = () =>
+      new RegExp(
+        wholeWord ? `\\b${escapeRegExp(findQuery)}\\b` : escapeRegExp(findQuery),
+        matchCase ? 'g' : 'gi'
+      );
     const scriptCount = story.script.match(makeRe())?.length ?? 0;
     const notesCount = story.notes.match(makeRe())?.length ?? 0;
     if (scriptCount)
@@ -1254,6 +1382,13 @@ export function Writer() {
       return [
         { label: 'Scene heading', hint: 'INT. / EXT.', icon: 'Clapperboard', run: prefixRun('INT. ') },
         { label: 'Transition', hint: 'CUT TO:', icon: 'CornerDownRight', run: prefixRun('CUT TO:') },
+        {
+          label: 'Dialogue block',
+          hint: 'CHARACTER + line',
+          icon: 'MessageSquare',
+          run: (target, start, end) =>
+            replaceRange(target, start, end, '\nCHARACTER\n', start + 11, start + 11),
+        },
         {
           label: 'Center line',
           hint: 'Salient text',
@@ -1756,116 +1891,75 @@ export function Writer() {
   }
 
   function renderNotesPreview() {
-    const blocks: ReactNode[] = [];
-    let inCode = false;
-    story.notes.split('\n').forEach((raw, i) => {
-      const line = raw.trim();
-      if (line.startsWith('```')) {
-        inCode = !inCode;
-        return;
-      }
-      if (inCode) {
-        blocks.push(
-          <div key={i} className={s.pvCode}>
-            {raw}
-          </div>
-        );
-        return;
-      }
-      if (!line) {
-        blocks.push(<div key={i} className={s.pvBlank} />);
-        return;
-      }
-      const heading = line.match(/^(#{1,6})\s+(.*)$/);
-      if (heading) {
-        const level = heading[1].length;
-        blocks.push(
-          <div key={i} className={`${s.pvHeading} ${level === 1 ? s.pvH1 : level === 2 ? s.pvH2 : s.pvH3}`}>
-            {renderInline(heading[2])}
-          </div>
-        );
-        return;
-      }
-      if (/^> .* <$/.test(line)) {
-        blocks.push(
-          <div key={i} className={s.pvCenter}>
-            {renderInline(line.slice(2, -2))}
-          </div>
-        );
-        return;
-      }
-      if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) {
-        blocks.push(<div key={i} className={s.pvDivider} />);
-        return;
-      }
-      const task = line.match(/^- \[( |x|X)\]\s+(.*)$/);
-      if (task) {
-        const done = task[1].toLowerCase() === 'x';
-        blocks.push(
-          <div key={i} className={s.pvRow}>
-            <button
-              type="button"
-              className={s.pvCheck}
-              aria-pressed={done}
-              aria-label={done ? 'Mark incomplete' : 'Mark complete'}
-              onClick={() => toggleTask(i, done)}
-            >
-              {done && <Icon name="Check" size={12} />}
-            </button>
-            <span className={done ? s.pvTaskDone : undefined}>{renderInline(task[2])}</span>
-          </div>
-        );
-        return;
-      }
-      const bullet = line.match(/^[-*]\s+(.*)$/);
-      if (bullet) {
-        blocks.push(
-          <div key={i} className={s.pvRow}>
-            <span className={s.pvMark} aria-hidden="true">
-              •
-            </span>
-            <span>{renderInline(bullet[1])}</span>
-          </div>
-        );
-        return;
-      }
-      const numbered = line.match(/^\d+[.)]\s+(.*)$/);
-      if (numbered) {
-        blocks.push(
-          <div key={i} className={s.pvRow}>
-            <span className={s.pvMark} aria-hidden="true">
-              {line.match(/^\d+[.)]/)?.[0]}
-            </span>
-            <span>{renderInline(numbered[1])}</span>
-          </div>
-        );
-        return;
-      }
-      if (line.startsWith('>')) {
-        blocks.push(
-          <div key={i} className={s.pvQuote}>
-            {renderInline(line.replace(/^>\s?/, ''))}
-          </div>
-        );
-        return;
-      }
-      if (line.startsWith('|')) {
-        blocks.push(
-          <div key={i} className={s.pvTableLine}>
-            {line}
-          </div>
-        );
-        return;
-      }
-      blocks.push(
-        <p key={i} className={s.pvPara}>
-          {renderInline(line)}
-        </p>
-      );
-    });
     return (
       <div className={s.previewPage} aria-label="Planning preview">
-        {blocks}
+        {classifyNotesLines(story.notes).map((l, i) => {
+          if (l.kind === 'fence') return null;
+          if (l.kind === 'blank') return <div key={i} className={s.pvBlank} />;
+          if (l.kind === 'divider') return <div key={i} className={s.pvDivider} />;
+          if (l.kind === 'heading')
+            return (
+              <div
+                key={i}
+                className={`${s.pvHeading} ${l.level === 1 ? s.pvH1 : l.level === 2 ? s.pvH2 : s.pvH3}`}
+              >
+                {renderInline(l.text)}
+              </div>
+            );
+          if (l.kind === 'center')
+            return (
+              <div key={i} className={s.pvCenter}>
+                {renderInline(l.text)}
+              </div>
+            );
+          if (l.kind === 'task')
+            return (
+              <div key={i} className={s.pvRow}>
+                <button
+                  type="button"
+                  className={s.pvCheck}
+                  aria-pressed={!!l.done}
+                  aria-label={l.done ? 'Mark incomplete' : 'Mark complete'}
+                  onClick={() => toggleTask(i, !!l.done)}
+                >
+                  {l.done && <Icon name="Check" size={12} />}
+                </button>
+                <span className={l.done ? s.pvTaskDone : undefined}>{renderInline(l.text)}</span>
+              </div>
+            );
+          if (l.kind === 'bullet' || l.kind === 'numbered')
+            return (
+              <div key={i} className={s.pvRow}>
+                <span className={s.pvMark} aria-hidden="true">
+                  {l.kind === 'bullet' ? '•' : l.marker}
+                </span>
+                <span>{renderInline(l.text)}</span>
+              </div>
+            );
+          if (l.kind === 'quote')
+            return (
+              <div key={i} className={s.pvQuote}>
+                {renderInline(l.text)}
+              </div>
+            );
+          if (l.kind === 'code')
+            return (
+              <div key={i} className={s.pvCode}>
+                {l.text}
+              </div>
+            );
+          if (l.kind === 'table')
+            return (
+              <div key={i} className={s.pvTableLine}>
+                {l.text}
+              </div>
+            );
+          return (
+            <p key={i} className={s.pvPara}>
+              {renderInline(l.text)}
+            </p>
+          );
+        })}
       </div>
     );
   }
@@ -1909,6 +2003,19 @@ export function Writer() {
           onClick={() => setMatchCase((v) => !v)}
         >
           <Icon name="CaseSensitive" size={16} />
+        </button>
+        <button
+          type="button"
+          className={s.findAction}
+          aria-pressed={wholeWord}
+          title="Whole word"
+          onClick={() => {
+            setWholeWord((v) => !v);
+            setMatchIndex(0);
+            setFindPos(null);
+          }}
+        >
+          Whole word
         </button>
         <span className={s.findCount} role="status">
           {findQuery
@@ -2143,7 +2250,36 @@ export function Writer() {
     );
   }
 
-  function printScript() {
+  function escapePrintHtml(text: string) {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function printInline(text: string) {
+    return escapePrintHtml(text)
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.+?)\*/g, '<em>$1</em>')
+      .replace(/~~(.+?)~~/g, '<s>$1</s>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/_([^_]+)_/g, (m, g1, offset, str) =>
+        offset > 0 && /\w/.test(str[offset - 1]) ? m : `<u>${g1}</u>`
+      )
+      .replace(/==(.+?)==/g, '<mark>$1</mark>');
+  }
+
+  function openPrintWindow(title: string, css: string, body: string) {
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapePrintHtml(title)}</title><style>${css}</style></head><body>${body}<script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 80); });</script></body></html>`;
+    const w = window.open('', '_blank');
+    if (!w) {
+      say('Allow popups to print', 'Info');
+      return;
+    }
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    w.focus();
+  }
+
+  function scriptPrintBody(inlineStyles = false): string {
     const kindClass: Record<string, string> = {
       scene: 'scene',
       center: 'center',
@@ -2153,51 +2289,75 @@ export function Writer() {
       dialogue: 'dialogue',
       action: 'action',
     };
-    const escapeHtml = (text: string) =>
-      text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const inline = (text: string) =>
-      escapeHtml(text)
-        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-        .replace(/\*(.+?)\*/g, '<em>$1</em>')
-        .replace(/~~(.+?)~~/g, '<s>$1</s>')
-        .replace(/`([^`]+)`/g, '<code>$1</code>')
-        .replace(/_([^_]+)_/g, (m, g1, offset, str) =>
-          offset > 0 && /\w/.test(str[offset - 1]) ? m : `<u>${g1}</u>`
-        )
-        .replace(/==(.+?)==/g, '<mark>$1</mark>');
-    const body = classifyScriptLines(story.script)
+    const kindStyle: Record<string, string> = {
+      scene: 'font-weight:bold;text-transform:uppercase;margin:20px 0 10px;',
+      center: 'text-align:center;font-weight:bold;margin:10px 0;',
+      transition: 'text-align:right;text-transform:uppercase;margin:12px 0;',
+      cue: 'width:62%;margin:14px auto 0;text-align:center;font-weight:bold;text-transform:uppercase;',
+      paren: 'width:52%;margin:0 auto 4px;',
+      dialogue: 'width:64%;margin:0 auto 9px;',
+      action: 'margin:0 0 9px;',
+    };
+    return classifyScriptLines(story.script)
       .map((l) => {
-        if (l.kind === 'blank') return '<div class="blank"></div>';
-        if (l.kind === 'divider') return '<div class="divider"></div>';
-        return `<div class="${kindClass[l.kind]}">${inline(l.text)}</div>`;
+        if (l.kind === 'blank')
+          return inlineStyles ? '<div style="height:12px"></div>' : '<div class="blank"></div>';
+        if (l.kind === 'divider')
+          return inlineStyles
+            ? '<div style="border-top:1px solid #999;margin:14px auto"></div>'
+            : '<div class="divider"></div>';
+        return inlineStyles
+          ? `<div style="${kindStyle[l.kind]}">${printInline(l.text)}</div>`
+          : `<div class="${kindClass[l.kind]}">${printInline(l.text)}</div>`;
       })
       .join('\n');
-    const title = escapeHtml(project.name || 'Script');
-    const css = `
-      @page { margin: 1in; }
-      body { font-family: 'Courier New', Courier, monospace; font-size: 12pt; line-height: 1.5; color: #000; margin: 0; }
-      .scene { font-weight: bold; text-transform: uppercase; margin: 20px 0 10px; }
-      .action { margin: 0 0 9px; }
-      .cue { width: 62%; margin: 14px auto 0; text-align: center; font-weight: bold; text-transform: uppercase; }
-      .dialogue { width: 64%; margin: 0 auto 9px; }
-      .paren { width: 52%; margin: 0 auto 4px; }
-      .transition { text-align: right; text-transform: uppercase; margin: 12px 0; }
-      .center { text-align: center; font-weight: bold; margin: 10px 0; }
-      .blank { height: 12px; }
-      .divider { border-top: 1px solid #999; margin: 14px auto; }
-      code { font-family: inherit; }
-      mark { background: #ffe98a; padding: 0 2px; }
-    `;
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>${css}</style></head><body>${body}<script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 80); });</script></body></html>`;
-    const w = window.open('', '_blank');
-    if (!w) {
-      say('Allow popups to print the script', 'Info');
-      return;
+  }
+
+  function printScript() {
+    openPrintWindow(project.name || 'Script', SCRIPT_PRINT_CSS, scriptPrintBody());
+  }
+
+  async function copyFormattedScript() {
+    try {
+      const html = `<div style="font-family:'Courier New',Courier,monospace;font-size:12pt;line-height:1.5;color:#000">${scriptPrintBody(true)}</div>`;
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([story.script], { type: 'text/plain' }),
+        }),
+      ]);
+      say('Formatted script copied — paste anywhere', 'Check');
+    } catch {
+      say('Copy failed — your browser blocked formatted copy', 'Info');
     }
-    w.document.open();
-    w.document.write(html);
-    w.document.close();
-    w.focus();
+  }
+
+  function notesPrintBody(): string {
+    return classifyNotesLines(story.notes)
+      .map((l) => {
+        if (l.kind === 'blank' || l.kind === 'fence') return '<div class="blank"></div>';
+        if (l.kind === 'divider') return '<div class="divider"></div>';
+        if (l.kind === 'heading') {
+          const level = Math.min(l.level, 3);
+          return `<h${level}>${printInline(l.text)}</h${level}>`;
+        }
+        if (l.kind === 'center') return `<div class="center">${printInline(l.text)}</div>`;
+        if (l.kind === 'task')
+          return `<div class="row">${l.done ? '☑' : '☐'} <span class="${l.done ? 'done' : ''}">${printInline(l.text)}</span></div>`;
+        if (l.kind === 'bullet')
+          return `<div class="row"><span class="mark">•</span> ${printInline(l.text)}</div>`;
+        if (l.kind === 'numbered')
+          return `<div class="row"><span class="mark">${escapePrintHtml(l.marker ?? '')}</span> ${printInline(l.text)}</div>`;
+        if (l.kind === 'quote') return `<div class="quote">${printInline(l.text)}</div>`;
+        if (l.kind === 'code') return `<pre>${escapePrintHtml(l.text)}</pre>`;
+        if (l.kind === 'table') return `<div class="table">${escapePrintHtml(l.text)}</div>`;
+        return `<p>${printInline(l.text)}</p>`;
+      })
+      .join('\n');
+  }
+
+  function printNotes() {
+    openPrintWindow(`${project.name || 'Notes'} — notes`, NOTES_PRINT_CSS, notesPrintBody());
   }
 
   function onStoryboardKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
@@ -3418,7 +3578,9 @@ export function Writer() {
                           <span className={s.sceneName}>{scene.name}</span>
                           <span className={s.sceneMeta}>
                             {scene.w}×{scene.h} · {scene.fps} fps · {formatDuration(sceneSeconds(scene))}
-                            {shotSceneIds.has(scene.id) ? '' : ' · no shots'}
+                            {shotSceneIds.has(scene.id)
+                              ? ` · ${shotCountByScene.get(scene.id) ?? 0} ${(shotCountByScene.get(scene.id) ?? 0) === 1 ? 'shot' : 'shots'}`
+                              : ' · no shots'}
                           </span>
                         </button>
                         <button
@@ -3497,8 +3659,17 @@ export function Writer() {
                 {openComments > 0 && <span className={s.issueCount}>{openComments}</span>}
               </h2>
               <div className={s.foldBody}>
-                {sortedComments.length ? (
-                  sortedComments.map((comment) => (
+                <button
+                  type="button"
+                  className={s.findAction}
+                  aria-pressed={commentsOpenOnly}
+                  title="Show only unresolved comments"
+                  onClick={() => setCommentsOpenOnly((v) => !v)}
+                >
+                  Open only
+                </button>
+                {visibleComments.length ? (
+                  visibleComments.map((comment) => (
                     <div
                       className={`${s.commentItem} ${comment.resolved ? s.commentResolved : ''}`}
                       key={comment.id}
@@ -3538,8 +3709,9 @@ export function Writer() {
                   ))
                 ) : (
                   <p className={s.panelEmpty}>
-                    No comments yet. Select text in an editor, then use the comment button in the floating
-                    toolbar.
+                    {commentsOpenOnly && comments.length
+                      ? 'No open comments.'
+                      : 'No comments yet. Select text in an editor, then use the comment button in the floating toolbar.'}
                   </p>
                 )}
               </div>
@@ -3617,6 +3789,18 @@ export function Writer() {
                   </button>
                   <button type="button" className={s.findAction} onClick={printScript}>
                     <Icon name="Printer" size={13} /> Print script
+                  </button>
+                  <button type="button" className={s.findAction} onClick={printNotes}>
+                    <Icon name="Printer" size={13} /> Print notes
+                  </button>
+                  <button
+                    type="button"
+                    className={s.findAction}
+                    onClick={() => {
+                      void copyFormattedScript();
+                    }}
+                  >
+                    <Icon name="ClipboardCopy" size={13} /> Copy formatted script
                   </button>
                   <button
                     type="button"

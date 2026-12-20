@@ -1368,3 +1368,8 @@ label.dockName {
   outline: 1px solid var(--accent);
   outline-offset: 2px;
 }
+
+.findAction[aria-pressed='true'] {
+  background: var(--accent-wash);
+  color: var(--accent-light);
+}
