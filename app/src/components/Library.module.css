@@ -313,9 +313,14 @@
   background: #ffffff08;
   color: #fff;
 }
-/* Active tab: icon only, highlighted in the global accent color. */
-.asset-tab.picked {
+/* Active tab: icon only, highlighted in the global accent color.
+   The `picked` class is global (set from JSX), so it must be :global —
+   a plain `.picked` here compiles to a hashed class that never matches. */
+.asset-tab:global(.picked) {
   background: transparent;
+  color: var(--accent);
+}
+.asset-tab:global(.picked) svg {
   color: var(--accent);
 }
 .group > summary,

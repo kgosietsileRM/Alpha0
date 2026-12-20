@@ -226,7 +226,7 @@ export const sections: { name: string; icon: string; info: string; fields: Field
         1,
         '0 for automatic. Narrow displays use touch rails.'
       ),
-      num('topAdjust', 'Header height adjustment · px', 0, -6, 20),
+      num('topAdjust', 'Header height adjustment · px', 0, -20, 20),
       flag('hints', 'Show tooltips', true),
       num('tipDelay', 'Tooltip delay · ms', 510, 0, 1800, 10),
       num('toastTime', 'Notification length · s', 2.4, 1, 10, 0.1),
