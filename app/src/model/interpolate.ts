@@ -12,6 +12,7 @@ import { EASE, defVal } from './constants';
 import { compileExpr } from './expressions';
 import { clamp, last, mix, mod, num, seedRand } from './math';
 import { precedingIndex } from './tracks';
+import { cachedRaw } from './timelineCache';
 import type { Easing, Layer, PropertyTrack, Scene, Skeleton2 } from './types';
 
 function bezier(a: number, b: number, t: number) {
@@ -52,6 +53,8 @@ export function rawValue(t: PropertyTrack, f: number) {
   let ks = t.keys;
   if (!ks.length || t.control === 'fixed') return t.v;
   if (ks.length === 1) return ks[0].v;
+  const cached = cachedRaw(t, f);
+  if (cached !== undefined) return cached;
   let a = ks[0],
     b = last(ks),
     d = b.f - a.f,

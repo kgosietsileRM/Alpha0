@@ -13,6 +13,7 @@ mod image;
 mod mixer;
 mod motion;
 mod regions;
+mod timeline;
 mod project_file;
 
 #[tauri::command]
@@ -487,6 +488,20 @@ async fn process_lens_pixels(
         .map(tauri::ipc::Response::new)
 }
 
+#[tauri::command]
+async fn sample_timeline_tracks(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
+        tauri::ipc::InvokeBody::Raw(_) => return Err("Timeline sample request too large".into()),
+        _ => return Err("Expected binary timeline sample data".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || timeline::sample_tracks(&bytes))
+        .await
+        .map_err(|error| error.to_string())?
+        .map(tauri::ipc::Response::new)
+}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -494,6 +509,7 @@ pub fn run() {
             save_project_atomic,
             process_grade_pixels,
             process_lens_pixels,
+            sample_timeline_tracks,
             encode_pcm_wav,
             mix_direct_audio,
             mix_console_audio,
