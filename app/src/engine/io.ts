@@ -3,11 +3,13 @@ import { confirmProjectTransition } from './projectGuard';
 import {
   chooseDestination,
   chooseProjectToOpen,
+  readProjectAt,
   writeProjectDestination,
   writeDestination,
   destinationMessage,
   type Destination,
 } from './saveFile';
+import { useAlpha, isAlphaMode, type AlphaMode } from '@/alpha/state';
 import { materialInputs } from '@/surface/model';
 import { snapshot, restore, type Named } from '@/studio/arrangement';
 import { surfaceIssue } from '@/surface/model';
@@ -90,6 +92,10 @@ export function bundle(): ProjectFile {
     time: Date.now(),
     scene: readUI().scene,
     frame: readUI().frame,
+    mode: (() => {
+      const page = useAlpha.getState().page;
+      return page === 'Home' ? undefined : page;
+    })(),
   };
 }
 
@@ -1167,7 +1173,96 @@ export async function importFiles(files: File[], attach?: (items: MediaItem[]) =
   relinkID = null;
 }
 
-async function openProjectData(bytes: Uint8Array, name: string, target?: Destination): Promise<boolean> {
+export interface OpenResult {
+  opened: boolean;
+  mode?: AlphaMode;
+  /** True when the file was a node collection rather than a project. */
+  nodes?: boolean;
+}
+
+function inferOpenMode(name: string): AlphaMode | undefined {
+  if (/\.kinetic$/i.test(name)) return 'Artist';
+  return undefined;
+}
+
+async function openNodePack(bytes: Uint8Array): Promise<OpenResult> {
+  try {
+    const { fromFile, importPack } = await import('@/nodes/CustomNodes');
+    const pack = fromFile(new TextDecoder().decode(bytes));
+    const type = importPack(pack);
+    useAlpha.getState().go('Developer');
+    say(`${type.name} added to the project`, 'Component');
+    return { opened: true, mode: 'Developer', nodes: true };
+  } catch {
+    say('Choose a valid .knodes.json node file', 'Info');
+    return { opened: false };
+  }
+}
+
+async function openAndFile(bytes: Uint8Array): Promise<OpenResult> {
+  const text = new TextDecoder().decode(bytes);
+  try {
+    const { fromFile, importPack } = await import('@/nodes/CustomNodes');
+    const pack = fromFile(text);
+    const type = importPack(pack);
+    useAlpha.getState().go('Developer');
+    say(`${type.name} added to the project`, 'Component');
+    return { opened: true, mode: 'Developer', nodes: true };
+  } catch {
+    try {
+      const data: unknown = JSON.parse(text);
+      if (
+        data &&
+        typeof data === 'object' &&
+        'kineticNodes' in data &&
+        (data as { kineticNodes?: unknown }).kineticNodes === 1
+      ) {
+        useAlpha.getState().go('Developer');
+        say('Open this node graph from a Node Graph in Developer', 'Info');
+        return { opened: true, mode: 'Developer' };
+      }
+    } catch {
+      /* Report the file below. */
+    }
+    say('Choose a valid .and node file', 'Info');
+    return { opened: false };
+  }
+}
+
+async function openAssetFile(file: File): Promise<OpenResult> {
+  try {
+    return (await importAssetFile(file)) ? { opened: true, mode: 'Artist' } : { opened: false };
+  } catch (error) {
+    say('Could not import asset: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
+    return { opened: false };
+  }
+}
+
+async function openPluginFile(file: File): Promise<OpenResult> {
+  if (file.size > 100000) {
+    say('Plugin exceeds 100 KB', 'CircleAlert');
+    return { opened: false };
+  }
+  try {
+    const [{ localWrite }, { uid }] = await Promise.all([
+      import('@/alpha/library'),
+      import('@/model/math'),
+    ]);
+    await localWrite({ id: uid(), name: file.name, type: file.type || 'application/json', file });
+    useAlpha.getState().go('Marketplace');
+    say(`${file.name} added to Marketplace for review`, 'Package');
+    return { opened: true, mode: 'Marketplace' };
+  } catch (error) {
+    say('Could not add plugin: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
+    return { opened: false };
+  }
+}
+
+async function openProjectData(
+  bytes: Uint8Array,
+  name: string,
+  target?: Destination
+): Promise<OpenResult> {
   try {
     const data = await decodeProjectArchive(bytes);
     const template = name.toLowerCase().endsWith('.a0t');
@@ -1180,37 +1275,71 @@ async function openProjectData(bytes: Uint8Array, name: string, target?: Destina
       void rememberRecentProject(data, recentAssociation());
     }
     if (loaded && template) useEditor.setState({ dirty: true });
-    return loaded;
+    return {
+      opened: loaded,
+      mode: isAlphaMode(data.mode) ? data.mode : inferOpenMode(name),
+    };
   } catch {
     say('Open a valid .a0 project or .a0t template', 'CircleAlert');
-    return false;
+    return { opened: false };
+  }
+}
+export async function openFileDetailed(f?: File): Promise<OpenResult> {
+  if (!f) return { opened: false };
+  try {
+    if (f.size > 128 * 1024 * 1024) throw Error('Project exceeds the 128 MiB limit');
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (/\.knodes\.json$/i.test(f.name)) return await openNodePack(bytes);
+    if (/\.and$/i.test(f.name)) return await openAndFile(bytes);
+    if (/\.aa0$/i.test(f.name)) return await openAssetFile(f);
+    if (/\.a0x$/i.test(f.name)) return await openPluginFile(f);
+    return await openProjectData(bytes, f.name);
+  } catch {
+    say('Could not read project file or file exceeds the 128 MiB limit', 'CircleAlert');
+    return { opened: false };
   }
 }
 export async function openFile(f?: File): Promise<boolean> {
-  if (!f) return false;
+  return (await openFileDetailed(f)).opened;
+}
+export async function openProjectPath(path: string): Promise<OpenResult> {
   try {
-    if (f.size > 128 * 1024 * 1024) throw Error('Project exceeds the 128 MiB limit');
-    return await openProjectData(new Uint8Array(await f.arrayBuffer()), f.name);
-  } catch {
-    say('Could not read project file or file exceeds the 128 MiB limit', 'CircleAlert');
-    return false;
+    const choice = await readProjectAt(path);
+    if (choice.data.byteLength > 128 * 1024 * 1024) throw Error('File exceeds the 128 MiB limit');
+    if (/\.knodes\.json$/i.test(choice.name)) return await openNodePack(choice.data);
+    if (/\.and$/i.test(choice.name)) return await openAndFile(choice.data);
+    if (/\.aa0$/i.test(choice.name))
+      return await openAssetFile(new File([choice.data.slice()], choice.name, { type: 'application/zip' }));
+    if (/\.a0x$/i.test(choice.name))
+      return await openPluginFile(
+        new File([choice.data.slice()], choice.name, { type: 'application/json' })
+      );
+    if (!(await confirmProjectTransition(saveProject))) return { opened: false };
+    return await openProjectData(choice.data, choice.name, choice.target);
+  } catch (error) {
+    say('Could not open file: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
+    return { opened: false };
   }
 }
 /** Open via a writable native/browser file handle when available. */
-export async function openProject(): Promise<boolean> {
-  if (!(await confirmProjectTransition(saveProject))) return false;
+export async function openProjectDetailed(): Promise<OpenResult> {
+  if (!(await confirmProjectTransition(saveProject))) return { opened: false };
   try {
     const choice = await chooseProjectToOpen();
     if (choice === 'fallback') {
       $('fileInput').click();
-      return false;
+      return { opened: false };
     }
-    if (!choice) return false;
+    if (!choice) return { opened: false };
+    if (/\.knodes\.json$/i.test(choice.name)) return await openNodePack(choice.data);
     return await openProjectData(choice.data, choice.name, choice.target);
   } catch (error) {
     say('Could not open project: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
-    return false;
+    return { opened: false };
   }
+}
+export async function openProject(): Promise<boolean> {
+  return (await openProjectDetailed()).opened;
 }
 
 export function validateDoc(p: Project) {

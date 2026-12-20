@@ -1,7 +1,7 @@
 import {
   bundle,
   exportStoredTemplate,
-  openProject,
+  openProjectDetailed,
   openStoredRecent,
   openStoredTemplate,
   rememberCurrentProject,
@@ -430,16 +430,18 @@ export function HomeScreen() {
   }
 
   async function openAnyProject() {
-    const opened = await openProject();
-    if (opened) goArtist();
+    const result = await openProjectDetailed();
+    if (result.opened) useAlpha.getState().go(result.mode ?? 'Artist');
   }
 
   async function openRecent(id: string) {
     if (opening) return;
     setOpening(`recent:${id}`);
     const opened = await openStoredRecent(id);
-    if (opened) goArtist();
-    else setOpening(null);
+    if (opened) {
+      const item = useRecentProjects.getState().items.find((entry) => entry.id === id);
+      useAlpha.getState().go(item?.mode ?? 'Artist');
+    } else setOpening(null);
   }
 
   async function openTemplate(id: string) {
