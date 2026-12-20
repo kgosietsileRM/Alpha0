@@ -1670,13 +1670,19 @@ export function Writer() {
     const parts: ReactNode[] = [];
     const dot = multiline ? '[\\s\\S]' : '.';
     const pattern = new RegExp(
-      `\\*\\*(${dot}+?)\\*\\*|\\*(${dot}+?)\\*|~~(${dot}+?)~~|\`([^\`]+)\`|(?<![\\w])_([^_]+)_(?![\\w])|==(${dot}+?)==`,
+      `\\*\\*(${dot}+?)\\*\\*|\\*(${dot}+?)\\*|~~(${dot}+?)~~|\`([^\`]+)\`|_([^_]+)_|==(${dot}+?)==`,
       'g'
     );
     let last = 0;
     let k = 0;
     let m: RegExpExecArray | null;
     while ((m = pattern.exec(text))) {
+      if (m[5] !== undefined && m.index > 0 && /\w/.test(text[m.index - 1])) {
+        parts.push(text.slice(last, m.index + 1));
+        last = m.index + 1;
+        pattern.lastIndex = m.index + 1;
+        continue;
+      }
       if (m.index > last) parts.push(text.slice(last, m.index));
       if (m[1] !== undefined) parts.push(<strong key={k++}>{m[1]}</strong>);
       else if (m[2] !== undefined) parts.push(<em key={k++}>{m[2]}</em>);
@@ -2135,7 +2141,9 @@ export function Writer() {
         .replace(/\*(.+?)\*/g, '<em>$1</em>')
         .replace(/~~(.+?)~~/g, '<s>$1</s>')
         .replace(/`([^`]+)`/g, '<code>$1</code>')
-        .replace(/(?<![\w])_([^_]+)_(?![\w])/g, '<u>$1</u>')
+        .replace(/_([^_]+)_/g, (m, g1, offset, str) =>
+          offset > 0 && /\w/.test(str[offset - 1]) ? m : `<u>${g1}</u>`
+        )
         .replace(/==(.+?)==/g, '<mark>$1</mark>');
     const body = classifyScriptLines(story.script)
       .map((l) => {
