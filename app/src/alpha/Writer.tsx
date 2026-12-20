@@ -402,6 +402,7 @@ export function Writer() {
   const countsRef = useRef({ words: 0, notes: 0 });
   const sessionBaseRef = useRef<{ words: number; at: number } | null>(null);
   const [selectedShot, setSelectedShot] = useState<string | null>(null);
+  const shotsRef = useRef<HTMLDivElement>(null);
   const [composing, setComposing] = useState<{
     source: 'script' | 'notes';
     quote: string;
@@ -577,16 +578,24 @@ export function Writer() {
 
   const speakers = useMemo(() => {
     const lines = story.script.split('\n');
-    const found = new Map<string, { name: string; line: number; cues: number; dialogue: number }>();
+    const found = new Map<
+      string,
+      { name: string; line: number; cues: number; dialogue: number; words: number }
+    >();
     lines.forEach((raw, index) => {
       const text = raw.trim();
       if (!SPEAKER_LINE.test(text) || SCENE_HEADING.test(text) || text.endsWith(':')) return;
       let dialogue = 0;
-      for (let next = index + 1; next < lines.length && lines[next].trim(); next++) dialogue++;
+      let words = 0;
+      for (let next = index + 1; next < lines.length && lines[next].trim(); next++) {
+        dialogue++;
+        words += lines[next].trim().split(/\s+/).filter(Boolean).length;
+      }
       if (!dialogue) return;
-      const entry = found.get(text) ?? { name: text, line: index, cues: 0, dialogue: 0 };
+      const entry = found.get(text) ?? { name: text, line: index, cues: 0, dialogue: 0, words: 0 };
       entry.cues++;
       entry.dialogue += dialogue;
+      entry.words += words;
       found.set(text, entry);
     });
     return [...found.values()];
@@ -632,6 +641,13 @@ export function Writer() {
   const linkedRuntime = story.shots.reduce(
     (sum, shot) => sum + sceneSeconds(shot.sceneId ? project.scenes[shot.sceneId] : undefined),
     0
+  );
+  const shotSceneIds = new Set(story.shots.map((s) => s.sceneId).filter((id): id is string => !!id));
+  const coveredScenes = scenes.filter((scene) => shotSceneIds.has(scene.id)).length;
+  const linkedSceneNames = new Set(
+    story.shots
+      .map((s) => (s.sceneId ? project.scenes[s.sceneId]?.name.trim().toLowerCase() : undefined))
+      .filter((n): n is string => !!n)
   );
 
   const issues = useMemo(
@@ -2134,6 +2150,34 @@ export function Writer() {
     w.focus();
   }
 
+  function onStoryboardKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if ((e.target as HTMLElement).closest('input, textarea, select, button')) return;
+    if (!story.shots.length) return;
+    const current = Math.max(
+      0,
+      story.shots.findIndex((s) => s.id === selectedShot)
+    );
+    let next = current;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (current + 1) % story.shots.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp')
+      next = (current - 1 + story.shots.length) % story.shots.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = story.shots.length - 1;
+    else if (e.key === 'Enter') {
+      const shot = story.shots[current];
+      if (selectedShot === shot.id) {
+        document.getElementById(`writer-shot-title-${shot.id}`)?.focus();
+        return;
+      }
+    } else return;
+    e.preventDefault();
+    const shot = story.shots[next];
+    setSelectedShot(shot.id);
+    requestAnimationFrame(() => {
+      document.getElementById(`writer-shot-${shot.id}`)?.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
   function insertAtCursor(snippet: string) {
     const el = scriptRef.current;
     if (!el) {
@@ -2821,7 +2865,13 @@ export function Writer() {
           <>
             <div className={s.shotsBody}>
               {story.shots.length ? (
-                <div className={s.shots}>
+                <div
+                  ref={shotsRef}
+                  className={s.shots}
+                  tabIndex={0}
+                  aria-label="Shots. Arrow keys move between shots, Enter edits the selected shot title."
+                  onKeyDown={onStoryboardKeyDown}
+                >
                   {story.shots.map((shot, i) => {
                     const scene = shot.sceneId ? project.scenes[shot.sceneId] : undefined;
                     const shotStart = story.shots
@@ -2840,7 +2890,11 @@ export function Writer() {
                         id={`writer-shot-${shot.id}`}
                         key={shot.id}
                         aria-current={selectedShot === shot.id ? true : undefined}
-                        onClick={() => setSelectedShot(shot.id)}
+                        onClick={(e) => {
+                          setSelectedShot(shot.id);
+                          if (!(e.target as HTMLElement).closest('input, textarea, select, button'))
+                            shotsRef.current?.focus({ preventScroll: true });
+                        }}
                       >
                         <div className={s.shotThumb} aria-hidden="true">
                           {scene ? (
@@ -2914,6 +2968,7 @@ export function Writer() {
                         <label>
                           Title
                           <input
+                            id={`writer-shot-title-${shot.id}`}
                             value={shot.title}
                             onChange={(e) => {
                               const value = e.target.value;
@@ -2994,7 +3049,7 @@ export function Writer() {
             </div>
             <p className={s.statusBar}>
               {story.shots.length} shots · {linkedShots} linked · {formatDuration(linkedRuntime)} of linked
-              scenes
+              scenes · {coveredScenes} of {scenes.length} scenes covered
             </p>
           </>
         )}
@@ -3178,7 +3233,10 @@ export function Writer() {
                         >
                           <span className={s.outlineNo}>L{scene.line + 1}</span>
                           <span className={s.outlineTitle}>{scene.text}</span>
-                          <span className={s.outlineScene}>{scene.length} lines</span>
+                          <span className={s.outlineScene}>
+                            {scene.length} lines
+                            {linkedSceneNames.has(scene.text.toLowerCase()) ? '' : ' · no shot'}
+                          </span>
                         </button>
                         <span className={s.sceneActions}>
                           <button
@@ -3233,7 +3291,8 @@ export function Writer() {
                         >
                           <span className={s.outlineTitle}>{speaker.name}</span>
                           <span className={s.outlineScene}>
-                            {speaker.cues} {speaker.cues === 1 ? 'cue' : 'cues'} · {speaker.dialogue} lines
+                            {speaker.cues} {speaker.cues === 1 ? 'cue' : 'cues'} · {speaker.dialogue} lines ·{' '}
+                            {speaker.words} words
                           </span>
                         </button>
                       </li>
@@ -3275,10 +3334,16 @@ export function Writer() {
                   <ul className={s.sceneList}>
                     {scenes.map((scene) => (
                       <li className={s.sceneRow} key={scene.id}>
-                        <button type="button" className={s.sceneBtn} onClick={() => goScene(scene.id)}>
+                        <button
+                          type="button"
+                          className={`${s.sceneBtn} ${shotSceneIds.has(scene.id) ? '' : s.sceneUncovered}`}
+                          aria-label={shotSceneIds.has(scene.id) ? undefined : `${scene.name} (no shots)`}
+                          onClick={() => goScene(scene.id)}
+                        >
                           <span className={s.sceneName}>{scene.name}</span>
                           <span className={s.sceneMeta}>
                             {scene.w}×{scene.h} · {scene.fps} fps · {formatDuration(sceneSeconds(scene))}
+                            {shotSceneIds.has(scene.id) ? '' : ' · no shots'}
                           </span>
                         </button>
                         <button

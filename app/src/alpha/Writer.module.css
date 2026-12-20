@@ -1320,3 +1320,11 @@ label.dockName {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+.sceneUncovered {
+  opacity: 0.55;
+}
+.shots:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
