@@ -354,3 +354,42 @@
     width: 118px;
   }
 }
+
+/* Folder-tree groups for the sound library (mirrors the asset tree). */
+.sgroup > summary,
+.ssub > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: var(--cur-pointer, pointer);
+  list-style: none;
+  color: #d6d7de;
+}
+.sgroup > summary::-webkit-details-marker,
+.ssub > summary::-webkit-details-marker {
+  display: none;
+}
+.sgroup[open] > summary > svg:first-child,
+.ssub[open] > summary > svg:first-child {
+  transform: rotate(90deg);
+}
+.sgroup > summary {
+  padding: 9px 5px;
+  font-weight: 600;
+  font-size: var(--sm);
+}
+.ssub > summary {
+  padding: 6px 5px 6px 22px;
+  font-size: var(--sm);
+  color: #c3c4cf;
+}
+.sgroup > summary small,
+.ssub > summary small {
+  margin-left: auto;
+  color: #8c8f9c;
+  font-weight: 500;
+}
+.sgroup > summary:hover,
+.ssub > summary:hover {
+  background: #ffffff08;
+}

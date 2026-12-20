@@ -364,8 +364,7 @@ test('Media: sound search, preview, custom offline SFX recipe, scene placement a
 }) => {
   await room(p);
   await p.locator('[data-asset-tab="audio"]').click();
-  await ui(p, 'Collection').selectOption('Studio');
-  await expect(p.locator('[data-sounds-browser] [draggable=true]')).toHaveCount(18);
+  await expect(p.locator('[data-sound-group="Studio"] [draggable=true]')).toHaveCount(18);
   await ui(p, 'Search assets').fill('sweep');
   await ui(p, 'Preview Power down').click();
   await ui(p, 'Edit sound Power down').click();

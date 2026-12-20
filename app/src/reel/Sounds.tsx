@@ -17,6 +17,7 @@ import { importFiles } from '@/engine/io';
 import { run } from '@/commands/registry';
 import { Action, Blank, Heading, Hint, Line, List, Name, Param } from './Common';
 import { showEdit, useDesk, desk } from './desk';
+import { syncVertical } from '@/app/workspace';
 import { insertClip } from './ops';
 import { tracks, laneId } from './timing';
 import { sounds, design, storeDesign, audition, stopAudition, type Tone } from './synth';
@@ -41,7 +42,6 @@ const builtIn = sounds.map(([name, group, duration, , keywords], preset): Entry 
   group,
   recipe: { preset, seconds: duration, pitch: 0 },
 }));
-const groups = ['All', 'Studio', 'Project', 'Takes', 'Favorites'];
 const previews = new Map<number, Partial<Sound>>();
 function Preview({ entry: o }: { entry: Entry }) {
   const sample = useMemo(() => {
@@ -120,8 +120,6 @@ interface SoundState {
   loop: boolean;
   /** Play a sound as soon as it is selected. */
   automatic: boolean;
-  /** Filter bin of the sound browser. */
-  bin: string;
   designOpen: boolean;
 }
 export const useSounds = create<SoundState>(() => ({
@@ -129,7 +127,6 @@ export const useSounds = create<SoundState>(() => ({
   active: '',
   loop: false,
   automatic: false,
-  bin: 'All',
   designOpen: false,
 }));
 
@@ -235,7 +232,7 @@ function placeSound(entry: Entry, place: boolean) {
       if (place) track = laneId(insertClip(m, { mode: 'Sound only', frame, lane: target }));
       else {
         desk({ library: m.id, search: '' });
-        useSounds.setState({ bin: 'Project', draft: undefined });
+        useSounds.setState({ draft: undefined });
       }
     },
     place ? 'Sound added at playhead' : 'Variation saved to Assets'
@@ -269,34 +266,44 @@ function useSelectedSound() {
 }
 
 /**
- * The sound library as Asset Browser content: collections, search filtering
- * (driven by the browser's own search box), audition playback, favorites,
- * drag-to-timeline and entry points into the floating sound designer.
+ * The sound library as Asset Browser content, grouped as a folder tree:
+ * Studio by kind, plus Project, Takes and Favorites folders. Search (the
+ * browser's own search box) filters rows and expands matching folders.
  */
 export function SoundsBrowser({ query }: { query: string }) {
   const assets = useEditor((st) => st.project.media);
   const library = useDesk((st) => st.library);
   const pins = useLayout((s) => s.clips);
-  const bin = useSounds((s) => s.bin);
+  const active = useSounds((s) => s.active);
   const automatic = useSounds((s) => s.automatic);
   const loop = useSounds((s) => s.loop);
   const draft = useSounds((s) => s.draft);
-  const active = useSounds((s) => s.active);
   const [order, sort] = useState('Library');
-  const [tiles, grid] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const input = useRef<HTMLInputElement>(null);
   const all = useMemo(() => [...builtIn, ...entriesFor(assets)], [assets]);
-  const belongs = (o: Entry, n: string) =>
-    n === 'All' || o.type === n || o.group === n || (n === 'Favorites' && pins.includes(o.id));
   const needle = query.trim().toLowerCase();
-  const list = all.filter(
-    (o) =>
-      belongs(o, bin) &&
-      (!needle || [o.name, o.tags, o.type, o.group].join(' ').toLowerCase().includes(needle))
-  );
-  if (order === 'Duration') list.sort((a, b) => a.duration - b.duration);
-  if (order === 'Name') list.sort((a, b) => a.name.localeCompare(b.name));
-  const item = list.find((o) => o.id === library) ?? list[0];
+  const matches = (o: Entry) =>
+    !needle || [o.name, o.tags, o.type, o.group].join(' ').toLowerCase().includes(needle);
+  const sorted = (rows: Entry[]) => {
+    const list = [...rows];
+    if (order === 'Duration') list.sort((a, b) => a.duration - b.duration);
+    if (order === 'Name') list.sort((a, b) => a.name.localeCompare(b.name));
+    return list;
+  };
+  const visible = sorted(all.filter(matches));
+  const item = visible.find((o) => o.id === library) ?? visible[0];
+  const searching = needle.length > 0;
+  const inGroup = (o: Entry, g: string) => (g === 'Favorites' ? pins.includes(o.id) : o.type === g);
+  const groupRows = (g: string) => visible.filter((o) => inGroup(o, g));
+  const studioGroups = [...new Set(builtIn.map((o) => o.group))];
+  const isOpen = (g: string, fallback: boolean) => searching || (openGroups[g] ?? fallback);
+  const toggle = (g: string) => (e: React.ToggleEvent<HTMLDetailsElement>) => {
+    setOpenGroups((prev) =>
+      prev[g] === e.currentTarget.open ? prev : { ...prev, [g]: e.currentTarget.open }
+    );
+    syncVertical();
+  };
 
   useEffect(() => {
     const hide = () => {
@@ -330,31 +337,96 @@ export function SoundsBrowser({ query }: { query: string }) {
       );
     else e.dataTransfer.setData('kinetic/asset', o.id);
   }
+  const row = (o: Entry, siblings: Entry[], i: number) => (
+    <div
+      key={o.id}
+      role="button"
+      tabIndex={0}
+      aria-label={o.name}
+      aria-pressed={item?.id === o.id}
+      className={cx(b.tile, item?.id === o.id && b.selected)}
+      draggable
+      data-sound-row=""
+      onDragStart={(e) => drag(e, o)}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          previewSound(o);
+        }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.stopPropagation();
+          e.preventDefault();
+          const next = e.key === 'ArrowDown' ? i + 1 : i - 1;
+          if (siblings[next]) {
+            choose(siblings[next]);
+            e.currentTarget.parentNode?.querySelectorAll<HTMLElement>('[data-sound-row]')[next]?.focus();
+          }
+        }
+      }}
+      onClick={() => {
+        if (item?.id !== o.id || automatic) choose(o);
+      }}
+      onDoubleClick={(e) => {
+        if (!automatic && !(e.target as Element).closest('button')) previewSound(o);
+      }}
+    >
+      <button
+        type="button"
+        {...tip((active === o.id ? 'Stop ' : 'Preview ') + o.name)}
+        onClick={(e) => {
+          e.stopPropagation();
+          previewSound(o);
+        }}
+      >
+        <Icon name={active === o.id ? 'Square' : 'Play'} size={14} />
+      </button>
+      <div className={b.identity}>
+        <b>{o.name}</b>
+        <small>
+          {o.group} · {o.duration.toFixed(2)}s
+        </small>
+      </div>
+      <div className={b.trace}>
+        <Preview entry={o} />
+      </div>
+      <span className={b.tags}>{o.tags || o.type}</span>
+      <span>{o.duration.toFixed(2)} s</span>
+      <button
+        type="button"
+        {...tip((pins.includes(o.id) ? 'Unpin ' : 'Pin ') + o.name)}
+        aria-pressed={pins.includes(o.id)}
+        onClick={(e) => {
+          e.stopPropagation();
+          favorite('clips', o.id);
+        }}
+      >
+        <Icon name="Star" size={14} />
+      </button>
+      <button
+        type="button"
+        {...tip('Edit sound ' + o.name)}
+        onClick={(e) => {
+          e.stopPropagation();
+          openSoundDesign(o);
+        }}
+      >
+        <Icon name="SlidersHorizontal" size={14} />
+      </button>
+    </div>
+  );
+  const head = (name: string, count: number, icon: string) => (
+    <>
+      <Icon name="ChevronRight" size={13} />
+      <Icon name={icon} size={14} />
+      {name} <small>{count}</small>
+    </>
+  );
+  const studioRows = groupRows('Studio');
   return (
     <div className={b.browser} data-sounds-browser="">
       <div className={b.filter}>
-        <select
-          className={b.collection}
-          aria-label="Collection"
-          value={bin}
-          onChange={(e) => {
-            stopSoundPreview();
-            useSounds.setState({ bin: e.target.value });
-          }}
-        >
-          {groups.map((g) => (
-            <option key={g} value={g}>
-              {g} ({all.filter((o) => belongs(o, g)).length})
-            </option>
-          ))}
-          <optgroup label="Studio sounds">
-            {[...new Set(builtIn.map((o) => o.group))].map((g) => (
-              <option key={g} value={g}>
-                {g} ({all.filter((o) => belongs(o, g)).length})
-              </option>
-            ))}
-          </optgroup>
-        </select>
         <select aria-label="Sort sounds" value={order} onChange={(e) => sort(e.target.value)}>
           <option>Library</option>
           <option>Name</option>
@@ -369,12 +441,6 @@ export function SoundsBrowser({ query }: { query: string }) {
           Auto
         </Q>
         <Q icon="Repeat2" label="Loop preview" active={loop} onClick={() => setSoundLoop(!loop)} />
-        <Q
-          icon={tiles ? 'List' : 'Grid2X2'}
-          label="Tile sound browser"
-          active={tiles}
-          onClick={() => grid(!tiles)}
-        />
         <Action icon="Import" label="Import sounds" small onClick={() => input.current?.click()}>
           Import
         </Action>
@@ -392,7 +458,6 @@ export function SoundsBrowser({ query }: { query: string }) {
             void importFiles(files, (items) => {
               const first = items[0];
               if (first) {
-                useSounds.setState({ bin: 'Project' });
                 desk({ library: first.id, search: '' });
                 patchUI({ assetQ: '' });
               }
@@ -400,103 +465,65 @@ export function SoundsBrowser({ query }: { query: string }) {
           }}
         />
       </div>
-      <div className={cx(b.gallery, tiles && b.tiles)}>
-        {list.map((o, i) => (
-          <div
-            key={o.id}
-            role="button"
-            tabIndex={0}
-            aria-label={o.name}
-            aria-pressed={item?.id === o.id}
-            className={cx(b.tile, item?.id === o.id && b.selected)}
-            draggable
-            onDragStart={(e) => drag(e, o)}
-            onKeyDown={(e) => {
-              if (e.target !== e.currentTarget) return;
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                e.stopPropagation();
-                previewSound(o);
-              }
-              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.stopPropagation();
-                e.preventDefault();
-                const next = e.key === 'ArrowDown' ? i + 1 : i - 1;
-                if (list[next]) {
-                  choose(list[next]);
-                  (e.currentTarget.parentNode?.children[next] as HTMLElement)?.focus();
-                }
-              }
-            }}
-            onClick={() => {
-              if (item?.id !== o.id || automatic) choose(o);
-            }}
-            onDoubleClick={(e) => {
-              if (!automatic && !(e.target as Element).closest('button')) previewSound(o);
-            }}
+      {studioRows.length > 0 && (
+        <details
+          className={b.sgroup}
+          data-sound-group="Studio"
+          open={isOpen('Studio', true)}
+          onToggle={toggle('Studio')}
+        >
+          <summary>{head('Studio', studioRows.length, 'AudioLines')}</summary>
+          {studioGroups.map((g) => {
+            const rows = studioRows.filter((o) => o.group === g);
+            if (!rows.length) return null;
+            return (
+              <details
+                key={g}
+                className={b.ssub}
+                data-sound-group={g}
+                open={isOpen(g, false)}
+                onToggle={toggle(g)}
+              >
+                <summary>
+                  <Icon name="ChevronRight" size={12} />
+                  <Icon name={icons[g] ?? 'Folder'} size={13} />
+                  {g} <small>{rows.length}</small>
+                </summary>
+                {rows.map((o, i) => row(o, rows, i))}
+              </details>
+            );
+          })}
+        </details>
+      )}
+      {(['Project', 'Takes', 'Favorites'] as const).map((g) => {
+        const rows = groupRows(g);
+        if (!rows.length) return null;
+        return (
+          <details
+            key={g}
+            className={b.sgroup}
+            data-sound-group={g}
+            open={isOpen(g, true)}
+            onToggle={toggle(g)}
           >
-            <button
-              type="button"
-              {...tip((active === o.id ? 'Stop ' : 'Preview ') + o.name)}
-              onClick={(e) => {
-                e.stopPropagation();
-                previewSound(o);
-              }}
-            >
-              <Icon name={active === o.id ? 'Square' : 'Play'} size={14} />
-            </button>
-            <div className={b.identity}>
-              <b>{o.name}</b>
-              <small>
-                {o.group} · {o.duration.toFixed(2)}s
-              </small>
-            </div>
-            <div className={b.trace}>
-              <Preview entry={o} />
-            </div>
-            <span className={b.tags}>{o.tags || o.type}</span>
-            <span>{o.duration.toFixed(2)} s</span>
-            <button
-              type="button"
-              {...tip((pins.includes(o.id) ? 'Unpin ' : 'Pin ') + o.name)}
-              aria-pressed={pins.includes(o.id)}
-              onClick={(e) => {
-                e.stopPropagation();
-                favorite('clips', o.id);
-              }}
-            >
-              <Icon name="Star" size={14} />
-            </button>
-            <button
-              type="button"
-              {...tip('Edit sound ' + o.name)}
-              onClick={(e) => {
-                e.stopPropagation();
-                openSoundDesign(o);
-              }}
-            >
-              <Icon name="SlidersHorizontal" size={14} />
-            </button>
-          </div>
-        ))}
-        {!list.length && (
-          <Blank icon="AudioLines" title={bin === 'Takes' ? 'No matching voice takes' : 'No matching sounds'}>
-            <Action
-              label="Show all sounds"
-              onClick={() => {
-                useSounds.setState({ bin: 'All' });
-                patchUI({ assetQ: '' });
-              }}
-            >
+            <summary>
+              {head(g, rows.length, g === 'Favorites' ? 'Star' : g === 'Takes' ? 'Mic' : 'FolderOpen')}
+            </summary>
+            {rows.map((o, i) => row(o, rows, i))}
+          </details>
+        );
+      })}
+      {!visible.length && (
+        <Blank icon="AudioLines" title={needle ? 'No matching sounds' : 'No sounds yet'}>
+          {needle && (
+            <Action label="Show all sounds" onClick={() => patchUI({ assetQ: '' })}>
               Clear filters
             </Action>
-          </Blank>
-        )}
-      </div>
+          )}
+        </Blank>
+      )}
       <div className={b.foot}>
-        <span>
-          {bin} · {list.length}
-        </span>
+        <span>{visible.length} sounds</span>
         <span>Drag to the timeline · Enter previews</span>
         <Q
           label="Sound design controls"
