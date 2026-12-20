@@ -18,7 +18,6 @@ import { importAssetFile, importFiles, openFileDetailed, openProjectPath, savePr
 import { confirmProjectTransition } from '@/engine/projectGuard';
 import { editor } from '@/state/editor';
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { exit } from '@tauri-apps/api/app';
 import { ExportPanel } from '@/engine/export';
 import { useView } from '@/state/editor';
 import { timelineVisible } from '@/state/view';
@@ -56,7 +55,7 @@ export function App() {
               .then(async (ok) => {
                 if (ok && !disposed) {
                   allowClose = true;
-                  await exit(0);
+                  await win.destroy();
                 }
               })
               .catch(() => {
