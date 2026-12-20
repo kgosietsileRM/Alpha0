@@ -380,16 +380,28 @@ export function Writer() {
   const [previewScript, setPreviewScript] = useState(false);
   const [previewNotes, setPreviewNotes] = useState(false);
   const [sprintMin, setSprintMin] = useState(25);
-  const [sprint, setSprint] = useState<{ endsAt: number; baseline: number; durationMin: number } | null>(
-    null
-  );
+  const [sprint, setSprint] = useState<{
+    endsAt: number;
+    baseline: number;
+    durationMin: number;
+    goal: number;
+  } | null>(null);
   const [sprintPaused, setSprintPaused] = useState<{
     remainingMs: number;
     baseline: number;
     durationMin: number;
+    goal: number;
   } | null>(null);
   const [sprintNow, setSprintNow] = useState(Date.now());
+  const [sprintGoal, setSprintGoal] = useState(0);
+  const [sessionNow, setSessionNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setSessionNow(Date.now()), 15000);
+    return () => clearInterval(id);
+  }, []);
   const countsRef = useRef({ words: 0, notes: 0 });
+  const sessionBaseRef = useRef<{ words: number; at: number } | null>(null);
+  const [selectedShot, setSelectedShot] = useState<string | null>(null);
   const [composing, setComposing] = useState<{
     source: 'script' | 'notes';
     quote: string;
@@ -631,6 +643,11 @@ export function Writer() {
   const readMinutes = Math.max(1, Math.ceil(stats.words / 200));
   const notesReadMinutes = Math.max(1, Math.ceil(notesWords / 200));
   countsRef.current = { words: stats.words, notes: notesWords };
+  if (sessionBaseRef.current === null)
+    sessionBaseRef.current = { words: countsRef.current.words + countsRef.current.notes, at: Date.now() };
+  const sessionWordsDelta =
+    stats.words + notesWords - (sessionBaseRef.current?.words ?? stats.words + notesWords);
+  const sessionMs = sessionNow - (sessionBaseRef.current?.at ?? sessionNow);
   const comments = story.comments ?? [];
   const openComments = comments.filter((c) => !c.resolved).length;
   const sortedComments = [...comments].sort(
@@ -1918,9 +1935,12 @@ export function Writer() {
     const id = setInterval(() => {
       const tNow = Date.now();
       setSprintNow(tNow);
-      if (tNow >= sprint.endsAt) {
-        const added = Math.max(0, countsRef.current.words + countsRef.current.notes - sprint.baseline);
-        say(`Sprint complete — ${added} words written`, 'Timer');
+      const addedNow = Math.max(0, countsRef.current.words + countsRef.current.notes - sprint.baseline);
+      if (sprint.goal > 0 && addedNow >= sprint.goal) {
+        say(`Sprint goal reached — ${addedNow} words written`, 'Target');
+        setSprint(null);
+      } else if (tNow >= sprint.endsAt) {
+        say(`Sprint complete — ${addedNow} words written`, 'Timer');
         setSprint(null);
       }
     }, 500);
@@ -1933,9 +1953,10 @@ export function Writer() {
       endsAt: Date.now() + sprintMin * 60000,
       baseline: countsRef.current.words + countsRef.current.notes,
       durationMin: sprintMin,
+      goal: sprintGoal,
     });
     setSprintNow(Date.now());
-    say(`Sprint started — ${sprintMin} minutes`, 'Timer');
+    say(`Sprint started — ${sprintMin} minutes${sprintGoal > 0 ? `, ${sprintGoal}-word goal` : ''}`, 'Timer');
   }
 
   function pauseSprint() {
@@ -1944,6 +1965,7 @@ export function Writer() {
       remainingMs: Math.max(0, sprint.endsAt - Date.now()),
       baseline: sprint.baseline,
       durationMin: sprint.durationMin,
+      goal: sprint.goal,
     });
     setSprint(null);
   }
@@ -1954,6 +1976,7 @@ export function Writer() {
       endsAt: Date.now() + sprintPaused.remainingMs,
       baseline: sprintPaused.baseline,
       durationMin: sprintPaused.durationMin,
+      goal: sprintPaused.goal,
     });
     setSprintPaused(null);
     setSprintNow(Date.now());
@@ -1973,6 +1996,16 @@ export function Writer() {
     return `${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, '0')}`;
   }
 
+  function formatSessionClock(ms: number) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const sec = totalSec % 60;
+    return h > 0
+      ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+      : `${m}:${String(sec).padStart(2, '0')}`;
+  }
+
   function renderSprint() {
     const active = sprint ?? sprintPaused;
     if (!active) {
@@ -1987,6 +2020,19 @@ export function Writer() {
             {[5, 10, 15, 25, 50].map((m) => (
               <option key={m} value={m}>
                 {m}m
+              </option>
+            ))}
+          </select>
+          <select
+            className={s.sprintSelect}
+            value={sprintGoal}
+            onChange={(e) => setSprintGoal(Number(e.target.value))}
+            aria-label="Sprint word goal"
+          >
+            <option value={0}>No goal</option>
+            {[100, 250, 500, 1000, 2000].map((g) => (
+              <option key={g} value={g}>
+                {g} words
               </option>
             ))}
           </select>
@@ -2010,7 +2056,10 @@ export function Writer() {
         <span className={s.sprintTime} aria-label="Sprint time remaining">
           {formatClock(remaining)}
         </span>
-        <span className={s.sprintWords}>+{added} words</span>
+        <span className={s.sprintWords}>
+          +{added}
+          {active.goal > 0 ? ` / ${active.goal}` : ''} words
+        </span>
         <button
           type="button"
           className={s.iconBtn}
@@ -2775,8 +2824,24 @@ export function Writer() {
                 <div className={s.shots}>
                   {story.shots.map((shot, i) => {
                     const scene = shot.sceneId ? project.scenes[shot.sceneId] : undefined;
+                    const shotStart = story.shots
+                      .slice(0, i)
+                      .reduce(
+                        (sum, x) => sum + sceneSeconds(x.sceneId ? project.scenes[x.sceneId] : undefined),
+                        0
+                      );
+                    const shotDur = sceneSeconds(scene);
+                    const scriptScene = scene
+                      ? scriptScenes.find((sc) => sc.text.toLowerCase() === scene.name.trim().toLowerCase())
+                      : undefined;
                     return (
-                      <article className={s.shot} id={`writer-shot-${shot.id}`} key={shot.id}>
+                      <article
+                        className={`${s.shot} ${selectedShot === shot.id ? s.shotSelected : ''}`}
+                        id={`writer-shot-${shot.id}`}
+                        key={shot.id}
+                        aria-current={selectedShot === shot.id ? true : undefined}
+                        onClick={() => setSelectedShot(shot.id)}
+                      >
                         <div className={s.shotThumb} aria-hidden="true">
                           {scene ? (
                             <>
@@ -2840,6 +2905,12 @@ export function Writer() {
                             </button>
                           </span>
                         </div>
+                        {scene && (
+                          <p className={s.shotTimecode}>
+                            {formatDuration(shotStart)} – {formatDuration(shotStart + shotDur)} ·{' '}
+                            {formatDuration(shotDur)}
+                          </p>
+                        )}
                         <label>
                           Title
                           <input
@@ -2889,9 +2960,20 @@ export function Writer() {
                           </select>
                         </label>
                         {scene && (
-                          <button type="button" className="button" onClick={() => goScene(scene.id)}>
-                            Open linked scene in Artist →
-                          </button>
+                          <div className={s.shotButtons}>
+                            <button type="button" className="button" onClick={() => goScene(scene.id)}>
+                              Open linked scene in Artist →
+                            </button>
+                            {scriptScene && (
+                              <button
+                                type="button"
+                                className="button"
+                                onClick={() => jumpToScriptScene(scriptScene.line)}
+                              >
+                                Jump to scene in Script
+                              </button>
+                            )}
+                          </div>
                         )}
                       </article>
                     );
@@ -2973,6 +3055,16 @@ export function Writer() {
                     {dialogueLines}
                     {stats.lines ? ` (${Math.round((dialogueLines / stats.lines) * 100)}%)` : ''}
                   </dd>
+                </div>
+                <div className={s.param}>
+                  <dt className={s.pname}>Session words</dt>
+                  <dd className={s.pvalue}>
+                    {sessionWordsDelta > 0 ? `+${sessionWordsDelta}` : sessionWordsDelta}
+                  </dd>
+                </div>
+                <div className={s.param}>
+                  <dt className={s.pname}>Session time</dt>
+                  <dd className={s.pvalue}>{formatSessionClock(sessionMs)}</dd>
                 </div>
                 <div className={s.param}>
                   <dt className={s.pname}>Runtime</dt>

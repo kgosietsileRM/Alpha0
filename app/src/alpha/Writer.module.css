@@ -1304,3 +1304,19 @@ label.dockName {
   width: 22px;
   height: 22px;
 }
+
+.shotSelected {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.shotTimecode {
+  font-family: var(--mono);
+  font-size: var(--xs);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.shotButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
