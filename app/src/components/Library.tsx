@@ -35,7 +35,7 @@ import { exportType } from '@/nodes/CustomNodes';
 import { modelPreview, videoPosterForAsset } from '@/engine/preview';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AssetPreview, { useAssetPreview, type PreviewTarget } from './AssetPreview';
-import { AudioFileRow, MediaSoundRow, SoundsBrowser, SoundDesignFloat, countSounds } from '@/reel/Sounds';
+import { AudioFileRow, MediaSoundRow, SoundsBrowser, SoundDesignFloat } from '@/reel/Sounds';
 import s from './Library.module.css';
 import { Btn, Icon, Spacer, cmd, cx, tip } from './controls';
 
@@ -886,35 +886,6 @@ function AssetTabs({ tab }: { tab: AssetTabId }) {
   const folders = useAssetFolders((s) => s.folders);
   const scans = useAssetFolders((s) => s.scans);
   const rescan = useAssetFolders((s) => s.rescan);
-  const mediaCount = useEditor((s) => s.project.media.length);
-  const itemCount = useEditor((s) => {
-    const p = s.project;
-    return (
-      Object.keys(p.scenes).length +
-      (p.nodeTypes?.length ?? 0) +
-      (p.materials?.length ?? 0) +
-      (p.effectPresets?.length ?? 0) +
-      Object.keys(p.poses ?? {}).length
-    );
-  });
-  const rawFileCount = useEditor(
-    (s) => s.project.media.filter((m) => rawFileTypes.has(m.type) && !m.scene).length
-  );
-  const soundCount = useEditor((s) => countSounds(s.project.media));
-  const counts: Record<AssetTabId, number> = useMemo(() => {
-    // Every scan contributes: registered folders and the built-in defaults.
-    const external = Object.values(scans).flatMap((scan) => scan.assets);
-    return {
-      project: mediaCount,
-      drawing: external.filter((a) => a.kind === 'drawing').length,
-      '3d': external.filter((a) => a.kind === '3d').length,
-      // The Audio tab combines the sound library with folder audio files.
-      audio: external.filter((a) => a.kind === 'audio').length + soundCount,
-      items: itemCount,
-      leftover: external.filter((a) => a.kind === 'other').length,
-      files: rawFileCount,
-    };
-  }, [scans, mediaCount, itemCount, rawFileCount, soundCount]);
   const scanning = folders.some((f) => scans[f.id]?.status === 'scanning');
   return (
     <>
@@ -931,12 +902,6 @@ function AssetTabs({ tab }: { tab: AssetTabId }) {
             onClick={() => patchUI({ assetTab: t.id })}
           >
             <Icon name={t.icon} size={13} />
-            {tab === t.id && (
-              <>
-                {t.label}
-                <small>{counts[t.id]}</small>
-              </>
-            )}
           </button>
         ))}
       </div>
