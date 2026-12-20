@@ -32,7 +32,7 @@ import {
 } from '@/state/projectTemplates';
 import { say } from '@/app/overlays';
 import { openUserManager } from '@/components/UserManager';
-import { setUserHeroBg, setUserHomeView, useUserProfiles } from '@/state/userProfiles';
+import { fittedImageFile, setUserHeroBg, setUserHomeView, useUserProfiles } from '@/state/userProfiles';
 import { Wizard } from './NewProjectWizard';
 import pkg from '../../package.json';
 import { useAlpha } from './state';
@@ -70,29 +70,6 @@ async function saveTemplate() {
     );
   } catch (error) {
     say(error instanceof Error ? error.message : 'Could not save template', 'CircleAlert');
-  }
-}
-
-/** Downscale a picked image for the hero background so the stored copy stays small. */
-async function fittedImage(file: File): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    await new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve();
-      img.onerror = () => reject(Error('Could not read that image'));
-      img.src = url;
-    });
-    const scale = Math.min(1, 1600 / Math.max(1, img.naturalWidth));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw Error('Image rendering is unavailable');
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.82);
-  } finally {
-    URL.revokeObjectURL(url);
   }
 }
 
@@ -440,7 +417,7 @@ export function HomeScreen() {
       return;
     }
     try {
-      const dataUrl = await fittedImage(file);
+      const dataUrl = await fittedImageFile(file);
       setUserHeroBg(dataUrl);
       say('Hero background updated', 'ImagePlus');
     } catch (error) {
@@ -575,18 +552,22 @@ export function HomeScreen() {
         </div>
       </aside>
 
-      <div className={s.mainCol}>
-        <header className={s.hero} style={heroBg ? { backgroundImage: `url(${heroBg})` } : undefined}>
-          {!heroBg && <HeroDoodles />}
-          <span className={s.heroScrim} aria-hidden="true" />
-          <div className={s.heroContent}>
-            <button
-              type="button"
-              className={`${s.heroUser} ${s.heroUserBtn}`}
-              aria-label={`User ${userName} - switch user`}
-              title="Switch user"
-              onClick={openUserManager}
-            >
+      <header className={s.hero} style={heroBg ? { backgroundImage: `url(${heroBg})` } : undefined}>
+        {!heroBg && <HeroDoodles />}
+        <span className={s.heroScrim} aria-hidden="true" />
+        <div className={s.heroContent}>
+          <button
+            type="button"
+            className={`${s.heroUser} ${s.heroUserBtn}`}
+            aria-label={`User ${userName} - switch user`}
+            title="Switch user"
+            onClick={openUserManager}
+          >
+            {activeUser?.avatar ? (
+              <span className={s.heroAvatar} aria-hidden="true">
+                <img className={s.heroAvatarImg} src={activeUser.avatar} alt="" />
+              </span>
+            ) : (
               <span
                 className={s.heroAvatar}
                 aria-hidden="true"
@@ -598,58 +579,60 @@ export function HomeScreen() {
               >
                 {userName.trim()[0]?.toUpperCase() || 'A'}
               </span>
-              <span className={s.heroText}>
-                <strong>{userName}</strong>
-                <small>
-                  Alpha0 v{APP_VERSION}
-                  {items.length || templates.length
-                    ? ` · ${items.length} recent · ${templates.length} templates`
-                    : ''}
-                </small>
-              </span>
-              <Icon name="ChevronDown" size={16} className={s.heroChevron} />
+            )}
+            <span className={s.heroText}>
+              <strong>{userName}</strong>
+              <small>
+                Alpha0 v{APP_VERSION}
+                {items.length || templates.length
+                  ? ` · ${items.length} recent · ${templates.length} templates`
+                  : ''}
+              </small>
+            </span>
+            <Icon name="ChevronDown" size={16} className={s.heroChevron} />
+          </button>
+          <div className={s.heroActions}>
+            <button type="button" className={s.createBtn} onClick={() => void openAnyProject()}>
+              <Icon name="FolderOpen" size={16} />
+              Open project
             </button>
-            <div className={s.heroActions}>
-              <button type="button" className={s.createBtn} onClick={() => void openAnyProject()}>
-                <Icon name="FolderOpen" size={16} />
-                Open project
+            <span className={s.heroBgBtns}>
+              <button
+                type="button"
+                className={s.heroIconBtn}
+                aria-label="Set hero background image"
+                title="Set hero background image"
+                onClick={() => heroInputRef.current?.click()}
+              >
+                <Icon name="ImagePlus" size={16} />
               </button>
-              <span className={s.heroBgBtns}>
+              {heroBg && (
                 <button
                   type="button"
                   className={s.heroIconBtn}
-                  aria-label="Set hero background image"
-                  title="Set hero background image"
-                  onClick={() => heroInputRef.current?.click()}
+                  aria-label="Remove hero background image"
+                  title="Remove hero background image"
+                  onClick={clearHeroBg}
                 >
-                  <Icon name="ImagePlus" size={16} />
+                  <Icon name="CircleX" size={16} />
                 </button>
-                {heroBg && (
-                  <button
-                    type="button"
-                    className={s.heroIconBtn}
-                    aria-label="Remove hero background image"
-                    title="Remove hero background image"
-                    onClick={clearHeroBg}
-                  >
-                    <Icon name="CircleX" size={16} />
-                  </button>
-                )}
-              </span>
-            </div>
+              )}
+            </span>
           </div>
-          <input
-            ref={heroInputRef}
-            type="file"
-            accept="image/*"
-            hidden
-            aria-label="Hero background image"
-            onChange={(event) => {
-              void pickHeroBg(event.target.files?.[0]);
-              event.target.value = '';
-            }}
-          />
-        </header>
+        </div>
+        <input
+          ref={heroInputRef}
+          type="file"
+          accept="image/*"
+          hidden
+          aria-label="Hero background image"
+          onChange={(event) => {
+            void pickHeroBg(event.target.files?.[0]);
+            event.target.value = '';
+          }}
+        />
+      </header>
+      <div className={s.mainCol}>
         <div className={s.viewBar}>
           <span className={s.viewHint}>
             <Icon name="HardDrive" size={13} />

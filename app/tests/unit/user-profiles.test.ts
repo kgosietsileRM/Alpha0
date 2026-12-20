@@ -15,6 +15,7 @@ import {
   deleteUser,
   getActiveUser,
   renameActiveUser,
+  setUserAvatar,
   setUserHeroBg,
   setUserHomeView,
   switchUser,
@@ -82,5 +83,14 @@ describe('user profiles', () => {
     // Now only one user remains, and it cannot be deleted.
     expect(deleteUser(getActiveUser().id)).toBe(false);
     expect(useUserProfiles.getState().users).toHaveLength(1);
+  });
+
+  it('stores and clears a profile picture on the user record', () => {
+    const id = getActiveUser().id;
+    expect(setUserAvatar(id, 'data:image/jpeg;base64,abc')).toBe(true);
+    expect(getActiveUser().avatar).toBe('data:image/jpeg;base64,abc');
+    expect(setUserAvatar('missing', 'data:image/jpeg;base64,x')).toBe(false);
+    expect(setUserAvatar(id, null)).toBe(true);
+    expect(getActiveUser().avatar).toBeUndefined();
   });
 });

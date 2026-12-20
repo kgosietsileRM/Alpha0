@@ -182,7 +182,7 @@ export function Wizard({ embedded = false, onCancel }: { embedded?: boolean; onC
     <div className={embedded ? `${s.wizard} ${s.embedded}` : s.wizard} onKeyDown={onKeyDown}>
       <div className={s.intro}>
         <div>
-          <strong>Set up a new document</strong>
+          <strong>New Project</strong>
           <p>Pick a format, fine-tune the canvas and timing, then create your project.</p>
         </div>
       </div>

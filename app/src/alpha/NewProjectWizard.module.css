@@ -61,7 +61,7 @@
   letter-spacing: normal;
 }
 .formatSelect:focus {
-  border-color: var(--accent);
+  border-color: color-mix(in srgb, var(--white) 38%, var(--stroke));
   outline: none;
 }
 .field input,
@@ -80,7 +80,7 @@
 }
 .field > input:focus,
 .unitInput:focus-within {
-  border-color: var(--accent);
+  border-color: color-mix(in srgb, var(--white) 38%, var(--stroke));
 }
 .unitInput {
   display: flex;
@@ -94,7 +94,7 @@
   min-width: 0;
 }
 .unitInput:focus-within {
-  border-color: var(--accent);
+  border-color: color-mix(in srgb, var(--white) 38%, var(--stroke));
 }
 .unitInput input {
   flex: 1;
@@ -202,7 +202,12 @@
   max-width: 54px;
   border-radius: 3px;
   border: 1px solid #ffffff5c;
-  background: linear-gradient(135deg, var(--accent-light), var(--accent) 55%, color-mix(in srgb, var(--accent) 65%, black));
+  background: linear-gradient(
+    135deg,
+    var(--accent-light),
+    var(--accent) 55%,
+    color-mix(in srgb, var(--accent) 65%, black)
+  );
   box-shadow: 0 5px 14px #0007;
 }
 .summary > div {

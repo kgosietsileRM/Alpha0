@@ -1,18 +1,27 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { closeDialog, modal } from '@/app/overlays';
 import { confirmDialog, inputDialog } from '@/components/Fields';
 import { Icon } from '@/components/controls';
 import {
   addUser,
   deleteUser,
+  fittedImageFile,
   renameUser,
+  setUserAvatar,
   switchUser,
   useUserProfiles,
   type AppUser,
 } from '@/state/userProfiles';
+import { say } from '@/app/overlays';
 import s from './UserManager.module.css';
 
 function UserAvatar({ user }: { user: AppUser }) {
+  if (user.avatar)
+    return (
+      <span className={s.avatar} aria-hidden="true">
+        <img className={s.avatarImg} src={user.avatar} alt="" />
+      </span>
+    );
   return (
     <span
       className={s.avatar}
@@ -32,6 +41,24 @@ export function UserManagerBody({ embedded = false, onClose }: { embedded?: bool
   const users = useUserProfiles((state) => state.users);
   const activeId = useUserProfiles((state) => state.activeId);
   const [name, setName] = useState('');
+  const pictureRef = useRef<HTMLInputElement>(null);
+  const [pictureFor, setPictureFor] = useState<string | null>(null);
+
+  async function pickPicture(file: File | undefined) {
+    const id = pictureFor;
+    setPictureFor(null);
+    if (!id || !file) return;
+    if (!file.type.startsWith('image/')) {
+      say('Choose an image file for the profile picture', 'CircleAlert');
+      return;
+    }
+    try {
+      const avatar = await fittedImageFile(file, 256);
+      if (setUserAvatar(id, avatar)) say('Profile picture updated', 'ImagePlus');
+    } catch (error) {
+      say(error instanceof Error ? error.message : 'Could not use that image', 'CircleAlert');
+    }
+  }
 
   function submitNew() {
     const user = addUser(name);
@@ -75,6 +102,29 @@ export function UserManagerBody({ embedded = false, onClose }: { embedded?: bool
                     }}
                   >
                     Switch
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={s.iconBtn}
+                  aria-label={`${user.avatar ? 'Change' : 'Set'} profile picture for ${user.name}`}
+                  title="Set profile picture"
+                  onClick={() => {
+                    setPictureFor(user.id);
+                    pictureRef.current?.click();
+                  }}
+                >
+                  <Icon name="ImagePlus" size={15} />
+                </button>
+                {user.avatar && (
+                  <button
+                    type="button"
+                    className={`${s.iconBtn} ${s.dangerBtn}`}
+                    aria-label={`Remove profile picture for ${user.name}`}
+                    title="Remove profile picture"
+                    onClick={() => setUserAvatar(user.id, null)}
+                  >
+                    <Icon name="CircleX" size={15} />
                   </button>
                 )}
                 <button
@@ -128,6 +178,17 @@ export function UserManagerBody({ embedded = false, onClose }: { embedded?: bool
         </button>
       </form>
 
+      <input
+        ref={pictureRef}
+        type="file"
+        accept="image/*"
+        hidden
+        aria-label="Profile picture image"
+        onChange={(event) => {
+          void pickPicture(event.target.files?.[0]);
+          event.target.value = '';
+        }}
+      />
       <p className={s.note}>
         Each user keeps their own settings, shortcuts, workspace layout, recent projects, templates and hero
         background on this device. A new user starts with default settings and empty project lists.

@@ -23,6 +23,8 @@ export interface AppUser {
   name: string;
   color: string;
   createdAt: number;
+  /** Optional profile picture (downscaled data URL). */
+  avatar?: string;
 }
 
 export type HomeViewMode = 'grid' | 'list';
@@ -93,6 +95,11 @@ function readUsersBlob(): { users: AppUser[]; activeId: string } | null {
     users.push({
       id: data.id,
       name: cleanName(data.name),
+      ...(typeof data.avatar === 'string' &&
+      data.avatar.startsWith('data:image/') &&
+      data.avatar.length < 600_000
+        ? { avatar: data.avatar }
+        : {}),
       color:
         typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color)
           ? data.color
@@ -319,6 +326,45 @@ export function renameUser(id: string, name: string): boolean {
   writeUsers();
   if (id === activeId) announceActive({ ...getActiveUser(), name: clean });
   return true;
+}
+
+/** Set (or clear, with null) a user's profile picture. Stored as a small
+ * downscaled data URL inside the user record. */
+export function setUserAvatar(id: string, avatar: string | null): boolean {
+  const { users } = useUserProfiles.getState();
+  if (!users.some((u) => u.id === id)) return false;
+  useUserProfiles.setState({
+    users: users.map((u) => {
+      if (u.id !== id) return u;
+      const { avatar: _old, ...rest } = u;
+      return avatar ? { ...rest, avatar } : rest;
+    }),
+  });
+  writeUsers();
+  return true;
+}
+
+/** Downscale a picked image file to a JPEG data URL that fits the given width. */
+export async function fittedImageFile(file: File, maxWidth = 1600): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(Error('Could not read that image'));
+      img.src = url;
+    });
+    const scale = Math.min(1, maxWidth / Math.max(1, img.naturalWidth));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw Error('Image rendering is unavailable');
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export function renameActiveUser(name: string): boolean {

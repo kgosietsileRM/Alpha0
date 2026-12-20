@@ -4,6 +4,7 @@ import { HeaderTools } from '@/studio/ToolBuilder';
 import { useLook } from '@/studio/settings';
 import { StudioDocks } from '@/studio/HeaderDocks';
 import { timelineVisible } from '@/state/view';
+import { useUserProfiles } from '@/state/userProfiles';
 import { useEditor } from '@/state/editor';
 import { useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -45,6 +46,7 @@ export function Header({ timeline }: { timeline: boolean }) {
   useEffect(() => {
     document.title = `${name} — Alpha0`;
   }, [name]);
+  const avatar = useUserProfiles((state) => state.users.find((u) => u.id === state.activeId)?.avatar);
   if (page === 'Home') {
     const user = profile || 'Local artist';
     function openMode(next: AlphaMode) {
@@ -113,7 +115,11 @@ export function Header({ timeline }: { timeline: boolean }) {
             hidden={!prefs.showUser}
           >
             <span className={s.profileAvatar} aria-hidden="true">
-              <Icon name="CircleUserRound" size={17} />
+              {avatar ? (
+                <img className={s.profileAvatarImg} src={avatar} alt="" />
+              ) : (
+                <Icon name="CircleUserRound" size={17} />
+              )}
             </span>
             <span className={s.profileName}>{user}</span>
             <Chevron />
