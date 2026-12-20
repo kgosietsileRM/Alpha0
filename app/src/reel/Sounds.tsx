@@ -565,7 +565,7 @@ export function MediaSoundRow({
   picked,
   used,
   file,
-  wide,
+  card,
   sub,
   className,
   onInsert,
@@ -576,8 +576,8 @@ export function MediaSoundRow({
   used?: boolean;
   /** Files-tab variant: carries data-file. */
   file?: boolean;
-  /** Span all grid columns (Project tab grid view). */
-  wide?: boolean;
+  /** Grid-card variant (Project tab grid view): waveform panel on top. */
+  card?: boolean;
   /** Identity second line; defaults to the entry's group · duration. */
   sub?: string;
   className?: string;
@@ -589,6 +589,92 @@ export function MediaSoundRow({
   const clips = useLayout((s) => s.clips);
   const draft = useSounds((s) => s.draft);
   if (!entry) return null;
+  const playing = active === item.id;
+  const pinned = clips.includes(item.id);
+  const hint = item.name + '|Double-click to insert · Enter to preview · Eye to preview';
+  const attrs = {
+    'data-asset': item.id,
+    'data-used': used ? '' : undefined,
+    'data-file': file ? '' : undefined,
+    'data-act': 'asset',
+    'data-v': item.id,
+  };
+  const dragStart = (e: DragEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    e.dataTransfer.effectAllowed = 'copy';
+    if (draft?.id === entry.id && draft && entry.recipe)
+      e.dataTransfer.setData(
+        'kinetic/synth',
+        JSON.stringify({ recipe: draft.tone, name: draft.name, tags: draft.tags })
+      );
+    else e.dataTransfer.setData('kinetic/asset', entry.id);
+  };
+  const keyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      previewSound(entry);
+    }
+  };
+  if (card)
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        aria-pressed={picked}
+        className={cx(b.soundCard, picked && b.selected, className)}
+        draggable
+        data-sound-row=""
+        {...attrs}
+        {...tip(hint)}
+        onDragStart={dragStart}
+        onDoubleClick={onInsert}
+        onKeyDown={keyDown}
+      >
+        <div className={b.cardWave}>
+          <Preview entry={entry} />
+        </div>
+        <div className={b.cardInfo}>
+          <b>{item.name}</b>
+          <small>{sub ?? `${entry.group} · ${entry.duration.toFixed(2)}s`}</small>
+        </div>
+        <div className={b.cardActions}>
+          <button
+            type="button"
+            {...tip((playing ? 'Stop ' : 'Preview ') + item.name)}
+            onClick={(e) => {
+              e.stopPropagation();
+              previewSound(entry);
+            }}
+          >
+            <Icon name={playing ? 'Square' : 'Play'} size={14} />
+          </button>
+          <button
+            type="button"
+            {...tip((pinned ? 'Unpin ' : 'Pin ') + item.name)}
+            aria-pressed={pinned}
+            onClick={(e) => {
+              e.stopPropagation();
+              favorite('clips', item.id);
+            }}
+          >
+            <Icon name="Star" size={14} />
+          </button>
+          <button
+            type="button"
+            {...tip('Edit sound ' + item.name)}
+            onClick={(e) => {
+              e.stopPropagation();
+              openSoundDesign(entry);
+            }}
+          >
+            <Icon name="SlidersHorizontal" size={14} />
+          </button>
+          {children}
+        </div>
+      </div>
+    );
   return (
     <SoundRow
       name={item.name}
@@ -596,43 +682,20 @@ export function MediaSoundRow({
       tags={entry.tags || entry.type}
       duration={`${entry.duration.toFixed(2)} s`}
       trace={<Preview entry={entry} />}
-      playing={active === item.id}
-      pinned={clips.includes(item.id)}
+      playing={playing}
+      pinned={pinned}
       selected={picked}
       pressed={picked}
       draggable
       className={className}
-      style={wide ? { gridColumn: '1 / -1' } : undefined}
       onPlay={() => previewSound(entry)}
       onPin={() => favorite('clips', item.id)}
       onEdit={() => openSoundDesign(entry)}
-      hint={item.name + '|Double-click to insert · Enter to preview · Eye to preview'}
-      attrs={{
-        'data-asset': item.id,
-        'data-used': used ? '' : undefined,
-        'data-file': file ? '' : undefined,
-        'data-act': 'asset',
-        'data-v': item.id,
-      }}
-      onDragStart={(e) => {
-        e.stopPropagation();
-        e.dataTransfer.effectAllowed = 'copy';
-        if (draft?.id === entry.id && draft && entry.recipe)
-          e.dataTransfer.setData(
-            'kinetic/synth',
-            JSON.stringify({ recipe: draft.tone, name: draft.name, tags: draft.tags })
-          );
-        else e.dataTransfer.setData('kinetic/asset', entry.id);
-      }}
+      hint={hint}
+      attrs={attrs}
+      onDragStart={dragStart}
       onDoubleClick={onInsert}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget) return;
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          e.stopPropagation();
-          previewSound(entry);
-        }
-      }}
+      onKeyDown={keyDown}
     >
       {children}
     </SoundRow>

@@ -150,13 +150,13 @@ function AssetRow({
   item,
   used,
   picked,
-  wide,
+  card,
   itemScenes,
 }: {
   item: MediaItem;
   used: boolean;
   picked: boolean;
-  wide?: boolean;
+  card?: boolean;
   itemScenes: Record<string, { character?: { controls: unknown[] } }>;
 }) {
   // Audio items use the shared sound row design (Audio tab), keeping the
@@ -167,7 +167,7 @@ function AssetRow({
         item={item}
         picked={picked}
         used={used}
-        wide={wide}
+        card={card}
         className={!used ? s.unused : undefined}
         onInsert={() => insertAsset(item.id)}
       >
@@ -235,7 +235,7 @@ function ProjectAssets({ search, grid }: { search: string; grid: boolean }) {
       item={item}
       used={isUsed}
       picked={item.id === selected}
-      wide={grid}
+      card={grid}
       itemScenes={scenes}
     />
   );
