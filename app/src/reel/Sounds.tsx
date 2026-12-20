@@ -299,9 +299,10 @@ export function SoundsBrowser({ query }: { query: string }) {
   const studioGroups = [...new Set(builtIn.map((o) => o.group))];
   const isOpen = (g: string, fallback: boolean) => searching || (openGroups[g] ?? fallback);
   const toggle = (g: string) => (e: React.ToggleEvent<HTMLDetailsElement>) => {
-    setOpenGroups((prev) =>
-      prev[g] === e.currentTarget.open ? prev : { ...prev, [g]: e.currentTarget.open }
-    );
+    // Capture now: React nulls currentTarget after dispatch, before the
+    // state updater runs during render.
+    const open = e.currentTarget.open;
+    setOpenGroups((prev) => (prev[g] === open ? prev : { ...prev, [g]: open }));
     syncVertical();
   };
 
