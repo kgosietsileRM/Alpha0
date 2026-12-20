@@ -515,23 +515,6 @@ export function HomeScreen() {
         <section className={s.wizardPanel} aria-label="New project">
           <Wizard embedded />
         </section>
-        <button
-          type="button"
-          className={s.actionCard}
-          aria-label="Open project from file"
-          onClick={() => void openAnyProject()}
-        >
-          <span className={s.actionIcon} aria-hidden="true">
-            <Icon name="FolderOpen" size={21} />
-          </span>
-          <span className={s.actionText}>
-            <strong>Open project</strong>
-            <span>Browse for a saved project or template</span>
-          </span>
-          <span className={s.actionArrow} aria-hidden="true">
-            <Icon name="ArrowUpRight" size={18} />
-          </span>
-        </button>
         <div className={s.quickLinks} aria-label="Resources">
           <button type="button" className={s.utilityLink} onClick={() => void saveTemplate()}>
             <Icon name="FileDown" size={16} />

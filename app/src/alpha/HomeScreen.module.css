@@ -208,79 +208,6 @@
     font-size: 19px;
   }
 }
-.actionCard {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  min-height: 84px;
-  padding: 16px;
-  border: 1px solid var(--stroke);
-  border-radius: 10px;
-  background: var(--dock);
-  color: var(--text);
-  text-align: left;
-  white-space: normal;
-  transition:
-    border-color 0.12s ease,
-    background 0.12s ease;
-}
-.actionCard:not(:disabled):hover {
-  border-color: color-mix(in srgb, var(--accent) 48%, var(--stroke));
-  background: var(--raised);
-}
-.actionCard:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 2px;
-}
-.actionIcon {
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  flex: none;
-  border: 1px solid var(--stroke);
-  border-radius: 9px;
-  background: var(--well);
-  color: var(--text);
-  box-shadow: inset 0 1px 0 #ffffff09;
-}
-.actionText {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  flex: 1;
-}
-.actionText strong {
-  color: var(--white);
-  font-size: calc(var(--font) + 1.5px);
-  font-weight: 660;
-  letter-spacing: -0.022em;
-  line-height: 1.2;
-}
-.actionText span {
-  color: var(--dim);
-  font-size: var(--sm);
-  line-height: 1.4;
-}
-.actionArrow {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  flex: none;
-  border-radius: 50%;
-  color: var(--dim);
-  transition:
-    color 0.12s ease,
-    background 0.12s ease;
-}
-.actionCard:hover .actionArrow {
-  color: var(--accent-light);
-  background: var(--accent-wash);
-}
 .quickLinks {
   display: flex;
   flex-direction: column;
@@ -918,9 +845,6 @@
   .home {
     padding: 16px 14px 28px;
   }
-  .actionCard {
-    min-height: 88px;
-  }
   .viewHint {
     display: none;
   }
@@ -954,8 +878,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .actionCard,
-  .actionArrow,
   .utilityLink,
   .card,
   .row,

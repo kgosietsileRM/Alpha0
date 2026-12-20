@@ -285,10 +285,20 @@ export interface StoryShot {
   description: string;
   sceneId: string;
 }
+export interface StoryComment {
+  id: string;
+  source: 'script' | 'notes';
+  quote: string;
+  line: number;
+  body: string;
+  resolved: boolean;
+  createdAt: number;
+}
 export interface StoryDocument {
   script: string;
   notes: string;
   shots: StoryShot[];
+  comments?: StoryComment[];
 }
 export interface Project {
   story?: StoryDocument;

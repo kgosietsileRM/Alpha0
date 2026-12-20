@@ -339,6 +339,83 @@
   font-size: var(--sm);
 }
 
+/* Writer page tabs, shown in the app header in Writer mode */
+.writerTabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  margin-left: clamp(4px, 0.5vw, 10px);
+  padding: 2px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--well);
+}
+.writerTab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  color: var(--dim);
+  font-size: var(--sm);
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  transition:
+    color 0.12s ease,
+    background 0.12s ease;
+}
+.writerTab svg {
+  flex: none;
+  color: var(--dim2);
+  transition: color 0.12s ease;
+}
+.writerTab:hover {
+  color: var(--white);
+  background: var(--field);
+}
+.writerTab[aria-pressed='true'] {
+  color: var(--white);
+  background: var(--raised);
+}
+.writerTab[aria-pressed='true'] svg {
+  color: var(--accent-light);
+}
+.writerTab:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.writerTabCount {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--dim);
+  font-size: 10px;
+  font-weight: 620;
+}
+@media (max-width: 900px) {
+  .writerTab {
+    padding: 0 7px;
+  }
+  .writerTab > span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .writerTab,
+  .writerTab svg {
+    transition: none;
+  }
+}
+
 /* Home start screen top bar */
 .homebar {
   gap: clamp(10px, 1.4vw, 20px);
