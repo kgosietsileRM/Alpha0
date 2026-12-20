@@ -1,24 +1,23 @@
-/* Writer follows Artist's dock density: flat var(--dock) panels, slim
-   panel heads with a 1px stroke divider, small fields, and internal
-   scrolling instead of a scrolling page. */
+/* Writer is built on Artist's dock system (see app/App.module.css,
+   components/Rails.module.css and components/Inspector.module.css):
+   a vertical tool rail, flush docks separated by 1px --edge seams,
+   --head-high dock heads with --side-pad padding, and inspector
+   param rows. No floating cards, no page padding, no page scroll. */
 .writer {
-  position: relative;
   display: grid;
-  grid-template-areas: 'main rail';
-  grid-template-columns: minmax(0, 1fr) 300px;
-  column-gap: 12px;
-  align-items: start;
-  min-height: 100%;
-  padding: 10px clamp(10px, 1.2vw, 16px) 12px;
-  background: var(--deep);
+  grid-template-columns: clamp(40px, 3.32vw, 49px) minmax(0, 1fr) 300px;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 1px;
+  height: 100%;
+  min-height: 0;
+  background: var(--edge);
   color: var(--text);
   font-family: var(--ui);
   font-size: var(--font);
   overflow-x: clip;
 }
 .writer.focusMode {
-  grid-template-areas: 'main';
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: clamp(40px, 3.32vw, 49px) minmax(0, 1fr);
 }
 .writer button:focus-visible,
 .writer textarea:focus-visible,
@@ -27,139 +26,163 @@
   outline: 1px solid var(--accent);
   outline-offset: 2px;
 }
-.mainCol {
-  grid-area: main;
+
+/* --- Tool rail (Artist's left rail, Rails.module.css .rail) --- */
+.toolRail {
+  --tap: clamp(29px, 3.74vh, 36px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-height: 0;
+  padding: 7px 0;
+  background: var(--bar);
+  box-shadow: inset -1px 0 #ffffff05;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.railBtn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  max-width: calc(100% - 5px);
+  height: var(--tap);
+  min-height: 26px;
+  flex: none;
+  border-radius: 7px;
+  color: color-mix(in srgb, var(--text) 84%, var(--dim));
+  transition:
+    color 0.12s ease,
+    background 0.12s ease;
+}
+.railBtn:hover {
+  color: var(--white);
+  background: #ffffff10;
+}
+.railBtn[aria-pressed='true'] {
+  background: var(--accent-wash);
+  color: var(--hot, var(--accent-light));
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
+}
+.railBtn[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 27%;
+  bottom: 27%;
+  width: 2px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.railSep {
+  height: 1px;
+  flex: none;
+  width: 56%;
+  margin: 3px auto;
+  background: var(--stroke);
+}
+.bins {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  margin-top: auto;
+  flex-shrink: 0;
+}
+
+/* --- Docks (Artist's .dock / .dock-head / .dock-name) --- */
+.dock {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
+  background: var(--dock);
 }
-.rail {
-  grid-area: rail;
-  position: sticky;
-  top: 10px;
-  align-self: start;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  max-height: calc(100dvh - var(--top, 56px) - 22px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-right: 2px;
-}
-.head {
+.dockHead {
+  height: var(--head);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-height: 30px;
-  margin-bottom: 10px;
-  padding-bottom: 8px;
+  gap: 7px;
+  flex-shrink: 0;
   border-bottom: 1px solid var(--stroke);
+  padding: 0 var(--side-pad);
 }
-.headActions {
+.dockName {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: none;
+  height: 100%;
+  color: var(--white);
+  font-weight: 570;
+  font-size: var(--font);
+}
+.dockName svg {
+  color: color-mix(in srgb, var(--text) 62%, var(--dim));
+}
+label.dockName {
+  cursor: text;
+}
+.dockHeadActions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
   margin-left: auto;
 }
 .saveState {
   color: var(--dim2);
   font-size: var(--xs);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.paper {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  padding: 8px 10px 10px;
-  border: 1px solid var(--stroke);
-  border-radius: 8px;
-  background: var(--dock);
-}
-.paperHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-height: 26px;
-  margin-bottom: 8px;
-  padding-bottom: 7px;
-  border-bottom: 1px solid var(--stroke);
-}
-.paperHead label {
-  color: var(--white);
-  font-size: var(--sm);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-.formatBar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.formatBtn {
-  min-height: 24px;
-  padding: 2px 9px;
-  border: 1px solid var(--stroke);
-  border-radius: 5px;
-  background: var(--well);
-  color: var(--dim);
-  font-size: var(--xs);
-  font-weight: 560;
-  transition:
-    color 0.12s ease,
-    border-color 0.12s ease;
-}
-.formatBtn:hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--stroke));
-  color: var(--white);
-}
-.paper textarea {
-  display: block;
+
+/* --- Script / Planning editor (the monitor canvas role) --- */
+.editor {
   flex: 1;
+  min-height: 0;
   width: 100%;
-  min-height: 38vh;
-  padding: 10px 12px;
-  border: 1px solid var(--stroke);
-  border-radius: 6px;
+  padding: 12px var(--side-pad);
+  border: 0;
+  border-radius: 0;
   background: var(--well);
   color: var(--text);
   font-family: var(--mono);
   font-size: calc(var(--font) + 0.5px);
-  line-height: 1.55;
-  resize: vertical;
+  line-height: 1.6;
+  resize: none;
+  overflow: auto;
 }
-.paper textarea:focus {
-  border-color: color-mix(in srgb, var(--white) 38%, var(--stroke));
+.editor:focus {
   outline: none;
 }
-.stats {
-  margin: 6px 2px 0;
+.editor::placeholder {
   color: var(--dim2);
-  font-size: var(--xs);
-  font-variant-numeric: tabular-nums;
 }
-.shotsHead {
+.statusBar {
+  flex: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 30px;
-  margin-bottom: 10px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--stroke);
-}
-.shotsHead h2 {
+  height: clamp(25px, 3.16vh, 31px);
   margin: 0;
-  color: var(--white);
-  font-size: var(--font);
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  padding: 0 var(--side-pad);
+  border-top: 1px solid var(--stroke);
+  color: var(--dim2);
+  font-family: var(--mono);
+  font-size: var(--xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- Storyboard body --- */
+.shotsBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
 }
 .shots {
   display: grid;
@@ -174,8 +197,8 @@
   min-width: 0;
   padding: 10px;
   border: 1px solid var(--stroke);
-  border-radius: 8px;
-  background: var(--dock);
+  border-radius: 6px;
+  background: var(--raised);
   transition:
     border-color 0.12s ease,
     background 0.12s ease;
@@ -183,7 +206,6 @@
 .shot:hover,
 .shot:focus-within {
   border-color: color-mix(in srgb, var(--accent) 42%, var(--stroke));
-  background: var(--raised);
 }
 .shotThumb {
   position: relative;
@@ -196,7 +218,7 @@
   aspect-ratio: 16 / 9;
   max-height: 118px;
   border: 1px solid #ffffff0f;
-  border-radius: 6px;
+  border-radius: 5px;
   background: linear-gradient(160deg, #20222a, #14161b);
   overflow: hidden;
 }
@@ -279,10 +301,10 @@
 .shot textarea,
 .shot select {
   width: 100%;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border: 1px solid var(--stroke);
   border-radius: 5px;
-  background: var(--well);
+  background: var(--field);
   color: var(--text);
   font-family: inherit;
   font-size: var(--sm);
@@ -294,7 +316,7 @@
 .shot input:focus,
 .shot textarea:focus,
 .shot select:focus {
-  border-color: color-mix(in srgb, var(--white) 38%, var(--stroke));
+  border-color: var(--accent);
   outline: none;
 }
 .empty {
@@ -302,11 +324,11 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  height: 100%;
   min-height: 170px;
   padding: 22px 18px;
   border: 1px dashed color-mix(in srgb, var(--stroke) 78%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--dock) 62%, transparent);
+  border-radius: 6px;
   text-align: center;
 }
 .emptyIcon {
@@ -346,41 +368,61 @@
 .emptyAction:hover {
   border-color: color-mix(in srgb, var(--accent) 48%, var(--stroke));
 }
-.panel {
-  padding: 10px 12px;
-  border: 1px solid var(--stroke);
-  border-radius: 8px;
-  background: var(--dock);
+
+/* --- Story dock (Artist's inspector: sections + param rows) --- */
+.sideBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
-.panel h2 {
-  margin: 0 0 8px;
-  color: var(--white);
-  font-size: var(--sm);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+.insSection {
+  padding: 0 var(--side-pad);
+  border-bottom: 1px solid var(--stroke);
 }
-.facts {
+.foldHead {
+  display: flex;
+  align-items: center;
+  min-height: clamp(36px, 4.55vh, 46px);
+  margin: 0;
+  font-size: var(--font);
+  font-weight: 570;
+  color: color-mix(in srgb, var(--white) 92%, var(--text));
+}
+.foldBody {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: clamp(6px, 0.82vh, 10px);
   margin: 0;
+  padding: 0 0 clamp(12px, 1.7vh, 18px);
 }
-.facts div {
+.param {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: center;
+  gap: 9px;
+  min-height: clamp(25px, 3.16vh, 31px);
+  color: var(--text);
+  font-size: var(--sm);
 }
-.facts dt {
-  color: var(--dim2);
-  font-size: var(--xs);
+.pname {
+  width: 27%;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dim);
+  font-weight: 470;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.facts dd {
+.pvalue {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   overflow: hidden;
   color: var(--text);
-  font-size: var(--sm);
-  font-weight: 580;
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -397,9 +439,10 @@
 .sceneBtn {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 9px;
   width: 100%;
-  padding: 5px 7px;
+  min-height: clamp(25px, 3.16vh, 31px);
+  padding: 3px 5px;
   border-radius: 5px;
   color: var(--text);
   text-align: left;
@@ -413,6 +456,7 @@
   color: var(--dim2);
   font-family: var(--mono);
   font-size: var(--xs);
+  font-variant-numeric: tabular-nums;
 }
 .outlineTitle {
   flex: 1;
@@ -428,22 +472,21 @@
   color: var(--dim2);
   font-size: var(--xs);
 }
-.sceneBtn {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-}
 .sceneName {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
-  max-width: 100%;
   font-size: var(--sm);
-  font-weight: 580;
+  font-weight: 560;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .sceneMeta {
+  flex: none;
   color: var(--dim2);
+  font-family: var(--mono);
   font-size: var(--xs);
+  font-variant-numeric: tabular-nums;
 }
 .panelEmpty {
   margin: 0;
@@ -451,70 +494,71 @@
   font-size: var(--sm);
   line-height: 1.45;
 }
-/* Desktop: fill the shell height like an Artist dock — the editor and
-   shot grid scroll internally instead of the page scrolling. */
-@media (min-width: 981px) {
+@media (max-width: 1260px) {
   .writer {
-    height: 100%;
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: clamp(40px, 3.32vw, 49px) minmax(0, 1fr) 260px;
   }
-  .mainCol {
-    height: 100%;
+  .writer.focusMode {
+    grid-template-columns: clamp(40px, 3.32vw, 49px) minmax(0, 1fr);
   }
-  .paper {
-    flex: 1;
-  }
-  .paper textarea {
-    min-height: 0;
-  }
-  .shots {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding-right: 2px;
-  }
-  .empty {
-    flex: 1;
-    min-height: 0;
+}
+/* Compact heights: Artist collapses rail gaps/padding at short heights. */
+@media (max-height: 690px) {
+  .toolRail {
+    gap: 0;
+    padding-block: 4px;
   }
 }
 @media (max-width: 980px) {
   .writer {
-    height: auto;
-    grid-template-areas:
-      'main'
-      'rail';
     grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+    height: auto;
+    min-height: 100%;
   }
   .writer.focusMode {
-    grid-template-areas: 'main';
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto;
   }
-  .mainCol {
-    height: auto;
-  }
-  .rail {
-    position: static;
-    max-height: none;
+  .toolRail {
+    flex-direction: row;
+    padding: 4px 6px;
     overflow: visible;
+  }
+  .railBtn {
+    --tap: 32px;
+  }
+  .railSep {
+    width: 1px;
+    height: 56%;
+    margin: auto 3px;
+  }
+  .bins {
+    flex-direction: row;
+    margin: 0 0 0 auto;
+  }
+  .editor {
+    flex: none;
+    min-height: 44vh;
+  }
+  .shotsBody,
+  .sideBody {
+    overflow: visible;
+  }
+  .empty {
+    height: auto;
   }
 }
 @media (max-width: 620px) {
-  .writer {
-    padding: 8px 8px 20px;
+  .editor {
+    min-height: 40vh;
   }
-  .paper {
-    padding: 8px;
-  }
-  .paper textarea {
-    min-height: 44vh;
-  }
-  .headActions {
-    flex-wrap: wrap;
+  .saveState {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .formatBtn,
+  .railBtn,
   .shot,
   .iconBtn,
   .outlineBtn,

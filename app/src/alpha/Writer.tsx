@@ -112,80 +112,117 @@ export function Writer() {
     });
   }
 
+  const formatTools = [
+    { icon: 'Clapperboard', label: 'Scene heading', snippet: '\nINT. LOCATION — DAY\n\n' },
+    { icon: 'CircleUserRound', label: 'Character', snippet: '\n\nCHARACTER\n' },
+    { icon: 'CornerDownRight', label: 'Transition', snippet: '\n>\n> CUT TO:\n' },
+    { icon: 'AlignLeft', label: 'New paragraph', snippet: '\n\n' },
+  ];
+
   return (
     <div className={`${s.writer} ${focusMode ? s.focusMode : ''}`}>
-      <div className={s.mainCol}>
-        <header className={s.head}>
-          <div className={s.headActions}>
+      <nav className={s.toolRail} aria-label="Writer tools">
+        {tab === 'Script' && (
+          <>
+            {formatTools.map((tool) => (
+              <button
+                key={tool.label}
+                type="button"
+                className={s.railBtn}
+                aria-label={tool.label}
+                title={tool.label}
+                onClick={() => insertAtCursor(tool.snippet)}
+              >
+                <Icon name={tool.icon} size={17} />
+              </button>
+            ))}
+            <span className={s.railSep} aria-hidden="true" />
+          </>
+        )}
+        {tab === 'Storyboard' && (
+          <>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Add shot"
+              title="Add shot"
+              onClick={addShot}
+            >
+              <Icon name="Plus" size={17} />
+            </button>
+            <span className={s.railSep} aria-hidden="true" />
+          </>
+        )}
+        <div className={s.bins}>
+          <button
+            type="button"
+            className={s.railBtn}
+            aria-label={focusMode ? 'Exit focus mode' : 'Focus mode'}
+            aria-pressed={focusMode}
+            title={focusMode ? 'Exit focus mode' : 'Focus mode — hide the story dock'}
+            onClick={() => setFocusMode((v) => !v)}
+          >
+            <Icon name={focusMode ? 'Minimize2' : 'Maximize2'} size={17} />
+          </button>
+          <button
+            type="button"
+            className={s.railBtn}
+            aria-label="Open in Artist"
+            title="Open in Artist"
+            onClick={() => {
+              finish();
+              useAlpha.getState().go('Artist');
+            }}
+          >
+            <Icon name="ArrowUpRight" size={17} />
+          </button>
+        </div>
+      </nav>
+
+      <section className={s.dock} aria-label="Writer editor">
+        <header className={s.dockHead}>
+          {tab === 'Script' && (
+            <label className={s.dockName} htmlFor="alpha-script">
+              <Icon name="PenLine" size={16} />
+              Screenplay
+            </label>
+          )}
+          {tab === 'Storyboard' && (
+            <span className={s.dockName}>
+              <Icon name="ListVideo" size={16} />
+              Shots
+            </span>
+          )}
+          {tab === 'Planning' && (
+            <label className={s.dockName} htmlFor="alpha-notes">
+              <Icon name="Rows3" size={16} />
+              Production notes
+            </label>
+          )}
+          <div className={s.dockHeadActions}>
             <span className={s.saveState} role="status">
               {saving ? 'Editing…' : 'Saved in project'}
             </span>
-            <button
-              type="button"
-              className="button"
-              aria-pressed={focusMode}
-              title={focusMode ? 'Exit focus mode' : 'Focus mode — hide the story rail'}
-              onClick={() => setFocusMode((v) => !v)}
-            >
-              <Icon name={focusMode ? 'Minimize2' : 'Maximize2'} size={15} />
-              Focus
-            </button>
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                finish();
-                useAlpha.getState().go('Artist');
-              }}
-            >
-              Open in Artist
-              <Icon name="ArrowUpRight" size={15} />
-            </button>
+            {tab === 'Storyboard' && (
+              <button type="button" className="button primary" onClick={addShot}>
+                + Add shot
+              </button>
+            )}
           </div>
         </header>
 
         {tab === 'Script' && (
           <>
-            <section className={s.paper}>
-              <div className={s.paperHead}>
-                <label htmlFor="alpha-script">Screenplay</label>
-                <div className={s.formatBar} role="group" aria-label="Screenplay formatting">
-                  <button
-                    type="button"
-                    className={s.formatBtn}
-                    onClick={() => insertAtCursor('\nINT. LOCATION — DAY\n\n')}
-                  >
-                    Scene heading
-                  </button>
-                  <button
-                    type="button"
-                    className={s.formatBtn}
-                    onClick={() => insertAtCursor('\n\nCHARACTER\n')}
-                  >
-                    Character
-                  </button>
-                  <button
-                    type="button"
-                    className={s.formatBtn}
-                    onClick={() => insertAtCursor('\n>\n> CUT TO:\n')}
-                  >
-                    Transition
-                  </button>
-                  <button type="button" className={s.formatBtn} onClick={() => insertAtCursor('\n\n')}>
-                    New paragraph
-                  </button>
-                </div>
-              </div>
-              <textarea
-                ref={scriptRef}
-                id="alpha-script"
-                placeholder={'INT. LOCATION — DAY\n\nStart writing your story…'}
-                value={story.script}
-                onChange={(e) => writeText('script', e.target.value)}
-                onBlur={finish}
-              />
-            </section>
-            <p className={s.stats} aria-label="Script statistics">
+            <textarea
+              ref={scriptRef}
+              className={s.editor}
+              id="alpha-script"
+              placeholder={'INT. LOCATION — DAY\n\nStart writing your story…'}
+              value={story.script}
+              onChange={(e) => writeText('script', e.target.value)}
+              onBlur={finish}
+            />
+            <p className={s.statusBar} aria-label="Script statistics">
               {stats.words} words · {stats.lines} lines · {stats.headings}{' '}
               {stats.headings === 1 ? 'scene heading' : 'scene headings'} · ≈ {stats.pages}{' '}
               {stats.pages === 1 ? 'page' : 'pages'}
@@ -195,30 +232,20 @@ export function Writer() {
 
         {tab === 'Planning' && (
           <>
-            <section className={s.paper}>
-              <div className={s.paperHead}>
-                <label htmlFor="alpha-notes">Production notes</label>
-              </div>
-              <textarea
-                id="alpha-notes"
-                placeholder="Start planning…"
-                value={story.notes}
-                onChange={(e) => writeText('notes', e.target.value)}
-                onBlur={finish}
-              />
-            </section>
-            <p className={s.stats}>{notesWords} words of notes</p>
+            <textarea
+              className={s.editor}
+              id="alpha-notes"
+              placeholder="Start planning…"
+              value={story.notes}
+              onChange={(e) => writeText('notes', e.target.value)}
+              onBlur={finish}
+            />
+            <p className={s.statusBar}>{notesWords} words of notes</p>
           </>
         )}
 
         {tab === 'Storyboard' && (
-          <>
-            <div className={s.shotsHead}>
-              <h2>Shots</h2>
-              <button type="button" className="button primary" onClick={addShot}>
-                + Add shot
-              </button>
-            </div>
+          <div className={s.shotsBody}>
             {story.shots.length ? (
               <div className={s.shots}>
                 {story.shots.map((shot, i) => {
@@ -352,78 +379,90 @@ export function Writer() {
                 </button>
               </div>
             )}
-          </>
+          </div>
         )}
-      </div>
+      </section>
 
       {!focusMode && (
-        <aside className={s.rail} aria-label="Story outline">
-          <section className={s.panel}>
-            <h2>Story</h2>
-            <dl className={s.facts}>
-              <div>
-                <dt>Project</dt>
-                <dd>{project.name}</dd>
-              </div>
-              <div>
-                <dt>Words</dt>
-                <dd>{stats.words}</dd>
-              </div>
-              <div>
-                <dt>Shots</dt>
-                <dd>
-                  {linkedShots} of {story.shots.length} linked
-                </dd>
-              </div>
-              <div>
-                <dt>Scenes</dt>
-                <dd>{scenes.length}</dd>
-              </div>
-            </dl>
-          </section>
+        <aside className={s.dock} aria-label="Story outline">
+          <header className={s.dockHead}>
+            <span className={s.dockName}>
+              <Icon name="BookOpen" size={16} />
+              Story
+            </span>
+          </header>
+          <div className={s.sideBody}>
+            <section className={s.insSection}>
+              <h2 className={s.foldHead}>Facts</h2>
+              <dl className={s.foldBody}>
+                <div className={s.param}>
+                  <dt className={s.pname}>Project</dt>
+                  <dd className={s.pvalue}>{project.name}</dd>
+                </div>
+                <div className={s.param}>
+                  <dt className={s.pname}>Words</dt>
+                  <dd className={s.pvalue}>{stats.words}</dd>
+                </div>
+                <div className={s.param}>
+                  <dt className={s.pname}>Shots</dt>
+                  <dd className={s.pvalue}>
+                    {linkedShots} of {story.shots.length} linked
+                  </dd>
+                </div>
+                <div className={s.param}>
+                  <dt className={s.pname}>Scenes</dt>
+                  <dd className={s.pvalue}>{scenes.length}</dd>
+                </div>
+              </dl>
+            </section>
 
-          <section className={s.panel}>
-            <h2>Shots</h2>
-            {story.shots.length ? (
-              <ol className={s.outline}>
-                {story.shots.map((shot, i) => (
-                  <li key={shot.id}>
-                    <button type="button" className={s.outlineBtn} onClick={() => jumpToShot(shot.id)}>
-                      <span className={s.outlineNo}>{String(i + 1).padStart(2, '0')}</span>
-                      <span className={s.outlineTitle}>{shot.title || 'Untitled shot'}</span>
-                      <span className={s.outlineScene}>
-                        {shot.sceneId && project.scenes[shot.sceneId]
-                          ? project.scenes[shot.sceneId].name
-                          : 'Not linked'}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className={s.panelEmpty}>No shots yet. Add one from the Storyboard tab.</p>
-            )}
-          </section>
+            <section className={s.insSection}>
+              <h2 className={s.foldHead}>Shots</h2>
+              <div className={s.foldBody}>
+                {story.shots.length ? (
+                  <ol className={s.outline}>
+                    {story.shots.map((shot, i) => (
+                      <li key={shot.id}>
+                        <button type="button" className={s.outlineBtn} onClick={() => jumpToShot(shot.id)}>
+                          <span className={s.outlineNo}>{String(i + 1).padStart(2, '0')}</span>
+                          <span className={s.outlineTitle}>{shot.title || 'Untitled shot'}</span>
+                          <span className={s.outlineScene}>
+                            {shot.sceneId && project.scenes[shot.sceneId]
+                              ? project.scenes[shot.sceneId].name
+                              : 'Not linked'}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className={s.panelEmpty}>No shots yet. Add one from the Storyboard tab.</p>
+                )}
+              </div>
+            </section>
 
-          <section className={s.panel}>
-            <h2>Scenes</h2>
-            {scenes.length ? (
-              <ul className={s.sceneList}>
-                {scenes.map((scene) => (
-                  <li key={scene.id}>
-                    <button type="button" className={s.sceneBtn} onClick={() => goScene(scene.id)}>
-                      <span className={s.sceneName}>{scene.name}</span>
-                      <span className={s.sceneMeta}>
-                        {scene.w}×{scene.h} · {scene.fps} fps
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={s.panelEmpty}>This project has no scenes yet.</p>
-            )}
-          </section>
+            <section className={s.insSection}>
+              <h2 className={s.foldHead}>Scenes</h2>
+              <div className={s.foldBody}>
+                {scenes.length ? (
+                  <ul className={s.sceneList}>
+                    {scenes.map((scene) => (
+                      <li key={scene.id}>
+                        <button type="button" className={s.sceneBtn} onClick={() => goScene(scene.id)}>
+                          <span className={s.sceneName}>{scene.name}</span>
+                          <span className={s.sceneMeta}>
+                            {scene.w}×{scene.h} · {scene.fps} fps
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className={s.panelEmpty}>This project has no scenes yet.</p>
+                )}
+              </div>
+            </section>
+          </div>
         </aside>
       )}
     </div>
