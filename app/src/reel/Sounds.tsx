@@ -333,7 +333,7 @@ export function SoundsBrowser({ query }: { query: string }) {
       </button>
     ));
   return (
-    <div className={b.browser}>
+    <div className={b.browser} data-sounds-browser="">
       <div className={b.bins}>
         {bins(groups)}
         <div className={s.caption}>Studio sounds</div>

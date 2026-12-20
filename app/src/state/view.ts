@@ -69,7 +69,7 @@ export interface EditorUI extends Selection {
   fitScale: number;
   lib: 'assets' | 'fx' | 'scene' | 'tools';
   layout: 'grid' | 'list';
-  assetTab: 'project' | 'drawing' | '3d' | 'audio' | 'sounds' | 'items' | 'leftover' | 'files';
+  assetTab: 'project' | 'drawing' | '3d' | 'audio' | 'items' | 'leftover' | 'files';
   asset?: string;
   assetQ: string;
   favOnly?: boolean;

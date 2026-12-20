@@ -251,10 +251,10 @@ test('Desk: audition favorites, set a punch window without arming the mic, and e
   page: p,
 }) => {
   await room(p);
-  await p.locator('[data-asset-tab="sounds"]').click();
+  await p.locator('[data-asset-tab="audio"]').click();
   await ui(p, 'Pin Low tide').click();
   await ui(p, 'Favorites sounds').click();
-  await expect(p.locator('#reel [draggable=true]')).toHaveCount(1);
+  await expect(p.locator('[data-sounds-browser] [draggable=true]')).toHaveCount(1);
   await ui(p, 'Loop preview').click();
   await ui(p, 'Preview Low tide').click();
   await ui(p, 'Stop Low tide').click();

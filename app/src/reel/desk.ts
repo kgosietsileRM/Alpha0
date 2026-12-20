@@ -54,7 +54,7 @@ export function showEdit(tab: Room, options: Partial<Desk> = {}) {
 /** Sounds live in the Asset Browser now: open Edit with its Sounds tab
  * frontmost in the media (asset) panel. */
 export function showSounds() {
-  patchUI({ assetTab: 'sounds' });
+  patchUI({ assetTab: 'audio' });
   showEdit('Cut');
   const l = useLayout.getState().rooms.Cut;
   editLayout('Cut', {
