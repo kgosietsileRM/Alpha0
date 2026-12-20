@@ -342,6 +342,8 @@ export function Writer() {
   const [showTasks, setShowTasks] = useState(true);
   const findRef = useRef<HTMLInputElement>(null);
   const notesRef = useRef<HTMLTextAreaElement>(null);
+  const scriptBackdropRef = useRef<HTMLDivElement>(null);
+  const notesBackdropRef = useRef<HTMLDivElement>(null);
   const [selectionRange, setSelectionRange] = useState<[number, number]>([0, 0]);
   const [slash, setSlash] = useState<{
     source: 'script' | 'notes';
@@ -380,16 +382,29 @@ export function Writer() {
   const [previewScript, setPreviewScript] = useState(false);
   const [previewNotes, setPreviewNotes] = useState(false);
   const [sprintMin, setSprintMin] = useState(25);
-  const [sprint, setSprint] = useState<{ endsAt: number; baseline: number; durationMin: number } | null>(
-    null
-  );
+  const [sprint, setSprint] = useState<{
+    endsAt: number;
+    baseline: number;
+    durationMin: number;
+    goal: number;
+  } | null>(null);
   const [sprintPaused, setSprintPaused] = useState<{
     remainingMs: number;
     baseline: number;
     durationMin: number;
+    goal: number;
   } | null>(null);
   const [sprintNow, setSprintNow] = useState(Date.now());
+  const [sprintGoal, setSprintGoal] = useState(0);
+  const [sessionNow, setSessionNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setSessionNow(Date.now()), 15000);
+    return () => clearInterval(id);
+  }, []);
   const countsRef = useRef({ words: 0, notes: 0 });
+  const sessionBaseRef = useRef<{ words: number; at: number } | null>(null);
+  const [selectedShot, setSelectedShot] = useState<string | null>(null);
+  const shotsRef = useRef<HTMLDivElement>(null);
   const [composing, setComposing] = useState<{
     source: 'script' | 'notes';
     quote: string;
@@ -565,16 +580,24 @@ export function Writer() {
 
   const speakers = useMemo(() => {
     const lines = story.script.split('\n');
-    const found = new Map<string, { name: string; line: number; cues: number; dialogue: number }>();
+    const found = new Map<
+      string,
+      { name: string; line: number; cues: number; dialogue: number; words: number }
+    >();
     lines.forEach((raw, index) => {
       const text = raw.trim();
       if (!SPEAKER_LINE.test(text) || SCENE_HEADING.test(text) || text.endsWith(':')) return;
       let dialogue = 0;
-      for (let next = index + 1; next < lines.length && lines[next].trim(); next++) dialogue++;
+      let words = 0;
+      for (let next = index + 1; next < lines.length && lines[next].trim(); next++) {
+        dialogue++;
+        words += lines[next].trim().split(/\s+/).filter(Boolean).length;
+      }
       if (!dialogue) return;
-      const entry = found.get(text) ?? { name: text, line: index, cues: 0, dialogue: 0 };
+      const entry = found.get(text) ?? { name: text, line: index, cues: 0, dialogue: 0, words: 0 };
       entry.cues++;
       entry.dialogue += dialogue;
+      entry.words += words;
       found.set(text, entry);
     });
     return [...found.values()];
@@ -621,6 +644,13 @@ export function Writer() {
     (sum, shot) => sum + sceneSeconds(shot.sceneId ? project.scenes[shot.sceneId] : undefined),
     0
   );
+  const shotSceneIds = new Set(story.shots.map((s) => s.sceneId).filter((id): id is string => !!id));
+  const coveredScenes = scenes.filter((scene) => shotSceneIds.has(scene.id)).length;
+  const linkedSceneNames = new Set(
+    story.shots
+      .map((s) => (s.sceneId ? project.scenes[s.sceneId]?.name.trim().toLowerCase() : undefined))
+      .filter((n): n is string => !!n)
+  );
 
   const issues = useMemo(
     () => [...lintSource(linted.script, 'script', 60), ...lintSource(linted.notes, 'notes', 60)],
@@ -631,6 +661,11 @@ export function Writer() {
   const readMinutes = Math.max(1, Math.ceil(stats.words / 200));
   const notesReadMinutes = Math.max(1, Math.ceil(notesWords / 200));
   countsRef.current = { words: stats.words, notes: notesWords };
+  if (sessionBaseRef.current === null)
+    sessionBaseRef.current = { words: countsRef.current.words + countsRef.current.notes, at: Date.now() };
+  const sessionWordsDelta =
+    stats.words + notesWords - (sessionBaseRef.current?.words ?? stats.words + notesWords);
+  const sessionMs = sessionNow - (sessionBaseRef.current?.at ?? sessionNow);
   const comments = story.comments ?? [];
   const openComments = comments.filter((c) => !c.resolved).length;
   const sortedComments = [...comments].sort(
@@ -1053,6 +1088,8 @@ export function Writer() {
     const el = e.currentTarget;
     const max = el.scrollHeight - el.clientHeight;
     setScrollPct(max > 0 ? Math.round((el.scrollTop / max) * 100) : 100);
+    const backdrop = el.id === 'alpha-script' ? scriptBackdropRef.current : notesBackdropRef.current;
+    if (backdrop) backdrop.style.transform = `translate(${-el.scrollLeft}px, ${-el.scrollTop}px)`;
     const source = el.id === 'alpha-script' ? 'script' : 'notes';
     if (slash && slash.source === source) {
       const at = caretCoords(el, slash.start);
@@ -1629,27 +1666,68 @@ export function Writer() {
     writeText('notes', lines.join('\n'));
   }
 
-  function renderInline(text: string): ReactNode {
+  function renderInline(text: string, multiline = false, ghostMarkers = false): ReactNode {
     const parts: ReactNode[] = [];
-    const pattern = /\*\*(.+?)\*\*|\*(.+?)\*|~~(.+?)~~|`([^`]+)`/g;
+    const dot = multiline ? '[\\s\\S]' : '.';
+    const pattern = new RegExp(
+      `\\*\\*(${dot}+?)\\*\\*|\\*(${dot}+?)\\*|~~(${dot}+?)~~|\`([^\`]+)\`|_([^_]+)_|==(${dot}+?)==`,
+      'g'
+    );
     let last = 0;
     let k = 0;
     let m: RegExpExecArray | null;
     while ((m = pattern.exec(text))) {
+      if (m[5] !== undefined && m.index > 0 && /\w/.test(text[m.index - 1])) {
+        parts.push(text.slice(last, m.index + 1));
+        last = m.index + 1;
+        pattern.lastIndex = m.index + 1;
+        continue;
+      }
       if (m.index > last) parts.push(text.slice(last, m.index));
-      if (m[1] !== undefined) parts.push(<strong key={k++}>{m[1]}</strong>);
-      else if (m[2] !== undefined) parts.push(<em key={k++}>{m[2]}</em>);
-      else if (m[3] !== undefined) parts.push(<s key={k++}>{m[3]}</s>);
-      else
+      const gi =
+        m[1] !== undefined
+          ? 1
+          : m[2] !== undefined
+            ? 2
+            : m[3] !== undefined
+              ? 3
+              : m[4] !== undefined
+                ? 4
+                : m[5] !== undefined
+                  ? 5
+                  : 6;
+      const content = m[gi];
+      let node: ReactNode;
+      if (gi === 1) node = <strong>{content}</strong>;
+      else if (gi === 2) node = <em>{content}</em>;
+      else if (gi === 3) node = <s>{content}</s>;
+      else if (gi === 4) node = <code className={s.pvCodeSpan}>{content}</code>;
+      else if (gi === 5) node = <u>{content}</u>;
+      else node = <mark className={s.pvHighlight}>{content}</mark>;
+      if (ghostMarkers) {
+        const openLen = (m[0].length - content.length) / 2;
         parts.push(
-          <code key={k++} className={s.pvCodeSpan}>
-            {m[4]}
-          </code>
+          <span key={k++} className={s.invisibleMark}>
+            {m[0].slice(0, openLen)}
+          </span>
         );
+        parts.push(<span key={k++}>{node}</span>);
+        parts.push(
+          <span key={k++} className={s.invisibleMark}>
+            {m[0].slice(-openLen)}
+          </span>
+        );
+      } else {
+        parts.push(<span key={k++}>{node}</span>);
+      }
       last = m.index + m[0].length;
     }
     if (last < text.length) parts.push(text.slice(last));
     return parts.length ? parts : text;
+  }
+
+  function renderRichText(text: string): ReactNode {
+    return renderInline(text, true, true);
   }
 
   function renderScriptPreview() {
@@ -1918,9 +1996,12 @@ export function Writer() {
     const id = setInterval(() => {
       const tNow = Date.now();
       setSprintNow(tNow);
-      if (tNow >= sprint.endsAt) {
-        const added = Math.max(0, countsRef.current.words + countsRef.current.notes - sprint.baseline);
-        say(`Sprint complete — ${added} words written`, 'Timer');
+      const addedNow = Math.max(0, countsRef.current.words + countsRef.current.notes - sprint.baseline);
+      if (sprint.goal > 0 && addedNow >= sprint.goal) {
+        say(`Sprint goal reached — ${addedNow} words written`, 'Target');
+        setSprint(null);
+      } else if (tNow >= sprint.endsAt) {
+        say(`Sprint complete — ${addedNow} words written`, 'Timer');
         setSprint(null);
       }
     }, 500);
@@ -1933,9 +2014,10 @@ export function Writer() {
       endsAt: Date.now() + sprintMin * 60000,
       baseline: countsRef.current.words + countsRef.current.notes,
       durationMin: sprintMin,
+      goal: sprintGoal,
     });
     setSprintNow(Date.now());
-    say(`Sprint started — ${sprintMin} minutes`, 'Timer');
+    say(`Sprint started — ${sprintMin} minutes${sprintGoal > 0 ? `, ${sprintGoal}-word goal` : ''}`, 'Timer');
   }
 
   function pauseSprint() {
@@ -1944,6 +2026,7 @@ export function Writer() {
       remainingMs: Math.max(0, sprint.endsAt - Date.now()),
       baseline: sprint.baseline,
       durationMin: sprint.durationMin,
+      goal: sprint.goal,
     });
     setSprint(null);
   }
@@ -1954,6 +2037,7 @@ export function Writer() {
       endsAt: Date.now() + sprintPaused.remainingMs,
       baseline: sprintPaused.baseline,
       durationMin: sprintPaused.durationMin,
+      goal: sprintPaused.goal,
     });
     setSprintPaused(null);
     setSprintNow(Date.now());
@@ -1973,6 +2057,16 @@ export function Writer() {
     return `${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, '0')}`;
   }
 
+  function formatSessionClock(ms: number) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const sec = totalSec % 60;
+    return h > 0
+      ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+      : `${m}:${String(sec).padStart(2, '0')}`;
+  }
+
   function renderSprint() {
     const active = sprint ?? sprintPaused;
     if (!active) {
@@ -1987,6 +2081,19 @@ export function Writer() {
             {[5, 10, 15, 25, 50].map((m) => (
               <option key={m} value={m}>
                 {m}m
+              </option>
+            ))}
+          </select>
+          <select
+            className={s.sprintSelect}
+            value={sprintGoal}
+            onChange={(e) => setSprintGoal(Number(e.target.value))}
+            aria-label="Sprint word goal"
+          >
+            <option value={0}>No goal</option>
+            {[100, 250, 500, 1000, 2000].map((g) => (
+              <option key={g} value={g}>
+                {g} words
               </option>
             ))}
           </select>
@@ -2010,7 +2117,10 @@ export function Writer() {
         <span className={s.sprintTime} aria-label="Sprint time remaining">
           {formatClock(remaining)}
         </span>
-        <span className={s.sprintWords}>+{added} words</span>
+        <span className={s.sprintWords}>
+          +{added}
+          {active.goal > 0 ? ` / ${active.goal}` : ''} words
+        </span>
         <button
           type="button"
           className={s.iconBtn}
@@ -2050,7 +2160,11 @@ export function Writer() {
         .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
         .replace(/\*(.+?)\*/g, '<em>$1</em>')
         .replace(/~~(.+?)~~/g, '<s>$1</s>')
-        .replace(/`([^`]+)`/g, '<code>$1</code>');
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/_([^_]+)_/g, (m, g1, offset, str) =>
+          offset > 0 && /\w/.test(str[offset - 1]) ? m : `<u>${g1}</u>`
+        )
+        .replace(/==(.+?)==/g, '<mark>$1</mark>');
     const body = classifyScriptLines(story.script)
       .map((l) => {
         if (l.kind === 'blank') return '<div class="blank"></div>';
@@ -2072,6 +2186,7 @@ export function Writer() {
       .blank { height: 12px; }
       .divider { border-top: 1px solid #999; margin: 14px auto; }
       code { font-family: inherit; }
+      mark { background: #ffe98a; padding: 0 2px; }
     `;
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>${css}</style></head><body>${body}<script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 80); });</script></body></html>`;
     const w = window.open('', '_blank');
@@ -2083,6 +2198,34 @@ export function Writer() {
     w.document.write(html);
     w.document.close();
     w.focus();
+  }
+
+  function onStoryboardKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if ((e.target as HTMLElement).closest('input, textarea, select, button')) return;
+    if (!story.shots.length) return;
+    const current = Math.max(
+      0,
+      story.shots.findIndex((s) => s.id === selectedShot)
+    );
+    let next = current;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (current + 1) % story.shots.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp')
+      next = (current - 1 + story.shots.length) % story.shots.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = story.shots.length - 1;
+    else if (e.key === 'Enter') {
+      const shot = story.shots[current];
+      if (selectedShot === shot.id) {
+        document.getElementById(`writer-shot-title-${shot.id}`)?.focus();
+        return;
+      }
+    } else return;
+    e.preventDefault();
+    const shot = story.shots[next];
+    setSelectedShot(shot.id);
+    requestAnimationFrame(() => {
+      document.getElementById(`writer-shot-${shot.id}`)?.scrollIntoView({ block: 'nearest' });
+    });
   }
 
   function insertAtCursor(snippet: string) {
@@ -2563,33 +2706,44 @@ export function Writer() {
           <>
             {renderFindBar()}
             {!previewScript && (
-              <textarea
-                ref={scriptRef}
-                className={s.editor}
-                id="alpha-script"
-                placeholder={'INT. LOCATION — DAY\n\nStart writing your story…'}
-                value={story.script}
-                onChange={(e) => {
-                  writeText('script', e.target.value);
-                  afterEdit('script');
-                }}
-                onSelect={(e) => {
-                  const el = e.currentTarget;
-                  setCursorLine(el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1);
-                  setSelectionRange([el.selectionStart ?? 0, el.selectionEnd ?? 0]);
-                  updateSelBar('script', el);
-                }}
-                onKeyDown={editorKeyDown(scriptTarget(), true)}
-                onKeyUp={typewriterKeyUp}
-                onScroll={editorScroll}
-                style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
-                spellCheck
-                onBlur={() => {
-                  finish();
-                  setSelBar(null);
-                  setSlash(null);
-                }}
-              />
+              <div className={s.editorWrap}>
+                <div className={s.editorBackdrop} aria-hidden="true">
+                  <div
+                    ref={scriptBackdropRef}
+                    className={s.editorBackdropInner}
+                    style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
+                  >
+                    {renderRichText(story.script)}
+                  </div>
+                </div>
+                <textarea
+                  ref={scriptRef}
+                  className={s.editor}
+                  id="alpha-script"
+                  placeholder={'INT. LOCATION — DAY\n\nStart writing your story…'}
+                  value={story.script}
+                  onChange={(e) => {
+                    writeText('script', e.target.value);
+                    afterEdit('script');
+                  }}
+                  onSelect={(e) => {
+                    const el = e.currentTarget;
+                    setCursorLine(el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1);
+                    setSelectionRange([el.selectionStart ?? 0, el.selectionEnd ?? 0]);
+                    updateSelBar('script', el);
+                  }}
+                  onKeyDown={editorKeyDown(scriptTarget(), true)}
+                  onKeyUp={typewriterKeyUp}
+                  onScroll={editorScroll}
+                  style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
+                  spellCheck
+                  onBlur={() => {
+                    finish();
+                    setSelBar(null);
+                    setSlash(null);
+                  }}
+                />
+              </div>
             )}
             {previewScript && renderScriptPreview()}
             {renderSlashMenu('script')}
@@ -2693,31 +2847,45 @@ export function Writer() {
             )}
             {renderFindBar()}
             {!previewNotes && (
-              <textarea
-                ref={notesRef}
-                className={s.editor}
-                id="alpha-notes"
-                placeholder="Start planning…"
-                value={story.notes}
-                onChange={(e) => {
-                  writeText('notes', e.target.value);
-                  afterEdit('notes');
-                }}
-                onSelect={(e) => {
-                  setSelectionRange([e.currentTarget.selectionStart ?? 0, e.currentTarget.selectionEnd ?? 0]);
-                  updateSelBar('notes', e.currentTarget);
-                }}
-                onKeyDown={editorKeyDown(notesTarget())}
-                onKeyUp={typewriterKeyUp}
-                onScroll={editorScroll}
-                style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
-                spellCheck
-                onBlur={() => {
-                  finish();
-                  setSelBar(null);
-                  setSlash(null);
-                }}
-              />
+              <div className={s.editorWrap}>
+                <div className={s.editorBackdrop} aria-hidden="true">
+                  <div
+                    ref={notesBackdropRef}
+                    className={s.editorBackdropInner}
+                    style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
+                  >
+                    {renderRichText(story.notes)}
+                  </div>
+                </div>
+                <textarea
+                  ref={notesRef}
+                  className={s.editor}
+                  id="alpha-notes"
+                  placeholder="Start planning…"
+                  value={story.notes}
+                  onChange={(e) => {
+                    writeText('notes', e.target.value);
+                    afterEdit('notes');
+                  }}
+                  onSelect={(e) => {
+                    setSelectionRange([
+                      e.currentTarget.selectionStart ?? 0,
+                      e.currentTarget.selectionEnd ?? 0,
+                    ]);
+                    updateSelBar('notes', e.currentTarget);
+                  }}
+                  onKeyDown={editorKeyDown(notesTarget())}
+                  onKeyUp={typewriterKeyUp}
+                  onScroll={editorScroll}
+                  style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
+                  spellCheck
+                  onBlur={() => {
+                    finish();
+                    setSelBar(null);
+                    setSlash(null);
+                  }}
+                />
+              </div>
             )}
             {previewNotes && renderNotesPreview()}
             {renderSlashMenu('notes')}
@@ -2772,11 +2940,37 @@ export function Writer() {
           <>
             <div className={s.shotsBody}>
               {story.shots.length ? (
-                <div className={s.shots}>
+                <div
+                  ref={shotsRef}
+                  className={s.shots}
+                  tabIndex={0}
+                  aria-label="Shots. Arrow keys move between shots, Enter edits the selected shot title."
+                  onKeyDown={onStoryboardKeyDown}
+                >
                   {story.shots.map((shot, i) => {
                     const scene = shot.sceneId ? project.scenes[shot.sceneId] : undefined;
+                    const shotStart = story.shots
+                      .slice(0, i)
+                      .reduce(
+                        (sum, x) => sum + sceneSeconds(x.sceneId ? project.scenes[x.sceneId] : undefined),
+                        0
+                      );
+                    const shotDur = sceneSeconds(scene);
+                    const scriptScene = scene
+                      ? scriptScenes.find((sc) => sc.text.toLowerCase() === scene.name.trim().toLowerCase())
+                      : undefined;
                     return (
-                      <article className={s.shot} id={`writer-shot-${shot.id}`} key={shot.id}>
+                      <article
+                        className={`${s.shot} ${selectedShot === shot.id ? s.shotSelected : ''}`}
+                        id={`writer-shot-${shot.id}`}
+                        key={shot.id}
+                        aria-current={selectedShot === shot.id ? true : undefined}
+                        onClick={(e) => {
+                          setSelectedShot(shot.id);
+                          if (!(e.target as HTMLElement).closest('input, textarea, select, button'))
+                            shotsRef.current?.focus({ preventScroll: true });
+                        }}
+                      >
                         <div className={s.shotThumb} aria-hidden="true">
                           {scene ? (
                             <>
@@ -2840,9 +3034,16 @@ export function Writer() {
                             </button>
                           </span>
                         </div>
+                        {scene && (
+                          <p className={s.shotTimecode}>
+                            {formatDuration(shotStart)} – {formatDuration(shotStart + shotDur)} ·{' '}
+                            {formatDuration(shotDur)}
+                          </p>
+                        )}
                         <label>
                           Title
                           <input
+                            id={`writer-shot-title-${shot.id}`}
                             value={shot.title}
                             onChange={(e) => {
                               const value = e.target.value;
@@ -2889,9 +3090,20 @@ export function Writer() {
                           </select>
                         </label>
                         {scene && (
-                          <button type="button" className="button" onClick={() => goScene(scene.id)}>
-                            Open linked scene in Artist →
-                          </button>
+                          <div className={s.shotButtons}>
+                            <button type="button" className="button" onClick={() => goScene(scene.id)}>
+                              Open linked scene in Artist →
+                            </button>
+                            {scriptScene && (
+                              <button
+                                type="button"
+                                className="button"
+                                onClick={() => jumpToScriptScene(scriptScene.line)}
+                              >
+                                Jump to scene in Script
+                              </button>
+                            )}
+                          </div>
                         )}
                       </article>
                     );
@@ -2912,7 +3124,7 @@ export function Writer() {
             </div>
             <p className={s.statusBar}>
               {story.shots.length} shots · {linkedShots} linked · {formatDuration(linkedRuntime)} of linked
-              scenes
+              scenes · {coveredScenes} of {scenes.length} scenes covered
             </p>
           </>
         )}
@@ -2973,6 +3185,16 @@ export function Writer() {
                     {dialogueLines}
                     {stats.lines ? ` (${Math.round((dialogueLines / stats.lines) * 100)}%)` : ''}
                   </dd>
+                </div>
+                <div className={s.param}>
+                  <dt className={s.pname}>Session words</dt>
+                  <dd className={s.pvalue}>
+                    {sessionWordsDelta > 0 ? `+${sessionWordsDelta}` : sessionWordsDelta}
+                  </dd>
+                </div>
+                <div className={s.param}>
+                  <dt className={s.pname}>Session time</dt>
+                  <dd className={s.pvalue}>{formatSessionClock(sessionMs)}</dd>
                 </div>
                 <div className={s.param}>
                   <dt className={s.pname}>Runtime</dt>
@@ -3086,7 +3308,10 @@ export function Writer() {
                         >
                           <span className={s.outlineNo}>L{scene.line + 1}</span>
                           <span className={s.outlineTitle}>{scene.text}</span>
-                          <span className={s.outlineScene}>{scene.length} lines</span>
+                          <span className={s.outlineScene}>
+                            {scene.length} lines
+                            {linkedSceneNames.has(scene.text.toLowerCase()) ? '' : ' · no shot'}
+                          </span>
                         </button>
                         <span className={s.sceneActions}>
                           <button
@@ -3141,7 +3366,8 @@ export function Writer() {
                         >
                           <span className={s.outlineTitle}>{speaker.name}</span>
                           <span className={s.outlineScene}>
-                            {speaker.cues} {speaker.cues === 1 ? 'cue' : 'cues'} · {speaker.dialogue} lines
+                            {speaker.cues} {speaker.cues === 1 ? 'cue' : 'cues'} · {speaker.dialogue} lines ·{' '}
+                            {speaker.words} words
                           </span>
                         </button>
                       </li>
@@ -3183,10 +3409,16 @@ export function Writer() {
                   <ul className={s.sceneList}>
                     {scenes.map((scene) => (
                       <li className={s.sceneRow} key={scene.id}>
-                        <button type="button" className={s.sceneBtn} onClick={() => goScene(scene.id)}>
+                        <button
+                          type="button"
+                          className={`${s.sceneBtn} ${shotSceneIds.has(scene.id) ? '' : s.sceneUncovered}`}
+                          aria-label={shotSceneIds.has(scene.id) ? undefined : `${scene.name} (no shots)`}
+                          onClick={() => goScene(scene.id)}
+                        >
                           <span className={s.sceneName}>{scene.name}</span>
                           <span className={s.sceneMeta}>
                             {scene.w}×{scene.h} · {scene.fps} fps · {formatDuration(sceneSeconds(scene))}
+                            {shotSceneIds.has(scene.id) ? '' : ' · no shots'}
                           </span>
                         </button>
                         <button
