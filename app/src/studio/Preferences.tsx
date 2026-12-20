@@ -7,6 +7,7 @@ import { cleanProfile, type Profile } from './profiles';
 import { Looks, swatch, ProfileEditor, profileData, deviceSnapshot, PanelEditor } from './PersonalPages';
 import { ToolBuilder } from './ToolBuilder';
 import { AssetFoldersEditor } from './AssetFolders';
+import { UsersPanel } from '@/components/UserManager';
 import { applyLook, ratio } from './theme';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon, styleVars, tip } from '@/components/controls';
@@ -558,7 +559,10 @@ function SettingsPage({ page }: { page: string }) {
                 </div>
               )}
               {!query && !modified && !pinned && g.name === 'Profiles' && (
-                <ProfileEditor current={config} use={replace} message={message} />
+                <>
+                  <UsersPanel />
+                  <ProfileEditor current={config} use={replace} message={message} />
+                </>
               )}
               {!query && !modified && !pinned && g.name === 'Asset folders' && (
                 <AssetFoldersEditor message={message} />

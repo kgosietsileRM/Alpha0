@@ -38,6 +38,8 @@ import {
 } from '@/commands/forms';
 import { register, run } from '@/commands/registry';
 import { confirmDialog, field, help, inputDialog } from '@/components/Fields';
+import { openUserManager } from '@/components/UserManager';
+import { renameActiveUser } from '@/state/userProfiles';
 import { localTime } from '@/engine/compositor';
 import { exportDialog } from '@/engine/export';
 import { buildPreview, footageSettings } from '@/engine/footage';
@@ -70,6 +72,7 @@ register({
     pop(at(el), [
       readUI().profile || 'Local artist',
       ['Edit local profile…', 'edit-profile', 'CircleUserRound'],
+      ['Switch user…', 'users', 'CircleUserRound'],
       ['Personal profiles…', 'profiles', 'SwatchBook'],
       ['Customize workspace…', 'personalize', 'Wrench'],
       ['Manage layouts…', 'manager', 'LayoutTemplate'],
@@ -82,6 +85,7 @@ register({
       ['Keyboard shortcuts', 'shortcuts', 'Keyboard', '?'],
       ['About Alpha0', 'about', 'Info'],
     ]),
+  users: () => openUserManager(),
   'edit-profile': () =>
     inputDialog(
       'Local profile',
@@ -90,6 +94,7 @@ register({
       (v) => {
         const name = v.trim().slice(0, 42) || 'Local artist';
         patchUI({ profile: name });
+        renameActiveUser(name);
         store('artist', name)
           .then(() => say('Local profile saved'))
           .catch(() => say('Name set for this session', 'Info'));

@@ -14,7 +14,7 @@ import { run } from '@/commands/registry';
 import { confirmDialog, inputDialog } from '@/components/Fields';
 import { Icon } from '@/components/controls';
 import { chooseDestination, writeProjectDestination, destinationMessage } from '@/engine/saveFile';
-import { editor, useEditor, workingProject } from '@/state/editor';
+import { editor, workingProject } from '@/state/editor';
 import {
   clearRecentProjects,
   hydrateRecentProjects,
@@ -31,6 +31,8 @@ import {
   type ProjectTemplateMeta,
 } from '@/state/projectTemplates';
 import { say } from '@/app/overlays';
+import { openUserManager } from '@/components/UserManager';
+import { setUserHeroBg, setUserHomeView, useUserProfiles } from '@/state/userProfiles';
 import { Wizard } from './NewProjectWizard';
 import pkg from '../../package.json';
 import { useAlpha } from './state';
@@ -40,17 +42,7 @@ type HomeView = 'grid' | 'list';
 type SortOrder = 'updated' | 'oldest' | 'name';
 type ProjectMetaLike = RecentProjectMeta | ProjectTemplateMeta;
 
-const VIEW_KEY = 'alpha0.homeView';
-const HERO_BG_KEY = 'alpha0.homeHeroBg';
 const APP_VERSION = typeof pkg.version === 'string' && pkg.version ? pkg.version : '0.1.0';
-
-function initialView(): HomeView {
-  try {
-    return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid';
-  } catch {
-    return 'grid';
-  }
-}
 
 async function saveTemplate() {
   try {
@@ -395,22 +387,18 @@ export function HomeScreen() {
   const templatesLoading = useProjectTemplates((state) => state.loading);
   const templatesError = useProjectTemplates((state) => state.error);
   const [opening, setOpening] = useState<string | null>(null);
-  const profile = useEditor((state) => state.ui.profile);
-  const userName = (profile || 'Local artist').trim() || 'Local artist';
-  const [heroBg, setHeroBg] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(HERO_BG_KEY);
-    } catch {
-      return null;
-    }
-  });
+  const activeUser = useUserProfiles(
+    (state) => state.users.find((u) => u.id === state.activeId) ?? state.users[0]
+  );
+  const userName = activeUser?.name ?? 'Local artist';
+  const heroBg = useUserProfiles((state) => state.heroBg);
+  const userHomeView = useUserProfiles((state) => state.homeView);
   const heroInputRef = useRef<HTMLInputElement>(null);
-  const [view, setView] = useState<HomeView>(initialView);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortOrder>('updated');
   const [templateQuery, setTemplateQuery] = useState('');
   const [templateSort, setTemplateSort] = useState<SortOrder>('updated');
-  const list = view === 'list';
+  const list = userHomeView === 'list';
   const busy = !!opening;
 
   const filtered = useMemo(() => {
@@ -437,12 +425,7 @@ export function HomeScreen() {
   }, []);
 
   function changeView(next: HomeView) {
-    setView(next);
-    try {
-      localStorage.setItem(VIEW_KEY, next);
-    } catch {
-      // Storage unavailable (e.g. scripts-only viewer); the toggle still works for this visit.
-    }
+    setUserHomeView(next);
   }
 
   function goArtist() {
@@ -458,13 +441,7 @@ export function HomeScreen() {
     }
     try {
       const dataUrl = await fittedImage(file);
-      try {
-        localStorage.setItem(HERO_BG_KEY, dataUrl);
-      } catch {
-        say('That image is too large to store on this device', 'CircleAlert');
-        return;
-      }
-      setHeroBg(dataUrl);
+      setUserHeroBg(dataUrl);
       say('Hero background updated', 'ImagePlus');
     } catch (error) {
       say(error instanceof Error ? error.message : 'Could not use that image', 'CircleAlert');
@@ -472,12 +449,7 @@ export function HomeScreen() {
   }
 
   function clearHeroBg() {
-    try {
-      localStorage.removeItem(HERO_BG_KEY);
-    } catch {
-      // Storage unavailable; the in-memory background is cleared below.
-    }
-    setHeroBg(null);
+    setUserHeroBg(null);
   }
 
   async function openAnyProject() {
@@ -608,8 +580,22 @@ export function HomeScreen() {
           {!heroBg && <HeroDoodles />}
           <span className={s.heroScrim} aria-hidden="true" />
           <div className={s.heroContent}>
-            <div className={s.heroUser}>
-              <span className={s.heroAvatar} aria-hidden="true">
+            <button
+              type="button"
+              className={`${s.heroUser} ${s.heroUserBtn}`}
+              aria-label={`User ${userName} - switch user`}
+              title="Switch user"
+              onClick={openUserManager}
+            >
+              <span
+                className={s.heroAvatar}
+                aria-hidden="true"
+                style={{
+                  background: `${activeUser?.color ?? '#ff784b'}26`,
+                  borderColor: `${activeUser?.color ?? '#ff784b'}80`,
+                  color: activeUser?.color ?? '#ff784b',
+                }}
+              >
                 {userName.trim()[0]?.toUpperCase() || 'A'}
               </span>
               <span className={s.heroText}>
@@ -621,7 +607,8 @@ export function HomeScreen() {
                     : ''}
                 </small>
               </span>
-            </div>
+              <Icon name="ChevronDown" size={16} className={s.heroChevron} />
+            </button>
             <div className={s.heroActions}>
               <button type="button" className={s.createBtn} onClick={() => void openAnyProject()}>
                 <Icon name="FolderOpen" size={16} />
@@ -671,9 +658,9 @@ export function HomeScreen() {
           <div className={s.viewToggle} role="group" aria-label="Library view">
             <button
               type="button"
-              className={`${s.viewToggleBtn} ${view === 'grid' ? s.viewActive : ''}`}
+              className={`${s.viewToggleBtn} ${userHomeView === 'grid' ? s.viewActive : ''}`}
               aria-label="Grid view"
-              aria-pressed={view === 'grid'}
+              aria-pressed={userHomeView === 'grid'}
               title="Grid view"
               onClick={() => changeView('grid')}
             >
@@ -681,9 +668,9 @@ export function HomeScreen() {
             </button>
             <button
               type="button"
-              className={`${s.viewToggleBtn} ${view === 'list' ? s.viewActive : ''}`}
+              className={`${s.viewToggleBtn} ${userHomeView === 'list' ? s.viewActive : ''}`}
               aria-label="List view"
-              aria-pressed={view === 'list'}
+              aria-pressed={userHomeView === 'list'}
               title="List view"
               onClick={() => changeView('list')}
             >

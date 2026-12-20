@@ -29,7 +29,7 @@ interface TemplateState {
 }
 
 export const MAX_PROJECT_TEMPLATES = 24;
-const DB_NAME = 'alpha0-templates';
+let dbName = 'alpha0-templates';
 const STORE_META = 'meta';
 const STORE_SNAPSHOTS = 'snapshots';
 
@@ -52,6 +52,16 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** Point the store at another user's database (see userProfiles) and reset
+ * its cached connection, queue and items. Callers re-hydrate right after. */
+export function useTemplatesDatabase(name: string): void {
+  if (name === dbName) return;
+  dbName = name;
+  dbPromise = null;
+  queue = Promise.resolve();
+  useProjectTemplates.setState({ items: [], loading: false, ready: false, error: '' });
+}
+
 function openDb(): Promise<IDBDatabase> {
   if (!dbPromise) {
     dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
@@ -59,7 +69,7 @@ function openDb(): Promise<IDBDatabase> {
         reject(Error('Browser storage is unavailable'));
         return;
       }
-      const request = indexedDB.open(DB_NAME, 1);
+      const request = indexedDB.open(dbName, 1);
       request.onupgradeneeded = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains(STORE_META)) db.createObjectStore(STORE_META, { keyPath: 'id' });

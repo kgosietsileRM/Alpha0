@@ -1,0 +1,160 @@
+import { useState } from 'react';
+import { closeDialog, modal } from '@/app/overlays';
+import { confirmDialog, inputDialog } from '@/components/Fields';
+import { Icon } from '@/components/controls';
+import {
+  addUser,
+  deleteUser,
+  renameUser,
+  switchUser,
+  useUserProfiles,
+  type AppUser,
+} from '@/state/userProfiles';
+import s from './UserManager.module.css';
+
+function UserAvatar({ user }: { user: AppUser }) {
+  return (
+    <span
+      className={s.avatar}
+      aria-hidden="true"
+      style={{
+        background: `${user.color}26`,
+        border: `1px solid ${user.color}80`,
+        color: user.color,
+      }}
+    >
+      {user.name.trim()[0]?.toUpperCase() || 'A'}
+    </span>
+  );
+}
+
+export function UserManagerBody({ embedded = false, onClose }: { embedded?: boolean; onClose?: () => void }) {
+  const users = useUserProfiles((state) => state.users);
+  const activeId = useUserProfiles((state) => state.activeId);
+  const [name, setName] = useState('');
+
+  function submitNew() {
+    const user = addUser(name);
+    if (!user) return;
+    setName('');
+    switchUser(user.id);
+    onClose?.();
+  }
+
+  function remove(user: AppUser) {
+    confirmDialog(
+      'Remove user',
+      `Remove ${user.name} and their settings, shortcuts, layout, recent projects and templates from this device? This cannot be undone.`,
+      'Remove user',
+      () => deleteUser(user.id)
+    );
+  }
+
+  return (
+    <div className={s.body}>
+      {embedded && <h3 className={s.heading}>Users on this device</h3>}
+      <ul className={s.list}>
+        {users.map((user) => {
+          const active = user.id === activeId;
+          return (
+            <li key={user.id} className={`${s.row} ${active ? s.rowActive : ''}`}>
+              <UserAvatar user={user} />
+              <span className={s.identity}>
+                <strong>{user.name}</strong>
+                {active && <span className={s.badge}>Active user</span>}
+              </span>
+              <span className={s.rowActions}>
+                {!active && (
+                  <button
+                    type="button"
+                    className={s.switchBtn}
+                    aria-label={`Switch to user ${user.name}`}
+                    onClick={() => {
+                      switchUser(user.id);
+                      onClose?.();
+                    }}
+                  >
+                    Switch
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={s.iconBtn}
+                  aria-label={`Rename user ${user.name}`}
+                  title="Rename user"
+                  onClick={() =>
+                    inputDialog('Rename user', 'User name', user.name, (value) => renameUser(user.id, value))
+                  }
+                >
+                  <Icon name="PencilLine" size={15} />
+                </button>
+                {users.length > 1 && (
+                  <button
+                    type="button"
+                    className={`${s.iconBtn} ${s.dangerBtn}`}
+                    aria-label={`Remove user ${user.name}`}
+                    title="Remove user"
+                    onClick={() => remove(user)}
+                  >
+                    <Icon name="Trash2" size={15} />
+                  </button>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+
+      <form
+        className={s.addRow}
+        onSubmit={(event) => {
+          event.preventDefault();
+          submitNew();
+        }}
+      >
+        <input
+          className={s.nameInput}
+          type="text"
+          aria-label="New user name"
+          placeholder="Name for the new user"
+          maxLength={42}
+          autoComplete="off"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <button type="submit" className={s.addBtn} disabled={!name.trim()}>
+          <Icon name="UserPlus" size={15} />
+          Add user
+        </button>
+      </form>
+
+      <p className={s.note}>
+        Each user keeps their own settings, shortcuts, workspace layout, recent projects, templates and hero
+        background on this device. A new user starts with default settings and empty project lists.
+      </p>
+
+      {onClose && (
+        <div className={s.footer}>
+          <button type="button" className="button" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Embedded version used in Studio preferences (Profiles section). */
+export function UsersPanel() {
+  return <UserManagerBody embedded />;
+}
+
+/** Modal switcher opened from the hero user card and the header profile menu. */
+export function openUserManager() {
+  modal('Users on this device', <UserManagerBody onClose={closeDialog} />, {
+    width: 520,
+    icon: 'CircleUserRound',
+    nofooter: true,
+    submit: () => false,
+  });
+}
