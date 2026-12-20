@@ -65,6 +65,13 @@
   color: var(--hot, var(--accent-light));
   box-shadow: inset 0 0 0 1px var(--accent-edge);
 }
+.railBtn:disabled {
+  opacity: 0.35;
+}
+.railBtn:hover:not(:disabled) {
+  color: var(--white);
+  background: #ffffff10;
+}
 .railBtn[aria-pressed='true']::after {
   content: '';
   position: absolute;
@@ -174,6 +181,96 @@ label.dockName {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* --- Find bar + planning tasks (dock-head-adjacent strips) --- */
+.findBar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px var(--side-pad);
+  border-bottom: 1px solid var(--stroke);
+  background: var(--dock);
+}
+.findBar input {
+  flex: 1;
+  min-width: 0;
+  height: clamp(25px, 3.16vh, 31px);
+  padding: 0 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  background: var(--field);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--sm);
+}
+.findBar input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.findCount {
+  flex: none;
+  min-width: 54px;
+  padding: 0 6px;
+  color: var(--dim2);
+  font-family: var(--mono);
+  font-size: var(--xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+.tasks {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 38%;
+  overflow-y: auto;
+  padding: 6px var(--side-pad);
+  border-bottom: 1px solid var(--stroke);
+  background: var(--dock);
+}
+.taskBtn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  color: var(--text);
+  font-size: var(--sm);
+  text-align: left;
+  transition: background 0.12s ease;
+}
+.taskBtn:hover {
+  background: var(--well);
+}
+.taskBox {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--accent-light);
+}
+.taskBtn[aria-pressed='true'] .taskBox {
+  border-color: var(--accent-edge);
+  background: var(--accent-wash);
+}
+.taskText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.taskBtn[aria-pressed='true'] .taskText {
+  color: var(--dim2);
+  text-decoration: line-through;
 }
 
 /* --- Storyboard body --- */
@@ -451,6 +548,22 @@ label.dockName {
 .outlineBtn:hover,
 .sceneBtn:hover {
   background: var(--well);
+}
+.outlineBtn[aria-current='true'] {
+  background: var(--well);
+}
+.outlineBtn[aria-current='true'] .outlineTitle {
+  color: var(--accent-light);
+}
+.sceneRow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.sceneBtn {
+  flex: 1;
+  min-width: 0;
+  width: auto;
 }
 .outlineNo {
   color: var(--dim2);
