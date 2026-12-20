@@ -32,18 +32,10 @@ import {
 } from '@/studio/assetFolders';
 import { uses as graphDocuments } from '@/nodes/modules';
 import { exportType } from '@/nodes/CustomNodes';
-import { loadAudioBuffer, loadAudioPeaks, modelPreview, videoPosterForAsset } from '@/engine/preview';
+import { modelPreview, videoPosterForAsset } from '@/engine/preview';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AssetPreview, { useAssetPreview, type PreviewTarget } from './AssetPreview';
-import {
-  Peaks,
-  SoundsBrowser,
-  SoundDesignFloat,
-  countSounds,
-  previewAudioFile,
-  useSounds,
-} from '@/reel/Sounds';
-import { desk } from '@/reel/desk';
+import { AudioFileRow, SoundsBrowser, SoundDesignFloat, countSounds } from '@/reel/Sounds';
 import s from './Library.module.css';
 import { Btn, Icon, Spacer, cmd, cx, tip } from './controls';
 
@@ -436,69 +428,18 @@ function ExternalThumb({ asset }: { asset: ExternalAsset }) {
     </span>
   );
 }
-function AudioPlayButton({ asset }: { asset: ExternalAsset }) {
-  const active = useSounds((s) => s.active);
-  const playing = active === asset.id;
-  return (
-    <button
-      type="button"
-      className="btn"
-      {...tip((playing ? 'Stop ' : 'Preview ') + asset.name)}
-      onClick={(e) => {
-        e.stopPropagation();
-        void previewAudioFile(asset);
-      }}
-    >
-      <Icon name={playing ? 'Square' : 'Play'} size={14} />
-    </button>
-  );
-}
-/** Wide waveform + duration, matching the sound library rows. */
-function AudioWave({ asset }: { asset: ExternalAsset }) {
-  const { ref, visible } = useNearVisible<HTMLSpanElement>();
-  const [data, setData] = useState<{ peaks: Float32Array; duration: number }>();
-  useEffect(() => {
-    if (!visible) return;
-    let alive = true;
-    void Promise.all([loadAudioPeaks(asset, 256), loadAudioBuffer(asset)])
-      .then(([bars, buffer]) => {
-        if (alive) setData({ peaks: Float32Array.from(bars), duration: buffer.duration });
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [visible, asset.id]);
-  return (
-    <>
-      <span ref={ref} className={s.extTrace}>
-        {data && <Peaks signal={{ peaks: data.peaks }} duration={data.duration} />}
-      </span>
-      <span className={s.extDur}>{data ? `${data.duration.toFixed(2)} s` : ''}</span>
-    </>
-  );
-}
 function ExternalRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: number }) {
+  // Folder audio files (Alpha0 defaults included) use the shared sound row.
+  if (asset.kind === 'audio') return <AudioFileRow asset={asset} depth={depth} />;
+  return <ExternalFileRow asset={asset} depth={depth} />;
+}
+function ExternalFileRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: number }) {
   const insertable = insertableAsset(asset);
   const [busy, setBusy] = useState(false);
   const go = () => {
     if (!insertable || busy) return;
     setBusy(true);
     void insertExternalAsset(asset).finally(() => setBusy(false));
-  };
-  // Edit sound: import the file (without placing it), then open the designer.
-  const editSound = () => {
-    if (busy) return;
-    setBusy(true);
-    void insertExternalAsset(asset, {
-      attach: (items) => {
-        const m = items.find((i) => i.type === 'audio') ?? items[0];
-        if (m) {
-          desk({ library: m.id });
-          useSounds.setState({ designOpen: true });
-        }
-      },
-    }).finally(() => setBusy(false));
   };
   const dir = asset.relPath.includes('/') ? asset.relPath.slice(0, asset.relPath.lastIndexOf('/')) : '';
   return (
@@ -514,12 +455,9 @@ function ExternalRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: numbe
           '|' +
           asset.relPath +
           (insertable
-            ? ' · Double-click to import & insert' + (asset.kind === 'audio' ? '' : ' · Eye to preview')
-            : asset.kind === 'audio'
-              ? ' · Double-click to audition'
-              : ' · Preview only — this file type cannot be inserted')
+            ? ' · Double-click to import & insert · Eye to preview'
+            : ' · Preview only — this file type cannot be inserted')
       )}
-      aria-label={asset.name}
       onDoubleClick={go}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
@@ -536,42 +474,14 @@ function ExternalRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: numbe
           : undefined
       }
     >
-      {asset.kind === 'audio' ? (
-        <>
-          <AudioPlayButton asset={asset} />
-          <div className={s.extIdentity}>
-            <div className={s.extName}>{asset.name}</div>
-            <div className={s.meta}>{[dir, formatBytes(asset.size)].filter(Boolean).join(' · ')}</div>
-          </div>
-          <AudioWave asset={asset} />
-          <span className={s.extTag}>{asset.ext.toUpperCase()}</span>
-        </>
-      ) : (
-        <>
-          <ExternalThumb asset={asset} />
-          <div className={s.extInfo}>
-            <div className={s.extName}>{asset.name}</div>
-            <div className={s.meta}>
-              {[dir, formatBytes(asset.size), asset.ext.toUpperCase()].filter(Boolean).join(' · ')}
-            </div>
-          </div>
-          <PreviewBtn target={{ type: 'external', asset }} name={asset.name} />
-        </>
-      )}
-      {asset.kind === 'audio' && (
-        <button
-          type="button"
-          className="btn"
-          {...tip('Edit sound ' + asset.name)}
-          disabled={busy}
-          onClick={(e) => {
-            e.stopPropagation();
-            editSound();
-          }}
-        >
-          <Icon name="SlidersHorizontal" size={14} />
-        </button>
-      )}
+      <ExternalThumb asset={asset} />
+      <div className={s.extInfo}>
+        <div className={s.extName}>{asset.name}</div>
+        <div className={s.meta}>
+          {[dir, formatBytes(asset.size), asset.ext.toUpperCase()].filter(Boolean).join(' · ')}
+        </div>
+      </div>
+      <PreviewBtn target={{ type: 'external', asset }} name={asset.name} />
       {insertable && (
         <button
           type="button"

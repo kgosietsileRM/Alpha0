@@ -1,11 +1,27 @@
 import { create } from 'zustand';
 import { Q } from '@/desk/Shell';
 import { favorite, useLayout } from '@/desk/prefs';
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { Icon, cx, tip } from '@/components/controls';
 import FloatWindow from '@/components/FloatWindow';
-import { audioPeaks, loadAudioBuffer } from '@/engine/preview';
-import type { ExternalAsset } from '@/studio/assetFolders';
+import { audioPeaks, loadAudioBuffer, loadAudioPeaks } from '@/engine/preview';
+import {
+  formatBytes,
+  insertExternalAsset,
+  insertableAsset,
+  useAssetFolders,
+  type ExternalAsset,
+} from '@/studio/assetFolders';
 import { patchUI, readUI, useEditor, selectScene, editor } from '@/state/editor';
 import { mutate } from '@/state/history';
 import { media } from '@/state/access';
@@ -265,6 +281,267 @@ function useSelectedSound() {
   };
 }
 
+/** True once the element has scrolled near the viewport — keeps heavy
+ * waveform decodes for folder audio files offscreen-lazy. */
+function useNearVisible<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '160px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, visible };
+}
+
+export interface SoundRowProps {
+  name: string;
+  /** Second identity line: kind · duration for library sounds, folder · size for files. */
+  sub: string;
+  tags: string;
+  /** Trailing duration label; '' until a file's duration is known. */
+  duration: string;
+  /** Waveform node; defaults to Peaks from signal/waveformDuration. */
+  trace?: ReactNode;
+  signal?: Partial<Sound>;
+  waveformDuration?: number;
+  playing: boolean;
+  pinned: boolean;
+  selected?: boolean;
+  /** aria-pressed selection state (library rows). */
+  pressed?: boolean;
+  onPlay: () => void;
+  onPin: () => void;
+  onEdit?: () => void;
+  editDisabled?: boolean;
+  /** Outer tooltip; defaults to the row name. */
+  hint?: string;
+  draggable?: boolean;
+  tabIndex?: number;
+  style?: CSSProperties;
+  /** Sets data-external (folder file rows). */
+  externalId?: string;
+  onDragStart?: (e: DragEvent<HTMLDivElement>) => void;
+  onClick?: (e: MouseEvent<HTMLDivElement>) => void;
+  onDoubleClick?: (e: MouseEvent<HTMLDivElement>) => void;
+  onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void;
+  /** Extra trailing actions (file rows: import & insert). */
+  children?: ReactNode;
+}
+
+/**
+ * The one sound row shared by the sound library (Studio/Project/Takes) and
+ * folder audio files (Alpha0 defaults and user folders): play/stop,
+ * identity, wide waveform, tags, duration, star pin and sliders edit.
+ */
+export function SoundRow({
+  name,
+  sub,
+  tags,
+  duration,
+  trace,
+  signal,
+  waveformDuration,
+  playing,
+  pinned,
+  selected,
+  pressed,
+  onPlay,
+  onPin,
+  onEdit,
+  editDisabled,
+  hint,
+  draggable,
+  tabIndex,
+  style,
+  externalId,
+  onDragStart,
+  onClick,
+  onDoubleClick,
+  onKeyDown,
+  children,
+}: SoundRowProps) {
+  return (
+    <div
+      role="button"
+      tabIndex={tabIndex ?? 0}
+      aria-pressed={pressed}
+      className={cx(b.tile, selected && b.selected)}
+      draggable={draggable || undefined}
+      data-sound-row=""
+      data-external={externalId}
+      style={style}
+      {...tip(hint ?? name)}
+      onDragStart={onDragStart}
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      onKeyDown={onKeyDown}
+    >
+      <button
+        type="button"
+        {...tip((playing ? 'Stop ' : 'Preview ') + name)}
+        onClick={(e) => {
+          e.stopPropagation();
+          onPlay();
+        }}
+      >
+        <Icon name={playing ? 'Square' : 'Play'} size={14} />
+      </button>
+      <div className={b.identity}>
+        <b>{name}</b>
+        <small>{sub}</small>
+      </div>
+      <div className={b.trace}>{trace ?? <Peaks signal={signal} duration={waveformDuration ?? 0} />}</div>
+      <span className={b.tags}>{tags}</span>
+      <span>{duration}</span>
+      <button
+        type="button"
+        {...tip((pinned ? 'Unpin ' : 'Pin ') + name)}
+        aria-pressed={pinned}
+        onClick={(e) => {
+          e.stopPropagation();
+          onPin();
+        }}
+      >
+        <Icon name="Star" size={14} />
+      </button>
+      {onEdit && (
+        <button
+          type="button"
+          {...tip('Edit sound ' + name)}
+          disabled={editDisabled}
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit();
+          }}
+        >
+          <Icon name="SlidersHorizontal" size={14} />
+        </button>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A folder audio file (Alpha0 defaults or a user asset folder) shown with
+ * the same SoundRow as the Studio library: play previews the file from
+ * disk, the star pins it to Favorites, sliders import it and open the
+ * designer, and + imports & inserts it at the playhead.
+ */
+export function AudioFileRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: number }) {
+  const insertable = insertableAsset(asset);
+  const active = useSounds((s) => s.active);
+  const clips = useLayout((s) => s.clips);
+  const [busy, setBusy] = useState(false);
+  const wave = useNearVisible<HTMLSpanElement>();
+  const [data, setData] = useState<{ peaks: Float32Array; duration: number }>();
+  useEffect(() => {
+    if (!wave.visible) return;
+    let alive = true;
+    void Promise.all([loadAudioPeaks(asset, 256), loadAudioBuffer(asset)])
+      .then(([bars, buffer]) => {
+        if (alive) setData({ peaks: Float32Array.from(bars), duration: buffer.duration });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [wave.visible, asset.id, asset]);
+  const go = () => {
+    if (!insertable || busy) return;
+    setBusy(true);
+    void insertExternalAsset(asset).finally(() => setBusy(false));
+  };
+  // Edit sound: import the file (without placing it), then open the designer.
+  const editSound = () => {
+    if (busy) return;
+    setBusy(true);
+    void insertExternalAsset(asset, {
+      attach: (items) => {
+        const m = items.find((i) => i.type === 'audio') ?? items[0];
+        if (m) {
+          desk({ library: m.id });
+          useSounds.setState({ designOpen: true });
+        }
+      },
+    }).finally(() => setBusy(false));
+  };
+  const dir = asset.relPath.includes('/') ? asset.relPath.slice(0, asset.relPath.lastIndexOf('/')) : '';
+  return (
+    <SoundRow
+      name={asset.name}
+      sub={[dir, formatBytes(asset.size)].filter(Boolean).join(' · ')}
+      tags={asset.ext.toUpperCase()}
+      duration={data ? `${data.duration.toFixed(2)} s` : ''}
+      trace={
+        <span ref={wave.ref} style={{ display: 'block', height: '100%' }}>
+          <Peaks signal={data ? { peaks: data.peaks } : undefined} duration={data?.duration ?? 0} />
+        </span>
+      }
+      playing={active === asset.id}
+      pinned={clips.includes(asset.id)}
+      onPlay={() => void previewAudioFile(asset)}
+      onPin={() => favorite('clips', asset.id)}
+      onEdit={editSound}
+      editDisabled={busy}
+      hint={
+        asset.name +
+        '|' +
+        asset.relPath +
+        (insertable ? ' · Double-click to import & insert' : ' · Double-click to audition')
+      }
+      externalId={asset.id}
+      draggable={insertable}
+      tabIndex={insertable ? 0 : -1}
+      style={{ paddingLeft: 8 + depth * 15 }}
+      onDragStart={
+        insertable
+          ? (e) => {
+              e.dataTransfer.setData('kinetic/external-asset', asset.id);
+              e.dataTransfer.effectAllowed = 'copy';
+            }
+          : undefined
+      }
+      onDoubleClick={go}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.stopPropagation();
+          go();
+        }
+      }}
+    >
+      {insertable && (
+        <button
+          type="button"
+          {...tip('Import & insert ' + asset.name)}
+          disabled={busy}
+          onClick={(e) => {
+            e.stopPropagation();
+            go();
+          }}
+        >
+          <Icon name="Plus" size={14} />
+        </button>
+      )}
+    </SoundRow>
+  );
+}
+
 /**
  * The sound library as Asset Browser content, grouped as a folder tree:
  * Studio by kind, plus Project, Takes and Favorites folders. Search (the
@@ -274,6 +551,7 @@ export function SoundsBrowser({ query }: { query: string }) {
   const assets = useEditor((st) => st.project.media);
   const library = useDesk((st) => st.library);
   const pins = useLayout((s) => s.clips);
+  const scans = useAssetFolders((s) => s.scans);
   const active = useSounds((s) => s.active);
   const automatic = useSounds((s) => s.automatic);
   const loop = useSounds((s) => s.loop);
@@ -292,6 +570,19 @@ export function SoundsBrowser({ query }: { query: string }) {
     return list;
   };
   const visible = sorted(all.filter(matches));
+  // Starred folder audio files (Alpha0 defaults included) join Favorites.
+  const pinnedFiles = useMemo(
+    () =>
+      Object.values(scans)
+        .flatMap((scan) => scan.assets)
+        .filter(
+          (a) =>
+            a.kind === 'audio' &&
+            pins.includes(a.id) &&
+            (!needle || `${a.name} ${a.relPath} ${a.ext}`.toLowerCase().includes(needle))
+        ),
+    [scans, pins, needle]
+  );
   const item = visible.find((o) => o.id === library) ?? visible[0];
   const searching = needle.length > 0;
   const inGroup = (o: Entry, g: string) => (g === 'Favorites' ? pins.includes(o.id) : o.type === g);
@@ -339,15 +630,21 @@ export function SoundsBrowser({ query }: { query: string }) {
     else e.dataTransfer.setData('kinetic/asset', o.id);
   }
   const row = (o: Entry, siblings: Entry[], i: number) => (
-    <div
+    <SoundRow
       key={o.id}
-      role="button"
-      tabIndex={0}
-      aria-label={o.name}
-      aria-pressed={item?.id === o.id}
-      className={cx(b.tile, item?.id === o.id && b.selected)}
+      name={o.name}
+      sub={`${o.group} · ${o.duration.toFixed(2)}s`}
+      tags={o.tags || o.type}
+      duration={`${o.duration.toFixed(2)} s`}
+      trace={<Preview entry={o} />}
+      playing={active === o.id}
+      pinned={pins.includes(o.id)}
+      selected={item?.id === o.id}
+      pressed={item?.id === o.id}
       draggable
-      data-sound-row=""
+      onPlay={() => previewSound(o)}
+      onPin={() => favorite('clips', o.id)}
+      onEdit={() => openSoundDesign(o)}
       onDragStart={(e) => drag(e, o)}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
@@ -372,50 +669,7 @@ export function SoundsBrowser({ query }: { query: string }) {
       onDoubleClick={(e) => {
         if (!automatic && !(e.target as Element).closest('button')) previewSound(o);
       }}
-    >
-      <button
-        type="button"
-        {...tip((active === o.id ? 'Stop ' : 'Preview ') + o.name)}
-        onClick={(e) => {
-          e.stopPropagation();
-          previewSound(o);
-        }}
-      >
-        <Icon name={active === o.id ? 'Square' : 'Play'} size={14} />
-      </button>
-      <div className={b.identity}>
-        <b>{o.name}</b>
-        <small>
-          {o.group} · {o.duration.toFixed(2)}s
-        </small>
-      </div>
-      <div className={b.trace}>
-        <Preview entry={o} />
-      </div>
-      <span className={b.tags}>{o.tags || o.type}</span>
-      <span>{o.duration.toFixed(2)} s</span>
-      <button
-        type="button"
-        {...tip((pins.includes(o.id) ? 'Unpin ' : 'Pin ') + o.name)}
-        aria-pressed={pins.includes(o.id)}
-        onClick={(e) => {
-          e.stopPropagation();
-          favorite('clips', o.id);
-        }}
-      >
-        <Icon name="Star" size={14} />
-      </button>
-      <button
-        type="button"
-        {...tip('Edit sound ' + o.name)}
-        onClick={(e) => {
-          e.stopPropagation();
-          openSoundDesign(o);
-        }}
-      >
-        <Icon name="SlidersHorizontal" size={14} />
-      </button>
-    </div>
+    />
   );
   const head = (name: string, count: number, icon: string) => (
     <>
@@ -498,7 +752,8 @@ export function SoundsBrowser({ query }: { query: string }) {
       )}
       {(['Project', 'Takes', 'Favorites'] as const).map((g) => {
         const rows = groupRows(g);
-        if (!rows.length) return null;
+        const files = g === 'Favorites' ? pinnedFiles : [];
+        if (!rows.length && !files.length) return null;
         return (
           <details
             key={g}
@@ -508,13 +763,20 @@ export function SoundsBrowser({ query }: { query: string }) {
             onToggle={toggle(g)}
           >
             <summary>
-              {head(g, rows.length, g === 'Favorites' ? 'Star' : g === 'Takes' ? 'Mic' : 'FolderOpen')}
+              {head(
+                g,
+                rows.length + files.length,
+                g === 'Favorites' ? 'Star' : g === 'Takes' ? 'Mic' : 'FolderOpen'
+              )}
             </summary>
             {rows.map((o, i) => row(o, rows, i))}
+            {files.map((a) => (
+              <AudioFileRow key={a.id} asset={a} />
+            ))}
           </details>
         );
       })}
-      {!visible.length && (
+      {!visible.length && !pinnedFiles.length && (
         <Blank icon="AudioLines" title={needle ? 'No matching sounds' : 'No sounds yet'}>
           {needle && (
             <Action label="Show all sounds" onClick={() => patchUI({ assetQ: '' })}>
@@ -524,7 +786,7 @@ export function SoundsBrowser({ query }: { query: string }) {
         </Blank>
       )}
       <div className={b.foot}>
-        <span>{visible.length} sounds</span>
+        <span>{visible.length + pinnedFiles.length} sounds</span>
         <span>Drag to the timeline · Enter previews</span>
         <Q
           label="Sound design controls"

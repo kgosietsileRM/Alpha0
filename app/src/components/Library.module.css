@@ -473,26 +473,6 @@
   object-fit: cover;
   display: block;
 }
-.ext-identity {
-  flex: 0 1 19%;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.ext-trace {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-}
-.ext-tag,
-.ext-dur {
-  font-size: 11px;
-  color: #a1a7b6;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
 .ext-info {
   min-width: 0;
   flex: 1;

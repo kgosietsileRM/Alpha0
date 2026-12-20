@@ -150,13 +150,17 @@ test('Asset folders: register a folder in Settings, browse it by tab, insert a d
   await expect(preview).toHaveCount(0);
 
   await tab(p, 'Audio').click();
-  await library
-    .locator('[data-external]')
-    .filter({ hasText: 'theme.wav' })
-    .getByRole('button', { name: 'Preview theme.wav' })
-    .click();
-  await expect(preview).toBeVisible();
-  await expect(preview.getByRole('button', { name: 'Play preview' })).toBeVisible();
+  // Folder audio files (Alpha0 defaults included) use the shared sound row:
+  // play, star pin, sliders edit and + insert — the same as Studio sounds.
+  const theme = library.locator('[data-external]').filter({ hasText: 'theme.wav' });
+  await expect(theme.getByRole('button', { name: 'Preview theme.wav' })).toBeVisible();
+  await expect(theme.getByRole('button', { name: 'Pin theme.wav' })).toBeVisible();
+  await expect(theme.getByRole('button', { name: 'Edit sound theme.wav' })).toBeVisible();
+  const pop = library.locator('[data-external]').filter({ hasText: 'Pop.wav' });
+  await expect(pop.getByRole('button', { name: 'Pin Pop.wav' })).toBeVisible();
+  await pop.getByRole('button', { name: 'Pin Pop.wav' }).click();
+  await expect(pop.getByRole('button', { name: 'Unpin Pop.wav' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(library.locator('[data-sound-group="Favorites"] [data-external]')).toContainText('Pop.wav');
   await tab(p, 'Project').click();
   await library
     .locator('[data-asset]')
