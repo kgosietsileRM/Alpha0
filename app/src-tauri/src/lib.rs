@@ -8,6 +8,7 @@ mod draw_project;
 mod gif;
 mod grade;
 mod lens;
+mod geometry;
 mod graph_mix;
 mod image;
 mod mixer;
@@ -502,6 +503,22 @@ async fn sample_timeline_tracks(
         .map_err(|error| error.to_string())?
         .map(tauri::ipc::Response::new)
 }
+
+#[tauri::command]
+async fn process_geometry(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
+        tauri::ipc::InvokeBody::Raw(_) => return Err("Geometry request too large".into()),
+        _ => return Err("Expected binary geometry data".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || geometry::process_geometry(&bytes))
+        .await
+        .map_err(|error| error.to_string())?
+        .map(tauri::ipc::Response::new)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -509,6 +526,7 @@ pub fn run() {
             save_project_atomic,
             process_grade_pixels,
             process_lens_pixels,
+            process_geometry,
             sample_timeline_tracks,
             encode_pcm_wav,
             mix_direct_audio,

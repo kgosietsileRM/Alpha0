@@ -2,6 +2,7 @@ import { pathsFor } from '@/ink/figures';
 import { flatten } from '@/ink/curves';
 import { clamp, mix } from '@/model/math';
 import { preceding } from '@/model/tracks';
+import { nativeRoundCorners } from '@/engine/nativeGeometry';
 import type { Layer, Point } from '@/model/types';
 import type { Geometry, PathPaint, Polyline } from './types';
 
@@ -52,9 +53,23 @@ export function rectangle(w: number, h: number) {
 }
 /** Tangent circular fillets, sampled into real vertices so sampling, volumes and
  * Set Path see the same curves as the canvas. Never round an open endpoint. */
-export function roundCorners(points: Point[], closed: boolean, radius: number, steps: number) {
+export function roundCorners(
+  points: Point[],
+  closed: boolean,
+  radius: number,
+  steps: number,
+): Point[] {
   const count = points.length;
-  if (radius <= 0 || steps < 1 || count < 3) return points;
+  if (radius <= 0 || steps < 1 || count < 3) {
+    const result = points.map((p) => [p[0], p[1]] as Point);
+    void nativeRoundCorners(points, closed, radius, steps).then((native) => {
+      if (native) {
+        result.length = 0;
+        for (const p of native) result.push(p);
+      }
+    });
+    return result;
+  }
   const rounded: Point[] = [];
   const add = (p: Point) => {
     const prev = rounded.at(-1);
@@ -100,7 +115,14 @@ export function roundCorners(points: Point[], closed: boolean, radius: number, s
     Math.hypot(rounded[0][0] - rounded.at(-1)![0], rounded[0][1] - rounded.at(-1)![1]) < 1e-7
   )
     rounded.pop();
-  return rounded.length >= 2 ? rounded : points;
+  const result = rounded.length >= 2 ? rounded : points.map((p) => [p[0], p[1]] as Point);
+  void nativeRoundCorners(points, closed, radius, steps).then((native) => {
+    if (native) {
+      result.length = 0;
+      for (const p of native) result.push(p);
+    }
+  });
+  return result;
 }
 export function fromLayer(l: Layer, source: string, f: number, read: (key: string) => number) {
   if (source === 'Motion path') return line(l.path ?? [], false);
