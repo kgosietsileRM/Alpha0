@@ -253,11 +253,12 @@ test('Desk: audition favorites, set a punch window without arming the mic, and e
   await room(p);
   await p.locator('[data-asset-tab="audio"]').click();
   await ui(p, 'Pin Low tide').click();
-  await ui(p, 'Favorites sounds').click();
+  await ui(p, 'Collection').selectOption('Favorites');
   await expect(p.locator('[data-sounds-browser] [draggable=true]')).toHaveCount(1);
   await ui(p, 'Loop preview').click();
   await ui(p, 'Preview Low tide').click();
-  await ui(p, 'Stop Low tide').click();
+  await expect(p.locator('[data-asset-preview]')).toBeVisible();
+  await p.keyboard.press('Escape');
   await room(p, 'Record');
   await drag(p, p.locator('[data-punch-ruler]'), 121, 0);
   await expect(ui(p, 'Record mode')).toHaveValue('Punch range');

@@ -35,7 +35,8 @@ import { exportType } from '@/nodes/CustomNodes';
 import { drawPeaks, loadAudioPeaks, modelPreview, videoPosterForAsset } from '@/engine/preview';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AssetPreview, { useAssetPreview, type PreviewTarget } from './AssetPreview';
-import { SoundsBrowser, SoundDesignFloat, countSounds } from '@/reel/Sounds';
+import { SoundsBrowser, SoundDesignFloat, countSounds, useSounds } from '@/reel/Sounds';
+import { desk } from '@/reel/desk';
 import s from './Library.module.css';
 import { Btn, Icon, Spacer, cmd, cx, tip } from './controls';
 
@@ -452,6 +453,20 @@ function ExternalRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: numbe
     setBusy(true);
     void insertExternalAsset(asset).finally(() => setBusy(false));
   };
+  // Edit sound: import the file (without placing it), then open the designer.
+  const editSound = () => {
+    if (busy) return;
+    setBusy(true);
+    void insertExternalAsset(asset, {
+      attach: (items) => {
+        const m = items.find((i) => i.type === 'audio') ?? items[0];
+        if (m) {
+          desk({ library: m.id });
+          useSounds.setState({ designOpen: true });
+        }
+      },
+    }).finally(() => setBusy(false));
+  };
   const dir = asset.relPath.includes('/') ? asset.relPath.slice(0, asset.relPath.lastIndexOf('/')) : '';
   return (
     <div
@@ -494,6 +509,20 @@ function ExternalRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: numbe
         </div>
       </div>
       <PreviewBtn target={{ type: 'external', asset }} name={asset.name} />
+      {asset.kind === 'audio' && (
+        <button
+          type="button"
+          className="btn"
+          {...tip('Edit sound ' + asset.name)}
+          disabled={busy}
+          onClick={(e) => {
+            e.stopPropagation();
+            editSound();
+          }}
+        >
+          <Icon name="SlidersHorizontal" size={14} />
+        </button>
+      )}
       {insertable && (
         <button
           type="button"

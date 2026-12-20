@@ -4,6 +4,8 @@ import { favorite, useLayout } from '@/desk/prefs';
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Icon, cx, tip } from '@/components/controls';
 import FloatWindow from '@/components/FloatWindow';
+import { useAssetPreview } from '@/components/AssetPreview';
+import { downsamplePeaks, drawPeaks } from '@/engine/preview';
 import { patchUI, readUI, useEditor, selectScene, editor } from '@/state/editor';
 import { mutate } from '@/state/history';
 import { media } from '@/state/access';
@@ -41,14 +43,34 @@ const builtIn = sounds.map(([name, group, duration, , keywords], preset): Entry 
 }));
 const groups = ['All', 'Studio', 'Project', 'Takes', 'Favorites'];
 const previews = new Map<number, Partial<Sound>>();
-function Preview({ entry: o }: { entry: Entry }) {
-  const sample = useMemo(() => {
-    if (o.type !== 'Studio' || !o.recipe) return sources[o.id];
-    const n = o.recipe.preset;
-    if (!previews.has(n)) previews.set(n, { peaks: design(o.recipe).peaks });
-    return previews.get(n);
-  }, [o.id]);
-  return <Peaks signal={sample} duration={o.duration} />;
+function entryPeaks(entry: Entry): Float32Array | undefined {
+  if (entry.type !== 'Studio' || !entry.recipe) return sources[entry.id]?.peaks;
+  const n = entry.recipe.preset;
+  if (!previews.has(n)) previews.set(n, { peaks: design(entry.recipe).peaks });
+  return previews.get(n)?.peaks;
+}
+/** Compact waveform thumbnail — the same 46x28 look as folder audio rows. */
+function SoundThumb({ entry }: { entry: Entry }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const peaks = useMemo(() => {
+    const sample = entryPeaks(entry);
+    return sample ? downsamplePeaks(sample, 24) : undefined;
+  }, [entry.id, entry.recipe]);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (canvas && peaks) {
+      canvas.width = 92;
+      canvas.height = 56;
+      drawPeaks(canvas, peaks);
+    }
+  }, [peaks]);
+  if (!peaks)
+    return (
+      <span className={b.thumbFallback} aria-hidden="true">
+        <Icon name="Music" size={14} />
+      </span>
+    );
+  return <canvas ref={ref} className={b.thumbCanvas} aria-hidden="true" />;
 }
 const icons: Record<string, string> = {
   Hit: 'CircleDot',
@@ -249,7 +271,6 @@ export function SoundsBrowser({ query }: { query: string }) {
   const library = useDesk((st) => st.library);
   const pins = useLayout((s) => s.clips);
   const bin = useSounds((s) => s.bin);
-  const active = useSounds((s) => s.active);
   const automatic = useSounds((s) => s.automatic);
   const loop = useSounds((s) => s.loop);
   const draft = useSounds((s) => s.draft);
@@ -301,45 +322,31 @@ export function SoundsBrowser({ query }: { query: string }) {
       );
     else e.dataTransfer.setData('kinetic/asset', o.id);
   }
-  const bins = (names: string[]) =>
-    names.map((g) => (
-      <button
-        key={g}
-        type="button"
-        {...tip(g + ' sounds')}
-        aria-pressed={bin === g}
-        onClick={() => {
-          stopSoundPreview();
-          useSounds.setState({ bin: g });
-        }}
-      >
-        <Icon
-          name={
-            icons[g] ??
-            (g === 'Favorites'
-              ? 'Star'
-              : g === 'Takes'
-                ? 'Mic'
-                : g === 'Studio'
-                  ? 'AudioLines'
-                  : g === 'Project'
-                    ? 'FolderOpen'
-                    : 'ListMusic')
-          }
-          size={14}
-        />
-        <b>{g}</b>
-        <small>{all.filter((o) => belongs(o, g)).length}</small>
-      </button>
-    ));
   return (
     <div className={b.browser} data-sounds-browser="">
-      <div className={b.bins}>
-        {bins(groups)}
-        <div className={s.caption}>Studio sounds</div>
-        {bins([...new Set(builtIn.map((o) => o.group))])}
-      </div>
       <div className={b.filter}>
+        <select
+          className={b.collection}
+          aria-label="Collection"
+          value={bin}
+          onChange={(e) => {
+            stopSoundPreview();
+            useSounds.setState({ bin: e.target.value });
+          }}
+        >
+          {groups.map((g) => (
+            <option key={g} value={g}>
+              {g} ({all.filter((o) => belongs(o, g)).length})
+            </option>
+          ))}
+          <optgroup label="Studio sounds">
+            {[...new Set(builtIn.map((o) => o.group))].map((g) => (
+              <option key={g} value={g}>
+                {g} ({all.filter((o) => belongs(o, g)).length})
+              </option>
+            ))}
+          </optgroup>
+        </select>
         <select aria-label="Sort sounds" value={order} onChange={(e) => sort(e.target.value)}>
           <option>Library</option>
           <option>Name</option>
@@ -420,37 +427,33 @@ export function SoundsBrowser({ query }: { query: string }) {
               if (!automatic && !(e.target as Element).closest('button')) previewSound(o);
             }}
           >
-            <button
-              type="button"
-              {...tip((active === o.id ? 'Stop ' : 'Preview ') + o.name)}
-              onClick={(e) => {
-                e.stopPropagation();
-                previewSound(o);
-              }}
-            >
-              <Icon name={active === o.id ? 'Square' : 'Play'} size={14} />
-            </button>
+            <SoundThumb entry={o} />
             <div className={b.identity}>
               <b>{o.name}</b>
               <small>
-                {o.group} · {o.duration.toFixed(2)}s
+                {o.group} · {o.duration.toFixed(2)}s{o.tags ? ' · ' + o.tags : ''}
               </small>
             </div>
-            <div className={b.trace}>
-              <Preview entry={o} />
-            </div>
-            <span className={b.tags}>{o.tags || o.type}</span>
-            <span>{o.duration.toFixed(2)} s</span>
             <button
               type="button"
-              {...tip((pins.includes(o.id) ? 'Unpin ' : 'Pin ') + o.name)}
-              aria-pressed={pins.includes(o.id)}
+              {...tip('Preview ' + o.name)}
               onClick={(e) => {
                 e.stopPropagation();
-                favorite('clips', o.id);
+                useAssetPreview.getState().open({
+                  type: 'sound',
+                  entry: {
+                    id: o.id,
+                    name: o.name,
+                    group: o.group,
+                    type: o.type,
+                    duration: o.duration,
+                    tags: o.tags,
+                    recipe: o.recipe,
+                  },
+                });
               }}
             >
-              <Icon name="Star" size={14} />
+              <Icon name="Eye" size={14} />
             </button>
             <button
               type="button"
@@ -461,6 +464,17 @@ export function SoundsBrowser({ query }: { query: string }) {
               }}
             >
               <Icon name="SlidersHorizontal" size={14} />
+            </button>
+            <button
+              type="button"
+              {...tip((pins.includes(o.id) ? 'Unpin ' : 'Pin ') + o.name)}
+              aria-pressed={pins.includes(o.id)}
+              onClick={(e) => {
+                e.stopPropagation();
+                favorite('clips', o.id);
+              }}
+            >
+              <Icon name="Star" size={14} />
             </button>
           </div>
         ))}
