@@ -5,7 +5,7 @@ const startUrl = process.env.KINETIC_URL || process.env.KINETIC_PORTABLE || '/';
 
 async function createFromWizard(page: Page, name: string, preset: RegExp) {
   await page.getByRole('button', { name: 'New project', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'New project' });
+  const dialog = page.getByRole('region', { name: 'New project' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: preset }).click();
   await dialog.getByRole('button', { name: 'Next', exact: true }).click();
@@ -43,7 +43,7 @@ test('Start screen: primary actions, profile and recent projects without the her
 test('New project wizard validates details and creates the configured project', async ({ page }) => {
   await page.goto(startUrl);
   await page.getByRole('button', { name: 'New project', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'New project' });
+  const dialog = page.getByRole('region', { name: 'New project' });
   await expect(dialog).toBeVisible();
 
   await dialog.getByRole('button', { name: /^Full HD/ }).click();

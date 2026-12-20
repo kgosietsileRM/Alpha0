@@ -111,8 +111,7 @@
   flex: none;
   border-radius: 6px;
   border: 1px solid color-mix(in srgb, var(--stroke) 80%, transparent);
-  background:
-    linear-gradient(145deg, #202228, #14151a);
+  background: linear-gradient(145deg, #202228, #14151a);
   overflow: hidden;
 }
 .presetSheet {
@@ -120,7 +119,12 @@
   max-width: 66px;
   border-radius: 3px;
   border: 1px solid #ffffff3d;
-  background: linear-gradient(135deg, var(--accent-light), var(--accent) 55%, color-mix(in srgb, var(--accent) 65%, black));
+  background: linear-gradient(
+    135deg,
+    var(--accent-light),
+    var(--accent) 55%,
+    color-mix(in srgb, var(--accent) 65%, black)
+  );
   box-shadow: 0 5px 16px #0007;
 }
 .preset[aria-pressed='true'] .presetSheet {
@@ -326,7 +330,12 @@
   max-width: 54px;
   border-radius: 3px;
   border: 1px solid #ffffff5c;
-  background: linear-gradient(135deg, var(--accent-light), var(--accent) 55%, color-mix(in srgb, var(--accent) 65%, black));
+  background: linear-gradient(
+    135deg,
+    var(--accent-light),
+    var(--accent) 55%,
+    color-mix(in srgb, var(--accent) 65%, black)
+  );
   box-shadow: 0 5px 14px #0007;
 }
 .summary > div {
@@ -409,4 +418,25 @@
   .preset {
     transition: none;
   }
+}
+/* Inline in the Start screen rail: single-column presets and tighter fields. */
+.embedded .intro {
+  flex-direction: column;
+  gap: 10px;
+}
+.embedded .presetGrid {
+  grid-template-columns: 1fr;
+}
+.embedded .presetArt,
+.embedded .customArt {
+  width: 64px;
+}
+.embedded .fpsInput {
+  width: 88px;
+}
+.embedded .durationRow > .unitInput {
+  width: 132px;
+}
+.embedded .footer {
+  flex-wrap: wrap;
 }

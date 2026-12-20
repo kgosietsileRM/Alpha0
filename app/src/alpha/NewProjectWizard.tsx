@@ -47,7 +47,7 @@ function formatFps(fps: number): string {
   return Number.isInteger(fps) ? String(fps) : String(Math.round(fps * 100) / 100);
 }
 
-function Wizard() {
+export function Wizard({ embedded = false, onCancel }: { embedded?: boolean; onCancel?: () => void }) {
   const start = useRef(initial()).current;
   const [step, setStep] = useState<'format' | 'details'>('format');
   const [preset, setPreset] = useState(start.preset);
@@ -140,7 +140,8 @@ function Wizard() {
     replaceProject(project);
     useEditor.setState({ dirty: true });
     rememberCurrentProject();
-    closeDialog();
+    if (embedded) onCancel?.();
+    else closeDialog();
     useAlpha.getState().go('Artist');
     window.dispatchEvent(new Event('resize'));
     say(`Created ${project.name} · save your project when ready`, 'FilePlus');
@@ -163,7 +164,7 @@ function Wizard() {
   const summaryH = Number(height);
 
   return (
-    <div className={s.wizard} onKeyDown={onKeyDown}>
+    <div className={embedded ? `${s.wizard} ${s.embedded}` : s.wizard} onKeyDown={onKeyDown}>
       <div className={s.intro}>
         <div>
           <strong>Set up a new document</strong>
@@ -389,7 +390,7 @@ function Wizard() {
           </button>
         )}
         <span className={s.spacer} />
-        <button type="button" className="button" onClick={closeDialog}>
+        <button type="button" className="button" onClick={embedded ? onCancel : closeDialog}>
           Cancel
         </button>
         {step === 'format' ? (
@@ -418,6 +419,11 @@ function Wizard() {
 function truncated(value: number): string {
   if (!Number.isFinite(value)) return '—';
   return String(Math.round(value * 100) / 100);
+}
+
+/** Guard run before showing the wizard inline on the Start screen. */
+export async function canCreateNewProject(): Promise<boolean> {
+  return confirmProjectTransition(saveProject);
 }
 
 export async function openNewProjectWizard() {
