@@ -354,20 +354,17 @@ label.dockName {
   background: linear-gradient(160deg, #20222a, #14161b);
   overflow: hidden;
 }
-.shotSheet {
-  display: grid;
-  place-items: center;
-  width: 58%;
-  max-height: 68%;
-  padding: 3px 8px;
-  border: 1px solid #ffffff2e;
-  border-radius: 4px;
-  background: #2b2e38;
-  color: #aeb3c0;
-  font-family: var(--mono);
-  font-size: var(--xs);
-  overflow: hidden;
-  white-space: nowrap;
+.shotThumb > div {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+}
+.shotThumb canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .shotThumbLabel {
   color: var(--dim);
@@ -557,6 +554,27 @@ label.dockName {
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.goalInput {
+  width: 96px;
+  height: clamp(25px, 3.16vh, 31px);
+  padding: 0 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.goalInput:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.goalInput::placeholder {
+  color: var(--dim2);
+  text-align: left;
 }
 .outline,
 .sceneList {

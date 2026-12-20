@@ -12,6 +12,7 @@ import { uid } from '@/model/math';
 import type { StoryDocument } from '@/model/types';
 import { useEditor, workingProject } from '@/state/editor';
 import { mutate, ParameterEdit } from '@/state/history';
+import { ScenePreview } from '@/space/StudioDialogs';
 import { useAlpha } from './state';
 import s from './Writer.module.css';
 
@@ -34,6 +35,8 @@ function formatDuration(seconds: number) {
 }
 
 const TASK_LINE = /^\s*- \[([ xX])\] (.*)$/;
+const SPEAKER_LINE = /^[A-Z][A-Z0-9 .,'-]{1,30}$/;
+const LINK_PATTERN = /https?:\/\/[^\s<>"']+|www\.[^\s<>"']+/g;
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -126,6 +129,27 @@ export function Writer() {
   const [selectionRange, setSelectionRange] = useState<[number, number]>([0, 0]);
   const [replaceQuery, setReplaceQuery] = useState('');
   const [matchCase, setMatchCase] = useState(false);
+  const goalKey = `alpha0.writerGoal.${project.uid}`;
+  const [goalPages, setGoalPages] = useState(() => {
+    try {
+      return Number(localStorage.getItem(goalKey)) || 0;
+    } catch {
+      return 0;
+    }
+  });
+  useEffect(() => {
+    try {
+      if (goalPages > 0) localStorage.setItem(goalKey, String(goalPages));
+      else localStorage.removeItem(goalKey);
+    } catch {}
+  }, [goalPages, goalKey]);
+  useEffect(() => {
+    try {
+      setGoalPages(Number(localStorage.getItem(goalKey)) || 0);
+    } catch {}
+    // Reload the goal when a different project becomes active.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.uid]);
   const edit = useRef(new ParameterEdit());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const scriptRef = useRef<HTMLTextAreaElement>(null);
@@ -172,15 +196,45 @@ export function Writer() {
     [story.notes]
   );
 
-  const scriptScenes = useMemo(
-    () =>
-      story.script
-        .split('\n')
-        .map((text, line) => ({ line, text: text.trim() }))
-        .filter((scene) => SCENE_HEADING.test(scene.text)),
-    [story.script]
-  );
+  const scriptScenes = useMemo(() => {
+    const lines = story.script.split('\n');
+    const found = lines
+      .map((text, line) => ({ line, text: text.trim() }))
+      .filter((scene) => SCENE_HEADING.test(scene.text));
+    return found.map((scene, index) => ({
+      ...scene,
+      length: (found[index + 1]?.line ?? lines.length) - scene.line,
+    }));
+  }, [story.script]);
   const activeScene = [...scriptScenes].reverse().find((scene) => scene.line <= cursorLine);
+
+  const speakers = useMemo(() => {
+    const lines = story.script.split('\n');
+    const found = new Map<string, { name: string; line: number; cues: number; dialogue: number }>();
+    lines.forEach((raw, index) => {
+      const text = raw.trim();
+      if (!SPEAKER_LINE.test(text) || SCENE_HEADING.test(text) || text.endsWith(':')) return;
+      let dialogue = 0;
+      for (let next = index + 1; next < lines.length && lines[next].trim(); next++) dialogue++;
+      if (!dialogue) return;
+      const entry = found.get(text) ?? { name: text, line: index, cues: 0, dialogue: 0 };
+      entry.cues++;
+      entry.dialogue += dialogue;
+      found.set(text, entry);
+    });
+    return [...found.values()];
+  }, [story.script]);
+
+  const links = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const match of `${story.notes}\n${story.script}`.matchAll(LINK_PATTERN)) {
+      const label = match[0].replace(/[.,;:!?)\]]+$/, '');
+      const href = label.startsWith('www.') ? `https://${label}` : label;
+      if (!seen.has(href)) seen.set(href, label);
+      if (seen.size >= 24) break;
+    }
+    return [...seen].map(([href, label]) => ({ href, label }));
+  }, [story.notes, story.script]);
 
   const findMatches = useMemo(
     () => allMatches(story.script, findQuery, matchCase),
@@ -401,7 +455,7 @@ export function Writer() {
     restoreSelection(target, offset, offset);
   }
 
-  function editorKeyDown(target: EditorTarget) {
+  function editorKeyDown(target: EditorTarget, screenplay = false) {
     return (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
       const command = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
@@ -428,6 +482,22 @@ export function Writer() {
       } else if (e.altKey && e.key === 'ArrowDown') {
         e.preventDefault();
         moveLine(target, 1);
+      } else if (screenplay && e.key === 'Enter' && !e.shiftKey && !command) {
+        const el = e.currentTarget;
+        const value = target.get();
+        const start = el.selectionStart ?? 0;
+        if ((el.selectionEnd ?? start) === start) {
+          const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+          const endIndex = value.indexOf('\n', start);
+          const lineEnd = endIndex < 0 ? value.length : endIndex;
+          const line = value.slice(lineStart, lineEnd).trim();
+          const transition = /^[A-Z][A-Z0-9 .,'-]*:$/.test(line) && line.length >= 3;
+          if (start === lineEnd && (SCENE_HEADING.test(line) || transition)) {
+            e.preventDefault();
+            target.set(value.slice(0, start) + '\n\n' + value.slice(start));
+            restoreSelection(target, start + 2, start + 2);
+          }
+        }
       } else if (e.key === 'Tab') {
         e.preventDefault();
         applyLines(target, e.shiftKey ? outdentLines : indentLines);
@@ -886,14 +956,14 @@ export function Writer() {
                 setCursorLine(el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1);
                 setSelectionRange([el.selectionStart ?? 0, el.selectionEnd ?? 0]);
               }}
-              onKeyDown={editorKeyDown(scriptTarget())}
+              onKeyDown={editorKeyDown(scriptTarget(), true)}
               spellCheck
               onBlur={finish}
             />
             <p className={s.statusBar} aria-label="Script statistics">
               {selectionRange[1] > selectionRange[0]
                 ? `${story.script.slice(selectionRange[0], selectionRange[1]).trim().split(/\s+/).filter(Boolean).length} selected · ${selectionRange[1] - selectionRange[0]} chars`
-                : `${stats.words} words · ${stats.lines} lines · ${stats.headings} ${stats.headings === 1 ? 'scene heading' : 'scene headings'} · ≈ ${stats.pages} ${stats.pages === 1 ? 'page' : 'pages'}`}
+                : `${stats.words} words · ${stats.lines} lines · ${stats.headings} ${stats.headings === 1 ? 'scene heading' : 'scene headings'} · ≈ ${stats.pages} ${stats.pages === 1 ? 'page' : 'pages'}${goalPages > 0 ? ` · ${stats.pages}/${goalPages} goal pages` : ''}`}
             </p>
           </>
         )}
@@ -955,14 +1025,10 @@ export function Writer() {
                         <div className={s.shotThumb} aria-hidden="true">
                           {scene ? (
                             <>
-                              <span
-                                className={s.shotSheet}
-                                style={{ aspectRatio: `${Math.max(1, scene.w)} / ${Math.max(1, scene.h)}` }}
-                              >
-                                {scene.w}×{scene.h}
-                              </span>
+                              <ScenePreview sc={scene} frame={scene.start} />
                               <span className={s.shotThumbLabel}>
-                                {scene.name} · {scene.fps} fps · {formatDuration(sceneSeconds(scene))}
+                                {scene.name} · {scene.w}×{scene.h} · {scene.fps} fps ·{' '}
+                                {formatDuration(sceneSeconds(scene))}
                               </span>
                             </>
                           ) : (
@@ -1131,6 +1197,20 @@ export function Writer() {
                   <dt className={s.pname}>Runtime</dt>
                   <dd className={s.pvalue}>{formatDuration(totalRuntime)}</dd>
                 </div>
+                <div className={s.param}>
+                  <dt className={s.pname}>Page goal</dt>
+                  <dd className={s.pvalue}>
+                    <input
+                      className={s.goalInput}
+                      type="number"
+                      min={0}
+                      aria-label="Page goal (pages)"
+                      placeholder="Set goal"
+                      value={goalPages || ''}
+                      onChange={(e) => setGoalPages(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                    />
+                  </dd>
+                </div>
               </dl>
             </section>
 
@@ -1147,8 +1227,34 @@ export function Writer() {
                           aria-current={activeScene?.line === scene.line ? true : undefined}
                           onClick={() => jumpToScriptScene(scene.line)}
                         >
+                          <span className={s.outlineNo}>L{scene.line + 1}</span>
                           <span className={s.outlineTitle}>{scene.text}</span>
-                          <span className={s.outlineScene}>L{scene.line + 1}</span>
+                          <span className={s.outlineScene}>{scene.length} lines</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              </section>
+            )}
+
+            {speakers.length > 0 && (
+              <section className={s.insSection}>
+                <h2 className={s.foldHead}>Speakers</h2>
+                <div className={s.foldBody}>
+                  <ol className={s.outline}>
+                    {speakers.map((speaker) => (
+                      <li key={speaker.name}>
+                        <button
+                          type="button"
+                          className={s.outlineBtn}
+                          aria-label={`Jump to first ${speaker.name} cue`}
+                          onClick={() => jumpToScriptScene(speaker.line)}
+                        >
+                          <span className={s.outlineTitle}>{speaker.name}</span>
+                          <span className={s.outlineScene}>
+                            {speaker.cues} {speaker.cues === 1 ? 'cue' : 'cues'} · {speaker.dialogue} lines
+                          </span>
                         </button>
                       </li>
                     ))}
@@ -1212,6 +1318,31 @@ export function Writer() {
                 )}
               </div>
             </section>
+            {links.length > 0 && (
+              <section className={s.insSection}>
+                <h2 className={s.foldHead}>Links</h2>
+                <div className={s.foldBody}>
+                  <ol className={s.outline}>
+                    {links.map((link) => (
+                      <li key={link.href}>
+                        <button
+                          type="button"
+                          className={s.outlineBtn}
+                          aria-label={`Open ${link.label}`}
+                          title={link.href}
+                          onClick={() => window.open(link.href, '_blank', 'noopener')}
+                        >
+                          <span className={s.outlineTitle}>{link.label}</span>
+                          <span className={s.outlineScene} aria-hidden="true">
+                            <Icon name="Link2" size={12} />
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              </section>
+            )}
           </div>
         </aside>
       )}
