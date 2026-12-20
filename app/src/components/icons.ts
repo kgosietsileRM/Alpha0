@@ -430,4 +430,5 @@ export {
   IndentDecrease,
   Heading3,
   Table,
+  MessageSquare,
 } from 'lucide-react';

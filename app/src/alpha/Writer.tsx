@@ -11,7 +11,7 @@ import {
 import { enterScene } from '@/commands/forms';
 import { Icon } from '@/components/controls';
 import { uid } from '@/model/math';
-import type { StoryDocument } from '@/model/types';
+import type { StoryComment, StoryDocument } from '@/model/types';
 import { useEditor, workingProject } from '@/state/editor';
 import { say } from '@/app/overlays';
 import { mutate, ParameterEdit } from '@/state/history';
@@ -132,6 +132,14 @@ function toggleCenterLines(lines: string[]): string[] {
     return lines.map((line) => line.trim().replace(/^> /, '').replace(/ <$/, ''));
   return lines.map((line) => (line.trim() ? `> ${line.trim()} <` : line));
 }
+
+type WriterSnapshot = {
+  id: string;
+  name: string;
+  at: number;
+  script: string;
+  notes: string;
+};
 
 type LintIssue = {
   id: string;
@@ -310,6 +318,34 @@ export function Writer() {
     }
   });
   const [scrollPct, setScrollPct] = useState(0);
+  const [composing, setComposing] = useState<{
+    source: 'script' | 'notes';
+    quote: string;
+    line: number;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [snapshots, setSnapshots] = useState<WriterSnapshot[]>(() => {
+    try {
+      const raw = localStorage.getItem(`alpha0.writerSnapshots.${project.uid}`);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed)
+        ? parsed.filter(
+            (s): s is WriterSnapshot =>
+              !!s && typeof s === 'object' && typeof (s as WriterSnapshot).script === 'string'
+          )
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  const [snapName, setSnapName] = useState('');
+  useEffect(() => {
+    try {
+      localStorage.setItem(`alpha0.writerSnapshots.${project.uid}`, JSON.stringify(snapshots));
+    } catch {}
+  }, [snapshots, project.uid]);
   useEffect(() => {
     try {
       localStorage.setItem('alpha0.writerTypewriter', typewriter ? '1' : '0');
@@ -362,6 +398,7 @@ export function Writer() {
     setScrollPct(0);
     setSlash(null);
     setSelBar(null);
+    setComposing(null);
   }, [tab]);
 
   const writeEdit = (change: (story: StoryDocument) => void) => {
@@ -462,6 +499,11 @@ export function Writer() {
   const cursorCol = selectionRange[0] - (activeEditorText.lastIndexOf('\n', selectionRange[0] - 1) + 1) + 1;
   const readMinutes = Math.max(1, Math.ceil(stats.words / 200));
   const notesReadMinutes = Math.max(1, Math.ceil(notesWords / 200));
+  const comments = story.comments ?? [];
+  const openComments = comments.filter((c) => !c.resolved).length;
+  const sortedComments = [...comments].sort(
+    (a, b) => Number(a.resolved) - Number(b.resolved) || a.createdAt - b.createdAt
+  );
 
   function goScene(sceneId: string) {
     enterScene(sceneId);
@@ -1149,6 +1191,7 @@ export function Writer() {
       tools.push({ label: 'Highlight', icon: 'Highlighter', action: () => wrapSelection(target, '==') });
     }
     tools.push({ label: 'Inline code', icon: 'Code', action: () => wrapSelection(target, '`') });
+    tools.push({ label: 'Add comment', icon: 'MessageSquare', action: () => startComment(source) });
     tools.push({
       label: 'Clear formatting',
       icon: 'Eraser',
@@ -1176,6 +1219,137 @@ export function Writer() {
             <Icon name={tool.icon} size={15} />
           </button>
         ))}
+      </div>
+    );
+  }
+
+  function writeComments(next: StoryComment[]) {
+    writeEdit((st) => {
+      st.comments = next;
+    });
+  }
+
+  function startComment(source: 'script' | 'notes') {
+    const target = source === 'script' ? scriptTarget() : notesTarget();
+    const el = target.ref.current;
+    if (!el) return;
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? start;
+    if (start === end) {
+      say('Select some text first, then add a comment', 'Info');
+      return;
+    }
+    const text = target.get();
+    const quote = text.slice(start, end).trim().slice(0, 280);
+    const line = text.slice(0, start).split('\n').length - 1;
+    const at = caretCoords(el, start);
+    setSelBar(null);
+    setComposing({
+      source,
+      quote,
+      line,
+      x: Math.max(8, Math.min(at.x, window.innerWidth - 296)),
+      y: at.y + lineHeightOf(el) + 10,
+    });
+    setCommentDraft('');
+  }
+
+  function submitComment() {
+    if (!composing) return;
+    const body = commentDraft.trim();
+    if (!body) return;
+    writeComments([
+      ...comments,
+      {
+        id: uid(),
+        source: composing.source,
+        quote: composing.quote,
+        line: composing.line,
+        body,
+        resolved: false,
+        createdAt: Date.now(),
+      },
+    ]);
+    setComposing(null);
+    setCommentDraft('');
+    say('Comment added', 'Check');
+  }
+
+  function toggleResolved(id: string) {
+    writeComments(comments.map((c) => (c.id === id ? { ...c, resolved: !c.resolved } : c)));
+  }
+
+  function deleteComment(id: string) {
+    writeComments(comments.filter((c) => c.id !== id));
+  }
+
+  function jumpToComment(comment: StoryComment) {
+    const text = comment.source === 'script' ? story.script : story.notes;
+    const at = text.indexOf(comment.quote);
+    if (at >= 0) {
+      jumpToPosition(comment.source, at, comment.quote.length);
+      return;
+    }
+    const lines = text.split('\n');
+    const line = Math.max(0, Math.min(comment.line, lines.length - 1));
+    const start = lines.slice(0, line).reduce((sum, l) => sum + l.length + 1, 0);
+    jumpToPosition(comment.source, start, Math.min(comment.quote.length, lines[line]?.length ?? 0));
+  }
+
+  function takeSnapshot() {
+    const at = Date.now();
+    const name = snapName.trim() || `Snapshot ${new Date(at).toLocaleString()}`;
+    setSnapshots((prev) => [{ id: uid(), name, at, script: story.script, notes: story.notes }, ...prev]);
+    setSnapName('');
+    say('Snapshot saved', 'Camera');
+  }
+
+  function restoreSnapshot(snap: WriterSnapshot) {
+    writeText('script', snap.script);
+    writeText('notes', snap.notes);
+    say(`Restored “${snap.name}”`, 'RotateCcw');
+  }
+
+  function deleteSnapshot(id: string) {
+    setSnapshots((prev) => prev.filter((s) => s.id !== id));
+  }
+
+  function renderComposer() {
+    if (!composing) return null;
+    return (
+      <div className={s.composer} style={{ left: composing.x, top: composing.y }} aria-label="Add comment">
+        <p className={s.composerQuote}>“{composing.quote}”</p>
+        <textarea
+          className={s.composerInput}
+          value={commentDraft}
+          onChange={(e) => setCommentDraft(e.target.value)}
+          placeholder="Write a comment…"
+          aria-label="Comment text"
+          autoFocus
+          rows={3}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault();
+              submitComment();
+            } else if (e.key === 'Escape') {
+              setComposing(null);
+            }
+          }}
+        />
+        <div className={s.composerActions}>
+          <button
+            type="button"
+            className={s.findAction}
+            disabled={!commentDraft.trim()}
+            onClick={submitComment}
+          >
+            Add comment
+          </button>
+          <button type="button" className={s.findAction} onClick={() => setComposing(null)}>
+            Cancel
+          </button>
+          <span className={s.composerHint}>Ctrl+Enter to add</span>
+        </div>
       </div>
     );
   }
@@ -1321,6 +1495,15 @@ export function Writer() {
             >
               <Icon name="ListTree" size={17} />
             </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Add comment"
+              title="Add comment"
+              onClick={() => startComment('script')}
+            >
+              <Icon name="MessageSquare" size={17} />
+            </button>
             <span className={s.railSep} aria-hidden="true" />
           </>
         )}
@@ -1429,6 +1612,15 @@ export function Writer() {
               }}
             >
               <Icon name="ListTree" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Add comment"
+              title="Add comment"
+              onClick={() => startComment('notes')}
+            >
+              <Icon name="MessageSquare" size={17} />
             </button>
             <span className={s.railSep} aria-hidden="true" />
             <button
@@ -1736,6 +1928,7 @@ export function Writer() {
             />
             {renderSlashMenu('script')}
             {renderSelBar('script')}
+            {renderComposer()}
             <div className={s.readTrack} aria-hidden="true">
               <div className={s.readFill} style={{ width: `${scrollPct}%` }} />
             </div>
@@ -1828,6 +2021,7 @@ export function Writer() {
             />
             {renderSlashMenu('notes')}
             {renderSelBar('notes')}
+            {renderComposer()}
             <div className={s.readTrack} aria-hidden="true">
               <div className={s.readFill} style={{ width: `${scrollPct}%` }} />
             </div>
@@ -2272,6 +2466,112 @@ export function Writer() {
                 </div>
               </section>
             )}
+
+            <section className={s.insSection}>
+              <h2 className={s.foldHead}>
+                Comments
+                {openComments > 0 && <span className={s.issueCount}>{openComments}</span>}
+              </h2>
+              <div className={s.foldBody}>
+                {sortedComments.length ? (
+                  sortedComments.map((comment) => (
+                    <div
+                      className={`${s.commentItem} ${comment.resolved ? s.commentResolved : ''}`}
+                      key={comment.id}
+                    >
+                      <button
+                        type="button"
+                        className={s.commentQuote}
+                        aria-label="Jump to comment"
+                        onClick={() => jumpToComment(comment)}
+                      >
+                        <span className={s.commentSource}>
+                          {comment.source === 'script' ? 'Script' : 'Notes'} · Ln {comment.line + 1}
+                        </span>
+                        <span className={s.commentText}>“{comment.quote}”</span>
+                      </button>
+                      <p className={s.commentBody}>{comment.body}</p>
+                      <div className={s.commentActions}>
+                        <button
+                          type="button"
+                          className={s.findAction}
+                          aria-pressed={comment.resolved}
+                          onClick={() => toggleResolved(comment.id)}
+                        >
+                          {comment.resolved ? 'Resolved' : 'Resolve'}
+                        </button>
+                        <button
+                          type="button"
+                          className={s.iconBtn}
+                          aria-label="Delete comment"
+                          title="Delete comment"
+                          onClick={() => deleteComment(comment.id)}
+                        >
+                          <Icon name="Trash2" size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <p className={s.panelEmpty}>
+                    No comments yet. Select text in an editor, then use the comment button in the floating
+                    toolbar.
+                  </p>
+                )}
+              </div>
+            </section>
+
+            <section className={s.insSection}>
+              <h2 className={s.foldHead}>Snapshots</h2>
+              <div className={s.foldBody}>
+                <div className={s.snapRow}>
+                  <input
+                    className={s.snapInput}
+                    value={snapName}
+                    onChange={(e) => setSnapName(e.target.value)}
+                    placeholder="Name (optional)"
+                    aria-label="Snapshot name"
+                  />
+                  <button type="button" className={s.findAction} onClick={takeSnapshot}>
+                    Take snapshot
+                  </button>
+                </div>
+                {snapshots.length ? (
+                  snapshots.map((snap) => (
+                    <div className={s.snapItem} key={snap.id}>
+                      <div className={s.snapHead}>
+                        <span className={s.snapName}>{snap.name}</span>
+                        <button
+                          type="button"
+                          className={s.iconBtn}
+                          aria-label={`Restore ${snap.name}`}
+                          title="Restore snapshot"
+                          onClick={() => restoreSnapshot(snap)}
+                        >
+                          <Icon name="RotateCcw" size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className={s.iconBtn}
+                          aria-label={`Delete ${snap.name}`}
+                          title="Delete snapshot"
+                          onClick={() => deleteSnapshot(snap.id)}
+                        >
+                          <Icon name="Trash2" size={14} />
+                        </button>
+                      </div>
+                      <span className={s.snapMeta}>
+                        {new Date(snap.at).toLocaleString()} ·{' '}
+                        {snap.script.trim() ? snap.script.trim().split(/\s+/).length : 0} words
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <p className={s.panelEmpty}>No snapshots yet.</p>
+                )}
+                <p className={s.snapHint}>Restoring replaces the current text — undo brings it back.</p>
+              </div>
+            </section>
           </div>
         </aside>
       )}

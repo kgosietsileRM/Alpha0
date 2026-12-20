@@ -920,3 +920,164 @@ label.dockName {
   background: var(--field);
   color: var(--white);
 }
+
+.composer {
+  position: fixed;
+  z-index: 70;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--raised);
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+.composerQuote {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: var(--xs);
+  font-style: italic;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.composerInput {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  background: var(--field);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--sm);
+  line-height: 1.45;
+  resize: vertical;
+}
+.composerInput:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.composerActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.composerHint {
+  margin-left: auto;
+  color: var(--dim2);
+  font-size: var(--xs);
+}
+.commentItem {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  background: var(--well);
+}
+.commentResolved {
+  opacity: 0.55;
+}
+.commentQuote {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+.commentSource {
+  color: var(--dim2);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.commentText {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--accent-light);
+  font-size: var(--xs);
+  font-style: italic;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.commentQuote:hover .commentText {
+  text-decoration: underline;
+}
+.commentBody {
+  color: var(--text);
+  font-size: var(--sm);
+  line-height: 1.45;
+  word-break: break-word;
+}
+.commentActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.commentActions .iconBtn {
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+}
+.snapRow {
+  display: flex;
+  gap: 6px;
+}
+.snapInput {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  background: var(--field);
+  color: var(--text);
+  font-size: var(--sm);
+}
+.snapInput:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.snapItem {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  background: var(--well);
+}
+.snapHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.snapName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snapHead .iconBtn {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.snapMeta {
+  color: var(--dim2);
+  font-size: var(--xs);
+}
+.snapHint {
+  color: var(--dim2);
+  font-size: var(--xs);
+  line-height: 1.4;
+}
