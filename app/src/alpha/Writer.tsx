@@ -269,6 +269,62 @@ function caretCoords(el: HTMLTextAreaElement, offset: number) {
   return { x, y };
 }
 
+type ScriptLineKind =
+  'blank' | 'scene' | 'center' | 'transition' | 'cue' | 'paren' | 'dialogue' | 'action' | 'divider';
+
+function classifyScriptLines(script: string): { kind: ScriptLineKind; text: string }[] {
+  const out: { kind: ScriptLineKind; text: string }[] = [];
+  let inDialogue = false;
+  for (const raw of script.split('\n')) {
+    const line = raw.trim();
+    if (!line) {
+      inDialogue = false;
+      out.push({ kind: 'blank', text: '' });
+      continue;
+    }
+    if (SCENE_HEADING.test(line)) {
+      inDialogue = false;
+      out.push({ kind: 'scene', text: line });
+      continue;
+    }
+    if (/^> .* <$/.test(line)) {
+      inDialogue = false;
+      out.push({ kind: 'center', text: line.slice(2, -2) });
+      continue;
+    }
+    if (line === '>') {
+      out.push({ kind: 'blank', text: '' });
+      continue;
+    }
+    if (line.startsWith('>')) {
+      inDialogue = false;
+      out.push({ kind: 'transition', text: line.slice(1).trim() });
+      continue;
+    }
+    if (/^-{3,}$/.test(line)) {
+      inDialogue = false;
+      out.push({ kind: 'divider', text: line });
+      continue;
+    }
+    if (/^[A-Z][A-Z0-9 .,'\-]*:$/.test(line) && line.length >= 3) {
+      inDialogue = false;
+      out.push({ kind: 'transition', text: line });
+      continue;
+    }
+    if (/^[A-Z][A-Z0-9 .,'()\-]{1,34}$/.test(line)) {
+      inDialogue = true;
+      out.push({ kind: 'cue', text: line });
+      continue;
+    }
+    if (inDialogue && line.startsWith('(')) {
+      out.push({ kind: 'paren', text: line });
+      continue;
+    }
+    out.push({ kind: inDialogue ? 'dialogue' : 'action', text: line });
+  }
+  return out;
+}
+
 export function Writer() {
   const project = useEditor((state) => state.project);
   const story = project.story ?? emptyStory();
@@ -282,6 +338,7 @@ export function Writer() {
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState('');
   const [matchIndex, setMatchIndex] = useState(0);
+  const [findPos, setFindPos] = useState<{ source: 'script' | 'notes'; index: number } | null>(null);
   const [showTasks, setShowTasks] = useState(true);
   const findRef = useRef<HTMLInputElement>(null);
   const notesRef = useRef<HTMLTextAreaElement>(null);
@@ -322,6 +379,17 @@ export function Writer() {
   const [scrollPct, setScrollPct] = useState(0);
   const [previewScript, setPreviewScript] = useState(false);
   const [previewNotes, setPreviewNotes] = useState(false);
+  const [sprintMin, setSprintMin] = useState(25);
+  const [sprint, setSprint] = useState<{ endsAt: number; baseline: number; durationMin: number } | null>(
+    null
+  );
+  const [sprintPaused, setSprintPaused] = useState<{
+    remainingMs: number;
+    baseline: number;
+    durationMin: number;
+  } | null>(null);
+  const [sprintNow, setSprintNow] = useState(Date.now());
+  const countsRef = useRef({ words: 0, notes: 0 });
   const [composing, setComposing] = useState<{
     source: 'script' | 'notes';
     quote: string;
@@ -525,10 +593,15 @@ export function Writer() {
 
   const findSource = tab === 'Planning' ? 'notes' : 'script';
   const findText = findSource === 'script' ? story.script : story.notes;
-  const findMatches = useMemo(
-    () => allMatches(findText, findQuery, matchCase),
-    [findText, findQuery, matchCase]
+  const scriptMatches = useMemo(
+    () => allMatches(story.script, findQuery, matchCase),
+    [story.script, findQuery, matchCase]
   );
+  const notesMatches = useMemo(
+    () => allMatches(story.notes, findQuery, matchCase),
+    [story.notes, findQuery, matchCase]
+  );
+  const totalMatches = scriptMatches.length + notesMatches.length;
 
   const tasks = useMemo(
     () =>
@@ -557,6 +630,7 @@ export function Writer() {
   const cursorCol = selectionRange[0] - (activeEditorText.lastIndexOf('\n', selectionRange[0] - 1) + 1) + 1;
   const readMinutes = Math.max(1, Math.ceil(stats.words / 200));
   const notesReadMinutes = Math.max(1, Math.ceil(notesWords / 200));
+  countsRef.current = { words: stats.words, notes: notesWords };
   const comments = story.comments ?? [];
   const openComments = comments.filter((c) => !c.resolved).length;
   const sortedComments = [...comments].sort(
@@ -623,27 +697,48 @@ export function Writer() {
     jumpToPosition('script', start, lines[line]?.trim().length ?? 0);
   }
 
-  function jumpToMatch(index: number) {
-    const list = findMatches;
-    if (!list.length) return;
-    const at = ((index % list.length) + list.length) % list.length;
-    setMatchIndex(at);
-    jumpToPosition(findSource, list[at], findQuery.length);
+  function jumpToMatch(dir: 1 | -1) {
+    const combined = [
+      ...scriptMatches.map((at, index) => ({ source: 'script' as const, index, at })),
+      ...notesMatches.map((at, index) => ({ source: 'notes' as const, index, at })),
+    ];
+    if (!combined.length) return;
+    const current = findPos
+      ? findPos.source === 'script'
+        ? findPos.index
+        : scriptMatches.length + findPos.index
+      : findSource === 'script'
+        ? matchIndex
+        : scriptMatches.length + matchIndex;
+    const nextAt = (((current + dir) % combined.length) + combined.length) % combined.length;
+    const next = combined[nextAt];
+    setFindPos({ source: next.source, index: next.index });
+    setMatchIndex(next.index);
+    jumpToPosition(next.source, next.at, findQuery.length);
   }
 
   function changeFindQuery(value: string) {
     setFindQuery(value);
     setMatchIndex(0);
-    if (!value) return;
+    if (!value) {
+      setFindPos(null);
+      return;
+    }
     const at = allMatches(findText, value, matchCase)[0] ?? -1;
-    if (at < 0) return;
-    requestAnimationFrame(() => {
-      const el = findSource === 'script' ? scriptRef.current : notesRef.current;
-      if (!el) return;
-      el.setSelectionRange(at, at + value.length);
-      const line = findText.slice(0, at).split('\n').length - 1;
-      el.scrollTop = Math.max(0, (line - 2) * lineHeightOf(el));
-    });
+    if (at >= 0) {
+      setFindPos({ source: findSource, index: 0 });
+      requestAnimationFrame(() => {
+        const el = findSource === 'script' ? scriptRef.current : notesRef.current;
+        if (!el) return;
+        el.setSelectionRange(at, at + value.length);
+        const line = findText.slice(0, at).split('\n').length - 1;
+        el.scrollTop = Math.max(0, (line - 2) * lineHeightOf(el));
+      });
+      return;
+    }
+    const other = findSource === 'script' ? 'notes' : 'script';
+    const otherText = other === 'script' ? story.script : story.notes;
+    setFindPos(allMatches(otherText, value, matchCase).length ? { source: other, index: 0 } : null);
   }
 
   function duplicateShot(id: string) {
@@ -868,27 +963,49 @@ export function Writer() {
   }
 
   function replaceMatch() {
-    const at = findMatches[Math.min(matchIndex, findMatches.length - 1)];
+    const source = findPos?.source ?? findSource;
+    const list = source === 'script' ? scriptMatches : notesMatches;
+    const idx = Math.min(findPos?.source === source ? findPos.index : matchIndex, list.length - 1);
+    const at = list[idx];
     if (at === undefined) return;
-    const next = findText.slice(0, at) + replaceQuery + findText.slice(at + findQuery.length);
-    writeText(findSource, next);
+    const text = source === 'script' ? story.script : story.notes;
+    const next = text.slice(0, at) + replaceQuery + text.slice(at + findQuery.length);
+    writeText(source, next);
     requestAnimationFrame(() => {
       const found = allMatches(next, findQuery, matchCase);
       const following = found.find((pos) => pos >= at + replaceQuery.length) ?? found[0];
-      if (following === undefined) return;
-      jumpToPosition(findSource, following, findQuery.length);
-      setMatchIndex(found.indexOf(following));
+      if (following === undefined) {
+        setFindPos(null);
+        return;
+      }
+      const fi = found.indexOf(following);
+      setFindPos({ source, index: fi });
+      setMatchIndex(fi);
+      jumpToPosition(source, following, findQuery.length);
     });
   }
 
   function replaceAllMatches() {
     if (!findQuery) return;
-    const next = findText.replace(
-      new RegExp(escapeRegExp(findQuery), matchCase ? 'g' : 'gi'),
-      () => replaceQuery
-    );
-    writeText(findSource, next);
+    const makeRe = () => new RegExp(escapeRegExp(findQuery), matchCase ? 'g' : 'gi');
+    const scriptCount = story.script.match(makeRe())?.length ?? 0;
+    const notesCount = story.notes.match(makeRe())?.length ?? 0;
+    if (scriptCount)
+      writeText(
+        'script',
+        story.script.replace(makeRe(), () => replaceQuery)
+      );
+    if (notesCount)
+      writeText(
+        'notes',
+        story.notes.replace(makeRe(), () => replaceQuery)
+      );
     setMatchIndex(0);
+    setFindPos(null);
+    say(
+      `Replaced ${scriptCount + notesCount} ${scriptCount + notesCount === 1 ? 'match' : 'matches'} across script and notes`,
+      'Check'
+    );
   }
 
   function checkNow() {
@@ -1536,86 +1653,26 @@ export function Writer() {
   }
 
   function renderScriptPreview() {
-    const blocks: ReactNode[] = [];
-    let inDialogue = false;
-    story.script.split('\n').forEach((raw, i) => {
-      const line = raw.trim();
-      if (!line) {
-        inDialogue = false;
-        blocks.push(<div key={i} className={s.pvBlank} />);
-        return;
-      }
-      if (SCENE_HEADING.test(line)) {
-        inDialogue = false;
-        blocks.push(
-          <div key={i} className={s.pvScene}>
-            {renderInline(line)}
-          </div>
-        );
-        return;
-      }
-      if (/^> .* <$/.test(line)) {
-        inDialogue = false;
-        blocks.push(
-          <div key={i} className={s.pvCenter}>
-            {renderInline(line.slice(2, -2))}
-          </div>
-        );
-        return;
-      }
-      if (line === '>') {
-        blocks.push(<div key={i} className={s.pvBlank} />);
-        return;
-      }
-      if (line.startsWith('>')) {
-        inDialogue = false;
-        blocks.push(
-          <div key={i} className={s.pvTransition}>
-            {renderInline(line.slice(1).trim())}
-          </div>
-        );
-        return;
-      }
-      if (/^-{3,}$/.test(line)) {
-        inDialogue = false;
-        blocks.push(<div key={i} className={s.pvDivider} />);
-        return;
-      }
-      if (/^[A-Z][A-Z0-9 .,'\-]*:$/.test(line) && line.length >= 3) {
-        inDialogue = false;
-        blocks.push(
-          <div key={i} className={s.pvTransition}>
-            {renderInline(line)}
-          </div>
-        );
-        return;
-      }
-      if (/^[A-Z][A-Z0-9 .,'()\-]{1,34}$/.test(line)) {
-        inDialogue = true;
-        blocks.push(
-          <div key={i} className={s.pvCue}>
-            {renderInline(line)}
-          </div>
-        );
-        return;
-      }
-      if (inDialogue && line.startsWith('(')) {
-        blocks.push(
-          <div key={i} className={s.pvParen}>
-            {renderInline(line)}
-          </div>
-        );
-        return;
-      }
-      blocks.push(
-        <div key={i} className={inDialogue ? s.pvDialogue : s.pvAction}>
-          {renderInline(line)}
-        </div>
-      );
-    });
+    const kindClass: Record<string, string> = {
+      scene: s.pvScene,
+      center: s.pvCenter,
+      transition: s.pvTransition,
+      cue: s.pvCue,
+      paren: s.pvParen,
+      dialogue: s.pvDialogue,
+      action: s.pvAction,
+    };
     return (
       <div className={s.previewPage} aria-label="Script preview">
-        {blocks}
+        {classifyScriptLines(story.script).map((l, i) => {
+          if (l.kind === 'blank') return <div key={i} className={s.pvBlank} />;
+          if (l.kind === 'divider') return <div key={i} className={s.pvDivider} />;
+          return (
+            <div key={i} className={kindClass[l.kind]}>
+              {renderInline(l.text)}
+            </div>
+          );
+        })}
       </div>
     );
   }
@@ -1738,6 +1795,13 @@ export function Writer() {
   function renderFindBar() {
     if (!findOpen) return null;
     const findLabel = findSource === 'script' ? 'Find in script' : 'Find in notes';
+    const findOrdinal = findPos
+      ? findPos.source === 'script'
+        ? findPos.index
+        : scriptMatches.length + findPos.index
+      : findSource === 'script'
+        ? matchIndex
+        : scriptMatches.length + matchIndex;
     return (
       <div className={s.findBar} role="search" aria-label={findLabel}>
         <input
@@ -1750,7 +1814,7 @@ export function Writer() {
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
-              jumpToMatch(matchIndex + (e.shiftKey ? -1 : 1));
+              jumpToMatch(e.shiftKey ? -1 : 1);
             } else if (e.key === 'Escape') {
               e.preventDefault();
               setFindOpen(false);
@@ -1770,8 +1834,8 @@ export function Writer() {
         </button>
         <span className={s.findCount} role="status">
           {findQuery
-            ? findMatches.length
-              ? `${Math.min(matchIndex, findMatches.length - 1) + 1} / ${findMatches.length}`
+            ? totalMatches
+              ? `${Math.min(findOrdinal, totalMatches - 1) + 1} / ${totalMatches}`
               : 'No matches'
             : ''}
         </span>
@@ -1780,8 +1844,8 @@ export function Writer() {
           className={s.iconBtn}
           aria-label="Previous match"
           title="Previous match"
-          disabled={!findMatches.length}
-          onClick={() => jumpToMatch(matchIndex - 1)}
+          disabled={!totalMatches}
+          onClick={() => jumpToMatch(-1)}
         >
           <Icon name="ChevronUp" size={15} />
         </button>
@@ -1790,8 +1854,8 @@ export function Writer() {
           className={s.iconBtn}
           aria-label="Next match"
           title="Next match"
-          disabled={!findMatches.length}
-          onClick={() => jumpToMatch(matchIndex + 1)}
+          disabled={!totalMatches}
+          onClick={() => jumpToMatch(1)}
         >
           <Icon name="ChevronDown" size={15} />
         </button>
@@ -1829,7 +1893,7 @@ export function Writer() {
             className={s.findAction}
             aria-label="Replace"
             title="Replace"
-            disabled={!findMatches.length}
+            disabled={!totalMatches}
             onClick={replaceMatch}
           >
             Replace
@@ -1839,7 +1903,7 @@ export function Writer() {
             className={s.findAction}
             aria-label="Replace all"
             title="Replace all"
-            disabled={!findMatches.length}
+            disabled={!totalMatches}
             onClick={replaceAllMatches}
           >
             Replace all
@@ -1847,6 +1911,178 @@ export function Writer() {
         </div>
       </div>
     );
+  }
+
+  useEffect(() => {
+    if (!sprint) return;
+    const id = setInterval(() => {
+      const tNow = Date.now();
+      setSprintNow(tNow);
+      if (tNow >= sprint.endsAt) {
+        const added = Math.max(0, countsRef.current.words + countsRef.current.notes - sprint.baseline);
+        say(`Sprint complete — ${added} words written`, 'Timer');
+        setSprint(null);
+      }
+    }, 500);
+    return () => clearInterval(id);
+  }, [sprint]);
+
+  function startSprint() {
+    setSprintPaused(null);
+    setSprint({
+      endsAt: Date.now() + sprintMin * 60000,
+      baseline: countsRef.current.words + countsRef.current.notes,
+      durationMin: sprintMin,
+    });
+    setSprintNow(Date.now());
+    say(`Sprint started — ${sprintMin} minutes`, 'Timer');
+  }
+
+  function pauseSprint() {
+    if (!sprint) return;
+    setSprintPaused({
+      remainingMs: Math.max(0, sprint.endsAt - Date.now()),
+      baseline: sprint.baseline,
+      durationMin: sprint.durationMin,
+    });
+    setSprint(null);
+  }
+
+  function resumeSprint() {
+    if (!sprintPaused) return;
+    setSprint({
+      endsAt: Date.now() + sprintPaused.remainingMs,
+      baseline: sprintPaused.baseline,
+      durationMin: sprintPaused.durationMin,
+    });
+    setSprintPaused(null);
+    setSprintNow(Date.now());
+  }
+
+  function stopSprint() {
+    const active = sprint ?? sprintPaused;
+    if (!active) return;
+    const added = Math.max(0, countsRef.current.words + countsRef.current.notes - active.baseline);
+    say(`Sprint ended — ${added} words written`, 'Timer');
+    setSprint(null);
+    setSprintPaused(null);
+  }
+
+  function formatClock(ms: number) {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    return `${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, '0')}`;
+  }
+
+  function renderSprint() {
+    const active = sprint ?? sprintPaused;
+    if (!active) {
+      return (
+        <span className={s.sprintCtl}>
+          <select
+            className={s.sprintSelect}
+            value={sprintMin}
+            onChange={(e) => setSprintMin(Number(e.target.value))}
+            aria-label="Sprint minutes"
+          >
+            {[5, 10, 15, 25, 50].map((m) => (
+              <option key={m} value={m}>
+                {m}m
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className={s.iconBtn}
+            aria-label="Start writing sprint"
+            title="Start writing sprint"
+            onClick={startSprint}
+          >
+            <Icon name="Play" size={13} />
+          </button>
+        </span>
+      );
+    }
+    const remaining = sprint ? sprint.endsAt - sprintNow : (sprintPaused?.remainingMs ?? 0);
+    const added = Math.max(0, stats.words + notesWords - active.baseline);
+    return (
+      <span className={s.sprintCtl}>
+        <Icon name="Timer" size={13} />
+        <span className={s.sprintTime} aria-label="Sprint time remaining">
+          {formatClock(remaining)}
+        </span>
+        <span className={s.sprintWords}>+{added} words</span>
+        <button
+          type="button"
+          className={s.iconBtn}
+          aria-label={sprint ? 'Pause sprint' : 'Resume sprint'}
+          title={sprint ? 'Pause sprint' : 'Resume sprint'}
+          onClick={sprint ? pauseSprint : resumeSprint}
+        >
+          <Icon name={sprint ? 'Pause' : 'Play'} size={13} />
+        </button>
+        <button
+          type="button"
+          className={s.iconBtn}
+          aria-label="Stop sprint"
+          title="Stop sprint"
+          onClick={stopSprint}
+        >
+          <Icon name="Square" size={13} />
+        </button>
+      </span>
+    );
+  }
+
+  function printScript() {
+    const kindClass: Record<string, string> = {
+      scene: 'scene',
+      center: 'center',
+      transition: 'transition',
+      cue: 'cue',
+      paren: 'paren',
+      dialogue: 'dialogue',
+      action: 'action',
+    };
+    const escapeHtml = (text: string) =>
+      text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const inline = (text: string) =>
+      escapeHtml(text)
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.+?)\*/g, '<em>$1</em>')
+        .replace(/~~(.+?)~~/g, '<s>$1</s>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>');
+    const body = classifyScriptLines(story.script)
+      .map((l) => {
+        if (l.kind === 'blank') return '<div class="blank"></div>';
+        if (l.kind === 'divider') return '<div class="divider"></div>';
+        return `<div class="${kindClass[l.kind]}">${inline(l.text)}</div>`;
+      })
+      .join('\n');
+    const title = escapeHtml(project.name || 'Script');
+    const css = `
+      @page { margin: 1in; }
+      body { font-family: 'Courier New', Courier, monospace; font-size: 12pt; line-height: 1.5; color: #000; margin: 0; }
+      .scene { font-weight: bold; text-transform: uppercase; margin: 20px 0 10px; }
+      .action { margin: 0 0 9px; }
+      .cue { width: 62%; margin: 14px auto 0; text-align: center; font-weight: bold; text-transform: uppercase; }
+      .dialogue { width: 64%; margin: 0 auto 9px; }
+      .paren { width: 52%; margin: 0 auto 4px; }
+      .transition { text-align: right; text-transform: uppercase; margin: 12px 0; }
+      .center { text-align: center; font-weight: bold; margin: 10px 0; }
+      .blank { height: 12px; }
+      .divider { border-top: 1px solid #999; margin: 14px auto; }
+      code { font-family: inherit; }
+    `;
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>${css}</style></head><body>${body}<script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 80); });</script></body></html>`;
+    const w = window.open('', '_blank');
+    if (!w) {
+      say('Allow popups to print the script', 'Info');
+      return;
+    }
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    w.focus();
   }
 
   function insertAtCursor(snippet: string) {
@@ -2368,6 +2604,7 @@ export function Writer() {
                   ? `${story.script.slice(selectionRange[0], selectionRange[1]).trim().split(/\s+/).filter(Boolean).length} selected · ${selectionRange[1] - selectionRange[0]} chars`
                   : `Ln ${cursorLine + 1}, Col ${cursorCol} · ${stats.words} words · ${stats.lines} lines · ${stats.headings} ${stats.headings === 1 ? 'scene heading' : 'scene headings'} · ≈ ${stats.pages} ${stats.pages === 1 ? 'page' : 'pages'}${goalPages > 0 ? ` · ${stats.pages}/${goalPages} goal pages` : ''}${issues.length ? ` · ${issues.length} issues` : ''} · ~${readMinutes} min read`}
               </span>
+              {renderSprint()}
               <span className={s.statusZoom}>
                 <button
                   type="button"
@@ -2495,6 +2732,7 @@ export function Writer() {
                   ? `${story.notes.slice(selectionRange[0], selectionRange[1]).trim().split(/\s+/).filter(Boolean).length} selected · ${selectionRange[1] - selectionRange[0]} chars`
                   : `Ln ${story.notes.slice(0, selectionRange[0]).split('\n').length}, Col ${cursorCol} · ${notesWords} words${tasks.length ? ` · ${tasksDone} of ${tasks.length} tasks done` : ''}${notesGoal > 0 ? ` · ${notesWords}/${notesGoal} goal words` : ''}${issues.length ? ` · ${issues.length} issues` : ''} · ~${notesReadMinutes} min read`}
               </span>
+              {renderSprint()}
               <span className={s.statusZoom}>
                 <button
                   type="button"
@@ -3144,6 +3382,9 @@ export function Writer() {
                     onClick={() => downloadText(`${fileBaseName()}.fountain`, story.script)}
                   >
                     <Icon name="Download" size={13} /> Script (.fountain)
+                  </button>
+                  <button type="button" className={s.findAction} onClick={printScript}>
+                    <Icon name="Printer" size={13} /> Print script
                   </button>
                   <button
                     type="button"
