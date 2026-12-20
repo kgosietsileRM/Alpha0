@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon, tip } from '@/components/controls';
 import styles from './FloatWindow.module.css';
 
@@ -19,9 +20,15 @@ interface Drag {
   h: number;
 }
 
+/** Frontmost float wins: every mount/interaction takes the next z-index. */
+let frontZ = 130;
+
 /**
  * A floating, draggable, resizable window anchored top-right until moved.
- * Used for the asset preview and the sound design panel.
+ * Used for the asset preview and the sound design panel. Rendered in a
+ * portal on <body>: inside a desk Pane (container-type: size, overflow:
+ * hidden, small z-index) a fixed window would be positioned/clipped by
+ * the pane and could never paint over sibling panes.
  */
 export default function FloatWindow({
   title,
@@ -51,6 +58,7 @@ export default function FloatWindow({
   const ref = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const [pos, setPos] = useState<Pos | null>(null);
+  const [z, setZ] = useState(() => ++frontZ);
   const [size, setSize] = useState<Size | null>(null);
 
   useEffect(() => {
@@ -124,14 +132,16 @@ export default function FloatWindow({
     ...(pos ? { left: pos.x, top: pos.y } : { right: 12, top: defaultTop }),
     width: size?.w ?? width,
     ...(size ? { height: size.h } : {}),
+    zIndex: z,
   };
-  return (
+  return createPortal(
     <div
       ref={ref}
       className={styles.window}
       style={style}
       role="dialog"
       aria-label={ariaLabel ?? title}
+      onPointerDownCapture={() => setZ(++frontZ)}
       {...rootProps}
     >
       <div
@@ -163,6 +173,7 @@ export default function FloatWindow({
       >
         <Icon name="MoveDiagonal" size={11} />
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

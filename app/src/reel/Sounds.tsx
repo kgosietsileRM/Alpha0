@@ -1,9 +1,28 @@
 import { create } from 'zustand';
 import { Q } from '@/desk/Shell';
 import { favorite, useLayout } from '@/desk/prefs';
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { Icon, cx, tip } from '@/components/controls';
 import FloatWindow from '@/components/FloatWindow';
+import { audioPeaks, loadAudioBuffer, loadAudioPeaks } from '@/engine/preview';
+import {
+  formatBytes,
+  insertExternalAsset,
+  insertableAsset,
+  useAssetFolders,
+  type ExternalAsset,
+} from '@/studio/assetFolders';
 import { patchUI, readUI, useEditor, selectScene, editor } from '@/state/editor';
 import { mutate } from '@/state/history';
 import { media } from '@/state/access';
@@ -15,6 +34,7 @@ import { importFiles } from '@/engine/io';
 import { run } from '@/commands/registry';
 import { Action, Blank, Heading, Hint, Line, List, Name, Param } from './Common';
 import { showEdit, useDesk, desk } from './desk';
+import { syncVertical } from '@/app/workspace';
 import { insertClip } from './ops';
 import { tracks, laneId } from './timing';
 import { sounds, design, storeDesign, audition, stopAudition, type Tone } from './synth';
@@ -39,7 +59,6 @@ const builtIn = sounds.map(([name, group, duration, , keywords], preset): Entry 
   group,
   recipe: { preset, seconds: duration, pitch: 0 },
 }));
-const groups = ['All', 'Studio', 'Project', 'Takes', 'Favorites'];
 const previews = new Map<number, Partial<Sound>>();
 function Preview({ entry: o }: { entry: Entry }) {
   const sample = useMemo(() => {
@@ -118,8 +137,6 @@ interface SoundState {
   loop: boolean;
   /** Play a sound as soon as it is selected. */
   automatic: boolean;
-  /** Filter bin of the sound browser. */
-  bin: string;
   designOpen: boolean;
 }
 export const useSounds = create<SoundState>(() => ({
@@ -127,7 +144,6 @@ export const useSounds = create<SoundState>(() => ({
   active: '',
   loop: false,
   automatic: false,
-  bin: 'All',
   designOpen: false,
 }));
 
@@ -171,6 +187,33 @@ export function setSoundLoop(loop: boolean) {
   useSounds.setState({ loop });
   if (player && playingEntry) player.update(signalFor(playingEntry, useSounds.getState().draft), loop);
 }
+/** Audition a not-yet-imported audio file straight from disk. */
+export async function previewAudioFile(asset: ExternalAsset) {
+  if (useSounds.getState().active === asset.id) return stopSoundPreview();
+  stopSoundPreview();
+  useSounds.setState({ active: asset.id });
+  playingEntry = undefined;
+  const buffer = await loadAudioBuffer(asset).catch(() => undefined);
+  if (!buffer || useSounds.getState().active !== asset.id) return;
+  const signal: Sound = {
+    channels: Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c)),
+    sr: buffer.sampleRate,
+    peaks: Float32Array.from(audioPeaks(buffer, 512)),
+    duration: buffer.duration,
+  };
+  player = audition(
+    signal,
+    () => {
+      if (useSounds.getState().active === asset.id) {
+        player = undefined;
+        useSounds.setState({ active: '' });
+      }
+    },
+    0,
+    16,
+    useSounds.getState().loop
+  );
+}
 export function openSoundDesign(entry: Entry) {
   stopSoundPreview();
   desk({ library: entry.id });
@@ -206,7 +249,7 @@ function placeSound(entry: Entry, place: boolean) {
       if (place) track = laneId(insertClip(m, { mode: 'Sound only', frame, lane: target }));
       else {
         desk({ library: m.id, search: '' });
-        useSounds.setState({ bin: 'Project', draft: undefined });
+        useSounds.setState({ draft: undefined });
       }
     },
     place ? 'Sound added at playhead' : 'Variation saved to Assets'
@@ -239,35 +282,322 @@ function useSelectedSound() {
   };
 }
 
+/** True once the element has scrolled near the viewport — keeps heavy
+ * waveform decodes for folder audio files offscreen-lazy. */
+function useNearVisible<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '160px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, visible };
+}
+
+export interface SoundRowProps {
+  name: string;
+  /** Second identity line: kind · duration for library sounds, folder · size for files. */
+  sub: string;
+  tags: string;
+  /** Trailing duration label; '' until a file's duration is known. */
+  duration: string;
+  /** Waveform node; defaults to Peaks from signal/waveformDuration. */
+  trace?: ReactNode;
+  signal?: Partial<Sound>;
+  waveformDuration?: number;
+  playing: boolean;
+  pinned: boolean;
+  selected?: boolean;
+  /** aria-pressed selection state (library rows). */
+  pressed?: boolean;
+  onPlay: () => void;
+  onPin: () => void;
+  onEdit?: () => void;
+  editDisabled?: boolean;
+  /** Outer tooltip; defaults to the row name. */
+  hint?: string;
+  draggable?: boolean;
+  tabIndex?: number;
+  style?: CSSProperties;
+  /** Sets data-external (folder file rows). */
+  externalId?: string;
+  onDragStart?: (e: DragEvent<HTMLDivElement>) => void;
+  onClick?: (e: MouseEvent<HTMLDivElement>) => void;
+  onDoubleClick?: (e: MouseEvent<HTMLDivElement>) => void;
+  onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void;
+  /** Extra trailing actions (file rows: import & insert). */
+  children?: ReactNode;
+  /** Root element ref (file rows observe it to lazy-load their waveform). */
+  rowRef?: Ref<HTMLDivElement>;
+}
+
 /**
- * The sound library as Asset Browser content: collections, search filtering
- * (driven by the browser's own search box), audition playback, favorites,
- * drag-to-timeline and entry points into the floating sound designer.
+ * The one sound row shared by the sound library (Studio/Project/Takes) and
+ * folder audio files (Alpha0 defaults and user folders): play/stop,
+ * identity, wide waveform, tags, duration, star pin and sliders edit.
+ */
+export function SoundRow({
+  name,
+  sub,
+  tags,
+  duration,
+  trace,
+  signal,
+  waveformDuration,
+  playing,
+  pinned,
+  selected,
+  pressed,
+  onPlay,
+  onPin,
+  onEdit,
+  editDisabled,
+  hint,
+  draggable,
+  tabIndex,
+  style,
+  externalId,
+  onDragStart,
+  onClick,
+  onDoubleClick,
+  onKeyDown,
+  children,
+  rowRef,
+}: SoundRowProps) {
+  return (
+    <div
+      ref={rowRef}
+      role="button"
+      tabIndex={tabIndex ?? 0}
+      aria-pressed={pressed}
+      className={cx(b.tile, selected && b.selected)}
+      draggable={draggable || undefined}
+      data-sound-row=""
+      data-external={externalId}
+      style={style}
+      {...tip(hint ?? name)}
+      onDragStart={onDragStart}
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      onKeyDown={onKeyDown}
+    >
+      <button
+        type="button"
+        {...tip((playing ? 'Stop ' : 'Preview ') + name)}
+        onClick={(e) => {
+          e.stopPropagation();
+          onPlay();
+        }}
+      >
+        <Icon name={playing ? 'Square' : 'Play'} size={14} />
+      </button>
+      <div className={b.identity}>
+        <b>{name}</b>
+        <small>{sub}</small>
+      </div>
+      <div className={b.trace}>{trace ?? <Peaks signal={signal} duration={waveformDuration ?? 0} />}</div>
+      <span className={b.tags}>{tags}</span>
+      <span>{duration}</span>
+      <button
+        type="button"
+        {...tip((pinned ? 'Unpin ' : 'Pin ') + name)}
+        aria-pressed={pinned}
+        onClick={(e) => {
+          e.stopPropagation();
+          onPin();
+        }}
+      >
+        <Icon name="Star" size={14} />
+      </button>
+      {onEdit && (
+        <button
+          type="button"
+          {...tip('Edit sound ' + name)}
+          disabled={editDisabled}
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit();
+          }}
+        >
+          <Icon name="SlidersHorizontal" size={14} />
+        </button>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A folder audio file (Alpha0 defaults or a user asset folder) shown with
+ * the same SoundRow as the Studio library: play previews the file from
+ * disk, the star pins it to Favorites, sliders import it and open the
+ * designer, and + imports & inserts it at the playhead.
+ */
+export function AudioFileRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: number }) {
+  const insertable = insertableAsset(asset);
+  const active = useSounds((s) => s.active);
+  const clips = useLayout((s) => s.clips);
+  const [busy, setBusy] = useState(false);
+  const wave = useNearVisible<HTMLDivElement>();
+  const [data, setData] = useState<{ peaks: Float32Array; duration: number }>();
+  useEffect(() => {
+    if (!wave.visible) return;
+    let alive = true;
+    void Promise.all([loadAudioPeaks(asset, 256), loadAudioBuffer(asset)])
+      .then(([bars, buffer]) => {
+        if (alive) setData({ peaks: Float32Array.from(bars), duration: buffer.duration });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [wave.visible, asset.id, asset]);
+  const go = () => {
+    if (!insertable || busy) return;
+    setBusy(true);
+    void insertExternalAsset(asset).finally(() => setBusy(false));
+  };
+  // Edit sound: import the file (without placing it), then open the designer.
+  const editSound = () => {
+    if (busy) return;
+    setBusy(true);
+    void insertExternalAsset(asset, {
+      attach: (items) => {
+        const m = items.find((i) => i.type === 'audio') ?? items[0];
+        if (m) {
+          desk({ library: m.id });
+          useSounds.setState({ designOpen: true });
+        }
+      },
+    }).finally(() => setBusy(false));
+  };
+  const dir = asset.relPath.includes('/') ? asset.relPath.slice(0, asset.relPath.lastIndexOf('/')) : '';
+  return (
+    <SoundRow
+      name={asset.name}
+      sub={[dir, formatBytes(asset.size)].filter(Boolean).join(' · ')}
+      tags={asset.ext.toUpperCase()}
+      duration={data ? `${data.duration.toFixed(2)} s` : ''}
+      trace={data ? <Peaks signal={{ peaks: data.peaks }} duration={data.duration} /> : undefined}
+      rowRef={wave.ref}
+      playing={active === asset.id}
+      pinned={clips.includes(asset.id)}
+      onPlay={() => void previewAudioFile(asset)}
+      onPin={() => favorite('clips', asset.id)}
+      onEdit={editSound}
+      editDisabled={busy}
+      hint={
+        asset.name +
+        '|' +
+        asset.relPath +
+        (insertable ? ' · Double-click to import & insert' : ' · Double-click to audition')
+      }
+      externalId={asset.id}
+      draggable={insertable}
+      tabIndex={insertable ? 0 : -1}
+      style={{ paddingLeft: 8 + depth * 15 }}
+      onDragStart={
+        insertable
+          ? (e) => {
+              e.dataTransfer.setData('kinetic/external-asset', asset.id);
+              e.dataTransfer.effectAllowed = 'copy';
+            }
+          : undefined
+      }
+      onDoubleClick={go}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.stopPropagation();
+          go();
+        }
+      }}
+    >
+      {insertable && (
+        <button
+          type="button"
+          {...tip('Import & insert ' + asset.name)}
+          disabled={busy}
+          onClick={(e) => {
+            e.stopPropagation();
+            go();
+          }}
+        >
+          <Icon name="Plus" size={14} />
+        </button>
+      )}
+    </SoundRow>
+  );
+}
+
+/**
+ * The sound library as Asset Browser content, grouped as a folder tree:
+ * Studio by kind, plus Project, Takes and Favorites folders. Search (the
+ * browser's own search box) filters rows and expands matching folders.
  */
 export function SoundsBrowser({ query }: { query: string }) {
   const assets = useEditor((st) => st.project.media);
   const library = useDesk((st) => st.library);
   const pins = useLayout((s) => s.clips);
-  const bin = useSounds((s) => s.bin);
+  const scans = useAssetFolders((s) => s.scans);
   const active = useSounds((s) => s.active);
   const automatic = useSounds((s) => s.automatic);
   const loop = useSounds((s) => s.loop);
   const draft = useSounds((s) => s.draft);
   const [order, sort] = useState('Library');
-  const [tiles, grid] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const input = useRef<HTMLInputElement>(null);
   const all = useMemo(() => [...builtIn, ...entriesFor(assets)], [assets]);
-  const belongs = (o: Entry, n: string) =>
-    n === 'All' || o.type === n || o.group === n || (n === 'Favorites' && pins.includes(o.id));
   const needle = query.trim().toLowerCase();
-  const list = all.filter(
-    (o) =>
-      belongs(o, bin) &&
-      (!needle || [o.name, o.tags, o.type, o.group].join(' ').toLowerCase().includes(needle))
+  const matches = (o: Entry) =>
+    !needle || [o.name, o.tags, o.type, o.group].join(' ').toLowerCase().includes(needle);
+  const sorted = (rows: Entry[]) => {
+    const list = [...rows];
+    if (order === 'Duration') list.sort((a, b) => a.duration - b.duration);
+    if (order === 'Name') list.sort((a, b) => a.name.localeCompare(b.name));
+    return list;
+  };
+  const visible = sorted(all.filter(matches));
+  // Starred folder audio files (Alpha0 defaults included) join Favorites.
+  const pinnedFiles = useMemo(
+    () =>
+      Object.values(scans)
+        .flatMap((scan) => scan.assets)
+        .filter(
+          (a) =>
+            a.kind === 'audio' &&
+            pins.includes(a.id) &&
+            (!needle || `${a.name} ${a.relPath} ${a.ext}`.toLowerCase().includes(needle))
+        ),
+    [scans, pins, needle]
   );
-  if (order === 'Duration') list.sort((a, b) => a.duration - b.duration);
-  if (order === 'Name') list.sort((a, b) => a.name.localeCompare(b.name));
-  const item = list.find((o) => o.id === library) ?? list[0];
+  const item = visible.find((o) => o.id === library) ?? visible[0];
+  const searching = needle.length > 0;
+  const inGroup = (o: Entry, g: string) => (g === 'Favorites' ? pins.includes(o.id) : o.type === g);
+  const groupRows = (g: string) => visible.filter((o) => inGroup(o, g));
+  const studioGroups = [...new Set(builtIn.map((o) => o.group))];
+  const isOpen = (g: string, fallback: boolean) => searching || (openGroups[g] ?? fallback);
+  const toggle = (g: string) => (e: React.ToggleEvent<HTMLDetailsElement>) => {
+    // Capture now: React nulls currentTarget after dispatch, before the
+    // state updater runs during render.
+    const open = e.currentTarget.open;
+    setOpenGroups((prev) => (prev[g] === open ? prev : { ...prev, [g]: open }));
+    syncVertical();
+  };
 
   useEffect(() => {
     const hide = () => {
@@ -301,44 +631,58 @@ export function SoundsBrowser({ query }: { query: string }) {
       );
     else e.dataTransfer.setData('kinetic/asset', o.id);
   }
-  const bins = (names: string[]) =>
-    names.map((g) => (
-      <button
-        key={g}
-        type="button"
-        {...tip(g + ' sounds')}
-        aria-pressed={bin === g}
-        onClick={() => {
-          stopSoundPreview();
-          useSounds.setState({ bin: g });
-        }}
-      >
-        <Icon
-          name={
-            icons[g] ??
-            (g === 'Favorites'
-              ? 'Star'
-              : g === 'Takes'
-                ? 'Mic'
-                : g === 'Studio'
-                  ? 'AudioLines'
-                  : g === 'Project'
-                    ? 'FolderOpen'
-                    : 'ListMusic')
+  const row = (o: Entry, siblings: Entry[], i: number) => (
+    <SoundRow
+      key={o.id}
+      name={o.name}
+      sub={`${o.group} · ${o.duration.toFixed(2)}s`}
+      tags={o.tags || o.type}
+      duration={`${o.duration.toFixed(2)} s`}
+      trace={<Preview entry={o} />}
+      playing={active === o.id}
+      pinned={pins.includes(o.id)}
+      selected={item?.id === o.id}
+      pressed={item?.id === o.id}
+      draggable
+      onPlay={() => previewSound(o)}
+      onPin={() => favorite('clips', o.id)}
+      onEdit={() => openSoundDesign(o)}
+      onDragStart={(e) => drag(e, o)}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          previewSound(o);
+        }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.stopPropagation();
+          e.preventDefault();
+          const next = e.key === 'ArrowDown' ? i + 1 : i - 1;
+          if (siblings[next]) {
+            choose(siblings[next]);
+            e.currentTarget.parentNode?.querySelectorAll<HTMLElement>('[data-sound-row]')[next]?.focus();
           }
-          size={14}
-        />
-        <b>{g}</b>
-        <small>{all.filter((o) => belongs(o, g)).length}</small>
-      </button>
-    ));
+        }
+      }}
+      onClick={() => {
+        if (item?.id !== o.id || automatic) choose(o);
+      }}
+      onDoubleClick={(e) => {
+        if (!automatic && !(e.target as Element).closest('button')) previewSound(o);
+      }}
+    />
+  );
+  const head = (name: string, count: number, icon: string) => (
+    <>
+      <Icon name="ChevronRight" size={13} />
+      <Icon name={icon} size={14} />
+      {name} <small>{count}</small>
+    </>
+  );
+  const studioRows = groupRows('Studio');
   return (
-    <div className={b.browser}>
-      <div className={b.bins}>
-        {bins(groups)}
-        <div className={s.caption}>Studio sounds</div>
-        {bins([...new Set(builtIn.map((o) => o.group))])}
-      </div>
+    <div className={b.browser} data-sounds-browser="">
       <div className={b.filter}>
         <select aria-label="Sort sounds" value={order} onChange={(e) => sort(e.target.value)}>
           <option>Library</option>
@@ -354,12 +698,6 @@ export function SoundsBrowser({ query }: { query: string }) {
           Auto
         </Q>
         <Q icon="Repeat2" label="Loop preview" active={loop} onClick={() => setSoundLoop(!loop)} />
-        <Q
-          icon={tiles ? 'List' : 'Grid2X2'}
-          label="Tile sound browser"
-          active={tiles}
-          onClick={() => grid(!tiles)}
-        />
         <Action icon="Import" label="Import sounds" small onClick={() => input.current?.click()}>
           Import
         </Action>
@@ -377,7 +715,6 @@ export function SoundsBrowser({ query }: { query: string }) {
             void importFiles(files, (items) => {
               const first = items[0];
               if (first) {
-                useSounds.setState({ bin: 'Project' });
                 desk({ library: first.id, search: '' });
                 patchUI({ assetQ: '' });
               }
@@ -385,103 +722,73 @@ export function SoundsBrowser({ query }: { query: string }) {
           }}
         />
       </div>
-      <div className={cx(b.gallery, tiles && b.tiles)}>
-        {list.map((o, i) => (
-          <div
-            key={o.id}
-            role="button"
-            tabIndex={0}
-            aria-label={o.name}
-            aria-pressed={item?.id === o.id}
-            className={cx(b.tile, item?.id === o.id && b.selected)}
-            draggable
-            onDragStart={(e) => drag(e, o)}
-            onKeyDown={(e) => {
-              if (e.target !== e.currentTarget) return;
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                e.stopPropagation();
-                previewSound(o);
-              }
-              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.stopPropagation();
-                e.preventDefault();
-                const next = e.key === 'ArrowDown' ? i + 1 : i - 1;
-                if (list[next]) {
-                  choose(list[next]);
-                  (e.currentTarget.parentNode?.children[next] as HTMLElement)?.focus();
-                }
-              }
-            }}
-            onClick={() => {
-              if (item?.id !== o.id || automatic) choose(o);
-            }}
-            onDoubleClick={(e) => {
-              if (!automatic && !(e.target as Element).closest('button')) previewSound(o);
-            }}
+      {studioRows.length > 0 && (
+        <details
+          className={b.sgroup}
+          data-sound-group="Studio"
+          open={isOpen('Studio', true)}
+          onToggle={toggle('Studio')}
+        >
+          <summary>{head('Studio', studioRows.length, 'AudioLines')}</summary>
+          {studioGroups.map((g) => {
+            const rows = studioRows.filter((o) => o.group === g);
+            if (!rows.length) return null;
+            return (
+              <details
+                key={g}
+                className={b.ssub}
+                data-sound-group={g}
+                open={isOpen(g, false)}
+                onToggle={toggle(g)}
+              >
+                <summary>
+                  <Icon name="ChevronRight" size={12} />
+                  <Icon name={icons[g] ?? 'Folder'} size={13} />
+                  {g} <small>{rows.length}</small>
+                </summary>
+                {rows.map((o, i) => row(o, rows, i))}
+              </details>
+            );
+          })}
+        </details>
+      )}
+      {(['Project', 'Takes', 'Favorites'] as const).map((g) => {
+        const rows = groupRows(g);
+        const files = g === 'Favorites' ? pinnedFiles : [];
+        if (!rows.length && !files.length) return null;
+        return (
+          <details
+            key={g}
+            className={b.sgroup}
+            data-sound-group={g}
+            open={isOpen(g, true)}
+            onToggle={toggle(g)}
           >
-            <button
-              type="button"
-              {...tip((active === o.id ? 'Stop ' : 'Preview ') + o.name)}
-              onClick={(e) => {
-                e.stopPropagation();
-                previewSound(o);
-              }}
-            >
-              <Icon name={active === o.id ? 'Square' : 'Play'} size={14} />
-            </button>
-            <div className={b.identity}>
-              <b>{o.name}</b>
-              <small>
-                {o.group} · {o.duration.toFixed(2)}s
-              </small>
-            </div>
-            <div className={b.trace}>
-              <Preview entry={o} />
-            </div>
-            <span className={b.tags}>{o.tags || o.type}</span>
-            <span>{o.duration.toFixed(2)} s</span>
-            <button
-              type="button"
-              {...tip((pins.includes(o.id) ? 'Unpin ' : 'Pin ') + o.name)}
-              aria-pressed={pins.includes(o.id)}
-              onClick={(e) => {
-                e.stopPropagation();
-                favorite('clips', o.id);
-              }}
-            >
-              <Icon name="Star" size={14} />
-            </button>
-            <button
-              type="button"
-              {...tip('Edit sound ' + o.name)}
-              onClick={(e) => {
-                e.stopPropagation();
-                openSoundDesign(o);
-              }}
-            >
-              <Icon name="SlidersHorizontal" size={14} />
-            </button>
-          </div>
-        ))}
-        {!list.length && (
-          <Blank icon="AudioLines" title={bin === 'Takes' ? 'No matching voice takes' : 'No matching sounds'}>
-            <Action
-              label="Show all sounds"
-              onClick={() => {
-                useSounds.setState({ bin: 'All' });
-                patchUI({ assetQ: '' });
-              }}
-            >
+            <summary>
+              {head(
+                g,
+                rows.length + files.length,
+                g === 'Favorites' ? 'Star' : g === 'Takes' ? 'Mic' : 'FolderOpen'
+              )}
+            </summary>
+            {rows.map((o, i) => row(o, rows, i))}
+            {files.map((a) => (
+              <AudioFileRow key={a.id} asset={a} />
+            ))}
+          </details>
+        );
+      })}
+      {!visible.length && !pinnedFiles.length && (
+        <Blank icon="AudioLines" title={needle ? 'No matching sounds' : 'No sounds yet'}>
+          {needle && (
+            <Action label="Show all sounds" onClick={() => patchUI({ assetQ: '' })}>
               Clear filters
             </Action>
-          </Blank>
-        )}
-      </div>
+          )}
+        </Blank>
+      )}
       <div className={b.foot}>
-        <span>
-          {bin} · {list.length}
-        </span>
+        <span>{visible.length + pinnedFiles.length} sounds</span>
         <span>Drag to the timeline · Enter previews</span>
         <Q
           label="Sound design controls"

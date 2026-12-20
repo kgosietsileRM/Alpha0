@@ -32,10 +32,10 @@ import {
 } from '@/studio/assetFolders';
 import { uses as graphDocuments } from '@/nodes/modules';
 import { exportType } from '@/nodes/CustomNodes';
-import { drawPeaks, loadAudioPeaks, modelPreview, videoPosterForAsset } from '@/engine/preview';
+import { modelPreview, videoPosterForAsset } from '@/engine/preview';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AssetPreview, { useAssetPreview, type PreviewTarget } from './AssetPreview';
-import { SoundsBrowser, SoundDesignFloat, countSounds } from '@/reel/Sounds';
+import { AudioFileRow, SoundsBrowser, SoundDesignFloat, countSounds } from '@/reel/Sounds';
 import s from './Library.module.css';
 import { Btn, Icon, Spacer, cmd, cx, tip } from './controls';
 
@@ -97,13 +97,7 @@ const assetTabs = [
     id: 'audio',
     label: 'Audio',
     icon: 'AudioLines',
-    info: 'Audio files — Alpha0 defaults plus your asset folders',
-  },
-  {
-    id: 'sounds',
-    label: 'Sounds',
-    icon: 'ListMusic',
-    info: 'Studio sound effects and project audio — preview, design and place sounds',
+    info: 'Studio sounds, project audio and audio files — Alpha0 defaults plus your asset folders',
   },
   {
     id: 'items',
@@ -125,7 +119,7 @@ const assetTabs = [
   },
 ] as const;
 type AssetTabId = (typeof assetTabs)[number]['id'];
-const kindForTab: Record<Exclude<AssetTabId, 'project' | 'items' | 'files' | 'sounds'>, AssetKind> = {
+const kindForTab: Record<Exclude<AssetTabId, 'project' | 'items' | 'files'>, AssetKind> = {
   drawing: 'drawing',
   '3d': '3d',
   audio: 'audio',
@@ -397,8 +391,6 @@ function useNearVisible<T extends HTMLElement>() {
 function ExternalThumb({ asset }: { asset: ExternalAsset }) {
   const { ref, visible } = useNearVisible<HTMLSpanElement>();
   const [url, setUrl] = useState<string>();
-  const [peaks, setPeaks] = useState<number[]>();
-  const waveRef = useRef<HTMLCanvasElement>(null);
   const isVideo = isVideoExt(asset.ext);
   useEffect(() => {
     if (!visible) return;
@@ -411,10 +403,6 @@ function ExternalThumb({ asset }: { asset: ExternalAsset }) {
           created = URL.createObjectURL(file);
           setUrl(created);
         })
-        .catch(() => {});
-    } else if (asset.kind === 'audio') {
-      void loadAudioPeaks(asset, 24)
-        .then((p) => alive && setPeaks(p))
         .catch(() => {});
     } else if (asset.kind === '3d') {
       void modelPreview(asset, 160, 120)
@@ -430,20 +418,10 @@ function ExternalThumb({ asset }: { asset: ExternalAsset }) {
       if (created) URL.revokeObjectURL(created);
     };
   }, [visible, asset.id, asset.kind, asset.ext, asset.size, isVideo]);
-  useEffect(() => {
-    const canvas = waveRef.current;
-    if (canvas && peaks) {
-      canvas.width = 92;
-      canvas.height = 56;
-      drawPeaks(canvas, peaks);
-    }
-  }, [peaks]);
   return (
-    <span ref={ref} className={url || peaks ? s.extThumbBox : s.extIcon}>
+    <span ref={ref} className={url ? s.extThumbBox : s.extIcon}>
       {url ? (
         <img className={s.extThumbFill} src={url} alt="" />
-      ) : peaks ? (
-        <canvas ref={waveRef} className={s.extWave} aria-hidden="true" />
       ) : (
         <Icon name={externalIcon(asset)} size={15} />
       )}
@@ -451,6 +429,11 @@ function ExternalThumb({ asset }: { asset: ExternalAsset }) {
   );
 }
 function ExternalRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: number }) {
+  // Folder audio files (Alpha0 defaults included) use the shared sound row.
+  if (asset.kind === 'audio') return <AudioFileRow asset={asset} depth={depth} />;
+  return <ExternalFileRow asset={asset} depth={depth} />;
+}
+function ExternalFileRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: number }) {
   const insertable = insertableAsset(asset);
   const [busy, setBusy] = useState(false);
   const go = () => {
@@ -475,7 +458,6 @@ function ExternalRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: numbe
             ? ' · Double-click to import & insert · Eye to preview'
             : ' · Preview only — this file type cannot be inserted')
       )}
-      aria-label={asset.name}
       onDoubleClick={go}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
@@ -879,8 +861,8 @@ function AssetTabs({ tab }: { tab: AssetTabId }) {
       project: mediaCount,
       drawing: external.filter((a) => a.kind === 'drawing').length,
       '3d': external.filter((a) => a.kind === '3d').length,
-      audio: external.filter((a) => a.kind === 'audio').length,
-      sounds: soundCount,
+      // The Audio tab combines the sound library with folder audio files.
+      audio: external.filter((a) => a.kind === 'audio').length + soundCount,
       items: itemCount,
       leftover: external.filter((a) => a.kind === 'other').length,
       files: rawFileCount,
@@ -948,7 +930,13 @@ export function Library({ embedded = false }: { embedded?: boolean }) {
   const fx = lib === 'fx',
     grid = layout === 'grid',
     search = assetQ.trim().toLowerCase();
-  const tab: AssetTabId = assetTabs.some((t) => t.id === assetTab) ? assetTab : 'project';
+  // 'sounds' was merged into 'audio'; keep stale saved state working.
+  const tab: AssetTabId =
+    (assetTab as string) === 'sounds'
+      ? 'audio'
+      : assetTabs.some((t) => t.id === assetTab)
+        ? assetTab
+        : 'project';
   const placeholder = 'Search ' + (objects ? 'objects' : fx ? 'effects' : 'assets');
   useLayoutEffect(syncVertical, [lib, assetQ, layout, favOnly, tab]);
   useEffect(() => {
@@ -1033,8 +1021,13 @@ export function Library({ embedded = false }: { embedded?: boolean }) {
             <ProjectAssets search={search} grid={grid} />
           ) : tab === 'items' ? (
             <ProjectItems search={search} />
-          ) : tab === 'sounds' ? (
-            <SoundsBrowser query={assetQ} />
+          ) : tab === 'audio' ? (
+            <>
+              <SoundsBrowser query={assetQ} />
+              <div className={s.panelContainer}>
+                <ExternalAssets kind="audio" search={search} />
+              </div>
+            </>
           ) : tab === 'files' ? (
             <ProjectFiles search={search} />
           ) : (

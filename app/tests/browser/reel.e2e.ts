@@ -363,9 +363,8 @@ test('Media: sound search, preview, custom offline SFX recipe, scene placement a
   page: p,
 }) => {
   await room(p);
-  await p.locator('[data-asset-tab="sounds"]').click();
-  await ui(p, 'Studio sounds').click();
-  await expect(p.locator('#reel [draggable=true]')).toHaveCount(18);
+  await p.locator('[data-asset-tab="audio"]').click();
+  await expect(p.locator('[data-sound-group="Studio"] [draggable=true]')).toHaveCount(18);
   await ui(p, 'Search assets').fill('sweep');
   await ui(p, 'Preview Power down').click();
   await ui(p, 'Edit sound Power down').click();
@@ -389,7 +388,7 @@ test('Media: sound search, preview, custom offline SFX recipe, scene placement a
   await reopen(p, content);
   expect((await sceneFile(p, 'wav')).equals(generated)).toBe(true);
   await room(p);
-  await p.locator('[data-asset-tab="sounds"]').click();
+  await p.locator('[data-asset-tab="audio"]').click();
   await ui(p, 'Search assets').fill('panel close');
   await ui(p, 'Edit sound Exit sweep').click();
   await expect(ui(p, 'Pitch')).toHaveValue('-5');
