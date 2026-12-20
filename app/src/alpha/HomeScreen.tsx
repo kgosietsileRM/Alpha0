@@ -405,7 +405,6 @@ export function HomeScreen() {
     }
   });
   const heroInputRef = useRef<HTMLInputElement>(null);
-  const wizardPanelRef = useRef<HTMLElement>(null);
   const [view, setView] = useState<HomeView>(initialView);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortOrder>('updated');
@@ -449,15 +448,6 @@ export function HomeScreen() {
   function goArtist() {
     useAlpha.getState().go('Artist');
     window.dispatchEvent(new Event('resize'));
-  }
-
-  function focusWizard() {
-    wizardPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    const field = document.getElementById('np-home-name');
-    if (field instanceof HTMLInputElement) {
-      field.focus();
-      field.select();
-    }
   }
 
   async function pickHeroBg(file: File | undefined) {
@@ -573,13 +563,13 @@ export function HomeScreen() {
   return (
     <div className={s.home}>
       <aside className={s.rail} aria-label="Start a project">
-        <section className={s.wizardPanel} aria-label="New project" ref={wizardPanelRef}>
+        <section className={s.wizardPanel} aria-label="New project">
           <Wizard embedded />
         </section>
         <button
           type="button"
           className={s.actionCard}
-          aria-label="Open project"
+          aria-label="Open project from file"
           onClick={() => void openAnyProject()}
         >
           <span className={s.actionIcon} aria-hidden="true">
@@ -633,9 +623,9 @@ export function HomeScreen() {
               </span>
             </div>
             <div className={s.heroActions}>
-              <button type="button" className={s.createBtn} onClick={focusWizard}>
-                <Icon name="FilePlus" size={16} />
-                Create new
+              <button type="button" className={s.createBtn} onClick={() => void openAnyProject()}>
+                <Icon name="FolderOpen" size={16} />
+                Open project
               </button>
               <span className={s.heroBgBtns}>
                 <button

@@ -5,7 +5,7 @@ test('Alpha0: home, Writer, project and template round trip', async ({ page }) =
   await page.goto(process.env.KINETIC_URL || process.env.KINETIC_PORTABLE || '/');
   await expect(page.getByRole('heading', { name: 'Alpha0' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'New project', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Create new', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open project', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open project', exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Shape the story/ }).click();
   await page.locator('#alpha-script').fill('INT. STUDIO — DAY\nA story begins.');

@@ -4,7 +4,6 @@ import { readFile } from 'node:fs/promises';
 const startUrl = process.env.KINETIC_URL || process.env.KINETIC_PORTABLE || '/';
 
 async function createFromWizard(page: Page, name: string, preset: RegExp) {
-  await page.getByRole('button', { name: 'Create new', exact: true }).click();
   const dialog = page.getByRole('region', { name: 'New project' });
   await expect(dialog).toBeVisible();
   const format = dialog.locator('#np-home-format');
@@ -27,7 +26,7 @@ test('Start screen: hero, setup panel, profile and recent projects', async ({ pa
   await page.goto(startUrl);
   await expect(page.locator('h1')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'New project', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Create new', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open project', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'New project' })).toBeVisible();
   await expect(page.getByText(/Alpha0 v\d+\.\d+\.\d+/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open project', exact: true })).toBeVisible();
@@ -51,7 +50,6 @@ test('Start screen: hero, setup panel, profile and recent projects', async ({ pa
 
 test('New project wizard validates details and creates the configured project', async ({ page }) => {
   await page.goto(startUrl);
-  await page.getByRole('button', { name: 'Create new', exact: true }).click();
   const dialog = page.getByRole('region', { name: 'New project' });
   await expect(dialog).toBeVisible();
 
