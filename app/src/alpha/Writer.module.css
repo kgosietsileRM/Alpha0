@@ -1,14 +1,16 @@
+/* Writer follows Artist's dock density: flat var(--dock) panels, slim
+   panel heads with a 1px stroke divider, small fields, and internal
+   scrolling instead of a scrolling page. */
 .writer {
   position: relative;
   display: grid;
   grid-template-areas: 'main rail';
   grid-template-columns: minmax(0, 1fr) 300px;
-  column-gap: clamp(18px, 2.4vw, 30px);
+  column-gap: 12px;
   align-items: start;
   min-height: 100%;
-  padding: 20px clamp(16px, 2.4vw, 32px) 34px;
-  background: linear-gradient(180deg, #14151a 0%, var(--deep) 46%);
-  background-color: var(--deep);
+  padding: 10px clamp(10px, 1.2vw, 16px) 12px;
+  background: var(--deep);
   color: var(--text);
   font-family: var(--ui);
   font-size: var(--font);
@@ -27,61 +29,42 @@
 }
 .mainCol {
   grid-area: main;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
 }
 .rail {
   grid-area: rail;
   position: sticky;
-  top: 20px;
+  top: 10px;
   align-self: start;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
-  max-height: calc(100dvh - var(--top, 56px) - 54px);
+  max-height: calc(100dvh - var(--top, 56px) - 22px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding-right: 2px;
 }
 .head {
-  margin-bottom: 18px;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
-}
-.headText {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.eyebrow {
-  color: var(--dim2);
-  font-size: var(--xs);
-  font-weight: 650;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-.headText h1 {
-  margin: 0;
-  color: var(--white);
-  font-size: calc(var(--font) + 6px);
-  font-weight: 680;
-  letter-spacing: -0.03em;
-  line-height: 1.15;
-}
-.projectName {
-  color: var(--dim);
-  font-size: calc(var(--font) + 1px);
-  font-weight: 550;
-  letter-spacing: 0;
+  gap: 8px;
+  min-height: 30px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--stroke);
 }
 .headActions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: none;
+  margin-left: auto;
 }
 .saveState {
   color: var(--dim2);
@@ -89,33 +72,41 @@
   white-space: nowrap;
 }
 .paper {
-  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px 10px 10px;
   border: 1px solid var(--stroke);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--dock);
 }
-.paper label {
-  color: var(--white);
-  font-size: calc(var(--font) + 1px);
-  font-weight: 640;
-  letter-spacing: -0.015em;
+.paperHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 26px;
+  margin-bottom: 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--stroke);
 }
-.paper p {
-  margin: 6px 0 0;
-  color: var(--dim);
+.paperHead label {
+  color: var(--white);
   font-size: var(--sm);
-  line-height: 1.45;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 .formatBar {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 12px 0 10px;
+  gap: 4px;
 }
 .formatBtn {
-  padding: 5px 11px;
+  min-height: 24px;
+  padding: 2px 9px;
   border: 1px solid var(--stroke);
-  border-radius: 999px;
+  border-radius: 5px;
   background: var(--well);
   color: var(--dim);
   font-size: var(--xs);
@@ -130,16 +121,17 @@
 }
 .paper textarea {
   display: block;
+  flex: 1;
   width: 100%;
-  min-height: 52vh;
-  padding: 14px 16px;
+  min-height: 38vh;
+  padding: 10px 12px;
   border: 1px solid var(--stroke);
-  border-radius: 9px;
+  border-radius: 6px;
   background: var(--well);
   color: var(--text);
   font-family: var(--mono);
   font-size: calc(var(--font) + 0.5px);
-  line-height: 1.65;
+  line-height: 1.55;
   resize: vertical;
 }
 .paper textarea:focus {
@@ -147,37 +139,42 @@
   outline: none;
 }
 .stats {
-  margin: 10px 2px 0;
+  margin: 6px 2px 0;
   color: var(--dim2);
   font-size: var(--xs);
+  font-variant-numeric: tabular-nums;
 }
 .shotsHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  margin-bottom: 14px;
+  gap: 10px;
+  min-height: 30px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--stroke);
 }
 .shotsHead h2 {
   margin: 0;
   color: var(--white);
-  font-size: calc(var(--font) + 2px);
-  font-weight: 655;
-  letter-spacing: -0.024em;
+  font-size: var(--font);
+  font-weight: 600;
+  letter-spacing: -0.015em;
 }
 .shots {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 10px;
+  align-content: start;
 }
 .shot {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  padding: 12px;
+  padding: 10px;
   border: 1px solid var(--stroke);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--dock);
   transition:
     border-color 0.12s ease,
@@ -194,11 +191,12 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   width: 100%;
   aspect-ratio: 16 / 9;
+  max-height: 118px;
   border: 1px solid #ffffff0f;
-  border-radius: 8px;
+  border-radius: 6px;
   background: linear-gradient(160deg, #20222a, #14161b);
   overflow: hidden;
 }
@@ -207,7 +205,7 @@
   place-items: center;
   width: 58%;
   max-height: 68%;
-  padding: 4px 8px;
+  padding: 3px 8px;
   border: 1px solid #ffffff2e;
   border-radius: 4px;
   background: #2b2e38;
@@ -226,7 +224,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   color: var(--dim2);
   font-size: var(--xs);
 }
@@ -250,9 +248,9 @@
 .iconBtn {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
   color: var(--dim);
   transition:
     color 0.12s ease,
@@ -272,7 +270,7 @@
 .shot label {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 3px;
   color: var(--dim);
   font-size: var(--xs);
   font-weight: 600;
@@ -281,9 +279,9 @@
 .shot textarea,
 .shot select {
   width: 100%;
-  padding: 8px 10px;
+  padding: 5px 8px;
   border: 1px solid var(--stroke);
-  border-radius: 7px;
+  border-radius: 5px;
   background: var(--well);
   color: var(--text);
   font-family: inherit;
@@ -291,7 +289,7 @@
 }
 .shot textarea {
   resize: vertical;
-  line-height: 1.45;
+  line-height: 1.4;
 }
 .shot input:focus,
 .shot textarea:focus,
@@ -304,21 +302,21 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 210px;
-  padding: 32px 24px;
+  min-height: 170px;
+  padding: 22px 18px;
   border: 1px dashed color-mix(in srgb, var(--stroke) 78%, transparent);
-  border-radius: 10px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--dock) 62%, transparent);
   text-align: center;
 }
 .emptyIcon {
   display: grid;
   place-items: center;
-  width: 50px;
-  height: 50px;
-  margin-bottom: 13px;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 10px;
   border: 1px solid var(--stroke);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--well);
   color: var(--dim);
 }
@@ -330,16 +328,16 @@
 }
 .empty p {
   max-width: 380px;
-  margin: 6px 0 0;
+  margin: 5px 0 0;
   color: var(--dim);
   font-size: var(--sm);
-  line-height: 1.5;
+  line-height: 1.45;
 }
 .emptyAction {
-  margin-top: 14px;
-  padding: 6px 12px;
+  margin-top: 12px;
+  padding: 5px 11px;
   border: 1px solid var(--stroke);
-  border-radius: 7px;
+  border-radius: 6px;
   background: var(--well);
   color: var(--text);
   font-size: var(--sm);
@@ -349,22 +347,22 @@
   border-color: color-mix(in srgb, var(--accent) 48%, var(--stroke));
 }
 .panel {
-  padding: 14px;
+  padding: 10px 12px;
   border: 1px solid var(--stroke);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--dock);
 }
 .panel h2 {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   color: var(--white);
-  font-size: calc(var(--font) + 1px);
-  font-weight: 640;
-  letter-spacing: -0.02em;
+  font-size: var(--sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 .facts {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
   margin: 0;
 }
 .facts div {
@@ -399,10 +397,10 @@
 .sceneBtn {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 7px;
   width: 100%;
-  padding: 7px 9px;
-  border-radius: 7px;
+  padding: 5px 7px;
+  border-radius: 5px;
   color: var(--text);
   text-align: left;
   transition: background 0.12s ease;
@@ -451,10 +449,39 @@
   margin: 0;
   color: var(--dim);
   font-size: var(--sm);
-  line-height: 1.5;
+  line-height: 1.45;
+}
+/* Desktop: fill the shell height like an Artist dock — the editor and
+   shot grid scroll internally instead of the page scrolling. */
+@media (min-width: 981px) {
+  .writer {
+    height: 100%;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .mainCol {
+    height: 100%;
+  }
+  .paper {
+    flex: 1;
+  }
+  .paper textarea {
+    min-height: 0;
+  }
+  .shots {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 2px;
+  }
+  .empty {
+    flex: 1;
+    min-height: 0;
+  }
 }
 @media (max-width: 980px) {
   .writer {
+    height: auto;
     grid-template-areas:
       'main'
       'rail';
@@ -462,6 +489,9 @@
   }
   .writer.focusMode {
     grid-template-areas: 'main';
+  }
+  .mainCol {
+    height: auto;
   }
   .rail {
     position: static;
@@ -471,10 +501,10 @@
 }
 @media (max-width: 620px) {
   .writer {
-    padding: 16px 14px 28px;
+    padding: 8px 8px 20px;
   }
   .paper {
-    padding: 14px;
+    padding: 8px;
   }
   .paper textarea {
     min-height: 44vh;

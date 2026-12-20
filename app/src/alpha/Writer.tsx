@@ -116,12 +116,6 @@ export function Writer() {
     <div className={`${s.writer} ${focusMode ? s.focusMode : ''}`}>
       <div className={s.mainCol}>
         <header className={s.head}>
-          <div className={s.headText}>
-            <span className={s.eyebrow}>Alpha0 / Writer</span>
-            <h1>
-              Writer <span className={s.projectName}>{project.name}</span>
-            </h1>
-          </div>
           <div className={s.headActions}>
             <span className={s.saveState} role="status">
               {saving ? 'Editing…' : 'Saved in project'}
@@ -153,33 +147,34 @@ export function Writer() {
         {tab === 'Script' && (
           <>
             <section className={s.paper}>
-              <label htmlFor="alpha-script">Screenplay</label>
-              <p>Draft dialogue, action and scene headings here. Your writing is saved with the project.</p>
-              <div className={s.formatBar} role="group" aria-label="Screenplay formatting">
-                <button
-                  type="button"
-                  className={s.formatBtn}
-                  onClick={() => insertAtCursor('\nINT. LOCATION — DAY\n\n')}
-                >
-                  Scene heading
-                </button>
-                <button
-                  type="button"
-                  className={s.formatBtn}
-                  onClick={() => insertAtCursor('\n\nCHARACTER\n')}
-                >
-                  Character
-                </button>
-                <button
-                  type="button"
-                  className={s.formatBtn}
-                  onClick={() => insertAtCursor('\n>\n> CUT TO:\n')}
-                >
-                  Transition
-                </button>
-                <button type="button" className={s.formatBtn} onClick={() => insertAtCursor('\n\n')}>
-                  New paragraph
-                </button>
+              <div className={s.paperHead}>
+                <label htmlFor="alpha-script">Screenplay</label>
+                <div className={s.formatBar} role="group" aria-label="Screenplay formatting">
+                  <button
+                    type="button"
+                    className={s.formatBtn}
+                    onClick={() => insertAtCursor('\nINT. LOCATION — DAY\n\n')}
+                  >
+                    Scene heading
+                  </button>
+                  <button
+                    type="button"
+                    className={s.formatBtn}
+                    onClick={() => insertAtCursor('\n\nCHARACTER\n')}
+                  >
+                    Character
+                  </button>
+                  <button
+                    type="button"
+                    className={s.formatBtn}
+                    onClick={() => insertAtCursor('\n>\n> CUT TO:\n')}
+                  >
+                    Transition
+                  </button>
+                  <button type="button" className={s.formatBtn} onClick={() => insertAtCursor('\n\n')}>
+                    New paragraph
+                  </button>
+                </div>
               </div>
               <textarea
                 ref={scriptRef}
@@ -201,8 +196,9 @@ export function Writer() {
         {tab === 'Planning' && (
           <>
             <section className={s.paper}>
-              <label htmlFor="alpha-notes">Production notes</label>
-              <p>Keep research, characters, tasks and ideas together.</p>
+              <div className={s.paperHead}>
+                <label htmlFor="alpha-notes">Production notes</label>
+              </div>
               <textarea
                 id="alpha-notes"
                 placeholder="Start planning…"
