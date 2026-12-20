@@ -428,4 +428,6 @@ export {
   Quote,
   IndentIncrease,
   IndentDecrease,
+  Heading3,
+  Table,
 } from 'lucide-react';

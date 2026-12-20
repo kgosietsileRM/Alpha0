@@ -6,6 +6,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
   type UIEvent as ReactUIEvent,
+  type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { enterScene } from '@/commands/forms';
 import { Icon } from '@/components/controls';
@@ -229,6 +230,35 @@ function lintSource(text: string, source: 'script' | 'notes', cap: number): Lint
   return issues;
 }
 
+function caretCoords(el: HTMLTextAreaElement, offset: number) {
+  const mirror = document.createElement('div');
+  const cs = getComputedStyle(el);
+  mirror.style.position = 'absolute';
+  mirror.style.top = '0';
+  mirror.style.left = '0';
+  mirror.style.visibility = 'hidden';
+  mirror.style.whiteSpace = 'pre-wrap';
+  mirror.style.wordWrap = 'break-word';
+  mirror.style.overflowWrap = 'break-word';
+  mirror.style.fontFamily = cs.fontFamily;
+  mirror.style.fontSize = cs.fontSize;
+  mirror.style.fontWeight = cs.fontWeight;
+  mirror.style.lineHeight = cs.lineHeight;
+  mirror.style.letterSpacing = cs.letterSpacing;
+  mirror.style.padding = cs.padding;
+  mirror.style.width = `${el.clientWidth}px`;
+  mirror.textContent = el.value.slice(0, offset);
+  const marker = document.createElement('span');
+  marker.textContent = '\u200b';
+  mirror.appendChild(marker);
+  document.body.appendChild(mirror);
+  const rect = el.getBoundingClientRect();
+  const x = rect.left + (parseFloat(cs.borderLeftWidth) || 0) + marker.offsetLeft - el.scrollLeft;
+  const y = rect.top + (parseFloat(cs.borderTopWidth) || 0) + marker.offsetTop - el.scrollTop;
+  mirror.remove();
+  return { x, y };
+}
+
 export function Writer() {
   const project = useEditor((state) => state.project);
   const story = project.story ?? emptyStory();
@@ -246,6 +276,21 @@ export function Writer() {
   const findRef = useRef<HTMLInputElement>(null);
   const notesRef = useRef<HTMLTextAreaElement>(null);
   const [selectionRange, setSelectionRange] = useState<[number, number]>([0, 0]);
+  const [slash, setSlash] = useState<{
+    source: 'script' | 'notes';
+    start: number;
+    filter: string;
+    index: number;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [selBar, setSelBar] = useState<{
+    source: 'script' | 'notes';
+    offset: number;
+    x: number;
+    y: number;
+    below: boolean;
+  } | null>(null);
   const [replaceQuery, setReplaceQuery] = useState('');
   const [matchCase, setMatchCase] = useState(false);
   const [linted, setLinted] = useState({ script: '', notes: '' });
@@ -315,6 +360,8 @@ export function Writer() {
   useEffect(() => {
     setSelectionRange([0, 0]);
     setScrollPct(0);
+    setSlash(null);
+    setSelBar(null);
   }, [tab]);
 
   const writeEdit = (change: (story: StoryDocument) => void) => {
@@ -621,6 +668,28 @@ export function Writer() {
     return (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
       const command = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
+      if (slash && !command && !e.altKey && (slash.source === 'script') === screenplay) {
+        const items = filteredSlash(slash.source, slash.filter);
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setSlash(null);
+          return;
+        }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (items.length) {
+            const dir = e.key === 'ArrowDown' ? 1 : -1;
+            setSlash({ ...slash, index: (slash.index + dir + items.length) % items.length });
+          }
+          return;
+        }
+        if ((e.key === 'Enter' || e.key === 'Tab') && items.length) {
+          e.preventDefault();
+          applySlashItem(items[Math.min(slash.index, items.length - 1)]);
+          return;
+        }
+        if (e.key === 'Enter' && !items.length) setSlash(null);
+      }
       if (!command && !e.altKey && !e.shiftKey && (e.key === '.' || e.key === '-')) {
         const el = e.currentTarget;
         const start = el.selectionStart ?? 0;
@@ -766,10 +835,350 @@ export function Writer() {
     const el = e.currentTarget;
     const max = el.scrollHeight - el.clientHeight;
     setScrollPct(max > 0 ? Math.round((el.scrollTop / max) * 100) : 100);
+    const source = el.id === 'alpha-script' ? 'script' : 'notes';
+    if (slash && slash.source === source) {
+      const at = caretCoords(el, slash.start);
+      setSlash({
+        ...slash,
+        x: Math.max(8, Math.min(at.x, window.innerWidth - 250)),
+        y: at.y + lineHeightOf(el) * 1.35,
+      });
+    }
+    if (selBar && selBar.source === source) {
+      const at = caretCoords(el, selBar.offset);
+      const rect = el.getBoundingClientRect();
+      const below = at.y < rect.top + 90;
+      setSelBar({
+        ...selBar,
+        x: Math.max(8, Math.min(at.x, window.innerWidth - 280)),
+        y: below ? at.y + lineHeightOf(el) + 12 : at.y - 10,
+        below,
+      });
+    }
   }
 
   const zoomIn = () => setZoom((z) => Math.min(1.5, Math.round((z + 0.1) * 10) / 10));
   const zoomOut = () => setZoom((z) => Math.max(0.6, Math.round((z - 0.1) * 10) / 10));
+
+  function placeSlash(source: 'script' | 'notes', start: number, filter: string, index: number) {
+    const el = source === 'script' ? scriptRef.current : notesRef.current;
+    if (!el) return;
+    const at = caretCoords(el, start);
+    setSlash({
+      source,
+      start,
+      filter,
+      index,
+      x: Math.max(8, Math.min(at.x, window.innerWidth - 250)),
+      y: at.y + lineHeightOf(el) * 1.35,
+    });
+  }
+
+  function placeSelBar(source: 'script' | 'notes', offset: number) {
+    const el = source === 'script' ? scriptRef.current : notesRef.current;
+    if (!el) return;
+    const at = caretCoords(el, offset);
+    const rect = el.getBoundingClientRect();
+    const below = at.y < rect.top + 90;
+    setSelBar({
+      source,
+      offset,
+      x: Math.max(8, Math.min(at.x, window.innerWidth - 280)),
+      y: below ? at.y + lineHeightOf(el) + 12 : at.y - 10,
+      below,
+    });
+  }
+
+  function updateSelBar(source: 'script' | 'notes', el: HTMLTextAreaElement) {
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? start;
+    if (start === end) {
+      setSelBar(null);
+      return;
+    }
+    placeSelBar(source, start);
+  }
+
+  function afterEdit(source: 'script' | 'notes') {
+    setSelBar(null);
+    const el = source === 'script' ? scriptRef.current : notesRef.current;
+    if (!el) return;
+    const caret = el.selectionStart ?? 0;
+    const m = el.value.slice(0, caret).match(/(?:^|\s)\/([\w-]*)$/);
+    if (!m) {
+      if (slash?.source === source) setSlash(null);
+      return;
+    }
+    placeSlash(source, caret - m[1].length - 1, m[1], 0);
+  }
+
+  function currentRange(target: EditorTarget): [number, number] {
+    const el = target.ref.current;
+    const start = el?.selectionStart ?? 0;
+    return [start, el?.selectionEnd ?? start];
+  }
+
+  function replaceRange(
+    target: EditorTarget,
+    start: number,
+    end: number,
+    text: string,
+    selStart?: number,
+    selEnd?: number
+  ) {
+    const value = target.get();
+    target.set(value.slice(0, start) + text + value.slice(end));
+    const s = selStart ?? start + text.length;
+    restoreSelection(target, s, selEnd ?? s);
+  }
+
+  function insertLinkAt(target: EditorTarget, start: number, end: number) {
+    const value = target.get();
+    const selected = value.slice(start, end);
+    const label = selected.trim() ? selected : 'link text';
+    const url = 'https://example.com';
+    replaceRange(
+      target,
+      start,
+      end,
+      `[${label}](${url})`,
+      start + label.length + 3,
+      start + label.length + 3 + url.length
+    );
+  }
+
+  function insertTableAt(target: EditorTarget, start: number, end: number) {
+    const table = '\n| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n|  |  |  |\n';
+    replaceRange(target, start, end, table, start + 3, start + 11);
+  }
+
+  function insertContentsAt(target: EditorTarget, source: 'script' | 'notes', start: number, end: number) {
+    const text = source === 'script' ? story.script : story.notes;
+    const entries: string[] = [];
+    text.split('\n').forEach((line, i) => {
+      if (source === 'script') {
+        if (SCENE_HEADING.test(line.trim())) entries.push(`- ${line.trim()} (line ${i + 1})`);
+      } else {
+        const m = line.match(/^#{1,6}\s+(.*)$/);
+        if (m) {
+          const slug = m[1]
+            .toLowerCase()
+            .replace(/[^\w\s-]/g, '')
+            .trim()
+            .replace(/\s+/g, '-');
+          entries.push(`- [${m[1].trim()}](#${slug}) (line ${i + 1})`);
+        }
+      }
+    });
+    if (!entries.length) {
+      say(
+        source === 'script'
+          ? 'No scene headings to list yet'
+          : 'No headings to list yet — add a # heading first',
+        'Info'
+      );
+      return;
+    }
+    const block = `${source === 'script' ? 'Contents' : '## Contents'}\n\n${entries.join('\n')}`;
+    replaceRange(target, start, end, block);
+  }
+
+  type SlashItem = {
+    label: string;
+    hint: string;
+    icon: string;
+    run: (target: EditorTarget, start: number, end: number) => void;
+  };
+
+  function prefixRun(prefix: string): SlashItem['run'] {
+    return (target, start, end) => replaceRange(target, start, end, prefix);
+  }
+
+  function slashItems(source: 'script' | 'notes'): SlashItem[] {
+    if (source === 'script') {
+      return [
+        { label: 'Scene heading', hint: 'INT. / EXT.', icon: 'Clapperboard', run: prefixRun('INT. ') },
+        { label: 'Transition', hint: 'CUT TO:', icon: 'CornerDownRight', run: prefixRun('CUT TO:') },
+        {
+          label: 'Center line',
+          hint: 'Salient text',
+          icon: 'AlignHorizontalJustifyCenter',
+          run: (target, start, end) => {
+            const value = target.get();
+            const without = value.slice(0, start) + value.slice(end);
+            const lineStart = without.lastIndexOf('\n', start - 1) + 1;
+            const nl = without.indexOf('\n', start);
+            const lineEnd = nl < 0 ? without.length : nl;
+            const wrapped = toggleCenterLines([without.slice(lineStart, lineEnd)])[0];
+            replaceRange(target, lineStart, lineEnd, wrapped, lineStart + wrapped.length);
+          },
+        },
+        {
+          label: 'Insert link',
+          hint: '[label](url)',
+          icon: 'Link2',
+          run: (target, s, e) => insertLinkAt(target, s, e),
+        },
+        {
+          label: 'Contents',
+          hint: 'Scene list',
+          icon: 'ListTree',
+          run: (target, s, e) => insertContentsAt(target, 'script', s, e),
+        },
+      ];
+    }
+    return [
+      { label: 'Heading 1', hint: '#', icon: 'Heading1', run: prefixRun('# ') },
+      { label: 'Heading 2', hint: '##', icon: 'Heading2', run: prefixRun('## ') },
+      { label: 'Heading 3', hint: '###', icon: 'Heading3', run: prefixRun('### ') },
+      { label: 'Text', hint: 'Plain line', icon: 'Type', run: prefixRun('') },
+      { label: 'Bullet list', hint: '- item', icon: 'List', run: prefixRun('- ') },
+      { label: 'Numbered list', hint: '1. item', icon: 'ListOrdered', run: prefixRun('1. ') },
+      { label: 'Task list', hint: '- [ ] item', icon: 'ListTodo', run: prefixRun('- [ ] ') },
+      { label: 'Quote', hint: '> quote', icon: 'Quote', run: prefixRun('> ') },
+      {
+        label: 'Code block',
+        hint: '```',
+        icon: 'Code',
+        run: (target, s, e) => replaceRange(target, s, e, '```\n\n```', s + 4, s + 4),
+      },
+      { label: 'Divider', hint: '---', icon: 'Minus', run: prefixRun('---\n') },
+      {
+        label: 'Insert link',
+        hint: '[label](url)',
+        icon: 'Link2',
+        run: (target, s, e) => insertLinkAt(target, s, e),
+      },
+      {
+        label: 'Insert table',
+        hint: 'Markdown',
+        icon: 'Table',
+        run: (target, s, e) => insertTableAt(target, s, e),
+      },
+      {
+        label: 'Contents',
+        hint: 'From headings',
+        icon: 'ListTree',
+        run: (target, s, e) => insertContentsAt(target, 'notes', s, e),
+      },
+    ];
+  }
+
+  function filteredSlash(source: 'script' | 'notes', filter: string) {
+    const f = filter.toLowerCase();
+    return slashItems(source).filter((item) => item.label.toLowerCase().includes(f));
+  }
+
+  function applySlashItem(item: SlashItem) {
+    if (!slash) return;
+    const target = slash.source === 'script' ? scriptTarget() : notesTarget();
+    const el = target.ref.current;
+    const end = el?.selectionStart ?? slash.start;
+    const { start } = slash;
+    setSlash(null);
+    item.run(target, start, end);
+  }
+
+  function renderSlashMenu(source: 'script' | 'notes') {
+    if (!slash || slash.source !== source) return null;
+    const active = slash;
+    const items = filteredSlash(source, active.filter);
+    const current = Math.min(active.index, Math.max(0, items.length - 1));
+    return (
+      <div
+        className={s.slashMenu}
+        style={{ left: active.x, top: active.y }}
+        role="listbox"
+        aria-label="Insert"
+      >
+        {items.length ? (
+          items.map((item, i) => (
+            <button
+              key={item.label}
+              type="button"
+              role="option"
+              aria-selected={i === current}
+              className={s.slashItem}
+              data-active={i === current}
+              ref={(el) => {
+                if (el && i === current) {
+                  const parent = el.parentElement;
+                  if (parent)
+                    parent.scrollTop = Math.max(
+                      0,
+                      el.offsetTop - parent.clientHeight / 2 + el.clientHeight / 2
+                    );
+                }
+              }}
+              onMouseEnter={() => setSlash({ ...active, index: i })}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                applySlashItem(item);
+              }}
+            >
+              <Icon name={item.icon} size={15} />
+              <span className={s.slashLabel}>{item.label}</span>
+              <span className={s.slashHint}>{item.hint}</span>
+            </button>
+          ))
+        ) : (
+          <p className={s.slashEmpty}>No matches</p>
+        )}
+      </div>
+    );
+  }
+
+  function renderSelBar(source: 'script' | 'notes') {
+    if (!selBar || selBar.source !== source) return null;
+    const target = source === 'script' ? scriptTarget() : notesTarget();
+    const press = (action: () => void) => (e: ReactMouseEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      action();
+    };
+    const tools: { label: string; icon: string; action: () => void }[] = [
+      { label: 'Bold', icon: 'Bold', action: () => wrapSelection(target, '**') },
+      { label: 'Italic', icon: 'Italic', action: () => wrapSelection(target, '*') },
+      { label: 'Underline', icon: 'Underline', action: () => wrapSelection(target, '_') },
+    ];
+    if (source === 'notes') {
+      tools.push({
+        label: 'Strikethrough',
+        icon: 'Strikethrough',
+        action: () => wrapSelection(target, '~~'),
+      });
+      tools.push({ label: 'Highlight', icon: 'Highlighter', action: () => wrapSelection(target, '==') });
+    }
+    tools.push({ label: 'Inline code', icon: 'Code', action: () => wrapSelection(target, '`') });
+    tools.push({
+      label: 'Clear formatting',
+      icon: 'Eraser',
+      action: () => applyLines(target, clearFormattingLines),
+    });
+    return (
+      <div
+        className={s.selBar}
+        style={{
+          left: selBar.x,
+          top: selBar.y,
+          transform: selBar.below ? 'none' : 'translateY(-100%)',
+        }}
+        aria-label="Selection tools"
+      >
+        {tools.map((tool) => (
+          <button
+            key={tool.label}
+            type="button"
+            className={s.selBarBtn}
+            aria-label={tool.label}
+            title={tool.label}
+            onMouseDown={press(tool.action)}
+          >
+            <Icon name={tool.icon} size={15} />
+          </button>
+        ))}
+      </div>
+    );
+  }
 
   function insertAtCursor(snippet: string) {
     const el = scriptRef.current;
@@ -888,6 +1297,30 @@ export function Writer() {
             >
               <Icon name="AlignHorizontalJustifyCenter" size={17} />
             </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Insert link"
+              title="Insert link"
+              onClick={() => {
+                const [a, b] = currentRange(scriptTarget());
+                insertLinkAt(scriptTarget(), a, b);
+              }}
+            >
+              <Icon name="Link2" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Insert contents"
+              title="Insert contents"
+              onClick={() => {
+                const [a, b] = currentRange(scriptTarget());
+                insertContentsAt(scriptTarget(), 'script', a, b);
+              }}
+            >
+              <Icon name="ListTree" size={17} />
+            </button>
             <span className={s.railSep} aria-hidden="true" />
           </>
         )}
@@ -960,6 +1393,42 @@ export function Writer() {
               onClick={() => wrapSelection(notesTarget(), '==')}
             >
               <Icon name="Highlighter" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Insert link"
+              title="Insert link"
+              onClick={() => {
+                const [a, b] = currentRange(notesTarget());
+                insertLinkAt(notesTarget(), a, b);
+              }}
+            >
+              <Icon name="Link2" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Insert table"
+              title="Insert table"
+              onClick={() => {
+                const [a, b] = currentRange(notesTarget());
+                insertTableAt(notesTarget(), a, b);
+              }}
+            >
+              <Icon name="Table" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Insert contents"
+              title="Insert contents"
+              onClick={() => {
+                const [a, b] = currentRange(notesTarget());
+                insertContentsAt(notesTarget(), 'notes', a, b);
+              }}
+            >
+              <Icon name="ListTree" size={17} />
             </button>
             <span className={s.railSep} aria-hidden="true" />
             <button
@@ -1244,19 +1713,29 @@ export function Writer() {
               id="alpha-script"
               placeholder={'INT. LOCATION — DAY\n\nStart writing your story…'}
               value={story.script}
-              onChange={(e) => writeText('script', e.target.value)}
+              onChange={(e) => {
+                writeText('script', e.target.value);
+                afterEdit('script');
+              }}
               onSelect={(e) => {
                 const el = e.currentTarget;
                 setCursorLine(el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1);
                 setSelectionRange([el.selectionStart ?? 0, el.selectionEnd ?? 0]);
+                updateSelBar('script', el);
               }}
               onKeyDown={editorKeyDown(scriptTarget(), true)}
               onKeyUp={typewriterKeyUp}
               onScroll={editorScroll}
               style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
               spellCheck
-              onBlur={finish}
+              onBlur={() => {
+                finish();
+                setSelBar(null);
+                setSlash(null);
+              }}
             />
+            {renderSlashMenu('script')}
+            {renderSelBar('script')}
             <div className={s.readTrack} aria-hidden="true">
               <div className={s.readFill} style={{ width: `${scrollPct}%` }} />
             </div>
@@ -1328,17 +1807,27 @@ export function Writer() {
               id="alpha-notes"
               placeholder="Start planning…"
               value={story.notes}
-              onChange={(e) => writeText('notes', e.target.value)}
-              onSelect={(e) =>
-                setSelectionRange([e.currentTarget.selectionStart ?? 0, e.currentTarget.selectionEnd ?? 0])
-              }
+              onChange={(e) => {
+                writeText('notes', e.target.value);
+                afterEdit('notes');
+              }}
+              onSelect={(e) => {
+                setSelectionRange([e.currentTarget.selectionStart ?? 0, e.currentTarget.selectionEnd ?? 0]);
+                updateSelBar('notes', e.currentTarget);
+              }}
               onKeyDown={editorKeyDown(notesTarget())}
               onKeyUp={typewriterKeyUp}
               onScroll={editorScroll}
               style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
               spellCheck
-              onBlur={finish}
+              onBlur={() => {
+                finish();
+                setSelBar(null);
+                setSlash(null);
+              }}
             />
+            {renderSlashMenu('notes')}
+            {renderSelBar('notes')}
             <div className={s.readTrack} aria-hidden="true">
               <div className={s.readFill} style={{ width: `${scrollPct}%` }} />
             </div>
