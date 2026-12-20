@@ -1024,7 +1024,9 @@ export function Library({ embedded = false }: { embedded?: boolean }) {
           ) : tab === 'audio' ? (
             <>
               <SoundsBrowser query={assetQ} />
-              <ExternalAssets kind="audio" search={search} />
+              <div className={s.panelContainer}>
+                <ExternalAssets kind="audio" search={search} />
+              </div>
             </>
           ) : tab === 'files' ? (
             <ProjectFiles search={search} />

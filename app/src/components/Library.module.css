@@ -251,6 +251,14 @@
     display: flex;
   }
 }
+/* Establishes the named panel container the shared sound-row responsive
+   rules (@container panel in Sounds.module.css) query, so folder audio rows
+   hide tags/duration in narrow panels the same way library rows do —
+   otherwise the waveform flexes to zero width. */
+.panel-container {
+  container-type: inline-size;
+  container-name: panel;
+}
 .library {
   position: relative;
 }

@@ -171,7 +171,8 @@
   color: #a1a7b6;
 }
 .trace {
-  min-width: 0;
+  /* Keep a visible strip: in narrow panels the fixed columns shrink first. */
+  min-width: 40px;
   flex: 1;
 }
 .trace > .peaks {
