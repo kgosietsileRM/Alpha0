@@ -19,7 +19,10 @@ const SCENE_HEADING = /^(INT|EXT|INT\/EXT|EXT\/INT)\./;
 export function Writer() {
   const project = useEditor((state) => state.project);
   const story = project.story ?? emptyStory();
-  const [tab, setTab] = useState<'Script' | 'Storyboard' | 'Planning'>('Script');
+  // The active page lives in the alpha store so the app header can render
+  // the Script / Storyboard / Planning tabs in Writer mode.
+  const tab = useAlpha((state) => state.writerTab);
+  const setTab = useAlpha((state) => state.setWriterTab);
   const [focusMode, setFocusMode] = useState(false);
   const [saving, setSaving] = useState(false);
   const edit = useRef(new ParameterEdit());
@@ -109,12 +112,6 @@ export function Writer() {
     });
   }
 
-  const tabs = [
-    { id: 'Script' as const, icon: 'PenLine', count: null },
-    { id: 'Storyboard' as const, icon: 'ListVideo', count: story.shots.length },
-    { id: 'Planning' as const, icon: 'Rows3', count: null },
-  ];
-
   return (
     <div className={`${s.writer} ${focusMode ? s.focusMode : ''}`}>
       <div className={s.mainCol}>
@@ -152,27 +149,6 @@ export function Writer() {
             </button>
           </div>
         </header>
-
-        <nav className={s.tabs} aria-label="Writer pages">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className={s.tabBtn}
-              aria-label={t.id}
-              aria-pressed={tab === t.id}
-              onClick={() => setTab(t.id)}
-            >
-              <Icon name={t.icon} size={15} />
-              {t.id}
-              {t.count !== null && t.count > 0 && (
-                <span className={s.count} aria-hidden="true">
-                  {t.count}
-                </span>
-              )}
-            </button>
-          ))}
-        </nav>
 
         {tab === 'Script' && (
           <>

@@ -43,6 +43,7 @@
   padding-right: 2px;
 }
 .head {
+  margin-bottom: 18px;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -86,53 +87,6 @@
   color: var(--dim2);
   font-size: var(--xs);
   white-space: nowrap;
-}
-.tabs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  margin: 16px 0 18px;
-  padding: 2px;
-  border: 1px solid var(--stroke);
-  border-radius: 9px;
-  background: var(--dock);
-}
-.tabBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 30px;
-  padding: 5px 12px;
-  border-radius: 7px;
-  color: var(--dim);
-  font-size: var(--sm);
-  font-weight: 570;
-  transition:
-    color 0.12s ease,
-    background 0.12s ease;
-}
-.tabBtn:hover {
-  color: var(--white);
-}
-.tabBtn[aria-pressed='true'] {
-  background: var(--well);
-  color: var(--white);
-}
-.tabBtn[aria-pressed='true'] svg {
-  color: var(--accent-light);
-}
-.count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 18px;
-  padding: 0 5px;
-  border: 1px solid var(--stroke);
-  border-radius: 999px;
-  background: var(--field);
-  color: var(--dim);
-  font-size: 11px;
-  font-weight: 620;
 }
 .paper {
   padding: 18px;
@@ -530,7 +484,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tabBtn,
   .formatBtn,
   .shot,
   .iconBtn,
