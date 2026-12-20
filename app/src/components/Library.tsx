@@ -35,7 +35,7 @@ import { exportType } from '@/nodes/CustomNodes';
 import { modelPreview, videoPosterForAsset } from '@/engine/preview';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AssetPreview, { useAssetPreview, type PreviewTarget } from './AssetPreview';
-import { AudioFileRow, SoundsBrowser, SoundDesignFloat, countSounds } from '@/reel/Sounds';
+import { AudioFileRow, MediaSoundRow, SoundsBrowser, SoundDesignFloat } from '@/reel/Sounds';
 import s from './Library.module.css';
 import { Btn, Icon, Spacer, cmd, cx, tip } from './controls';
 
@@ -150,13 +150,31 @@ function AssetRow({
   item,
   used,
   picked,
+  card,
   itemScenes,
 }: {
   item: MediaItem;
   used: boolean;
   picked: boolean;
+  card?: boolean;
   itemScenes: Record<string, { character?: { controls: unknown[] } }>;
 }) {
+  // Audio items use the shared sound row design (Audio tab), keeping the
+  // Library Eye preview and asset menu as trailing actions.
+  if (item.type === 'audio')
+    return (
+      <MediaSoundRow
+        item={item}
+        picked={picked}
+        used={used}
+        card={card}
+        className={!used ? s.unused : undefined}
+        onInsert={() => insertAsset(item.id)}
+      >
+        <PreviewBtn target={{ type: 'media', id: item.id }} name={item.name} />
+        <Btn act="asset-more" value={item.id} icon="Ellipsis" label="Asset menu" />
+      </MediaSoundRow>
+    );
   return (
     <div
       className={cx(s.asset, picked && 'picked', !used && s.unused)}
@@ -212,7 +230,14 @@ function ProjectAssets({ search, grid }: { search: string; grid: boolean }) {
     { title: 'Not used', items: list.filter((m) => !used.has(m.id)) },
   ].filter((g) => g.items.length);
   const row = (item: MediaItem, isUsed: boolean) => (
-    <AssetRow key={item.id} item={item} used={isUsed} picked={item.id === selected} itemScenes={scenes} />
+    <AssetRow
+      key={item.id}
+      item={item}
+      used={isUsed}
+      picked={item.id === selected}
+      card={grid}
+      itemScenes={scenes}
+    />
   );
   if (grid)
     return (
@@ -273,6 +298,28 @@ function ProjectFiles({ search }: { search: string }) {
                 .toUpperCase()
                 .slice(0, 5)
             : types[item.type][0].toUpperCase();
+        if (item.type === 'audio')
+          return (
+            <MediaSoundRow
+              key={item.id}
+              item={item}
+              file
+              picked={item.id === selected}
+              used={isUsed}
+              sub={`${ext} · ${assetDescription(item)} · ${
+                item.builtin
+                  ? 'Built-in file'
+                  : item.linked
+                    ? `${formatBytes(item.linked.bytes)} · Linked file`
+                    : 'Embedded in project'
+              }`}
+              onInsert={() => insertAsset(item.id)}
+            >
+              <span className={isUsed ? s.usedPill : s.unusedPill}>{isUsed ? 'Used' : 'Unused'}</span>
+              <PreviewBtn target={{ type: 'media', id: item.id }} name={item.name} />
+              <Btn act="asset-more" value={item.id} icon="Ellipsis" label="Asset menu" />
+            </MediaSoundRow>
+          );
         return (
           <div
             key={item.id}
@@ -839,35 +886,6 @@ function AssetTabs({ tab }: { tab: AssetTabId }) {
   const folders = useAssetFolders((s) => s.folders);
   const scans = useAssetFolders((s) => s.scans);
   const rescan = useAssetFolders((s) => s.rescan);
-  const mediaCount = useEditor((s) => s.project.media.length);
-  const itemCount = useEditor((s) => {
-    const p = s.project;
-    return (
-      Object.keys(p.scenes).length +
-      (p.nodeTypes?.length ?? 0) +
-      (p.materials?.length ?? 0) +
-      (p.effectPresets?.length ?? 0) +
-      Object.keys(p.poses ?? {}).length
-    );
-  });
-  const rawFileCount = useEditor(
-    (s) => s.project.media.filter((m) => rawFileTypes.has(m.type) && !m.scene).length
-  );
-  const soundCount = useEditor((s) => countSounds(s.project.media));
-  const counts: Record<AssetTabId, number> = useMemo(() => {
-    // Every scan contributes: registered folders and the built-in defaults.
-    const external = Object.values(scans).flatMap((scan) => scan.assets);
-    return {
-      project: mediaCount,
-      drawing: external.filter((a) => a.kind === 'drawing').length,
-      '3d': external.filter((a) => a.kind === '3d').length,
-      // The Audio tab combines the sound library with folder audio files.
-      audio: external.filter((a) => a.kind === 'audio').length + soundCount,
-      items: itemCount,
-      leftover: external.filter((a) => a.kind === 'other').length,
-      files: rawFileCount,
-    };
-  }, [scans, mediaCount, itemCount, rawFileCount, soundCount]);
   const scanning = folders.some((f) => scans[f.id]?.status === 'scanning');
   return (
     <>
@@ -884,12 +902,6 @@ function AssetTabs({ tab }: { tab: AssetTabId }) {
             onClick={() => patchUI({ assetTab: t.id })}
           >
             <Icon name={t.icon} size={13} />
-            {tab === t.id && (
-              <>
-                {t.label}
-                <small>{counts[t.id]}</small>
-              </>
-            )}
           </button>
         ))}
       </div>
