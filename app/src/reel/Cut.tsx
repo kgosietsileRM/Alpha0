@@ -14,6 +14,7 @@ import { patchUI, readUI, selectCurrent, selectScene, useEditor, selectLayer, ed
 import { sources } from '@/engine/compositor';
 import { go } from '@/engine/transport';
 import { importFiles } from '@/engine/io';
+import { findExternalAsset, insertExternalAsset } from '@/studio/assetFolders';
 import { run } from '@/commands/registry';
 import { Fragment, useLayoutEffect, useState, useRef, type DragEvent } from 'react';
 import { Action, Slider } from './Common';
@@ -91,6 +92,24 @@ export function dropInto(e: DragEvent<HTMLElement>, lane: string, frame: number)
   if (m?.type === 'video') return placeVideo({ asset: m.id, frame, lane });
   if (m?.type === 'audio')
     return mutate(() => insertClip(m, { mode: 'Sound only', lane, frame }), 'Audio placed');
+  const external = findExternalAsset(data.getData('kinetic/external-asset'));
+  if (external)
+    return void insertExternalAsset(external, {
+      attach: (items) => {
+        const sounds = items.filter((item) => item.type === 'audio');
+        if (sounds.length && external.kind === 'audio') {
+          let at = frame;
+          for (const item of sounds) at = insertClip(item, { lane, mode: 'Sound only', frame: at }).out;
+          desk({ lane });
+          return;
+        }
+        const videos = items.filter((item) => item.type === 'video');
+        if (videos[0])
+          requestAnimationFrame(() =>
+            placeVideo({ asset: videos[0].id, frame, lane, next: videos.slice(1).map((v) => v.id) })
+          );
+      },
+    });
   const files = Array.from(data.files);
   if (!files.length) return say('Drop an audio or video asset here', 'Info');
   if (files.every((f) => f.type.startsWith('audio/'))) return audioDrop(files, lane, frame);

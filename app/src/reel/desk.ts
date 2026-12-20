@@ -5,12 +5,12 @@ import { setMode } from '@/timeline/viewport';
 import { mutate } from '@/state/history';
 import { scene } from '@/state/access';
 import { touch } from './mix';
+import { editLayout, useLayout } from '@/desk/prefs';
 import type { Domain, Strip } from './types';
 export const rooms = {
   Cut: 'Scissors',
   Effects: 'Sparkles',
   Mixer: 'SlidersHorizontal',
-  Sounds: 'AudioLines',
   Record: 'Mic',
   Sync: 'Activity',
 };
@@ -50,6 +50,17 @@ export function showEdit(tab: Room, options: Partial<Desk> = {}) {
   if (readUI().mode !== 'edit') setMode('edit');
   patchUI({ drawer: null });
   desk({ tab, ...options });
+}
+/** Sounds live in the Asset Browser now: open Edit with its Sounds tab
+ * frontmost in the media (asset) panel. */
+export function showSounds() {
+  patchUI({ assetTab: 'sounds' });
+  showEdit('Cut');
+  const l = useLayout.getState().rooms.Cut;
+  editLayout('Cut', {
+    hide: { ...l.hide, left: false },
+    active: { ...l.active, left: 'media' },
+  });
 }
 export function pickClip(id: string) {
   selectLayer(id);

@@ -323,3 +323,25 @@
     width: auto;
   }
 }
+
+/* Asset Browser embedding: establish the named panel container the tile
+   container-queries above expect (previously provided by the desk Pane). */
+.browser {
+  container-type: inline-size;
+  container-name: panel;
+  flex-shrink: 0;
+}
+.floatBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  container-name: panel;
+}
+.designScroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}

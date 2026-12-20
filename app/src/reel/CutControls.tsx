@@ -28,7 +28,7 @@ import {
   squeeze,
   unlink,
 } from './ops';
-import { showEdit, pickClip, desk } from './desk';
+import { showEdit, showSounds, pickClip, desk } from './desk';
 import { volumeKey } from './move';
 import s from './Desk.module.css';
 import c from './Cut.module.css';
@@ -254,7 +254,7 @@ export function ClipPanel({ l }: { l?: Layer }) {
           <Action label="Add video clip" icon="Film" onClick={() => placeVideo()}>
             Video
           </Action>
-          <Action label="Open sounds" icon="AudioLines" onClick={() => showEdit('Sounds')}>
+          <Action label="Open sounds" icon="AudioLines" onClick={() => showSounds()}>
             Sounds
           </Action>
         </Line>

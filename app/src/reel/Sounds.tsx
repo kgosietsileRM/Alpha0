@@ -1,24 +1,26 @@
-import { Pane, Q, useWork } from '@/desk/Shell';
+import { create } from 'zustand';
+import { Q } from '@/desk/Shell';
 import { favorite, useLayout } from '@/desk/prefs';
-import { Search } from '@/desk/Pool';
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Icon, cx, tip } from '@/components/controls';
-import { readUI, useEditor, selectScene, editor } from '@/state/editor';
+import FloatWindow from '@/components/FloatWindow';
+import { patchUI, readUI, useEditor, selectScene, editor } from '@/state/editor';
 import { mutate } from '@/state/history';
 import { media } from '@/state/access';
 import { sources } from '@/engine/compositor';
 import type { Sound } from '@/engine/types';
+import type { MediaItem } from '@/model/types';
 import { go } from '@/engine/transport';
 import { importFiles } from '@/engine/io';
 import { run } from '@/commands/registry';
 import { Action, Blank, Heading, Hint, Line, List, Name, Param } from './Common';
 import { showEdit, useDesk, desk } from './desk';
-
 import { insertClip } from './ops';
 import { tracks, laneId } from './timing';
 import { sounds, design, storeDesign, audition, stopAudition, type Tone } from './synth';
 import s from './Desk.module.css';
 import b from './Sounds.module.css';
+
 interface Entry {
   id: string;
   name: string;
@@ -83,22 +85,10 @@ export function Peaks({ signal, duration }: { signal?: Partial<Sound>; duration:
     </div>
   );
 }
-export function Sounds() {
-  const sc = useEditor(selectScene),
-    assets = useEditor((st) => st.project.media),
-    { library, search, lane } = useDesk();
-  const { frame, show } = useWork();
-  const pins = useLayout((s) => s.clips);
-  const [order, sort] = useState('Library'),
-    [automatic, auto] = useState(false),
-    [loop, repeat] = useState(false),
-    [tiles, grid] = useState(false);
-  const [tab, filter] = useState('All'),
-    [active, playing] = useState(''),
-    [draft, modify] = useState<{ id: string; tone: Tone; name: string; tags: string }>();
-  const input = useRef<HTMLInputElement>(null),
-    player = useRef<ReturnType<typeof audition>>(undefined);
-  const user = assets
+
+/** Project sounds: imported audio (and video with a sound track) in the bin. */
+function entriesFor(assets: MediaItem[]): Entry[] {
+  return assets
     .filter((m) => m.type === 'audio' || (m.type === 'video' && sources[m.id]?.channels))
     .map((m): Entry => ({
       id: m.id,
@@ -109,43 +99,179 @@ export function Sounds() {
       duration: m.duration ?? 0,
       recipe: m.tone,
     }));
-  const all = [...builtIn, ...user];
+}
+export function countSounds(assets: MediaItem[]): number {
+  return builtIn.length + entriesFor(assets).length;
+}
+
+interface Draft {
+  id: string;
+  tone: Tone;
+  name: string;
+  tags: string;
+}
+interface SoundState {
+  /** Unsaved design edits for the selected sound. */
+  draft?: Draft;
+  /** Entry id currently auditioning, '' when silent. */
+  active: string;
+  loop: boolean;
+  /** Play a sound as soon as it is selected. */
+  automatic: boolean;
+  /** Filter bin of the sound browser. */
+  bin: string;
+  designOpen: boolean;
+}
+export const useSounds = create<SoundState>(() => ({
+  draft: undefined,
+  active: '',
+  loop: false,
+  automatic: false,
+  bin: 'All',
+  designOpen: false,
+}));
+
+function signalFor(entry: Entry, draft?: Draft): Partial<Sound> {
+  const current = draft?.id === entry.id ? draft : undefined;
+  const recipe = current?.tone ?? entry.recipe;
+  if (recipe && (entry.type === 'Studio' || current)) return design(recipe);
+  return sources[entry.id];
+}
+
+let player: ReturnType<typeof audition> | undefined;
+let playingEntry: Entry | undefined;
+export function stopSoundPreview() {
+  player = undefined;
+  playingEntry = undefined;
+  stopAudition();
+  if (useSounds.getState().active) useSounds.setState({ active: '' });
+}
+export function previewSound(entry: Entry, offset?: number) {
+  const state = useSounds.getState();
+  if (offset === undefined && state.active === entry.id) return stopSoundPreview();
+  stopSoundPreview();
+  desk({ library: entry.id });
+  useSounds.setState({ active: entry.id });
+  playingEntry = entry;
+  player = audition(
+    signalFor(entry, useSounds.getState().draft),
+    () => {
+      if (useSounds.getState().active === entry.id) {
+        player = undefined;
+        playingEntry = undefined;
+        useSounds.setState({ active: '' });
+      }
+    },
+    offset ?? 0,
+    16,
+    useSounds.getState().loop
+  );
+}
+export function setSoundLoop(loop: boolean) {
+  useSounds.setState({ loop });
+  if (player && playingEntry) player.update(signalFor(playingEntry, useSounds.getState().draft), loop);
+}
+export function openSoundDesign(entry: Entry) {
+  stopSoundPreview();
+  desk({ library: entry.id });
+  useSounds.setState({ designOpen: true });
+  if (useSounds.getState().automatic) previewSound(entry);
+}
+export function closeSoundDesign() {
+  useSounds.setState({ designOpen: false });
+  stopSoundPreview();
+}
+
+/** Place a sound at the playhead, or save the current design as a project variation. */
+function placeSound(entry: Entry, place: boolean) {
+  const draft = useSounds.getState().draft;
+  const current = draft?.id === entry.id ? draft : undefined;
+  const recipe = current?.tone ?? entry.recipe;
+  const name = current?.name ?? entry.name;
+  const tags = current?.tags ?? entry.tags;
+  const signal = signalFor(entry, draft);
+  if (!signal?.channels) return;
+  stopSoundPreview();
+  const frame = readUI().frame;
+  const sc = selectScene(useEditor.getState());
+  const rows = tracks(sc).filter((t) => t.kind === 'audio');
+  const lane = useDesk.getState().lane;
+  const target = rows.some((t) => t.id === lane) ? lane : '';
+  let track = target;
+  mutate(
+    () => {
+      const m =
+        (entry.type === 'Studio' || current) && recipe ? storeDesign(recipe, name, tags) : media(entry.id);
+      if (!m) return;
+      if (place) track = laneId(insertClip(m, { mode: 'Sound only', frame, lane: target }));
+      else {
+        desk({ library: m.id, search: '' });
+        useSounds.setState({ bin: 'Project', draft: undefined });
+      }
+    },
+    place ? 'Sound added at playhead' : 'Variation saved to Assets'
+  );
+  if (place) {
+    showEdit('Cut', { lane: track });
+    if (!editor().playing) go(frame);
+  }
+}
+
+function useSelectedSound() {
+  const assets = useEditor((st) => st.project.media);
+  const library = useDesk((st) => st.library);
+  const draft = useSounds((st) => st.draft);
+  const all = useMemo(() => [...builtIn, ...entriesFor(assets)], [assets]);
+  const item = all.find((o) => o.id === library);
+  const studio = item?.type === 'Studio';
+  const current = draft?.id === item?.id ? draft : undefined;
+  const recipe = current?.tone ?? item?.recipe;
+  const custom = !!current && !!recipe;
+  const signal = useMemo(() => (item ? signalFor(item, draft) : undefined), [item, draft]);
+  return {
+    item,
+    studio,
+    custom,
+    recipe,
+    name: current?.name ?? item?.name ?? '',
+    tags: current?.tags ?? item?.tags ?? '',
+    signal,
+  };
+}
+
+/**
+ * The sound library as Asset Browser content: collections, search filtering
+ * (driven by the browser's own search box), audition playback, favorites,
+ * drag-to-timeline and entry points into the floating sound designer.
+ */
+export function SoundsBrowser({ query }: { query: string }) {
+  const assets = useEditor((st) => st.project.media);
+  const library = useDesk((st) => st.library);
+  const pins = useLayout((s) => s.clips);
+  const bin = useSounds((s) => s.bin);
+  const active = useSounds((s) => s.active);
+  const automatic = useSounds((s) => s.automatic);
+  const loop = useSounds((s) => s.loop);
+  const draft = useSounds((s) => s.draft);
+  const [order, sort] = useState('Library');
+  const [tiles, grid] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const all = useMemo(() => [...builtIn, ...entriesFor(assets)], [assets]);
   const belongs = (o: Entry, n: string) =>
     n === 'All' || o.type === n || o.group === n || (n === 'Favorites' && pins.includes(o.id));
+  const needle = query.trim().toLowerCase();
   const list = all.filter(
     (o) =>
-      belongs(o, tab) &&
-      [o.name, o.tags, o.type, o.group].join(' ').toLowerCase().includes(search.trim().toLowerCase())
+      belongs(o, bin) &&
+      (!needle || [o.name, o.tags, o.type, o.group].join(' ').toLowerCase().includes(needle))
   );
   if (order === 'Duration') list.sort((a, b) => a.duration - b.duration);
   if (order === 'Name') list.sort((a, b) => a.name.localeCompare(b.name));
   const item = list.find((o) => o.id === library) ?? list[0];
-  const studio = item?.type === 'Studio',
-    current = draft?.id === item?.id ? draft : undefined;
-  const name = current?.name ?? item?.name,
-    tags = current?.tags ?? item?.tags,
-    recipe = current?.tone ?? item?.recipe;
-  const custom = !!current && !!recipe;
-  const signal = useMemo(
-    () => (recipe && (studio || custom) ? design(recipe) : item ? sources[item.id] : undefined),
-    [recipe, studio, custom, item?.id]
-  );
-  const rows = tracks(sc).filter((t) => t.kind === 'audio'),
-    target = rows.some((t) => t.id === lane) ? lane : '';
-  const stop = () => {
-    player.current = undefined;
-    stopAudition();
-    playing('');
-  };
-  // Never leave a loop audible after the selected sound or its controls disappear.
-  const reachable = !!(frame.get('sounds') || frame.get('design'));
-  useEffect(() => {
-    if (active && (item?.id !== active || !reachable)) stop();
-    else if (active && signal) player.current?.update(signal, loop);
-  }, [item?.id, reachable, active, signal, loop]);
+
   useEffect(() => {
     const hide = () => {
-      if (document.hidden) stop();
+      if (document.hidden) stopSoundPreview();
     };
     document.addEventListener('visibilitychange', hide);
     return () => {
@@ -153,87 +279,38 @@ export function Sounds() {
       stopAudition();
     };
   }, []);
-  const change = (delta: Partial<Tone>) => {
-    if (!recipe) return;
-    modify({ id: item.id, name, tags, tone: { ...recipe, ...delta } });
-  };
-  function label(v: string, tag = false) {
-    if (studio || custom) {
-      if (recipe) modify({ id: item.id, name: tag ? name : v, tags: tag ? v : tags, tone: recipe });
-      return;
-    }
-    mutate(() => {
-      const m = media(item.id);
-      if (m) {
-        if (tag) m.soundTags = v;
-        else if (v) m.name = v;
-      }
-    });
-  }
-  function play(o: Entry, offset?: number) {
-    if (offset === undefined && active === o.id) return stop();
-    stop();
+
+  const choose = (o: Entry) => {
+    stopSoundPreview();
     desk({ library: o.id });
-    playing(o.id);
-    player.current = audition(
-      o.id === item.id ? signal : o.type === 'Studio' && o.recipe ? design(o.recipe) : sources[o.id],
-      () => playing(''),
-      offset ?? 0,
-      16,
-      loop
-    );
-  }
+    if (useSounds.getState().automatic) previewSound(o);
+  };
   function drag(e: DragEvent, o: Entry) {
     e.stopPropagation();
-    const use = o.id === item.id && recipe && (studio || custom);
+    const use = draft?.id === o.id && !!o.recipe;
     e.dataTransfer.effectAllowed = 'copy';
-    if (use || o.type === 'Studio')
+    if (use && draft)
       e.dataTransfer.setData(
         'kinetic/synth',
-        JSON.stringify(use ? { recipe, name, tags } : { recipe: o.recipe, name: o.name, tags: o.tags })
+        JSON.stringify({ recipe: draft.tone, name: draft.name, tags: draft.tags })
+      );
+    else if (o.type === 'Studio' && o.recipe)
+      e.dataTransfer.setData(
+        'kinetic/synth',
+        JSON.stringify({ recipe: o.recipe, name: o.name, tags: o.tags })
       );
     else e.dataTransfer.setData('kinetic/asset', o.id);
   }
-  function put(place: boolean) {
-    if (!item || !signal?.channels) return;
-    stop();
-    const frame = readUI().frame;
-    let track = target;
-    mutate(
-      () => {
-        const m = (studio || custom) && recipe ? storeDesign(recipe, name, tags) : media(item.id);
-        if (!m) return;
-        if (place) track = laneId(insertClip(m, { mode: 'Sound only', frame, lane: target }));
-        else {
-          desk({ library: m.id, search: '' });
-          filter('Project');
-          modify(undefined);
-        }
-      },
-      place ? 'Sound added at playhead' : 'Variation saved to Assets'
-    );
-    if (place) {
-      showEdit('Cut', { lane: track });
-      if (!editor().playing) go(frame);
-    }
-  }
-  const choose = (o: Entry) => {
-    if (!o) return;
-    stop();
-    desk({ library: o.id });
-    if (automatic) play(o);
-  };
   const bins = (names: string[]) =>
     names.map((g) => (
       <button
         key={g}
         type="button"
         {...tip(g + ' sounds')}
-        aria-pressed={tab === g}
+        aria-pressed={bin === g}
         onClick={() => {
-          stop();
-          filter(g);
-          if (frame.mobile || !frame.get('sounds')) show('sounds');
+          stopSoundPreview();
+          useSounds.setState({ bin: g });
         }}
       >
         <Icon
@@ -256,198 +333,239 @@ export function Sounds() {
       </button>
     ));
   return (
-    <>
-      <Pane id="shelves">
-        <div className={b.bins}>
-          {bins(groups)}
-          <div className={s.caption}>Studio sounds</div>
-          {bins([...new Set(builtIn.map((o) => o.group))])}
-        </div>
-      </Pane>
-      <Pane
-        id="sounds"
-        tag={`${list.length} sounds`}
-        tools={
-          <Q
-            icon={tiles ? 'List' : 'Grid2X2'}
-            label="Tile sound browser"
-            active={tiles}
-            onClick={() => grid(!tiles)}
-          />
-        }
-      >
-        <div className={b.filter}>
-          <Search
-            label="Search sounds"
-            text={search}
-            set={(search) => {
-              stop();
-              desk({ search });
+    <div className={b.browser}>
+      <div className={b.bins}>
+        {bins(groups)}
+        <div className={s.caption}>Studio sounds</div>
+        {bins([...new Set(builtIn.map((o) => o.group))])}
+      </div>
+      <div className={b.filter}>
+        <select aria-label="Sort sounds" value={order} onChange={(e) => sort(e.target.value)}>
+          <option>Library</option>
+          <option>Name</option>
+          <option>Duration</option>
+        </select>
+        <Q
+          icon="Headphones"
+          label="Preview on selection"
+          active={automatic}
+          onClick={() => useSounds.setState({ automatic: !automatic })}
+        >
+          Auto
+        </Q>
+        <Q icon="Repeat2" label="Loop preview" active={loop} onClick={() => setSoundLoop(!loop)} />
+        <Q
+          icon={tiles ? 'List' : 'Grid2X2'}
+          label="Tile sound browser"
+          active={tiles}
+          onClick={() => grid(!tiles)}
+        />
+        <Action icon="Import" label="Import sounds" small onClick={() => input.current?.click()}>
+          Import
+        </Action>
+        <input
+          ref={input}
+          hidden
+          type="file"
+          aria-label="Import audio files"
+          accept="audio/*"
+          multiple
+          onChange={(e) => {
+            const files = Array.from(e.currentTarget.files ?? []);
+            e.currentTarget.value = '';
+            if (!files.length) return;
+            void importFiles(files, (items) => {
+              const first = items[0];
+              if (first) {
+                useSounds.setState({ bin: 'Project' });
+                desk({ library: first.id, search: '' });
+                patchUI({ assetQ: '' });
+              }
+            });
+          }}
+        />
+      </div>
+      <div className={cx(b.gallery, tiles && b.tiles)}>
+        {list.map((o, i) => (
+          <div
+            key={o.id}
+            role="button"
+            tabIndex={0}
+            aria-label={o.name}
+            aria-pressed={item?.id === o.id}
+            className={cx(b.tile, item?.id === o.id && b.selected)}
+            draggable
+            onDragStart={(e) => drag(e, o)}
+            onKeyDown={(e) => {
+              if (e.target !== e.currentTarget) return;
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                previewSound(o);
+              }
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.stopPropagation();
+                e.preventDefault();
+                const next = e.key === 'ArrowDown' ? i + 1 : i - 1;
+                if (list[next]) {
+                  choose(list[next]);
+                  (e.currentTarget.parentNode?.children[next] as HTMLElement)?.focus();
+                }
+              }
             }}
-          />
-          <select aria-label="Sort sounds" value={order} onChange={(e) => sort(e.target.value)}>
-            <option>Library</option>
-            <option>Name</option>
-            <option>Duration</option>
-          </select>
-          <Q
-            icon="Headphones"
-            label="Preview on selection"
-            active={automatic}
-            onClick={() => auto(!automatic)}
-          >
-            Auto
-          </Q>
-          <Q
-            icon="Repeat2"
-            label="Loop preview"
-            active={loop}
             onClick={() => {
-              repeat(!loop);
+              if (item?.id !== o.id || automatic) choose(o);
             }}
-          />
-          <Action icon="Import" label="Import sounds" small onClick={() => input.current?.click()}>
-            Import
-          </Action>
-          <input
-            ref={input}
-            hidden
-            type="file"
-            aria-label="Import audio files"
-            accept="audio/*"
-            multiple
-            onChange={(e) => {
-              const files = Array.from(e.currentTarget.files ?? []);
-              e.currentTarget.value = '';
-              if (!files.length) return;
-              void importFiles(files, (items) => {
-                const first = items[0];
-                if (first) {
-                  filter('Project');
-                  desk({ library: first.id, search: '' });
-                }
-              });
+            onDoubleClick={(e) => {
+              if (!automatic && !(e.target as Element).closest('button')) previewSound(o);
             }}
-          />
-        </div>
-        <div className={cx(s.scroll, b.gallery, tiles && b.tiles)}>
-          {list.map((o, i) => (
-            <div
-              key={o.id}
-              role="button"
-              tabIndex={0}
-              aria-label={o.name}
-              aria-pressed={o === item}
-              className={cx(b.tile, o === item && b.selected)}
-              draggable
-              onDragStart={(e) => drag(e, o)}
-              onKeyDown={(e) => {
-                if (e.target !== e.currentTarget) return;
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  play(o);
-                }
-                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  const next = e.key === 'ArrowDown' ? i + 1 : i - 1;
-                  if (list[next]) {
-                    choose(list[next]);
-                    (e.currentTarget.parentNode?.children[next] as HTMLElement)?.focus();
-                  }
-                }
-              }}
-              onClick={() => {
-                if (item !== o || automatic) choose(o);
-              }}
-              onDoubleClick={(e) => {
-                if (!automatic && !(e.target as Element).closest('button')) play(o);
-              }}
-            >
-              <button
-                type="button"
-                {...tip((active === o.id ? 'Stop ' : 'Preview ') + o.name)}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  play(o);
-                }}
-              >
-                <Icon name={active === o.id ? 'Square' : 'Play'} size={14} />
-              </button>
-              <div className={b.identity}>
-                <b>{o.name}</b>
-                <small>
-                  {o.group} · {o.duration.toFixed(2)}s
-                </small>
-              </div>
-              <div className={b.trace}>
-                <Preview entry={o} />
-              </div>
-              <span className={b.tags}>{o.tags || o.type}</span>
-              <span>{o.duration.toFixed(2)} s</span>
-              <button
-                type="button"
-                {...tip((pins.includes(o.id) ? 'Unpin ' : 'Pin ') + o.name)}
-                aria-pressed={pins.includes(o.id)}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  favorite('clips', o.id);
-                }}
-              >
-                <Icon name="Star" size={14} />
-              </button>
-              <button
-                type="button"
-                {...tip('Edit sound ' + o.name)}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  choose(o);
-                  show('design');
-                }}
-              >
-                <Icon name="SlidersHorizontal" size={14} />
-              </button>
-            </div>
-          ))}
-          {!list.length && (
-            <Blank
-              icon="AudioLines"
-              title={tab === 'Takes' ? 'No matching voice takes' : 'No matching sounds'}
-            >
-              <Action
-                label="Show all sounds"
-                onClick={() => {
-                  filter('All');
-                  desk({ search: '' });
-                }}
-              >
-                Clear filters
-              </Action>
-            </Blank>
-          )}
-        </div>
-        <div className={b.foot}>
-          <span>
-            {tab} · {list.length}
-          </span>
-          <span>Drag to the timeline · Enter previews</span>
-          <Q label="Sound design controls" icon="SlidersHorizontal" onClick={() => show('design')}>
-            Design
-          </Q>
-          <Action
-            small
-            label="Place selected sound"
-            icon="Plus"
-            disabled={!signal?.channels}
-            onClick={() => put(true)}
           >
-            Place
-          </Action>
-        </div>
-      </Pane>
-      <Pane id="design">
-        <div className={s.scroll}>
+            <button
+              type="button"
+              {...tip((active === o.id ? 'Stop ' : 'Preview ') + o.name)}
+              onClick={(e) => {
+                e.stopPropagation();
+                previewSound(o);
+              }}
+            >
+              <Icon name={active === o.id ? 'Square' : 'Play'} size={14} />
+            </button>
+            <div className={b.identity}>
+              <b>{o.name}</b>
+              <small>
+                {o.group} · {o.duration.toFixed(2)}s
+              </small>
+            </div>
+            <div className={b.trace}>
+              <Preview entry={o} />
+            </div>
+            <span className={b.tags}>{o.tags || o.type}</span>
+            <span>{o.duration.toFixed(2)} s</span>
+            <button
+              type="button"
+              {...tip((pins.includes(o.id) ? 'Unpin ' : 'Pin ') + o.name)}
+              aria-pressed={pins.includes(o.id)}
+              onClick={(e) => {
+                e.stopPropagation();
+                favorite('clips', o.id);
+              }}
+            >
+              <Icon name="Star" size={14} />
+            </button>
+            <button
+              type="button"
+              {...tip('Edit sound ' + o.name)}
+              onClick={(e) => {
+                e.stopPropagation();
+                openSoundDesign(o);
+              }}
+            >
+              <Icon name="SlidersHorizontal" size={14} />
+            </button>
+          </div>
+        ))}
+        {!list.length && (
+          <Blank icon="AudioLines" title={bin === 'Takes' ? 'No matching voice takes' : 'No matching sounds'}>
+            <Action
+              label="Show all sounds"
+              onClick={() => {
+                useSounds.setState({ bin: 'All' });
+                patchUI({ assetQ: '' });
+              }}
+            >
+              Clear filters
+            </Action>
+          </Blank>
+        )}
+      </div>
+      <div className={b.foot}>
+        <span>
+          {bin} · {list.length}
+        </span>
+        <span>Drag to the timeline · Enter previews</span>
+        <Q
+          label="Sound design controls"
+          icon="SlidersHorizontal"
+          disabled={!item}
+          onClick={() => item && openSoundDesign(item)}
+        >
+          Design
+        </Q>
+        <Action
+          small
+          label="Place selected sound"
+          icon="Plus"
+          disabled={!item || !signalFor(item, draft)?.channels}
+          onClick={() => item && placeSound(item, true)}
+        >
+          Place
+        </Action>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The sound designer as a floating window: audition, destination track,
+ * pitch/duration shaping for synth sounds, naming and placing. Draggable
+ * and resizable like the asset preview.
+ */
+export function SoundDesignFloat() {
+  const designOpen = useSounds((s) => s.designOpen);
+  const active = useSounds((s) => s.active);
+  const loop = useSounds((s) => s.loop);
+  const sc = useEditor(selectScene);
+  const lane = useDesk((st) => st.lane);
+  const { item, studio, custom, recipe, name, tags, signal } = useSelectedSound();
+
+  useEffect(() => {
+    if (active && item && active === item.id && signal) player?.update(signal, loop);
+  }, [active, item, signal, loop]);
+  useEffect(() => {
+    const hide = () => {
+      if (document.hidden) stopSoundPreview();
+    };
+    document.addEventListener('visibilitychange', hide);
+    return () => document.removeEventListener('visibilitychange', hide);
+  }, []);
+
+  if (!designOpen) return null;
+  const rows = tracks(sc).filter((t) => t.kind === 'audio');
+  const target = rows.some((t) => t.id === lane) ? lane : '';
+  const change = (delta: Partial<Tone>) => {
+    if (!recipe || !item) return;
+    useSounds.setState({ draft: { id: item.id, name, tags, tone: { ...recipe, ...delta } } });
+  };
+  function label(v: string, tag = false) {
+    if (!item) return;
+    if (studio || custom) {
+      if (recipe)
+        useSounds.setState({
+          draft: { id: item.id, name: tag ? name : v, tags: tag ? v : tags, tone: recipe },
+        });
+      return;
+    }
+    mutate(() => {
+      const m = media(item.id);
+      if (m) {
+        if (tag) m.soundTags = v;
+        else if (v) m.name = v;
+      }
+    });
+  }
+  return (
+    <FloatWindow
+      title="Sound design"
+      sub={item ? `${name} · ${item.group}` : 'Nothing selected'}
+      icon="SlidersHorizontal"
+      onClose={closeSoundDesign}
+      width={380}
+      minWidth={300}
+      ariaLabel="Sound design"
+      rootProps={{ 'data-sound-design': '' }}
+    >
+      <div className={b.floatBody}>
+        <div className={b.designScroll}>
           {item && (
             <section className={s.box} key={item.id}>
               <Heading
@@ -464,7 +582,7 @@ export function Sounds() {
                 <Action
                   label="Audition sound"
                   icon={active === item.id ? 'Square' : 'Play'}
-                  onClick={() => play(item)}
+                  onClick={() => previewSound(item)}
                 />
                 <List label="Sound destination" value={target} onSet={(v) => desk({ lane: v })} compact>
                   <option value="">New audio track</option>
@@ -479,7 +597,7 @@ export function Sounds() {
                   icon="Plus"
                   accent
                   disabled={!signal?.channels}
-                  onClick={() => put(true)}
+                  onClick={() => placeSound(item, true)}
                 >
                   Place
                 </Action>
@@ -488,7 +606,7 @@ export function Sounds() {
                 className={b.preview}
                 onClick={(e) => {
                   const r = e.currentTarget.getBoundingClientRect();
-                  play(item, ((e.clientX - r.left) / r.width) * (signal?.duration ?? item.duration));
+                  previewSound(item, ((e.clientX - r.left) / r.width) * (signal?.duration ?? item.duration));
                 }}
                 {...tip('Preview from here')}
               >
@@ -540,7 +658,7 @@ export function Sounds() {
                     icon="Save"
                     disabled={!studio && !custom}
                     small
-                    onClick={() => put(false)}
+                    onClick={() => placeSound(item, false)}
                   >
                     Save variation
                   </Action>
@@ -548,7 +666,7 @@ export function Sounds() {
                     label="Reset sound design"
                     icon="RotateCcw"
                     small
-                    onClick={() => modify(undefined)}
+                    onClick={() => useSounds.setState({ draft: undefined })}
                   />
                 </Line>
               )}
@@ -569,7 +687,7 @@ export function Sounds() {
             </Blank>
           )}
         </div>
-      </Pane>
-    </>
+      </div>
+    </FloatWindow>
   );
 }

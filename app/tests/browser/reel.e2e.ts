@@ -362,11 +362,13 @@ test('Media: audio sends, metering, node routing, pan, mute and groups affect th
 test('Media: sound search, preview, custom offline SFX recipe, scene placement and import', async ({
   page: p,
 }) => {
-  await room(p, 'Sounds');
+  await room(p);
+  await p.locator('[data-asset-tab="sounds"]').click();
   await ui(p, 'Studio sounds').click();
   await expect(p.locator('#reel [draggable=true]')).toHaveCount(18);
-  await ui(p, 'Search sounds').fill('sweep');
+  await ui(p, 'Search assets').fill('sweep');
   await ui(p, 'Preview Power down').click();
+  await ui(p, 'Edit sound Power down').click();
   await ui(p, 'Pitch').fill('-5');
   await ui(p, 'Duration').fill('0.75');
   await ui(p, 'Sound label').fill('Exit sweep');
@@ -374,7 +376,7 @@ test('Media: sound search, preview, custom offline SFX recipe, scene placement a
   await ui(p, 'Sound tags').fill('panel close');
   await ui(p, 'Sound tags').blur();
   await ui(p, 'Save sound variation').click();
-  await ui(p, 'Search sounds').fill('panel close');
+  await ui(p, 'Search assets').fill('panel close');
   await expect(ui(p, 'Exit sweep')).toBeVisible();
   await ui(p, 'Add sound at playhead').click();
   await expect(p.locator('#reel')).toHaveAttribute('data-view', 'Cut');
@@ -386,8 +388,10 @@ test('Media: sound search, preview, custom offline SFX recipe, scene placement a
   const generated = await sceneFile(p, 'wav');
   await reopen(p, content);
   expect((await sceneFile(p, 'wav')).equals(generated)).toBe(true);
-  await room(p, 'Sounds');
-  await ui(p, 'Search sounds').fill('panel close');
+  await room(p);
+  await p.locator('[data-asset-tab="sounds"]').click();
+  await ui(p, 'Search assets').fill('panel close');
+  await ui(p, 'Edit sound Exit sweep').click();
   await expect(ui(p, 'Pitch')).toHaveValue('-5');
   await ui(p, 'Import audio files').setInputFiles(path('voice.wav'));
   await expect(ui(p, 'voice.wav')).toBeVisible();
