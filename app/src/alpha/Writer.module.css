@@ -308,6 +308,120 @@ label.dockName {
   box-shadow: inset 0 0 0 1px var(--accent-edge);
 }
 
+.statusText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.statusZoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  margin-left: 10px;
+}
+.statusZoom .iconBtn {
+  width: 22px;
+  height: 22px;
+}
+.zoomValue {
+  min-width: 44px;
+  color: var(--dim2);
+  font-family: var(--mono);
+  font-size: var(--xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.zoomValue:hover {
+  color: var(--white);
+}
+.readTrack {
+  flex: none;
+  height: 2px;
+  background: var(--field);
+}
+.readFill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.12s ease;
+}
+.issueActions {
+  display: flex;
+  gap: 6px;
+}
+.issueItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  background: var(--well);
+}
+.issueHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.issueType {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.issueError {
+  color: #ff9d97;
+}
+.issueWarning {
+  color: #e5be92;
+}
+.issueInfo {
+  color: var(--accent-light);
+}
+.issueSource {
+  margin-left: auto;
+  color: var(--dim2);
+  font-size: var(--xs);
+}
+.issueHead .iconBtn {
+  width: 22px;
+  height: 22px;
+}
+.issueContext {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: var(--xs);
+  line-height: 1.45;
+  text-align: left;
+  word-break: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.issueContext:hover {
+  color: var(--text);
+}
+.issueMatch {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: var(--accent-wash);
+  color: var(--accent-light);
+}
+.issueSuggestion {
+  color: var(--dim2);
+  font-size: var(--xs);
+  line-height: 1.4;
+}
+.issueCount {
+  margin-left: auto;
+  color: var(--dim2);
+  font-family: var(--mono);
+  font-size: var(--xs);
+  font-variant-numeric: tabular-nums;
+}
+
 /* --- Storyboard body --- */
 .shotsBody {
   flex: 1;

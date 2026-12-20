@@ -5,12 +5,14 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
+  type UIEvent as ReactUIEvent,
 } from 'react';
 import { enterScene } from '@/commands/forms';
 import { Icon } from '@/components/controls';
 import { uid } from '@/model/math';
 import type { StoryDocument } from '@/model/types';
 import { useEditor, workingProject } from '@/state/editor';
+import { say } from '@/app/overlays';
 import { mutate, ParameterEdit } from '@/state/history';
 import { ScenePreview } from '@/space/StudioDialogs';
 import { useAlpha } from './state';
@@ -110,6 +112,123 @@ type EditorTarget = {
   set: (value: string) => void;
 };
 
+function curlyQuoteAt(text: string, index: number) {
+  const ch = text[index];
+  const prev = text[index - 1] ?? '';
+  const next = text[index + 1] ?? '';
+  if (ch === '"') return !prev || /[\s(\[\{\u2014\u2013]/.test(prev) ? '\u201c' : '\u201d';
+  if (/[A-Za-z]/.test(prev) && /[A-Za-z]/.test(next)) return '\u2019';
+  return !prev || /[\s(\[\{]/.test(prev) ? '\u2018' : '\u2019';
+}
+
+function curlQuotes(text: string) {
+  return text.replace(/["']/g, (_ch, index: number) => curlyQuoteAt(text, index));
+}
+
+function toggleCenterLines(lines: string[]): string[] {
+  const filled = lines.filter((line) => line.trim());
+  if (filled.length && filled.every((line) => /^> .* <$/.test(line.trim())))
+    return lines.map((line) => line.trim().replace(/^> /, '').replace(/ <$/, ''));
+  return lines.map((line) => (line.trim() ? `> ${line.trim()} <` : line));
+}
+
+type LintIssue = {
+  id: string;
+  source: 'script' | 'notes';
+  start: number;
+  end: number;
+  type: string;
+  severity: 'error' | 'warning' | 'info';
+  match: string;
+  suggestion: string;
+  fixText: string;
+  before: string;
+  after: string;
+};
+
+const WEAK_WORDS = /\b(very|really|just|actually|basically|literally)\b ?/gi;
+
+function lintSource(text: string, source: 'script' | 'notes', cap: number): LintIssue[] {
+  const issues: LintIssue[] = [];
+  let offset = 0;
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim();
+    if (trimmed && !SCENE_HEADING.test(trimmed)) {
+      const add = (
+        start: number,
+        end: number,
+        type: string,
+        severity: LintIssue['severity'],
+        suggestion: string,
+        fixText: string
+      ) => {
+        if (issues.length >= cap) return;
+        const s = offset + start;
+        const e = offset + end;
+        if (issues.some((issue) => s < issue.end && e > issue.start)) return;
+        issues.push({
+          id: `${source}-${s}-${type}`,
+          source,
+          start: s,
+          end: e,
+          type,
+          severity,
+          match: text.slice(s, e),
+          suggestion,
+          fixText,
+          before: text.slice(Math.max(0, s - 24), s),
+          after: text.slice(e, e + 24),
+        });
+      };
+      for (const m of line.matchAll(/\b(\w+)(\s+)\1\b/gi))
+        add(m.index, m.index + m[0].length, 'Repeated word', 'error', `Remove the duplicate "${m[1]}"`, m[1]);
+      for (const m of line.matchAll(/ {2,}/g))
+        if (m.index > 0)
+          add(m.index, m.index + m[0].length, 'Double space', 'warning', 'Replace with a single space', ' ');
+      for (const m of line.matchAll(WEAK_WORDS))
+        add(
+          m.index,
+          m.index + m[0].length,
+          'Weak word',
+          'info',
+          `Consider removing "${m[1].toLowerCase()}"`,
+          ''
+        );
+      for (const m of line.matchAll(/\s+([,.!?;:])/g))
+        add(
+          m.index,
+          m.index + m[0].length,
+          'Space before punctuation',
+          'warning',
+          'Remove the space before punctuation',
+          m[1]
+        );
+      for (const m of line.matchAll(/([.!?]\s+)([a-z])/g)) {
+        const at = m.index + m[1].length;
+        add(
+          at,
+          at + 1,
+          'Capitalise after punctuation',
+          'warning',
+          'Capitalise the first letter of the sentence',
+          m[2].toUpperCase()
+        );
+      }
+      for (const m of line.matchAll(/["']/g))
+        add(
+          m.index,
+          m.index + 1,
+          'Straight quote',
+          'info',
+          'Use typographic quotes',
+          curlyQuoteAt(text, offset + m.index)
+        );
+    }
+    offset += line.length + 1;
+  }
+  return issues;
+}
+
 export function Writer() {
   const project = useEditor((state) => state.project);
   const story = project.story ?? emptyStory();
@@ -129,6 +248,33 @@ export function Writer() {
   const [selectionRange, setSelectionRange] = useState<[number, number]>([0, 0]);
   const [replaceQuery, setReplaceQuery] = useState('');
   const [matchCase, setMatchCase] = useState(false);
+  const [linted, setLinted] = useState({ script: '', notes: '' });
+  const [typewriter, setTypewriter] = useState(() => {
+    try {
+      return localStorage.getItem('alpha0.writerTypewriter') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [zoom, setZoom] = useState(() => {
+    try {
+      const value = Number(localStorage.getItem('alpha0.writerZoom'));
+      return value >= 0.6 && value <= 1.5 ? value : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const [scrollPct, setScrollPct] = useState(0);
+  useEffect(() => {
+    try {
+      localStorage.setItem('alpha0.writerTypewriter', typewriter ? '1' : '0');
+      localStorage.setItem('alpha0.writerZoom', String(zoom));
+    } catch {}
+  }, [typewriter, zoom]);
+  useEffect(() => {
+    const id = setTimeout(() => setLinted({ script: story.script, notes: story.notes }), 800);
+    return () => clearTimeout(id);
+  }, [story.script, story.notes]);
   const goalKey = `alpha0.writerGoal.${project.uid}`;
   const [goalPages, setGoalPages] = useState(() => {
     try {
@@ -168,6 +314,7 @@ export function Writer() {
   );
   useEffect(() => {
     setSelectionRange([0, 0]);
+    setScrollPct(0);
   }, [tab]);
 
   const writeEdit = (change: (story: StoryDocument) => void) => {
@@ -260,6 +407,15 @@ export function Writer() {
     0
   );
 
+  const issues = useMemo(
+    () => [...lintSource(linted.script, 'script', 60), ...lintSource(linted.notes, 'notes', 60)],
+    [linted]
+  );
+  const activeEditorText = tab === 'Script' ? story.script : tab === 'Planning' ? story.notes : '';
+  const cursorCol = selectionRange[0] - (activeEditorText.lastIndexOf('\n', selectionRange[0] - 1) + 1) + 1;
+  const readMinutes = Math.max(1, Math.ceil(stats.words / 200));
+  const notesReadMinutes = Math.max(1, Math.ceil(notesWords / 200));
+
   function goScene(sceneId: string) {
     enterScene(sceneId);
     useAlpha.getState().go('Artist');
@@ -292,22 +448,28 @@ export function Writer() {
     return Number.isFinite(size) && size > 0 ? size : parseFloat(getComputedStyle(el).fontSize) * 1.6;
   }
 
-  function jumpToScriptScene(line: number) {
+  function jumpToPosition(source: 'script' | 'notes', offset: number, length = 0) {
     const goto = () => {
-      const el = scriptRef.current;
+      const el = source === 'script' ? scriptRef.current : notesRef.current;
       if (!el) return;
-      const lines = story.script.split('\n');
-      const start = lines.slice(0, line).reduce((sum, text) => sum + text.length + 1, 0);
+      const text = source === 'script' ? story.script : story.notes;
       el.focus();
-      el.setSelectionRange(start, start + (lines[line]?.trim().length ?? 0));
+      el.setSelectionRange(offset, offset + length);
+      const line = text.slice(0, offset).split('\n').length - 1;
       el.scrollTop = Math.max(0, (line - 2) * lineHeightOf(el));
-      setCursorLine(line);
+      if (source === 'script') setCursorLine(line);
     };
-    if (tab === 'Script') requestAnimationFrame(goto);
+    if (tab === (source === 'script' ? 'Script' : 'Planning')) requestAnimationFrame(goto);
     else {
-      setTab('Script');
+      setTab(source === 'script' ? 'Script' : 'Planning');
       setTimeout(goto, 80);
     }
+  }
+
+  function jumpToScriptScene(line: number) {
+    const lines = story.script.split('\n');
+    const start = lines.slice(0, line).reduce((sum, text) => sum + text.length + 1, 0);
+    jumpToPosition('script', start, lines[line]?.trim().length ?? 0);
   }
 
   function jumpToMatch(index: number) {
@@ -459,6 +621,26 @@ export function Writer() {
     return (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
       const command = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
+      if (!command && !e.altKey && !e.shiftKey && (e.key === '.' || e.key === '-')) {
+        const el = e.currentTarget;
+        const start = el.selectionStart ?? 0;
+        if ((el.selectionEnd ?? start) === start) {
+          const value = target.get();
+          const before = value.slice(0, start);
+          if (e.key === '.' && before.endsWith('..') && !before.endsWith('...')) {
+            e.preventDefault();
+            target.set(before.slice(0, -2) + '\u2026' + value.slice(start));
+            restoreSelection(target, start - 1, start - 1);
+            return;
+          }
+          if (e.key === '-' && before.endsWith('-') && !before.endsWith('--') && !before.endsWith('\u2014')) {
+            e.preventDefault();
+            target.set(before.slice(0, -1) + '\u2014' + value.slice(start));
+            restoreSelection(target, start, start);
+            return;
+          }
+        }
+      }
       if (command && !e.altKey) {
         if (!e.shiftKey && key === 'b') {
           e.preventDefault();
@@ -472,6 +654,12 @@ export function Writer() {
         } else if (!e.shiftKey && key === 'd') {
           e.preventDefault();
           duplicateLine(target);
+        } else if (e.shiftKey && key === 'c') {
+          e.preventDefault();
+          wrapSelection(target, '`');
+        } else if (e.shiftKey && key === 't') {
+          e.preventDefault();
+          setTypewriter((v) => !v);
         } else if (e.shiftKey && key === 'x') {
           e.preventDefault();
           wrapSelection(target, '~~');
@@ -532,6 +720,56 @@ export function Writer() {
     writeText('script', next);
     setMatchIndex(0);
   }
+
+  function checkNow() {
+    setLinted({ script: story.script, notes: story.notes });
+  }
+
+  function applyIssueFix(issue: LintIssue) {
+    const current = issue.source === 'script' ? story.script : story.notes;
+    const snapshot = issue.source === 'script' ? linted.script : linted.notes;
+    if (current !== snapshot || current.slice(issue.start, issue.end) !== issue.match) {
+      checkNow();
+      say('Issues refreshed \u2014 apply the fix again', 'RefreshCw');
+      return;
+    }
+    writeText(issue.source, current.slice(0, issue.start) + issue.fixText + current.slice(issue.end));
+  }
+
+  function fixTypographyAll() {
+    const fix = (text: string) =>
+      curlQuotes(text.replace(/\.\.\./g, '\u2026'))
+        .split('\n')
+        .map((line) => (/^\s*---\s*$/.test(line) ? line : line.replace(/--/g, '\u2014')))
+        .join('\n');
+    const script = fix(story.script);
+    const notes = fix(story.notes);
+    if (script === story.script && notes === story.notes) {
+      say('Typography already clean', 'Check');
+      return;
+    }
+    if (script !== story.script) writeText('script', script);
+    if (notes !== story.notes) writeText('notes', notes);
+    say('Smart typography applied', 'Check');
+  }
+
+  function typewriterKeyUp(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    if (!typewriter) return;
+    const el = e.currentTarget;
+    const line = el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1;
+    const lh = lineHeightOf(el);
+    const caretTop = 12 + line * lh - el.scrollTop;
+    el.scrollTop += caretTop - el.clientHeight / 2 + lh / 2;
+  }
+
+  function editorScroll(e: ReactUIEvent<HTMLTextAreaElement>) {
+    const el = e.currentTarget;
+    const max = el.scrollHeight - el.clientHeight;
+    setScrollPct(max > 0 ? Math.round((el.scrollTop / max) * 100) : 100);
+  }
+
+  const zoomIn = () => setZoom((z) => Math.min(1.5, Math.round((z + 0.1) * 10) / 10));
+  const zoomOut = () => setZoom((z) => Math.max(0.6, Math.round((z - 0.1) * 10) / 10));
 
   function insertAtCursor(snippet: string) {
     const el = scriptRef.current;
@@ -603,11 +841,30 @@ export function Writer() {
             <button
               type="button"
               className={s.railBtn}
+              aria-label="Inline code"
+              title="Inline code (Ctrl+Shift+C)"
+              onClick={() => wrapSelection(scriptTarget(), '`')}
+            >
+              <Icon name="Code" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
               aria-label="Uppercase selection"
               title="Uppercase selection"
               onClick={() => transformSelection(scriptTarget(), (text) => text.toUpperCase())}
             >
               <Icon name="CaseUpper" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Typewriter mode"
+              aria-pressed={typewriter}
+              title="Typewriter mode (Ctrl+Shift+T)"
+              onClick={() => setTypewriter((v) => !v)}
+            >
+              <Icon name="Crosshair" size={17} />
             </button>
             <span className={s.railSep} aria-hidden="true" />
             {formatTools.map((tool) => (
@@ -622,6 +879,15 @@ export function Writer() {
                 <Icon name={tool.icon} size={17} />
               </button>
             ))}
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Center line"
+              title="Center line"
+              onClick={() => applyLines(scriptTarget(), toggleCenterLines)}
+            >
+              <Icon name="AlignHorizontalJustifyCenter" size={17} />
+            </button>
             <span className={s.railSep} aria-hidden="true" />
           </>
         )}
@@ -676,6 +942,24 @@ export function Writer() {
               onClick={() => wrapSelection(notesTarget(), '~~')}
             >
               <Icon name="Strikethrough" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Inline code"
+              title="Inline code (Ctrl+Shift+C)"
+              onClick={() => wrapSelection(notesTarget(), '`')}
+            >
+              <Icon name="Code" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Highlight"
+              title="Highlight"
+              onClick={() => wrapSelection(notesTarget(), '==')}
+            >
+              <Icon name="Highlighter" size={17} />
             </button>
             <span className={s.railSep} aria-hidden="true" />
             <button
@@ -761,6 +1045,16 @@ export function Writer() {
               <Icon name="Eraser" size={17} />
             </button>
             <span className={s.railSep} aria-hidden="true" />
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Typewriter mode"
+              aria-pressed={typewriter}
+              title="Typewriter mode (Ctrl+Shift+T)"
+              onClick={() => setTypewriter((v) => !v)}
+            >
+              <Icon name="Crosshair" size={17} />
+            </button>
             <button
               type="button"
               className={s.railBtn}
@@ -957,13 +1251,52 @@ export function Writer() {
                 setSelectionRange([el.selectionStart ?? 0, el.selectionEnd ?? 0]);
               }}
               onKeyDown={editorKeyDown(scriptTarget(), true)}
+              onKeyUp={typewriterKeyUp}
+              onScroll={editorScroll}
+              style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
               spellCheck
               onBlur={finish}
             />
+            <div className={s.readTrack} aria-hidden="true">
+              <div className={s.readFill} style={{ width: `${scrollPct}%` }} />
+            </div>
             <p className={s.statusBar} aria-label="Script statistics">
-              {selectionRange[1] > selectionRange[0]
-                ? `${story.script.slice(selectionRange[0], selectionRange[1]).trim().split(/\s+/).filter(Boolean).length} selected · ${selectionRange[1] - selectionRange[0]} chars`
-                : `${stats.words} words · ${stats.lines} lines · ${stats.headings} ${stats.headings === 1 ? 'scene heading' : 'scene headings'} · ≈ ${stats.pages} ${stats.pages === 1 ? 'page' : 'pages'}${goalPages > 0 ? ` · ${stats.pages}/${goalPages} goal pages` : ''}`}
+              <span className={s.statusText}>
+                {selectionRange[1] > selectionRange[0]
+                  ? `${story.script.slice(selectionRange[0], selectionRange[1]).trim().split(/\s+/).filter(Boolean).length} selected · ${selectionRange[1] - selectionRange[0]} chars`
+                  : `Ln ${cursorLine + 1}, Col ${cursorCol} · ${stats.words} words · ${stats.lines} lines · ${stats.headings} ${stats.headings === 1 ? 'scene heading' : 'scene headings'} · ≈ ${stats.pages} ${stats.pages === 1 ? 'page' : 'pages'}${goalPages > 0 ? ` · ${stats.pages}/${goalPages} goal pages` : ''}${issues.length ? ` · ${issues.length} issues` : ''} · ~${readMinutes} min read`}
+              </span>
+              <span className={s.statusZoom}>
+                <button
+                  type="button"
+                  className={s.iconBtn}
+                  aria-label="Zoom out"
+                  title="Zoom out"
+                  disabled={zoom <= 0.6}
+                  onClick={zoomOut}
+                >
+                  <Icon name="Minus" size={13} />
+                </button>
+                <button
+                  type="button"
+                  className={s.zoomValue}
+                  aria-label="Reset zoom"
+                  title="Reset zoom"
+                  onClick={() => setZoom(1)}
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  className={s.iconBtn}
+                  aria-label="Zoom in"
+                  title="Zoom in"
+                  disabled={zoom >= 1.5}
+                  onClick={zoomIn}
+                >
+                  <Icon name="Plus" size={13} />
+                </button>
+              </span>
             </p>
           </>
         )}
@@ -1000,15 +1333,52 @@ export function Writer() {
                 setSelectionRange([e.currentTarget.selectionStart ?? 0, e.currentTarget.selectionEnd ?? 0])
               }
               onKeyDown={editorKeyDown(notesTarget())}
+              onKeyUp={typewriterKeyUp}
+              onScroll={editorScroll}
+              style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
               spellCheck
               onBlur={finish}
             />
+            <div className={s.readTrack} aria-hidden="true">
+              <div className={s.readFill} style={{ width: `${scrollPct}%` }} />
+            </div>
             <p className={s.statusBar}>
-              {selectionRange[1] > selectionRange[0]
-                ? `${story.notes.slice(selectionRange[0], selectionRange[1]).trim().split(/\s+/).filter(Boolean).length} selected · ${selectionRange[1] - selectionRange[0]} chars`
-                : tasks.length
-                  ? `${tasksDone} of ${tasks.length} tasks done · ${notesWords} words of notes`
-                  : `${notesWords} words of notes`}
+              <span className={s.statusText}>
+                {selectionRange[1] > selectionRange[0]
+                  ? `${story.notes.slice(selectionRange[0], selectionRange[1]).trim().split(/\s+/).filter(Boolean).length} selected · ${selectionRange[1] - selectionRange[0]} chars`
+                  : `Ln ${story.notes.slice(0, selectionRange[0]).split('\n').length}, Col ${cursorCol} · ${notesWords} words${tasks.length ? ` · ${tasksDone} of ${tasks.length} tasks done` : ''}${issues.length ? ` · ${issues.length} issues` : ''} · ~${notesReadMinutes} min read`}
+              </span>
+              <span className={s.statusZoom}>
+                <button
+                  type="button"
+                  className={s.iconBtn}
+                  aria-label="Zoom out"
+                  title="Zoom out"
+                  disabled={zoom <= 0.6}
+                  onClick={zoomOut}
+                >
+                  <Icon name="Minus" size={13} />
+                </button>
+                <button
+                  type="button"
+                  className={s.zoomValue}
+                  aria-label="Reset zoom"
+                  title="Reset zoom"
+                  onClick={() => setZoom(1)}
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  className={s.iconBtn}
+                  aria-label="Zoom in"
+                  title="Zoom in"
+                  disabled={zoom >= 1.5}
+                  onClick={zoomIn}
+                >
+                  <Icon name="Plus" size={13} />
+                </button>
+              </span>
             </p>
           </>
         )}
@@ -1184,6 +1554,14 @@ export function Writer() {
                   <dd className={s.pvalue}>{stats.words}</dd>
                 </div>
                 <div className={s.param}>
+                  <dt className={s.pname}>Characters</dt>
+                  <dd className={s.pvalue}>{story.script.length}</dd>
+                </div>
+                <div className={s.param}>
+                  <dt className={s.pname}>Read time</dt>
+                  <dd className={s.pvalue}>~{readMinutes} min</dd>
+                </div>
+                <div className={s.param}>
                   <dt className={s.pname}>Shots</dt>
                   <dd className={s.pvalue}>
                     {linkedShots} of {story.shots.length} linked
@@ -1212,6 +1590,68 @@ export function Writer() {
                   </dd>
                 </div>
               </dl>
+            </section>
+
+            <section className={s.insSection}>
+              <h2 className={s.foldHead}>
+                Issues
+                {issues.length > 0 && <span className={s.issueCount}>{issues.length}</span>}
+              </h2>
+              <div className={s.foldBody}>
+                <div className={s.issueActions}>
+                  <button type="button" className={s.findAction} onClick={checkNow}>
+                    Check now
+                  </button>
+                  <button type="button" className={s.findAction} onClick={fixTypographyAll}>
+                    Fix typography
+                  </button>
+                </div>
+                {issues.length ? (
+                  issues.slice(0, 60).map((issue) => (
+                    <div className={s.issueItem} key={issue.id}>
+                      <div className={s.issueHead}>
+                        <span
+                          className={`${s.issueType} ${
+                            issue.severity === 'error'
+                              ? s.issueError
+                              : issue.severity === 'warning'
+                                ? s.issueWarning
+                                : s.issueInfo
+                          }`}
+                        >
+                          {issue.type}
+                        </span>
+                        <span className={s.issueSource}>
+                          {issue.source === 'script' ? 'Script' : 'Notes'}
+                        </span>
+                        <button
+                          type="button"
+                          className={s.iconBtn}
+                          aria-label={`Apply fix: ${issue.type}`}
+                          title="Apply fix"
+                          onClick={() => applyIssueFix(issue)}
+                        >
+                          <Icon name="Check" size={14} />
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        className={s.issueContext}
+                        aria-label={`Jump to ${issue.type}`}
+                        onClick={() => jumpToPosition(issue.source, issue.start, issue.end - issue.start)}
+                      >
+                        {issue.before}
+                        <span className={s.issueMatch}>{issue.match}</span>
+                        {issue.after}
+                      </button>
+                      <span className={s.issueSuggestion}>{issue.suggestion}</span>
+                    </div>
+                  ))
+                ) : (
+                  <p className={s.panelEmpty}>No issues found.</p>
+                )}
+                {issues.length > 60 && <p className={s.panelEmpty}>+{issues.length - 60} more issues</p>}
+              </div>
             </section>
 
             {scriptScenes.length > 0 && (
