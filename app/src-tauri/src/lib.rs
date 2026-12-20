@@ -6,11 +6,14 @@ mod draw_gradient;
 mod draw_move;
 mod draw_project;
 mod gif;
+mod grade;
+mod lens;
 mod graph_mix;
 mod image;
 mod mixer;
 mod motion;
 mod regions;
+mod timeline;
 mod project_file;
 
 #[tauri::command]
@@ -455,11 +458,58 @@ async fn save_project_atomic(app: tauri::AppHandle, request: tauri::ipc::Request
     }).await.map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn process_grade_pixels(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
+        tauri::ipc::InvokeBody::Raw(_) => return Err("Grade pixel request too large".into()),
+        _ => return Err("Expected binary grade pixel data".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || grade::process_grade_pixels(&bytes))
+        .await
+        .map_err(|error| error.to_string())?
+        .map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+async fn process_lens_pixels(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
+        tauri::ipc::InvokeBody::Raw(_) => return Err("Lens pixel request too large".into()),
+        _ => return Err("Expected binary lens pixel data".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || lens::process_lens_pixels(&bytes))
+        .await
+        .map_err(|error| error.to_string())?
+        .map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+async fn sample_timeline_tracks(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
+        tauri::ipc::InvokeBody::Raw(_) => return Err("Timeline sample request too large".into()),
+        _ => return Err("Expected binary timeline sample data".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || timeline::sample_tracks(&bytes))
+        .await
+        .map_err(|error| error.to_string())?
+        .map(tauri::ipc::Response::new)
+}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             save_project_atomic,
+            process_grade_pixels,
+            process_lens_pixels,
+            sample_timeline_tracks,
             encode_pcm_wav,
             mix_direct_audio,
             mix_console_audio,

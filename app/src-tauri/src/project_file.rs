@@ -59,4 +59,38 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
         assert!(decode(&[]).is_err()); assert!(write_atomic(&root,b"bad").is_err());
         fs::remove_dir_all(root).unwrap();
     }
+    #[test] fn creates_file_and_rejects_bad_requests_without_replacing() {
+        let root = std::env::temp_dir().join(format!("alpha0-atomic-create-test-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("new.a0");
+        write_atomic(&path, b"first").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"first");
+        let mut request = Vec::new();
+        let path_string = path.to_str().unwrap();
+        request.extend_from_slice(&(path_string.len() as u32).to_le_bytes());
+        request.extend_from_slice(path_string.as_bytes());
+        request.extend_from_slice(b"next");
+        let (decoded_path, contents) = decode(&request).unwrap();
+        assert_eq!(decoded_path, path);
+        assert_eq!(contents, b"next");
+        assert!(decode(&[1, 0, 0, 0, 0]).is_err());
+        assert!(decode(&[4, 0, 0, 0, b'a']).is_err());
+        assert!(decode(&[3, 0, 0, 0, b'a', b'b', b'c']).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"first");
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[cfg(unix)]
+    #[test] fn refuses_symlink_destinations_without_touching_the_target() {
+        use std::os::unix::fs::symlink;
+        let root = std::env::temp_dir().join(format!("alpha0-atomic-link-test-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let target = root.join("original.a0");
+        let link = root.join("link.a0");
+        fs::write(&target, b"original").unwrap();
+        symlink(&target, &link).unwrap();
+        assert!(write_atomic(&link, b"new").is_err());
+        assert_eq!(fs::read(&target).unwrap(), b"original");
+        fs::remove_dir_all(root).unwrap();
+    }
+
 }

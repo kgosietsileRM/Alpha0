@@ -1,4 +1,5 @@
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { invokeNative } from './native';
+import { isTauri } from '@tauri-apps/api/core';
 import { clamp } from '@/model/math';
 
 const MAX_NATIVE_BYTES = 64 * 1024 * 1024;
@@ -14,7 +15,7 @@ export function wavBytes(channels: Stereo, rate: number): Uint8Array<ArrayBuffer
   str(0, 'RIFF');
   v.setUint32(4, size + 36, true);
   str(8, 'WAVEfmt ');
-  v.setUint32(16, 16, true);
+  v.setUint16(16, 16, true);
   v.setUint16(20, 1, true);
   v.setUint16(22, 2, true);
   v.setUint32(24, rate, true);
@@ -34,21 +35,16 @@ export async function exportWav(channels: Stereo, rate: number): Promise<Uint8Ar
     size = 8 + frames * 8;
   const littleEndian = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
   if (isTauri() && littleEndian && size <= MAX_NATIVE_BYTES && channels[1].length === frames) {
-    try {
-      const input = new Uint8Array(size),
-        view = new DataView(input.buffer);
-      view.setUint32(0, rate, true);
-      view.setUint32(4, frames, true);
-      const samples = new Float32Array(input.buffer, 8);
-      samples.set(channels[0], 0);
-      samples.set(channels[1], frames);
-      const output = await invoke<ArrayBuffer>('encode_pcm_wav_planar', input);
-      if (!(output instanceof ArrayBuffer) || output.byteLength !== 44 + frames * 4)
-        throw Error('Invalid native WAV response');
-      return new Uint8Array(output);
-    } catch (error) {
-      console.warn('Native WAV encoding unavailable; using browser encoder.', error);
-    }
+    const input = new Uint8Array(size),
+      view = new DataView(input.buffer);
+    view.setUint32(0, rate, true);
+    view.setUint32(4, frames, true);
+    const samples = new Float32Array(input.buffer, 8);
+    samples.set(channels[0], 0);
+    samples.set(channels[1], frames);
+    const output = await invokeNative('encode_pcm_wav_planar', input);
+    if (output && output.byteLength === 44 + frames * 4) return new Uint8Array(output);
+    // invokeNative already warned on failure; fall through to the browser encoder.
   }
   return wavBytes(channels, rate);
 }

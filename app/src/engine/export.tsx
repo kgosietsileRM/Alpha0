@@ -11,6 +11,7 @@ import { assets } from '@/space/assets';
 import formStyles from '@/components/Fields.module.css';
 import { audibles, audioPlay, getAudio, mixAudio, stopSound, type NodeAudioTap } from '@/engine/audio';
 import { renderAudioMix } from '@/engine/nativeMix';
+import { clearNativeTimelineCache, prewarmNativeTimeline } from './nativeTimeline';
 import { paintPreview, renderScene, sources } from '@/engine/compositor';
 import { renderSamples } from '@/engine/footage';
 import { bundle, canRecord, safeName, projectArchiveBlob } from '@/engine/io';
@@ -618,6 +619,15 @@ async function renderOutput(v: FormValues, target: Destination) {
   }
   try {
     await waitFrame();
+    if (
+      b - a > 1 &&
+      ['seq', 'gif', 'webm', 'mp4'].includes(fmt) &&
+      !task.cancel
+    )
+      await prewarmNativeTimeline(
+        sc,
+        Array.from({ length: b - a }, (_, i) => a + i)
+      );
     let blob: Blob | null = null;
     if (fmt === 'wav') blob = new Blob([await getExportAudioWav(sc, a, b)], { type: 'audio/wav' });
     else if (fmt === 'png' || fmt === 'jpeg') {
@@ -751,6 +761,7 @@ async function renderOutput(v: FormValues, target: Destination) {
     if (renderTask === task) {
       renderTask = null;
       stopSound();
+      clearNativeTimelineCache();
       paintPreview();
     }
   }

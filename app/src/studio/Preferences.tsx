@@ -6,7 +6,7 @@ import { restore, type Named } from './arrangement';
 import { cleanProfile, type Profile } from './profiles';
 import { Looks, swatch, ProfileEditor, profileData, deviceSnapshot, PanelEditor } from './PersonalPages';
 import { ToolBuilder } from './ToolBuilder';
-import { AssetFoldersEditor } from './AssetFolders';
+import { AssetFoldersEditor } from './AssetFolders.tsx';
 import { UsersPanel } from '@/components/UserManager';
 import { applyLook, ratio } from './theme';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';

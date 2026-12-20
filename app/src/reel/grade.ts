@@ -1,5 +1,6 @@
 import { isLens } from '@/fx/catalog';
 import { processLens } from '@/fx/pixels';
+import { nativeGradePixels } from '@/engine/nativeGrade';
 import type { Pass } from './types';
 import type { Cross } from './timing';
 import { progress } from './timing';
@@ -20,6 +21,13 @@ export function processPixels(
   const k = e.kind,
     v = e.values;
   if (isLens(k)) return processLens(data, w, h, k, v, frame, scale);
+  // Native Rust path with a TypeScript fallback. The TypeScript implementation
+  // below runs synchronously as the frame result; on Tauri the native command
+  // snapshots the buffer below and overwrites it with parity-equivalent pixels
+  // when it resolves.
+  void nativeGradePixels(data, w, h, k, v, frame, scale).then((result) => {
+    if (result) data.set(result);
+  });
   const px = k === 'avSplit' ? new Uint8ClampedArray(data) : undefined;
   const light = 2 ** v.exposure,
     co = 1 + v.contrast / 100,

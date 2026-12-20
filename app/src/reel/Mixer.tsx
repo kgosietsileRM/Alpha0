@@ -12,7 +12,7 @@ import { ChannelRack } from './ChannelRack';
 import { Processor } from './Processor';
 import { settings } from '@/studio/settings';
 import { consoleRows, presets, type Meter } from './mix';
-import { newGroup } from './ops';
+import { newGroup, newReturn, removeMixerChannel } from './ops';
 import { desk, stripEdit, useDesk } from './desk';
 import type { Strip } from './types';
 import { ordered, pair, laneId } from './timing';
@@ -408,15 +408,13 @@ function Inspector({ t, rows }: { t: Strip; rows: Strip[] }) {
     returns = rows.filter((t) => t.kind === 'return');
   const track = t.kind === 'audio' || t.kind === 'video',
     bus = t.kind === 'bus';
-  const removable = (bus && !presets.some(([id]) => id === t.id)) || (track && !ordered(sc, t.id).length);
+  const removable =
+    (bus && !presets.some(([id]) => id === t.id)) ||
+    (t.kind === 'return' && t.id !== 'room' && t.id !== 'echo') ||
+    (track && !ordered(sc, t.id).length);
   function remove() {
     mutate(() => {
-      const x = scene();
-      x.mix = x.mix?.filter((b) => b.id !== t.id);
-      for (const b of x.mix ?? []) {
-        if (b.route === t.id) delete b.route;
-        if (b.duck?.source === t.id) delete b.duck;
-      }
+      removeMixerChannel(scene(), t.id);
     });
     desk({ strip: 'master' });
   }
@@ -620,6 +618,9 @@ export function Mixer() {
           </List>
           <Action small label="Add mixer group" icon="Plus" onClick={() => desk({ strip: newGroup() })}>
             Group
+          </Action>
+          <Action small label="Add mixer return" icon="Plus" onClick={() => desk({ strip: newReturn() })}>
+            Return
           </Action>
           <span className="flex" />
           <span>Post-fader · Stereo</span>

@@ -1,4 +1,5 @@
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { invokeNative } from '@/engine/native';
+import { isTauri } from '@tauri-apps/api/core';
 import type { Scene } from '@/model/types';
 import { directMixPlan, mixAudio, type AudioTap, type DirectMixPlan } from './audio';
 
@@ -129,46 +130,34 @@ export async function mixAudioNative(
   if (direct) {
     const input = encodeDirectMixPlan(direct);
     if (!input) return;
-    try {
-      const output = await invoke<ArrayBuffer>('mix_direct_audio', input);
-      if (!(output instanceof ArrayBuffer) || output.byteLength !== direct.frames * 8)
-        throw Error('Invalid native mix response');
-      const left = new Float32Array(output, 0, direct.frames).slice(),
-        right = new Float32Array(output, direct.frames * 4, direct.frames).slice();
+    const output = await invokeNative('mix_direct_audio', input);
+    if (output && output.byteLength === direct.frames * 8) {
+      const left = new Float32Array(output.buffer, output.byteOffset, direct.frames).slice(),
+        right = new Float32Array(output.buffer, output.byteOffset + direct.frames * 4, direct.frames).slice();
       return [left, right];
-    } catch (error) {
-      console.warn('Native audio mix unavailable; using browser mixer.', error);
-      return;
     }
+    return;
   }
   const graph = graphMixPlan(sc, from, frames, rate, sr),
     graphInput = graph && encodeGraphMixPlan(graph);
   if (graph && graphInput) {
-    try {
-      const output = await invoke<ArrayBuffer>('mix_graph_audio', graphInput);
-      if (!(output instanceof ArrayBuffer) || output.byteLength !== graph.frames * 8)
-        throw Error('Invalid native graph mix response');
+    const output = await invokeNative('mix_graph_audio', graphInput);
+    if (output && output.byteLength === graph.frames * 8) {
       return [
-        new Float32Array(output, 0, graph.frames).slice(),
-        new Float32Array(output, graph.frames * 4, graph.frames).slice(),
+        new Float32Array(output.buffer, output.byteOffset, graph.frames).slice(),
+        new Float32Array(output.buffer, output.byteOffset + graph.frames * 4, graph.frames).slice(),
       ];
-    } catch (error) {
-      console.warn('Native graph mix unavailable; using browser mixer.', error);
-      return;
     }
+    return;
   }
   const plan = consoleMixPlan(sc, from, frames, rate, sr),
     input = plan && encodeConsoleMixPlan(plan);
   if (!input || !plan) return;
-  try {
-    const output = await invoke<ArrayBuffer>('mix_console_audio', input);
-    if (!(output instanceof ArrayBuffer) || output.byteLength !== plan.frames * 8)
-      throw Error('Invalid native console mix response');
-    const left = new Float32Array(output, 0, plan.frames).slice(),
-      right = new Float32Array(output, plan.frames * 4, plan.frames).slice();
+  const output = await invokeNative('mix_console_audio', input);
+  if (output && output.byteLength === plan.frames * 8) {
+    const left = new Float32Array(output.buffer, output.byteOffset, plan.frames).slice(),
+      right = new Float32Array(output.buffer, output.byteOffset + plan.frames * 4, plan.frames).slice();
     return [left, right];
-  } catch (error) {
-    console.warn('Native console mix unavailable; using browser mixer.', error);
   }
 }
 
