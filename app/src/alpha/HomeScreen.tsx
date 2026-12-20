@@ -1,6 +1,6 @@
 import { openProject } from '@/engine/io';
 import { encodeProjectContainer } from '@/engine/archiveContainer';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { run } from '@/commands/registry';
 import { confirmDialog } from '@/components/Fields';
 import { Icon } from '@/components/controls';
@@ -81,21 +81,18 @@ function thumbBox(item: RecentProjectMeta): { width: string; height: string } {
 
 function RecentCard({
   item,
-  index,
   busy,
   onOpen,
   onRemove,
 }: {
   item: RecentProjectMeta;
-  index: number;
   busy: boolean;
   onOpen: (id: string) => void;
   onRemove: (id: string) => void;
 }) {
-  const tone = s[`tone${(index % 4) + 1}`];
   const initial = (item.name.trim()[0] || 'A').toUpperCase();
   return (
-    <article className={`${s.recentCard} ${tone}`}>
+    <article className={s.recentCard}>
       <button
         type="button"
         className={s.recentOpen}
@@ -110,9 +107,6 @@ function RecentCard({
             ) : (
               <span className={s.thumbInitial}>{initial}</span>
             )}
-            <span className={s.thumbPlay}>
-              <Icon name="Play" size={11} />
-            </span>
           </span>
         </span>
         <span className={s.recentInfo}>
@@ -155,6 +149,20 @@ export function HomeScreen() {
   const loading = useRecentProjects((state) => state.loading);
   const error = useRecentProjects((state) => state.error);
   const [opening, setOpening] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<'updated' | 'oldest' | 'name'>('updated');
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    const list = items.filter(
+      (item) => !needle || `${item.name} ${detailLine(item)}`.toLowerCase().includes(needle)
+    );
+    const sorted = [...list];
+    if (sort === 'name')
+      sorted.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    else if (sort === 'oldest') sorted.sort((a, b) => a.updatedAt - b.updatedAt);
+    else sorted.sort((a, b) => b.updatedAt - a.updatedAt);
+    return sorted;
+  }, [items, query, sort]);
 
   useEffect(() => {
     void hydrateRecentProjects();
@@ -271,6 +279,31 @@ export function HomeScreen() {
             )}
           </header>
 
+          {items.length > 0 && (
+            <div className={s.recentTools}>
+              <div className="searchbox">
+                <Icon name="Search" size={14} />
+                <input
+                  type="search"
+                  aria-label="Search recent projects"
+                  placeholder="Search recent projects"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </div>
+              <select
+                className={s.sortSelect}
+                aria-label="Sort recent projects"
+                value={sort}
+                onChange={(e) => setSort(e.target.value as typeof sort)}
+              >
+                <option value="updated">Recently updated</option>
+                <option value="oldest">Oldest first</option>
+                <option value="name">Name</option>
+              </select>
+            </div>
+          )}
+
           {error && (
             <p className={s.storageError} role="alert">
               <Icon name="CircleAlert" size={15} />
@@ -284,13 +317,12 @@ export function HomeScreen() {
                 <SkeletonCard key={n} />
               ))}
             </div>
-          ) : items.length ? (
+          ) : items.length && filtered.length ? (
             <div className={s.recentGrid}>
-              {items.map((item, index) => (
+              {filtered.map((item) => (
                 <RecentCard
                   key={item.id}
                   item={item}
-                  index={index}
                   busy={!!opening}
                   onOpen={(id) => void openRecent(id)}
                   onRemove={(id) => {
@@ -299,6 +331,17 @@ export function HomeScreen() {
                   }}
                 />
               ))}
+            </div>
+          ) : items.length ? (
+            <div className={s.empty}>
+              <span className={s.emptyIcon} aria-hidden="true">
+                <Icon name="Search" size={22} />
+              </span>
+              <strong>No matching projects</strong>
+              <p>No recent projects match “{query.trim()}”.</p>
+              <button type="button" className={s.emptyAction} onClick={() => setQuery('')}>
+                Clear search
+              </button>
             </div>
           ) : (
             <div className={s.empty}>
