@@ -32,10 +32,17 @@ import {
 } from '@/studio/assetFolders';
 import { uses as graphDocuments } from '@/nodes/modules';
 import { exportType } from '@/nodes/CustomNodes';
-import { drawPeaks, loadAudioPeaks, modelPreview, videoPosterForAsset } from '@/engine/preview';
+import { loadAudioBuffer, loadAudioPeaks, modelPreview, videoPosterForAsset } from '@/engine/preview';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AssetPreview, { useAssetPreview, type PreviewTarget } from './AssetPreview';
-import { SoundsBrowser, SoundDesignFloat, countSounds, useSounds } from '@/reel/Sounds';
+import {
+  Peaks,
+  SoundsBrowser,
+  SoundDesignFloat,
+  countSounds,
+  previewAudioFile,
+  useSounds,
+} from '@/reel/Sounds';
 import { desk } from '@/reel/desk';
 import s from './Library.module.css';
 import { Btn, Icon, Spacer, cmd, cx, tip } from './controls';
@@ -392,8 +399,6 @@ function useNearVisible<T extends HTMLElement>() {
 function ExternalThumb({ asset }: { asset: ExternalAsset }) {
   const { ref, visible } = useNearVisible<HTMLSpanElement>();
   const [url, setUrl] = useState<string>();
-  const [peaks, setPeaks] = useState<number[]>();
-  const waveRef = useRef<HTMLCanvasElement>(null);
   const isVideo = isVideoExt(asset.ext);
   useEffect(() => {
     if (!visible) return;
@@ -406,10 +411,6 @@ function ExternalThumb({ asset }: { asset: ExternalAsset }) {
           created = URL.createObjectURL(file);
           setUrl(created);
         })
-        .catch(() => {});
-    } else if (asset.kind === 'audio') {
-      void loadAudioPeaks(asset, 24)
-        .then((p) => alive && setPeaks(p))
         .catch(() => {});
     } else if (asset.kind === '3d') {
       void modelPreview(asset, 160, 120)
@@ -425,24 +426,56 @@ function ExternalThumb({ asset }: { asset: ExternalAsset }) {
       if (created) URL.revokeObjectURL(created);
     };
   }, [visible, asset.id, asset.kind, asset.ext, asset.size, isVideo]);
-  useEffect(() => {
-    const canvas = waveRef.current;
-    if (canvas && peaks) {
-      canvas.width = 92;
-      canvas.height = 56;
-      drawPeaks(canvas, peaks);
-    }
-  }, [peaks]);
   return (
-    <span ref={ref} className={url || peaks ? s.extThumbBox : s.extIcon}>
+    <span ref={ref} className={url ? s.extThumbBox : s.extIcon}>
       {url ? (
         <img className={s.extThumbFill} src={url} alt="" />
-      ) : peaks ? (
-        <canvas ref={waveRef} className={s.extWave} aria-hidden="true" />
       ) : (
         <Icon name={externalIcon(asset)} size={15} />
       )}
     </span>
+  );
+}
+function AudioPlayButton({ asset }: { asset: ExternalAsset }) {
+  const active = useSounds((s) => s.active);
+  const playing = active === asset.id;
+  return (
+    <button
+      type="button"
+      className="btn"
+      {...tip((playing ? 'Stop ' : 'Preview ') + asset.name)}
+      onClick={(e) => {
+        e.stopPropagation();
+        void previewAudioFile(asset);
+      }}
+    >
+      <Icon name={playing ? 'Square' : 'Play'} size={14} />
+    </button>
+  );
+}
+/** Wide waveform + duration, matching the sound library rows. */
+function AudioWave({ asset }: { asset: ExternalAsset }) {
+  const { ref, visible } = useNearVisible<HTMLSpanElement>();
+  const [data, setData] = useState<{ peaks: Float32Array; duration: number }>();
+  useEffect(() => {
+    if (!visible) return;
+    let alive = true;
+    void Promise.all([loadAudioPeaks(asset, 256), loadAudioBuffer(asset)])
+      .then(([bars, buffer]) => {
+        if (alive) setData({ peaks: Float32Array.from(bars), duration: buffer.duration });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [visible, asset.id]);
+  return (
+    <>
+      <span ref={ref} className={s.extTrace}>
+        {data && <Peaks signal={{ peaks: data.peaks }} duration={data.duration} />}
+      </span>
+      <span className={s.extDur}>{data ? `${data.duration.toFixed(2)} s` : ''}</span>
+    </>
   );
 }
 function ExternalRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: number }) {
@@ -481,8 +514,10 @@ function ExternalRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: numbe
           '|' +
           asset.relPath +
           (insertable
-            ? ' · Double-click to import & insert · Eye to preview'
-            : ' · Preview only — this file type cannot be inserted')
+            ? ' · Double-click to import & insert' + (asset.kind === 'audio' ? '' : ' · Eye to preview')
+            : asset.kind === 'audio'
+              ? ' · Double-click to audition'
+              : ' · Preview only — this file type cannot be inserted')
       )}
       aria-label={asset.name}
       onDoubleClick={go}
@@ -501,14 +536,28 @@ function ExternalRow({ asset, depth = 0 }: { asset: ExternalAsset; depth?: numbe
           : undefined
       }
     >
-      <ExternalThumb asset={asset} />
-      <div className={s.extInfo}>
-        <div className={s.extName}>{asset.name}</div>
-        <div className={s.meta}>
-          {[dir, formatBytes(asset.size), asset.ext.toUpperCase()].filter(Boolean).join(' · ')}
-        </div>
-      </div>
-      <PreviewBtn target={{ type: 'external', asset }} name={asset.name} />
+      {asset.kind === 'audio' ? (
+        <>
+          <AudioPlayButton asset={asset} />
+          <div className={s.extIdentity}>
+            <div className={s.extName}>{asset.name}</div>
+            <div className={s.meta}>{[dir, formatBytes(asset.size)].filter(Boolean).join(' · ')}</div>
+          </div>
+          <AudioWave asset={asset} />
+          <span className={s.extTag}>{asset.ext.toUpperCase()}</span>
+        </>
+      ) : (
+        <>
+          <ExternalThumb asset={asset} />
+          <div className={s.extInfo}>
+            <div className={s.extName}>{asset.name}</div>
+            <div className={s.meta}>
+              {[dir, formatBytes(asset.size), asset.ext.toUpperCase()].filter(Boolean).join(' · ')}
+            </div>
+          </div>
+          <PreviewBtn target={{ type: 'external', asset }} name={asset.name} />
+        </>
+      )}
       {asset.kind === 'audio' && (
         <button
           type="button"

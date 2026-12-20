@@ -4,8 +4,8 @@ import { favorite, useLayout } from '@/desk/prefs';
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Icon, cx, tip } from '@/components/controls';
 import FloatWindow from '@/components/FloatWindow';
-import { useAssetPreview } from '@/components/AssetPreview';
-import { downsamplePeaks, drawPeaks } from '@/engine/preview';
+import { audioPeaks, loadAudioBuffer } from '@/engine/preview';
+import type { ExternalAsset } from '@/studio/assetFolders';
 import { patchUI, readUI, useEditor, selectScene, editor } from '@/state/editor';
 import { mutate } from '@/state/history';
 import { media } from '@/state/access';
@@ -43,34 +43,14 @@ const builtIn = sounds.map(([name, group, duration, , keywords], preset): Entry 
 }));
 const groups = ['All', 'Studio', 'Project', 'Takes', 'Favorites'];
 const previews = new Map<number, Partial<Sound>>();
-function entryPeaks(entry: Entry): Float32Array | undefined {
-  if (entry.type !== 'Studio' || !entry.recipe) return sources[entry.id]?.peaks;
-  const n = entry.recipe.preset;
-  if (!previews.has(n)) previews.set(n, { peaks: design(entry.recipe).peaks });
-  return previews.get(n)?.peaks;
-}
-/** Compact waveform thumbnail — the same 46x28 look as folder audio rows. */
-function SoundThumb({ entry }: { entry: Entry }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const peaks = useMemo(() => {
-    const sample = entryPeaks(entry);
-    return sample ? downsamplePeaks(sample, 24) : undefined;
-  }, [entry.id, entry.recipe]);
-  useEffect(() => {
-    const canvas = ref.current;
-    if (canvas && peaks) {
-      canvas.width = 92;
-      canvas.height = 56;
-      drawPeaks(canvas, peaks);
-    }
-  }, [peaks]);
-  if (!peaks)
-    return (
-      <span className={b.thumbFallback} aria-hidden="true">
-        <Icon name="Music" size={14} />
-      </span>
-    );
-  return <canvas ref={ref} className={b.thumbCanvas} aria-hidden="true" />;
+function Preview({ entry: o }: { entry: Entry }) {
+  const sample = useMemo(() => {
+    if (o.type !== 'Studio' || !o.recipe) return sources[o.id];
+    const n = o.recipe.preset;
+    if (!previews.has(n)) previews.set(n, { peaks: design(o.recipe).peaks });
+    return previews.get(n);
+  }, [o.id]);
+  return <Peaks signal={sample} duration={o.duration} />;
 }
 const icons: Record<string, string> = {
   Hit: 'CircleDot',
@@ -193,6 +173,33 @@ export function setSoundLoop(loop: boolean) {
   useSounds.setState({ loop });
   if (player && playingEntry) player.update(signalFor(playingEntry, useSounds.getState().draft), loop);
 }
+/** Audition a not-yet-imported audio file straight from disk. */
+export async function previewAudioFile(asset: ExternalAsset) {
+  if (useSounds.getState().active === asset.id) return stopSoundPreview();
+  stopSoundPreview();
+  useSounds.setState({ active: asset.id });
+  playingEntry = undefined;
+  const buffer = await loadAudioBuffer(asset).catch(() => undefined);
+  if (!buffer || useSounds.getState().active !== asset.id) return;
+  const signal: Sound = {
+    channels: Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c)),
+    sr: buffer.sampleRate,
+    peaks: Float32Array.from(audioPeaks(buffer, 512)),
+    duration: buffer.duration,
+  };
+  player = audition(
+    signal,
+    () => {
+      if (useSounds.getState().active === asset.id) {
+        player = undefined;
+        useSounds.setState({ active: '' });
+      }
+    },
+    0,
+    16,
+    useSounds.getState().loop
+  );
+}
 export function openSoundDesign(entry: Entry) {
   stopSoundPreview();
   desk({ library: entry.id });
@@ -274,6 +281,7 @@ export function SoundsBrowser({ query }: { query: string }) {
   const automatic = useSounds((s) => s.automatic);
   const loop = useSounds((s) => s.loop);
   const draft = useSounds((s) => s.draft);
+  const active = useSounds((s) => s.active);
   const [order, sort] = useState('Library');
   const [tiles, grid] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -427,44 +435,27 @@ export function SoundsBrowser({ query }: { query: string }) {
               if (!automatic && !(e.target as Element).closest('button')) previewSound(o);
             }}
           >
-            <SoundThumb entry={o} />
+            <button
+              type="button"
+              {...tip((active === o.id ? 'Stop ' : 'Preview ') + o.name)}
+              onClick={(e) => {
+                e.stopPropagation();
+                previewSound(o);
+              }}
+            >
+              <Icon name={active === o.id ? 'Square' : 'Play'} size={14} />
+            </button>
             <div className={b.identity}>
               <b>{o.name}</b>
               <small>
-                {o.group} · {o.duration.toFixed(2)}s{o.tags ? ' · ' + o.tags : ''}
+                {o.group} · {o.duration.toFixed(2)}s
               </small>
             </div>
-            <button
-              type="button"
-              {...tip('Preview ' + o.name)}
-              onClick={(e) => {
-                e.stopPropagation();
-                useAssetPreview.getState().open({
-                  type: 'sound',
-                  entry: {
-                    id: o.id,
-                    name: o.name,
-                    group: o.group,
-                    type: o.type,
-                    duration: o.duration,
-                    tags: o.tags,
-                    recipe: o.recipe,
-                  },
-                });
-              }}
-            >
-              <Icon name="Eye" size={14} />
-            </button>
-            <button
-              type="button"
-              {...tip('Edit sound ' + o.name)}
-              onClick={(e) => {
-                e.stopPropagation();
-                openSoundDesign(o);
-              }}
-            >
-              <Icon name="SlidersHorizontal" size={14} />
-            </button>
+            <div className={b.trace}>
+              <Preview entry={o} />
+            </div>
+            <span className={b.tags}>{o.tags || o.type}</span>
+            <span>{o.duration.toFixed(2)} s</span>
             <button
               type="button"
               {...tip((pins.includes(o.id) ? 'Unpin ' : 'Pin ') + o.name)}
@@ -475,6 +466,16 @@ export function SoundsBrowser({ query }: { query: string }) {
               }}
             >
               <Icon name="Star" size={14} />
+            </button>
+            <button
+              type="button"
+              {...tip('Edit sound ' + o.name)}
+              onClick={(e) => {
+                e.stopPropagation();
+                openSoundDesign(o);
+              }}
+            >
+              <Icon name="SlidersHorizontal" size={14} />
             </button>
           </div>
         ))}

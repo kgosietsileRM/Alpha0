@@ -13,7 +13,6 @@ import {
   soundBuffer,
 } from '@/engine/preview';
 import { miniAsset } from '@/engine/thumbnails';
-import { design, type Tone } from '@/reel/synth';
 import { externalFile, formatBytes, isVideoExt, type ExternalAsset } from '@/studio/assetFolders';
 import { assets } from '@/space/assets';
 import { useEditor } from '@/state/editor';
@@ -21,17 +20,7 @@ import type { MediaItem } from '@/model/types';
 import type { Sound } from '@/engine/types';
 import styles from './AssetPreview.module.css';
 
-export interface SoundRef {
-  id: string;
-  name: string;
-  group: string;
-  type: string;
-  duration: number;
-  tags: string;
-  recipe?: Tone;
-}
 export type PreviewTarget =
-  | { type: 'sound'; entry: SoundRef }
   | { type: 'media'; id: string }
   | { type: 'external'; asset: ExternalAsset }
   | {
@@ -47,7 +36,6 @@ function sameTarget(a: PreviewTarget | null, b: PreviewTarget): boolean {
   if (a.type === 'media' && b.type === 'media') return a.id === b.id;
   if (a.type === 'external' && b.type === 'external') return a.asset.id === b.asset.id;
   if (a.type === 'item' && b.type === 'item') return a.kind === b.kind && a.id === b.id;
-  if (a.type === 'sound' && b.type === 'sound') return a.entry.id === b.entry.id;
   return false;
 }
 
@@ -280,34 +268,6 @@ function usePreviewData(target: PreviewTarget | null): Shown | 'loading' | 'erro
       return () => {
         live = false;
         created.forEach((url) => URL.revokeObjectURL(url));
-      };
-    }
-    if (target.type === 'sound') {
-      const { entry } = target;
-      const signal = entry.recipe && entry.type === 'Studio' ? design(entry.recipe) : sources[entry.id];
-      const metas: Meta[] = [
-        ['Type', entry.type === 'Studio' ? 'Studio sound' : 'Sound'],
-        ['Collection', entry.group],
-      ];
-      const duration = signal?.duration ?? entry.duration;
-      if (duration) metas.push(['Duration', formatClock(duration)]);
-      if (entry.tags) metas.push(['Tags', entry.tags]);
-      const shown: Shown = {
-        title: entry.name,
-        sub: `Sound · ${entry.group}`,
-        icon: 'Music',
-        metas,
-        media: 'audio',
-        duration: signal?.duration,
-        audioBars: signal?.peaks ? downsamplePeaks(signal.peaks, 64) : undefined,
-      };
-      if (signal?.channels && signal?.sr) {
-        const buffer = soundBuffer(signal as Sound);
-        if (buffer) shown.audioBuffer = buffer;
-      }
-      apply(shown);
-      return () => {
-        live = false;
       };
     }
     // Project item (composition, custom node, material, preset, pose).
