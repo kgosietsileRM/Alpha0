@@ -342,6 +342,8 @@ export function Writer() {
   const [showTasks, setShowTasks] = useState(true);
   const findRef = useRef<HTMLInputElement>(null);
   const notesRef = useRef<HTMLTextAreaElement>(null);
+  const scriptBackdropRef = useRef<HTMLDivElement>(null);
+  const notesBackdropRef = useRef<HTMLDivElement>(null);
   const [selectionRange, setSelectionRange] = useState<[number, number]>([0, 0]);
   const [slash, setSlash] = useState<{
     source: 'script' | 'notes';
@@ -1086,6 +1088,8 @@ export function Writer() {
     const el = e.currentTarget;
     const max = el.scrollHeight - el.clientHeight;
     setScrollPct(max > 0 ? Math.round((el.scrollTop / max) * 100) : 100);
+    const backdrop = el.id === 'alpha-script' ? scriptBackdropRef.current : notesBackdropRef.current;
+    if (backdrop) backdrop.style.transform = `translate(${-el.scrollLeft}px, ${-el.scrollTop}px)`;
     const source = el.id === 'alpha-script' ? 'script' : 'notes';
     if (slash && slash.source === source) {
       const at = caretCoords(el, slash.start);
@@ -1662,9 +1666,13 @@ export function Writer() {
     writeText('notes', lines.join('\n'));
   }
 
-  function renderInline(text: string): ReactNode {
+  function renderInline(text: string, multiline = false): ReactNode {
     const parts: ReactNode[] = [];
-    const pattern = /\*\*(.+?)\*\*|\*(.+?)\*|~~(.+?)~~|`([^`]+)`/g;
+    const dot = multiline ? '[\\s\\S]' : '.';
+    const pattern = new RegExp(
+      `\\*\\*(${dot}+?)\\*\\*|\\*(${dot}+?)\\*|~~(${dot}+?)~~|\`([^\`]+)\`|(?<![\\w])_([^_]+)_(?![\\w])|==(${dot}+?)==`,
+      'g'
+    );
     let last = 0;
     let k = 0;
     let m: RegExpExecArray | null;
@@ -1673,16 +1681,27 @@ export function Writer() {
       if (m[1] !== undefined) parts.push(<strong key={k++}>{m[1]}</strong>);
       else if (m[2] !== undefined) parts.push(<em key={k++}>{m[2]}</em>);
       else if (m[3] !== undefined) parts.push(<s key={k++}>{m[3]}</s>);
-      else
+      else if (m[4] !== undefined)
         parts.push(
           <code key={k++} className={s.pvCodeSpan}>
             {m[4]}
           </code>
         );
+      else if (m[5] !== undefined) parts.push(<u key={k++}>{m[5]}</u>);
+      else
+        parts.push(
+          <mark key={k++} className={s.pvHighlight}>
+            {m[6]}
+          </mark>
+        );
       last = m.index + m[0].length;
     }
     if (last < text.length) parts.push(text.slice(last));
     return parts.length ? parts : text;
+  }
+
+  function renderRichText(text: string): ReactNode {
+    return renderInline(text, true);
   }
 
   function renderScriptPreview() {
@@ -2115,7 +2134,9 @@ export function Writer() {
         .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
         .replace(/\*(.+?)\*/g, '<em>$1</em>')
         .replace(/~~(.+?)~~/g, '<s>$1</s>')
-        .replace(/`([^`]+)`/g, '<code>$1</code>');
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/(?<![\w])_([^_]+)_(?![\w])/g, '<u>$1</u>')
+        .replace(/==(.+?)==/g, '<mark>$1</mark>');
     const body = classifyScriptLines(story.script)
       .map((l) => {
         if (l.kind === 'blank') return '<div class="blank"></div>';
@@ -2137,6 +2158,7 @@ export function Writer() {
       .blank { height: 12px; }
       .divider { border-top: 1px solid #999; margin: 14px auto; }
       code { font-family: inherit; }
+      mark { background: #ffe98a; padding: 0 2px; }
     `;
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>${css}</style></head><body>${body}<script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 80); });</script></body></html>`;
     const w = window.open('', '_blank');
@@ -2656,33 +2678,44 @@ export function Writer() {
           <>
             {renderFindBar()}
             {!previewScript && (
-              <textarea
-                ref={scriptRef}
-                className={s.editor}
-                id="alpha-script"
-                placeholder={'INT. LOCATION — DAY\n\nStart writing your story…'}
-                value={story.script}
-                onChange={(e) => {
-                  writeText('script', e.target.value);
-                  afterEdit('script');
-                }}
-                onSelect={(e) => {
-                  const el = e.currentTarget;
-                  setCursorLine(el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1);
-                  setSelectionRange([el.selectionStart ?? 0, el.selectionEnd ?? 0]);
-                  updateSelBar('script', el);
-                }}
-                onKeyDown={editorKeyDown(scriptTarget(), true)}
-                onKeyUp={typewriterKeyUp}
-                onScroll={editorScroll}
-                style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
-                spellCheck
-                onBlur={() => {
-                  finish();
-                  setSelBar(null);
-                  setSlash(null);
-                }}
-              />
+              <div className={s.editorWrap}>
+                <div className={s.editorBackdrop} aria-hidden="true">
+                  <div
+                    ref={scriptBackdropRef}
+                    className={s.editorBackdropInner}
+                    style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
+                  >
+                    {renderRichText(story.script)}
+                  </div>
+                </div>
+                <textarea
+                  ref={scriptRef}
+                  className={s.editor}
+                  id="alpha-script"
+                  placeholder={'INT. LOCATION — DAY\n\nStart writing your story…'}
+                  value={story.script}
+                  onChange={(e) => {
+                    writeText('script', e.target.value);
+                    afterEdit('script');
+                  }}
+                  onSelect={(e) => {
+                    const el = e.currentTarget;
+                    setCursorLine(el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1);
+                    setSelectionRange([el.selectionStart ?? 0, el.selectionEnd ?? 0]);
+                    updateSelBar('script', el);
+                  }}
+                  onKeyDown={editorKeyDown(scriptTarget(), true)}
+                  onKeyUp={typewriterKeyUp}
+                  onScroll={editorScroll}
+                  style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
+                  spellCheck
+                  onBlur={() => {
+                    finish();
+                    setSelBar(null);
+                    setSlash(null);
+                  }}
+                />
+              </div>
             )}
             {previewScript && renderScriptPreview()}
             {renderSlashMenu('script')}
@@ -2786,31 +2819,45 @@ export function Writer() {
             )}
             {renderFindBar()}
             {!previewNotes && (
-              <textarea
-                ref={notesRef}
-                className={s.editor}
-                id="alpha-notes"
-                placeholder="Start planning…"
-                value={story.notes}
-                onChange={(e) => {
-                  writeText('notes', e.target.value);
-                  afterEdit('notes');
-                }}
-                onSelect={(e) => {
-                  setSelectionRange([e.currentTarget.selectionStart ?? 0, e.currentTarget.selectionEnd ?? 0]);
-                  updateSelBar('notes', e.currentTarget);
-                }}
-                onKeyDown={editorKeyDown(notesTarget())}
-                onKeyUp={typewriterKeyUp}
-                onScroll={editorScroll}
-                style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
-                spellCheck
-                onBlur={() => {
-                  finish();
-                  setSelBar(null);
-                  setSlash(null);
-                }}
-              />
+              <div className={s.editorWrap}>
+                <div className={s.editorBackdrop} aria-hidden="true">
+                  <div
+                    ref={notesBackdropRef}
+                    className={s.editorBackdropInner}
+                    style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
+                  >
+                    {renderRichText(story.notes)}
+                  </div>
+                </div>
+                <textarea
+                  ref={notesRef}
+                  className={s.editor}
+                  id="alpha-notes"
+                  placeholder="Start planning…"
+                  value={story.notes}
+                  onChange={(e) => {
+                    writeText('notes', e.target.value);
+                    afterEdit('notes');
+                  }}
+                  onSelect={(e) => {
+                    setSelectionRange([
+                      e.currentTarget.selectionStart ?? 0,
+                      e.currentTarget.selectionEnd ?? 0,
+                    ]);
+                    updateSelBar('notes', e.currentTarget);
+                  }}
+                  onKeyDown={editorKeyDown(notesTarget())}
+                  onKeyUp={typewriterKeyUp}
+                  onScroll={editorScroll}
+                  style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
+                  spellCheck
+                  onBlur={() => {
+                    finish();
+                    setSelBar(null);
+                    setSlash(null);
+                  }}
+                />
+              </div>
             )}
             {previewNotes && renderNotesPreview()}
             {renderSlashMenu('notes')}
