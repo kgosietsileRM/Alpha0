@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
+  type Ref,
 } from 'react';
 import { Icon, cx, tip } from '@/components/controls';
 import FloatWindow from '@/components/FloatWindow';
@@ -341,6 +342,8 @@ export interface SoundRowProps {
   onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void;
   /** Extra trailing actions (file rows: import & insert). */
   children?: ReactNode;
+  /** Root element ref (file rows observe it to lazy-load their waveform). */
+  rowRef?: Ref<HTMLDivElement>;
 }
 
 /**
@@ -374,9 +377,11 @@ export function SoundRow({
   onDoubleClick,
   onKeyDown,
   children,
+  rowRef,
 }: SoundRowProps) {
   return (
     <div
+      ref={rowRef}
       role="button"
       tabIndex={tabIndex ?? 0}
       aria-pressed={pressed}
@@ -448,7 +453,7 @@ export function AudioFileRow({ asset, depth = 0 }: { asset: ExternalAsset; depth
   const active = useSounds((s) => s.active);
   const clips = useLayout((s) => s.clips);
   const [busy, setBusy] = useState(false);
-  const wave = useNearVisible<HTMLSpanElement>();
+  const wave = useNearVisible<HTMLDivElement>();
   const [data, setData] = useState<{ peaks: Float32Array; duration: number }>();
   useEffect(() => {
     if (!wave.visible) return;
@@ -488,11 +493,8 @@ export function AudioFileRow({ asset, depth = 0 }: { asset: ExternalAsset; depth
       sub={[dir, formatBytes(asset.size)].filter(Boolean).join(' · ')}
       tags={asset.ext.toUpperCase()}
       duration={data ? `${data.duration.toFixed(2)} s` : ''}
-      trace={
-        <span ref={wave.ref} style={{ display: 'block', height: '100%' }}>
-          <Peaks signal={data ? { peaks: data.peaks } : undefined} duration={data?.duration ?? 0} />
-        </span>
-      }
+      trace={data ? <Peaks signal={{ peaks: data.peaks }} duration={data.duration} /> : undefined}
+      rowRef={wave.ref}
       playing={active === asset.id}
       pinned={clips.includes(asset.id)}
       onPlay={() => void previewAudioFile(asset)}
