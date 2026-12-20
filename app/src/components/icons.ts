@@ -431,4 +431,5 @@ export {
   Heading3,
   Table,
   MessageSquare,
+  Upload,
 } from 'lucide-react';

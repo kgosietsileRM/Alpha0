@@ -7,6 +7,7 @@ import {
   type RefObject,
   type UIEvent as ReactUIEvent,
   type MouseEvent as ReactMouseEvent,
+  type ChangeEvent as ReactChangeEvent,
 } from 'react';
 import { enterScene } from '@/commands/forms';
 import { Icon } from '@/components/controls';
@@ -341,6 +342,8 @@ export function Writer() {
     }
   });
   const [snapName, setSnapName] = useState('');
+  const importRef = useRef<HTMLInputElement>(null);
+  const [importTarget, setImportTarget] = useState<'script' | 'notes'>('script');
   useEffect(() => {
     try {
       localStorage.setItem(`alpha0.writerSnapshots.${project.uid}`, JSON.stringify(snapshots));
@@ -438,6 +441,36 @@ export function Writer() {
     }));
   }, [story.script]);
   const activeScene = [...scriptScenes].reverse().find((scene) => scene.line <= cursorLine);
+
+  const dialogueLines = useMemo(() => {
+    const lines = story.script.split('\n');
+    let count = 0;
+    let inDialogue = false;
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) {
+        inDialogue = false;
+        continue;
+      }
+      const cue =
+        /^[A-Z][A-Z0-9 .,'()\-]{1,34}$/.test(line) && !SCENE_HEADING.test(line) && !line.endsWith(':');
+      if (cue) {
+        inDialogue = true;
+        continue;
+      }
+      if (inDialogue) count++;
+    }
+    return count;
+  }, [story.script]);
+
+  const notesOutline = useMemo(() => {
+    const found: { line: number; level: number; title: string }[] = [];
+    story.notes.split('\n').forEach((raw, line) => {
+      const m = raw.trim().match(/^(#{1,6})\s+(.*)$/);
+      if (m) found.push({ line, level: m[1].length, title: m[2] });
+    });
+    return found;
+  }, [story.notes]);
 
   const speakers = useMemo(() => {
     const lines = story.script.split('\n');
@@ -762,6 +795,12 @@ export function Writer() {
         } else if (!e.shiftKey && key === 'u') {
           e.preventDefault();
           wrapSelection(target, '_');
+        } else if (screenplay && key === 'arrowup') {
+          e.preventDefault();
+          jumpScene(-1);
+        } else if (screenplay && key === 'arrowdown') {
+          e.preventDefault();
+          jumpScene(1);
         } else if (!e.shiftKey && key === 'd') {
           e.preventDefault();
           duplicateLine(target);
@@ -1352,6 +1391,89 @@ export function Writer() {
         </div>
       </div>
     );
+  }
+
+  function sceneBlockRange(index: number): [number, number] {
+    const lines = story.script.split('\n');
+    const start = scriptScenes[index].line;
+    const end = index + 1 < scriptScenes.length ? scriptScenes[index + 1].line : lines.length;
+    return [start, end];
+  }
+
+  function moveScene(index: number, dir: -1 | 1) {
+    const other = index + dir;
+    if (other < 0 || other >= scriptScenes.length) return;
+    const lines = story.script.split('\n');
+    const lo = Math.min(index, other);
+    const [aStart, aEnd] = sceneBlockRange(lo);
+    const [bStart, bEnd] = sceneBlockRange(lo + 1);
+    const next = [
+      ...lines.slice(0, aStart),
+      ...lines.slice(bStart, bEnd),
+      ...lines.slice(aStart, aEnd),
+      ...lines.slice(bEnd),
+    ].join('\n');
+    writeText('script', next);
+  }
+
+  function duplicateScene(index: number) {
+    const lines = story.script.split('\n');
+    const [start, end] = sceneBlockRange(index);
+    const block = lines.slice(start, end);
+    writeText('script', [...lines.slice(0, end), ...block, ...lines.slice(end)].join('\n'));
+    say('Scene duplicated', 'Copy');
+  }
+
+  function jumpScene(dir: -1 | 1) {
+    const el = scriptRef.current;
+    if (!el || !scriptScenes.length) return;
+    const cursor = el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1;
+    const target =
+      dir === -1
+        ? [...scriptScenes].reverse().find((s) => s.line < cursor)
+        : scriptScenes.find((s) => s.line > cursor);
+    if (target) jumpToScriptScene(target.line);
+  }
+
+  function downloadText(filename: string, text: string) {
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function fileBaseName() {
+    return (project.name || 'project').replace(/[^\w-]+/g, '_');
+  }
+
+  async function copyText(label: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      say(`${label} copied to clipboard`, 'Check');
+    } catch {
+      say('Copy failed — your browser blocked clipboard access', 'Info');
+    }
+  }
+
+  function beginImport(target: 'script' | 'notes') {
+    setImportTarget(target);
+    importRef.current?.click();
+  }
+
+  async function onImportFile(e: ReactChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      writeText(importTarget, text);
+      say(`${importTarget === 'script' ? 'Script' : 'Notes'} imported from ${file.name}`, 'Check');
+    } catch {
+      say('Could not read that file', 'Info');
+    }
   }
 
   function insertAtCursor(snippet: string) {
@@ -2254,6 +2376,24 @@ export function Writer() {
                   <dt className={s.pname}>Scenes</dt>
                   <dd className={s.pvalue}>{scenes.length}</dd>
                 </div>
+                {scriptScenes.length > 0 && (
+                  <div className={s.param}>
+                    <dt className={s.pname}>Avg scene</dt>
+                    <dd className={s.pvalue}>
+                      {Math.round(
+                        scriptScenes.reduce((sum, scene) => sum + scene.length, 0) / scriptScenes.length
+                      )}{' '}
+                      lines
+                    </dd>
+                  </div>
+                )}
+                <div className={s.param}>
+                  <dt className={s.pname}>Dialogue lines</dt>
+                  <dd className={s.pvalue}>
+                    {dialogueLines}
+                    {stats.lines ? ` (${Math.round((dialogueLines / stats.lines) * 100)}%)` : ''}
+                  </dd>
+                </div>
                 <div className={s.param}>
                   <dt className={s.pname}>Runtime</dt>
                   <dd className={s.pvalue}>{formatDuration(totalRuntime)}</dd>
@@ -2342,11 +2482,11 @@ export function Writer() {
                 <h2 className={s.foldHead}>Script scenes</h2>
                 <div className={s.foldBody}>
                   <ol className={s.outline}>
-                    {scriptScenes.map((scene) => (
-                      <li key={scene.line}>
+                    {scriptScenes.map((scene, sceneIndex) => (
+                      <li key={scene.line} className={s.sceneRow}>
                         <button
                           type="button"
-                          className={s.outlineBtn}
+                          className={`${s.outlineBtn} ${s.sceneBtn}`}
                           aria-current={activeScene?.line === scene.line ? true : undefined}
                           onClick={() => jumpToScriptScene(scene.line)}
                         >
@@ -2354,6 +2494,37 @@ export function Writer() {
                           <span className={s.outlineTitle}>{scene.text}</span>
                           <span className={s.outlineScene}>{scene.length} lines</span>
                         </button>
+                        <span className={s.sceneActions}>
+                          <button
+                            type="button"
+                            className={s.iconBtn}
+                            aria-label={`Move ${scene.text} up`}
+                            title="Move scene up"
+                            disabled={sceneIndex === 0}
+                            onClick={() => moveScene(sceneIndex, -1)}
+                          >
+                            <Icon name="ChevronUp" size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className={s.iconBtn}
+                            aria-label={`Move ${scene.text} down`}
+                            title="Move scene down"
+                            disabled={sceneIndex === scriptScenes.length - 1}
+                            onClick={() => moveScene(sceneIndex, 1)}
+                          >
+                            <Icon name="ChevronDown" size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className={s.iconBtn}
+                            aria-label={`Duplicate ${scene.text}`}
+                            title="Duplicate scene"
+                            onClick={() => duplicateScene(sceneIndex)}
+                          >
+                            <Icon name="Copy" size={14} />
+                          </button>
+                        </span>
                       </li>
                     ))}
                   </ol>
@@ -2468,6 +2639,33 @@ export function Writer() {
             )}
 
             <section className={s.insSection}>
+              <h2 className={s.foldHead}>Notes outline</h2>
+              <div className={s.foldBody}>
+                <ol className={s.outline}>
+                  {notesOutline.map((h) => (
+                    <li key={h.line}>
+                      <button
+                        type="button"
+                        className={s.outlineBtn}
+                        aria-label={`Jump to heading ${h.title}`}
+                        onClick={() => {
+                          const lines = story.notes.split('\n');
+                          const start = lines.slice(0, h.line).reduce((sum, l) => sum + l.length + 1, 0);
+                          jumpToPosition('notes', start, lines[h.line].trim().length);
+                        }}
+                      >
+                        <span className={s.outlineNo}>L{h.line + 1}</span>
+                        <span className={s.outlineTitle} data-level={h.level}>
+                          {h.title}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </section>
+
+            <section className={s.insSection}>
               <h2 className={s.foldHead}>
                 Comments
                 {openComments > 0 && <span className={s.issueCount}>{openComments}</span>}
@@ -2570,6 +2768,56 @@ export function Writer() {
                   <p className={s.panelEmpty}>No snapshots yet.</p>
                 )}
                 <p className={s.snapHint}>Restoring replaces the current text — undo brings it back.</p>
+              </div>
+            </section>
+
+            <section className={s.insSection}>
+              <h2 className={s.foldHead}>Files</h2>
+              <div className={s.foldBody}>
+                <input
+                  ref={importRef}
+                  type="file"
+                  accept=".txt,.md,.markdown,.fountain,.text"
+                  hidden
+                  onChange={onImportFile}
+                />
+                <div className={s.fileGrid}>
+                  <button
+                    type="button"
+                    className={s.findAction}
+                    onClick={() => downloadText(`${fileBaseName()}.fountain`, story.script)}
+                  >
+                    <Icon name="Download" size={13} /> Script (.fountain)
+                  </button>
+                  <button
+                    type="button"
+                    className={s.findAction}
+                    onClick={() => downloadText(`${fileBaseName()}.notes.md`, story.notes)}
+                  >
+                    <Icon name="Download" size={13} /> Notes (.md)
+                  </button>
+                  <button
+                    type="button"
+                    className={s.findAction}
+                    onClick={() => copyText('Script', story.script)}
+                  >
+                    <Icon name="ClipboardCopy" size={13} /> Copy script
+                  </button>
+                  <button
+                    type="button"
+                    className={s.findAction}
+                    onClick={() => copyText('Notes', story.notes)}
+                  >
+                    <Icon name="ClipboardCopy" size={13} /> Copy notes
+                  </button>
+                  <button type="button" className={s.findAction} onClick={() => beginImport('script')}>
+                    <Icon name="Upload" size={13} /> Import script…
+                  </button>
+                  <button type="button" className={s.findAction} onClick={() => beginImport('notes')}>
+                    <Icon name="Upload" size={13} /> Import notes…
+                  </button>
+                </div>
+                <p className={s.snapHint}>Imports replace the current text — undo brings it back.</p>
               </div>
             </section>
           </div>
