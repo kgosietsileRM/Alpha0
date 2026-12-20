@@ -344,6 +344,10 @@ export interface SoundRowProps {
   children?: ReactNode;
   /** Root element ref (file rows observe it to lazy-load their waveform). */
   rowRef?: Ref<HTMLDivElement>;
+  /** Extra class on the root (e.g. Library's unused dimming). */
+  className?: string;
+  /** Extra data attributes on the root (data-asset, data-act, ...). */
+  attrs?: Record<string, string | undefined>;
 }
 
 /**
@@ -378,6 +382,8 @@ export function SoundRow({
   onKeyDown,
   children,
   rowRef,
+  className,
+  attrs,
 }: SoundRowProps) {
   return (
     <div
@@ -385,10 +391,11 @@ export function SoundRow({
       role="button"
       tabIndex={tabIndex ?? 0}
       aria-pressed={pressed}
-      className={cx(b.tile, selected && b.selected)}
+      className={cx(b.tile, selected && b.selected, className)}
       draggable={draggable || undefined}
       data-sound-row=""
       data-external={externalId}
+      {...attrs}
       style={style}
       {...tip(hint ?? name)}
       onDragStart={onDragStart}
@@ -540,6 +547,94 @@ export function AudioFileRow({ asset, depth = 0 }: { asset: ExternalAsset; depth
           <Icon name="Plus" size={14} />
         </button>
       )}
+    </SoundRow>
+  );
+}
+
+/**
+ * A project audio item (media bin / Files tab) shown with the same
+ * SoundRow as the Audio tab: play previews it, the star pins it to
+ * Favorites, sliders open the designer. Dragging carries the designed
+ * tone for variations (like the library rows) or the media id;
+ * double-click inserts it (Library behaviour), Enter previews.
+ * Trailing children keep the Library extras (Eye preview, asset menu,
+ * Files used pill).
+ */
+export function MediaSoundRow({
+  item,
+  picked,
+  used,
+  file,
+  wide,
+  sub,
+  className,
+  onInsert,
+  children,
+}: {
+  item: MediaItem;
+  picked?: boolean;
+  used?: boolean;
+  /** Files-tab variant: carries data-file. */
+  file?: boolean;
+  /** Span all grid columns (Project tab grid view). */
+  wide?: boolean;
+  /** Identity second line; defaults to the entry's group · duration. */
+  sub?: string;
+  className?: string;
+  onInsert: () => void;
+  children?: ReactNode;
+}) {
+  const entry = entriesFor([item])[0];
+  const active = useSounds((s) => s.active);
+  const clips = useLayout((s) => s.clips);
+  const draft = useSounds((s) => s.draft);
+  if (!entry) return null;
+  return (
+    <SoundRow
+      name={item.name}
+      sub={sub ?? `${entry.group} · ${entry.duration.toFixed(2)}s`}
+      tags={entry.tags || entry.type}
+      duration={`${entry.duration.toFixed(2)} s`}
+      trace={<Preview entry={entry} />}
+      playing={active === item.id}
+      pinned={clips.includes(item.id)}
+      selected={picked}
+      pressed={picked}
+      draggable
+      className={className}
+      style={wide ? { gridColumn: '1 / -1' } : undefined}
+      onPlay={() => previewSound(entry)}
+      onPin={() => favorite('clips', item.id)}
+      onEdit={() => openSoundDesign(entry)}
+      hint={item.name + '|Double-click to insert · Enter to preview · Eye to preview'}
+      attrs={{
+        'data-asset': item.id,
+        'data-used': used ? '' : undefined,
+        'data-file': file ? '' : undefined,
+        'data-act': 'asset',
+        'data-v': item.id,
+      }}
+      onDragStart={(e) => {
+        e.stopPropagation();
+        e.dataTransfer.effectAllowed = 'copy';
+        if (draft?.id === entry.id && draft && entry.recipe)
+          e.dataTransfer.setData(
+            'kinetic/synth',
+            JSON.stringify({ recipe: draft.tone, name: draft.name, tags: draft.tags })
+          );
+        else e.dataTransfer.setData('kinetic/asset', entry.id);
+      }}
+      onDoubleClick={onInsert}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          previewSound(entry);
+        }
+      }}
+    >
+      {children}
     </SoundRow>
   );
 }
