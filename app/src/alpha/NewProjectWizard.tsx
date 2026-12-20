@@ -47,9 +47,8 @@ function formatFps(fps: number): string {
   return Number.isInteger(fps) ? String(fps) : String(Math.round(fps * 100) / 100);
 }
 
-function Wizard() {
+export function Wizard({ embedded = false, onCancel }: { embedded?: boolean; onCancel?: () => void }) {
   const start = useRef(initial()).current;
-  const [step, setStep] = useState<'format' | 'details'>('format');
   const [preset, setPreset] = useState(start.preset);
   const [name, setName] = useState('Untitled');
   const [width, setWidth] = useState(String(start.w));
@@ -58,24 +57,35 @@ function Wizard() {
   const [seconds, setSeconds] = useState(trimmedSeconds(start.seconds));
   const [error, setError] = useState('');
   const nameRef = useRef<HTMLInputElement>(null);
+  const widthRef = useRef<HTMLInputElement>(null);
+  const fpsRef = useRef<HTMLInputElement>(null);
+  const secondsRef = useRef<HTMLInputElement>(null);
+  // Embedded (Start screen rail) instances prefix their field ids so they can
+  // coexist with the modal instance opened by the New command (Ctrl+N).
+  const p = embedded ? 'np-home-' : 'np-';
 
   useEffect(() => {
-    if (step === 'details') {
+    if (!embedded) {
       nameRef.current?.focus();
       nameRef.current?.select();
     }
-  }, [step]);
+  }, [embedded]);
 
   const fpsValue = Number(fps);
   const secondsValue = Number(seconds);
   const frames =
     Number.isFinite(fpsValue) && Number.isFinite(secondsValue) ? Math.round(fpsValue * secondsValue) : NaN;
 
-  function choosePreset(next: Preset) {
+  function choosePreset(id: string) {
+    setError('');
+    const next = PRESETS.find((item) => item.id === id);
+    if (!next) {
+      setPreset('custom');
+      return;
+    }
     setPreset(next.id);
     setWidth(String(next.w));
     setHeight(String(next.h));
-    setError('');
   }
 
   function changeDimensions(nextW: string, nextH: string) {
@@ -109,21 +119,23 @@ function Wizard() {
     return { error: '', values: { projectName, w, h, fps: fpsValue, frames } };
   }
 
-  function create() {
+  async function create() {
     const result = validate();
     if (result.error || !result.values) {
       setError(result.error || 'Check the project settings.');
-      const id =
+      const field =
         result.focus === 'name'
-          ? 'np-name'
+          ? nameRef.current
           : result.focus === 'width'
-            ? 'np-width'
+            ? widthRef.current
             : result.focus === 'fps'
-              ? 'np-fps'
-              : 'np-seconds';
-      document.getElementById(id)?.focus();
+              ? fpsRef.current
+              : secondsRef.current;
+      field?.focus();
+      field?.select?.();
       return;
     }
+    if (!(await confirmProjectTransition(saveProject))) return;
     const { projectName, w, h, fps: nextFps, frames: nextFrames } = result.values;
     const project = newProject();
     project.name = projectName;
@@ -140,7 +152,8 @@ function Wizard() {
     replaceProject(project);
     useEditor.setState({ dirty: true });
     rememberCurrentProject();
-    closeDialog();
+    if (embedded) onCancel?.();
+    else closeDialog();
     useAlpha.getState().go('Artist');
     window.dispatchEvent(new Event('resize'));
     say(`Created ${project.name} · save your project when ready`, 'FilePlus');
@@ -149,13 +162,16 @@ function Wizard() {
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
     const target = event.target as HTMLElement | null;
-    if (!target || target.tagName === 'BUTTON' || target.tagName === 'TEXTAREA') return;
+    if (
+      !target ||
+      target.tagName === 'BUTTON' ||
+      target.tagName === 'TEXTAREA' ||
+      target.tagName === 'SELECT'
+    )
+      return;
     if (target instanceof HTMLInputElement) {
       event.preventDefault();
-      if (step === 'format') {
-        setError('');
-        setStep('details');
-      } else create();
+      void create();
     }
   }
 
@@ -163,209 +179,171 @@ function Wizard() {
   const summaryH = Number(height);
 
   return (
-    <div className={s.wizard} onKeyDown={onKeyDown}>
+    <div className={embedded ? `${s.wizard} ${s.embedded}` : s.wizard} onKeyDown={onKeyDown}>
       <div className={s.intro}>
         <div>
-          <strong>Set up a new document</strong>
-          <p>Choose a format, then fine-tune the canvas and timing.</p>
+          <strong>New Project</strong>
+          <p>Pick a format, fine-tune the canvas and timing, then create your project.</p>
         </div>
-        <ol className={s.steps} aria-label="Project setup steps">
-          <li aria-current={step === 'format' ? 'step' : undefined}>
-            <span>1</span> Format
-          </li>
-          <li aria-current={step === 'details' ? 'step' : undefined}>
-            <span>2</span> Details
-          </li>
-        </ol>
       </div>
 
-      {step === 'format' ? (
-        <div className={s.stepBody}>
-          <div className={s.presetGrid} role="group" aria-label="Project format">
-            {PRESETS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={s.preset}
-                aria-pressed={preset === item.id}
-                data-focus={preset === item.id ? '' : undefined}
-                onClick={() => choosePreset(item)}
-              >
-                <span className={s.presetArt} aria-hidden="true">
-                  <span className={s.presetSheet} style={{ aspectRatio: `${item.w} / ${item.h}` }} />
-                </span>
-                <span className={s.presetText}>
-                  <strong>{item.name}</strong>
-                  <small>
-                    {item.w} × {item.h} · {item.ratio}
-                  </small>
-                </span>
-                <span className={s.radio} aria-hidden="true">
-                  {preset === item.id && <Icon name="Check" size={12} />}
-                </span>
-              </button>
-            ))}
-            <button
-              type="button"
-              className={`${s.preset} ${s.customPreset}`}
-              aria-pressed={preset === 'custom'}
-              onClick={() => {
-                setPreset('custom');
+      <div className={s.stepBody}>
+        <div className={s.fieldGrid}>
+          <div className={`${s.field} ${s.wideField}`}>
+            <label htmlFor={`${p}format`}>Format</label>
+            <select
+              id={`${p}format`}
+              name="format"
+              className={s.formatSelect}
+              value={preset}
+              onChange={(event) => choosePreset(event.target.value)}
+            >
+              {PRESETS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} · {item.w} × {item.h} · {item.ratio}
+                </option>
+              ))}
+              <option value="custom">Custom · set your own size</option>
+            </select>
+          </div>
+          <label className={`${s.field} ${s.wideField}`} htmlFor={`${p}name`}>
+            <span>Project name</span>
+            <input
+              ref={nameRef}
+              id={`${p}name`}
+              name="project-name"
+              type="text"
+              value={name}
+              maxLength={64}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => {
+                setName(event.target.value);
                 setError('');
               }}
-            >
-              <span className={s.customArt} aria-hidden="true">
-                <Icon name="SlidersHorizontal" size={20} />
-              </span>
-              <span className={s.presetText}>
-                <strong>Custom</strong>
-                <small>Set your own width, height and timing</small>
-              </span>
-              <span className={s.radio} aria-hidden="true">
-                {preset === 'custom' && <Icon name="Check" size={12} />}
-              </span>
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className={s.stepBody}>
-          <div className={s.fieldGrid}>
-            <label className={`${s.field} ${s.wideField}`} htmlFor="np-name">
-              <span>Project name</span>
+            />
+          </label>
+          <label className={s.field} htmlFor={`${p}width`}>
+            <span>Width</span>
+            <div className={s.unitInput}>
               <input
-                ref={nameRef}
-                id="np-name"
-                name="project-name"
-                type="text"
-                value={name}
-                maxLength={64}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(event) => {
-                  setName(event.target.value);
-                  setError('');
-                }}
+                ref={widthRef}
+                id={`${p}width`}
+                name="width"
+                type="number"
+                inputMode="numeric"
+                min={16}
+                max={7680}
+                step={1}
+                value={width}
+                onChange={(event) => changeDimensions(event.target.value, height)}
               />
-            </label>
-            <label className={s.field} htmlFor="np-width">
-              <span>Width</span>
-              <div className={s.unitInput}>
-                <input
-                  id="np-width"
-                  name="width"
-                  type="number"
-                  inputMode="numeric"
-                  min={16}
-                  max={7680}
-                  step={1}
-                  value={width}
-                  onChange={(event) => changeDimensions(event.target.value, height)}
-                />
-                <small>px</small>
-              </div>
-            </label>
-            <label className={s.field} htmlFor="np-height">
-              <span>Height</span>
-              <div className={s.unitInput}>
-                <input
-                  id="np-height"
-                  name="height"
-                  type="number"
-                  inputMode="numeric"
-                  min={16}
-                  max={4320}
-                  step={1}
-                  value={height}
-                  onChange={(event) => changeDimensions(width, event.target.value)}
-                />
-                <small>px</small>
-              </div>
-            </label>
-            <div className={`${s.field} ${s.wideField}`}>
-              <label htmlFor="np-fps">Frame rate</label>
-              <div className={s.rateRow}>
-                <div className={s.rateChoices} role="group" aria-label="Frame rate presets">
-                  {FPS_CHOICES.map((choice) => (
-                    <button
-                      key={choice}
-                      type="button"
-                      className={s.rateChoice}
-                      aria-pressed={fpsValue === choice}
-                      onClick={() => {
-                        setFps(String(choice));
-                        setError('');
-                      }}
-                    >
-                      {choice}
-                    </button>
-                  ))}
-                </div>
-                <div className={`${s.unitInput} ${s.fpsInput}`}>
-                  <input
-                    id="np-fps"
-                    name="fps"
-                    type="number"
-                    inputMode="decimal"
-                    min={1}
-                    max={240}
-                    step={0.01}
-                    value={fps}
-                    onChange={(event) => {
-                      setFps(event.target.value);
+              <small>px</small>
+            </div>
+          </label>
+          <label className={s.field} htmlFor={`${p}height`}>
+            <span>Height</span>
+            <div className={s.unitInput}>
+              <input
+                id={`${p}height`}
+                name="height"
+                type="number"
+                inputMode="numeric"
+                min={16}
+                max={4320}
+                step={1}
+                value={height}
+                onChange={(event) => changeDimensions(width, event.target.value)}
+              />
+              <small>px</small>
+            </div>
+          </label>
+          <div className={`${s.field} ${s.wideField}`}>
+            <label htmlFor={`${p}fps`}>Frame rate</label>
+            <div className={s.rateRow}>
+              <div className={s.rateChoices} role="group" aria-label="Frame rate presets">
+                {FPS_CHOICES.map((choice) => (
+                  <button
+                    key={choice}
+                    type="button"
+                    className={s.rateChoice}
+                    aria-pressed={fpsValue === choice}
+                    onClick={() => {
+                      setFps(String(choice));
                       setError('');
                     }}
-                  />
-                  <small>fps</small>
-                </div>
+                  >
+                    {choice}
+                  </button>
+                ))}
+              </div>
+              <div className={`${s.unitInput} ${s.fpsInput}`}>
+                <input
+                  ref={fpsRef}
+                  id={`${p}fps`}
+                  name="fps"
+                  type="number"
+                  inputMode="decimal"
+                  min={1}
+                  max={240}
+                  step={0.01}
+                  value={fps}
+                  onChange={(event) => {
+                    setFps(event.target.value);
+                    setError('');
+                  }}
+                />
+                <small>fps</small>
               </div>
             </div>
-            <label className={`${s.field} ${s.wideField}`} htmlFor="np-seconds">
-              <span>Duration</span>
-              <div className={s.durationRow}>
-                <div className={s.unitInput}>
-                  <input
-                    id="np-seconds"
-                    name="duration"
-                    type="number"
-                    inputMode="decimal"
-                    min={0.1}
-                    step={0.1}
-                    value={seconds}
-                    onChange={(event) => {
-                      setSeconds(event.target.value);
-                      setError('');
-                    }}
-                  />
-                  <small>sec</small>
-                </div>
-                <output className={s.frameCount} htmlFor="np-seconds">
-                  {Number.isFinite(frames) && frames > 0 ? `${frames} frames` : '— frames'}
-                </output>
-              </div>
-            </label>
           </div>
-
-          <div className={s.summary} aria-label="Project summary">
-            <span className={s.summaryArt} aria-hidden="true">
-              {Number.isFinite(summaryW) && Number.isFinite(summaryH) && summaryW > 0 && summaryH > 0 && (
-                <span className={s.summarySheet} style={{ aspectRatio: `${summaryW} / ${summaryH}` }} />
-              )}
-            </span>
-            <div>
-              <strong>{name.trim() || 'Untitled'}</strong>
-              <p>
-                {Number.isFinite(summaryW) ? summaryW : '—'} × {Number.isFinite(summaryH) ? summaryH : '—'} px
-                {' · '}
-                {Number.isFinite(fpsValue) ? formatFps(fpsValue) : '—'} fps
-                {' · '}
-                {Number.isFinite(frames) && frames > 0
-                  ? `${truncated(secondsValue)} sec · ${frames} frames`
-                  : 'Custom duration'}
-              </p>
+          <label className={`${s.field} ${s.wideField}`} htmlFor={`${p}seconds`}>
+            <span>Duration</span>
+            <div className={s.durationRow}>
+              <div className={s.unitInput}>
+                <input
+                  ref={secondsRef}
+                  id={`${p}seconds`}
+                  name="duration"
+                  type="number"
+                  inputMode="decimal"
+                  min={0.1}
+                  step={0.1}
+                  value={seconds}
+                  onChange={(event) => {
+                    setSeconds(event.target.value);
+                    setError('');
+                  }}
+                />
+                <small>sec</small>
+              </div>
+              <output className={s.frameCount} htmlFor={`${p}seconds`}>
+                {Number.isFinite(frames) && frames > 0 ? `${frames} frames` : '— frames'}
+              </output>
             </div>
+          </label>
+        </div>
+
+        <div className={s.summary} aria-label="Project summary">
+          <span className={s.summaryArt} aria-hidden="true">
+            {Number.isFinite(summaryW) && Number.isFinite(summaryH) && summaryW > 0 && summaryH > 0 && (
+              <span className={s.summarySheet} style={{ aspectRatio: `${summaryW} / ${summaryH}` }} />
+            )}
+          </span>
+          <div>
+            <strong>{name.trim() || 'Untitled'}</strong>
+            <p>
+              {Number.isFinite(summaryW) ? summaryW : '—'} × {Number.isFinite(summaryH) ? summaryH : '—'} px
+              {' · '}
+              {Number.isFinite(fpsValue) ? formatFps(fpsValue) : '—'} fps
+              {' · '}
+              {Number.isFinite(frames) && frames > 0
+                ? `${truncated(secondsValue)} sec · ${frames} frames`
+                : 'Custom duration'}
+            </p>
           </div>
         </div>
-      )}
+      </div>
 
       {error && (
         <div className={s.error} role="alert">
@@ -375,41 +353,16 @@ function Wizard() {
       )}
 
       <footer className={s.footer}>
-        {step === 'details' && (
-          <button
-            type="button"
-            className={`button ${s.back}`}
-            onClick={() => {
-              setError('');
-              setStep('format');
-            }}
-          >
-            <Icon name="ChevronLeft" size={15} />
-            Back
-          </button>
-        )}
         <span className={s.spacer} />
-        <button type="button" className="button" onClick={closeDialog}>
-          Cancel
-        </button>
-        {step === 'format' ? (
-          <button
-            type="button"
-            className="button primary"
-            onClick={() => {
-              setError('');
-              setStep('details');
-            }}
-          >
-            Next
-            <Icon name="ArrowRight" size={15} />
-          </button>
-        ) : (
-          <button type="button" className="button primary" onClick={create}>
-            <Icon name="FilePlus" size={15} />
-            Create project
+        {!embedded && (
+          <button type="button" className="button" onClick={closeDialog}>
+            Cancel
           </button>
         )}
+        <button type="button" className="button primary" onClick={() => void create()}>
+          <Icon name="FilePlus" size={15} />
+          Create project
+        </button>
       </footer>
     </div>
   );

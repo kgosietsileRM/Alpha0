@@ -93,7 +93,6 @@ test('Preferences: filter, cancel, export, reset, import and apply general, them
   await p.keyboard.press('Control+n');
   const dialog = p.getByRole('dialog', { name: 'New project' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(dialog.locator('#np-width')).toHaveValue('1280');
   await expect(dialog.locator('#np-height')).toHaveValue('720');
   await p.keyboard.press('Escape');

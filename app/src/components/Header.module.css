@@ -454,6 +454,13 @@
   color: #21130c;
   box-shadow: inset 0 1px 0 #ffffff55;
 }
+.profileAvatarImg {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
 .profileName {
   max-width: 112px;
   overflow: hidden;

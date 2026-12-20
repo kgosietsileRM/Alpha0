@@ -120,6 +120,7 @@ export {
   Volume1,
   Mic,
   CircleUserRound,
+  UserPlus,
   PencilRuler,
   ScanFace,
   Sunset,

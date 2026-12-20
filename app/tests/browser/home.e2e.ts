@@ -4,23 +4,31 @@ import { readFile } from 'node:fs/promises';
 const startUrl = process.env.KINETIC_URL || process.env.KINETIC_PORTABLE || '/';
 
 async function createFromWizard(page: Page, name: string, preset: RegExp) {
-  await page.getByRole('button', { name: 'New project', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'New project' });
+  const dialog = page.getByRole('region', { name: 'New project' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: preset }).click();
-  await dialog.getByRole('button', { name: 'Next', exact: true }).click();
+  const format = dialog.locator('#np-home-format');
+  const options = await format.locator('option').evaluateAll((els) =>
+    els.map((el) => ({
+      value: (el as HTMLOptionElement).value,
+      label: (el as HTMLOptionElement).label,
+    }))
+  );
+  const match = options.find((option) => preset.test(option.label));
+  if (!match) throw new Error(`No format matching ${preset}`);
+  await format.selectOption(match.value);
   await dialog.getByLabel('Project name', { exact: true }).fill(name);
   await dialog.getByRole('button', { name: 'Create project', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('#studio')).toBeVisible();
 }
 
-test('Start screen: primary actions, profile and recent projects without the hero or workspace cards', async ({
-  page,
-}) => {
+test('Start screen: hero, setup panel, profile and recent projects', async ({ page }) => {
   await page.goto(startUrl);
   await expect(page.locator('h1')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'New project', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New project', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open project', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'New project' })).toBeVisible();
+  await expect(page.getByText(/Alpha0 v\d+\.\d+\.\d+/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open project', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Continue / })).toHaveCount(0);
   await expect(page.getByText(/Projects: \.a0|Templates: \.a0t/)).toHaveCount(0);
@@ -42,12 +50,10 @@ test('Start screen: primary actions, profile and recent projects without the her
 
 test('New project wizard validates details and creates the configured project', async ({ page }) => {
   await page.goto(startUrl);
-  await page.getByRole('button', { name: 'New project', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'New project' });
+  const dialog = page.getByRole('region', { name: 'New project' });
   await expect(dialog).toBeVisible();
 
-  await dialog.getByRole('button', { name: /^Full HD/ }).click();
-  await dialog.getByRole('button', { name: 'Next', exact: true }).click();
+  await dialog.locator('#np-home-format').selectOption({ label: 'Full HD · 1920 × 1080 · 16:9' });
   await expect(dialog.getByLabel('Project name', { exact: true })).toHaveValue('Untitled');
   await expect(dialog.getByLabel(/^Width/)).toHaveValue('1920');
   await expect(dialog.getByLabel(/^Height/)).toHaveValue('1080');
