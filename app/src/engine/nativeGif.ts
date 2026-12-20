@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invokeNative } from './native';
 import type { Palette } from 'gifenc';
 
 type GifModule = typeof import('gifenc');
@@ -31,14 +31,17 @@ export function createDesktopGif(GIF: GifModule) {
       if (ended) throw Error('GIF already finished');
       let compressed: Uint8Array<ArrayBuffer> | undefined;
       if (indices.byteLength > 0 && indices.byteLength <= 64 * 1024 * 1024) {
-        try {
-          const result = await invoke<ArrayBuffer>('compress_gif_frame', indices);
-          if (!(result instanceof ArrayBuffer) || !validLzw(new Uint8Array(result)))
-            throw Error('Invalid native GIF frame');
-          compressed = new Uint8Array(result);
-        } catch (error) {
-          console.warn('Native GIF compression unavailable; using browser encoder.', error);
+        const output = await invokeNative('compress_gif_frame', indices);
+        if (output) {
+          if (validLzw(output)) compressed = output;
+          else
+            console.warn(
+              'Native GIF compression unavailable; using browser encoder.',
+              Error('Invalid native GIF frame')
+            );
         }
+        // When output is undefined, invokeNative already warned once and the
+        // browser fallback below is used.
       }
       if (!compressed) {
         const reference = GIF.GIFEncoder(),
