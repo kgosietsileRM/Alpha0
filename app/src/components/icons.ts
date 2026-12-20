@@ -419,4 +419,13 @@ export {
   TextCursorInput,
   TextSelect,
   WandSparkles,
+  Underline,
+  Strikethrough,
+  CaseUpper,
+  Heading1,
+  Heading2,
+  ListTodo,
+  Quote,
+  IndentIncrease,
+  IndentDecrease,
 } from 'lucide-react';

@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
+} from 'react';
 import { enterScene } from '@/commands/forms';
 import { Icon } from '@/components/controls';
 import { uid } from '@/model/math';
@@ -28,6 +35,78 @@ function formatDuration(seconds: number) {
 
 const TASK_LINE = /^\s*- \[([ xX])\] (.*)$/;
 
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function allMatches(text: string, query: string, caseSensitive: boolean): number[] {
+  if (!query) return [];
+  const haystack = caseSensitive ? text : text.toLowerCase();
+  const needle = caseSensitive ? query : query.toLowerCase();
+  const found: number[] = [];
+  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + needle.length))
+    found.push(at);
+  return found;
+}
+
+type LineTransform = (lines: string[]) => string[];
+
+const indentLines: LineTransform = (lines) => lines.map((line) => (line ? `  ${line}` : line));
+const outdentLines: LineTransform = (lines) =>
+  lines.map((line) => (line.startsWith('\t') ? line.slice(1) : line.replace(/^ {1,2}/, '')));
+
+function togglePrefix(lines: string[], prefix: string): string[] {
+  const filled = lines.filter((line) => line.trim());
+  if (filled.length && filled.every((line) => line.startsWith(prefix)))
+    return lines.map((line) => (line.startsWith(prefix) ? line.slice(prefix.length) : line));
+  return lines.map((line) => (line.trim() ? prefix + line : line));
+}
+
+function toggleNumbered(lines: string[]): string[] {
+  const marker = /^\d+\.\s+/;
+  const filled = lines.filter((line) => line.trim());
+  if (filled.length && filled.every((line) => marker.test(line)))
+    return lines.map((line) => line.replace(marker, ''));
+  let next = 1;
+  return lines.map((line) => (line.trim() ? `${next++}. ${line.replace(marker, '')}` : line));
+}
+
+function toggleHeading(lines: string[], level: number): string[] {
+  const prefix = `${'#'.repeat(level)} `;
+  const filled = lines.filter((line) => line.trim());
+  if (filled.length && filled.every((line) => line.startsWith(prefix)))
+    return lines.map((line) => (line.startsWith(prefix) ? line.slice(prefix.length) : line));
+  return lines.map((line) => (line.trim() ? prefix + line.replace(/^#{1,6}\s+/, '') : line));
+}
+
+function toggleTaskLines(lines: string[]): string[] {
+  const marker = /^\s*- \[[ xX]\] /;
+  const filled = lines.filter((line) => line.trim());
+  if (filled.length && filled.every((line) => marker.test(line)))
+    return lines.map((line) => line.replace(marker, ''));
+  return lines.map((line) => (line.trim() ? `- [ ] ${line.replace(marker, '')}` : line));
+}
+
+function clearFormattingLines(lines: string[]): string[] {
+  return lines.map((line) =>
+    line
+      .replace(/\*\*(.+?)\*\*/g, '$1')
+      .replace(/~~(.+?)~~/g, '$1')
+      .replace(/\*(.+?)\*/g, '$1')
+      .replace(/_(.+?)_/g, '$1')
+      .replace(/^#{1,6}\s+/, '')
+      .replace(/^>\s?/, '')
+      .replace(/^\s*- \[[ xX]\] /, '')
+      .replace(/^\s*[-*]\s+/, '')
+      .replace(/^\s*\d+\.\s+/, '')
+      .replace(/^\s+/, '')
+  );
+}
+
+type EditorTarget = {
+  ref: RefObject<HTMLTextAreaElement | null>;
+  get: () => string;
+  set: (value: string) => void;
+};
+
 export function Writer() {
   const project = useEditor((state) => state.project);
   const story = project.story ?? emptyStory();
@@ -43,6 +122,10 @@ export function Writer() {
   const [matchIndex, setMatchIndex] = useState(0);
   const [showTasks, setShowTasks] = useState(true);
   const findRef = useRef<HTMLInputElement>(null);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
+  const [selectionRange, setSelectionRange] = useState<[number, number]>([0, 0]);
+  const [replaceQuery, setReplaceQuery] = useState('');
+  const [matchCase, setMatchCase] = useState(false);
   const edit = useRef(new ParameterEdit());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const scriptRef = useRef<HTMLTextAreaElement>(null);
@@ -59,6 +142,9 @@ export function Writer() {
     },
     []
   );
+  useEffect(() => {
+    setSelectionRange([0, 0]);
+  }, [tab]);
 
   const writeEdit = (change: (story: StoryDocument) => void) => {
     setSaving(true);
@@ -96,15 +182,10 @@ export function Writer() {
   );
   const activeScene = [...scriptScenes].reverse().find((scene) => scene.line <= cursorLine);
 
-  const findMatches = useMemo(() => {
-    if (!findQuery) return [];
-    const haystack = story.script.toLowerCase();
-    const needle = findQuery.toLowerCase();
-    const found: number[] = [];
-    for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + needle.length))
-      found.push(at);
-    return found;
-  }, [story.script, findQuery]);
+  const findMatches = useMemo(
+    () => allMatches(story.script, findQuery, matchCase),
+    [story.script, findQuery, matchCase]
+  );
 
   const tasks = useMemo(
     () =>
@@ -192,7 +273,7 @@ export function Writer() {
     setFindQuery(value);
     setMatchIndex(0);
     if (!value) return;
-    const at = story.script.toLowerCase().indexOf(value.toLowerCase());
+    const at = allMatches(story.script, value, matchCase)[0] ?? -1;
     if (at < 0) return;
     requestAnimationFrame(() => {
       const el = scriptRef.current;
@@ -226,6 +307,160 @@ export function Writer() {
         .map((text, i) => (i === line ? text.replace(/\[([ xX])\]/, done ? '[ ]' : '[x]') : text))
         .join('\n')
     );
+  }
+
+  const scriptTarget = (): EditorTarget => ({
+    ref: scriptRef,
+    get: () => story.script,
+    set: (value) => writeText('script', value),
+  });
+  const notesTarget = (): EditorTarget => ({
+    ref: notesRef,
+    get: () => story.notes,
+    set: (value) => writeText('notes', value),
+  });
+
+  function restoreSelection(target: EditorTarget, start: number, end: number) {
+    requestAnimationFrame(() => {
+      const el = target.ref.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(start, end);
+    });
+  }
+
+  function wrapSelection(target: EditorTarget, mark: string) {
+    const el = target.ref.current;
+    if (!el) return;
+    const value = target.get();
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? start;
+    target.set(value.slice(0, start) + mark + value.slice(start, end) + mark + value.slice(end));
+    restoreSelection(target, start + mark.length, end + mark.length);
+  }
+
+  function transformSelection(target: EditorTarget, transform: (text: string) => string) {
+    const el = target.ref.current;
+    if (!el) return;
+    const value = target.get();
+    let start = el.selectionStart ?? 0;
+    let end = el.selectionEnd ?? start;
+    if (start === end) {
+      while (start > 0 && /[A-Za-z0-9']/.test(value[start - 1])) start--;
+      while (end < value.length && /[A-Za-z0-9']/.test(value[end])) end++;
+      if (start === end) return;
+    }
+    const replaced = transform(value.slice(start, end));
+    target.set(value.slice(0, start) + replaced + value.slice(end));
+    restoreSelection(target, start, start + replaced.length);
+  }
+
+  function applyLines(target: EditorTarget, transform: LineTransform) {
+    const el = target.ref.current;
+    if (!el) return;
+    const value = target.get();
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? start;
+    const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+    const effectiveEnd = end > start && end > lineStart && value[end - 1] === '\n' ? end - 1 : end;
+    const endIndex = value.indexOf('\n', effectiveEnd);
+    const lineEnd = endIndex < 0 ? value.length : endIndex;
+    const transformed = transform(value.slice(lineStart, lineEnd).split('\n')).join('\n');
+    target.set(value.slice(0, lineStart) + transformed + value.slice(lineEnd));
+    restoreSelection(target, lineStart, lineStart + transformed.length);
+  }
+
+  function moveLine(target: EditorTarget, direction: -1 | 1) {
+    const el = target.ref.current;
+    if (!el) return;
+    const value = target.get();
+    const lines = value.split('\n');
+    const cursor = el.selectionStart ?? 0;
+    const index = value.slice(0, cursor).split('\n').length - 1;
+    const swap = index + direction;
+    if (index < 0 || swap < 0 || swap >= lines.length) return;
+    const column = cursor - lines.slice(0, index).reduce((sum, line) => sum + line.length + 1, 0);
+    const [moved] = lines.splice(index, 1);
+    lines.splice(swap, 0, moved);
+    target.set(lines.join('\n'));
+    const offset = lines.slice(0, swap).reduce((sum, line) => sum + line.length + 1, 0) + column;
+    restoreSelection(target, offset, offset);
+  }
+
+  function duplicateLine(target: EditorTarget) {
+    const el = target.ref.current;
+    if (!el) return;
+    const value = target.get();
+    const lines = value.split('\n');
+    const cursor = el.selectionStart ?? 0;
+    const index = value.slice(0, cursor).split('\n').length - 1;
+    const column = cursor - lines.slice(0, index).reduce((sum, line) => sum + line.length + 1, 0);
+    lines.splice(index + 1, 0, lines[index]);
+    target.set(lines.join('\n'));
+    const offset = lines.slice(0, index + 1).reduce((sum, line) => sum + line.length + 1, 0) + column;
+    restoreSelection(target, offset, offset);
+  }
+
+  function editorKeyDown(target: EditorTarget) {
+    return (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+      const command = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (command && !e.altKey) {
+        if (!e.shiftKey && key === 'b') {
+          e.preventDefault();
+          wrapSelection(target, '**');
+        } else if (!e.shiftKey && key === 'i') {
+          e.preventDefault();
+          wrapSelection(target, '*');
+        } else if (!e.shiftKey && key === 'u') {
+          e.preventDefault();
+          wrapSelection(target, '_');
+        } else if (!e.shiftKey && key === 'd') {
+          e.preventDefault();
+          duplicateLine(target);
+        } else if (e.shiftKey && key === 'x') {
+          e.preventDefault();
+          wrapSelection(target, '~~');
+        }
+      } else if (e.altKey && e.key === 'ArrowUp') {
+        e.preventDefault();
+        moveLine(target, -1);
+      } else if (e.altKey && e.key === 'ArrowDown') {
+        e.preventDefault();
+        moveLine(target, 1);
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        applyLines(target, e.shiftKey ? outdentLines : indentLines);
+      }
+    };
+  }
+
+  function replaceMatch() {
+    const at = findMatches[Math.min(matchIndex, findMatches.length - 1)];
+    if (at === undefined) return;
+    const next = story.script.slice(0, at) + replaceQuery + story.script.slice(at + findQuery.length);
+    writeText('script', next);
+    requestAnimationFrame(() => {
+      const found = allMatches(next, findQuery, matchCase);
+      const following = found.find((pos) => pos >= at + replaceQuery.length) ?? found[0];
+      const el = scriptRef.current;
+      if (!el || following === undefined) return;
+      el.focus();
+      el.setSelectionRange(following, following + findQuery.length);
+      const line = next.slice(0, following).split('\n').length - 1;
+      el.scrollTop = Math.max(0, (line - 2) * lineHeightOf(el));
+      setMatchIndex(found.indexOf(following));
+    });
+  }
+
+  function replaceAllMatches() {
+    if (!findQuery) return;
+    const next = story.script.replace(
+      new RegExp(escapeRegExp(findQuery), matchCase ? 'g' : 'gi'),
+      () => replaceQuery
+    );
+    writeText('script', next);
+    setMatchIndex(0);
   }
 
   function insertAtCursor(snippet: string) {
@@ -268,6 +503,43 @@ export function Writer() {
               <Icon name="Search" size={17} />
             </button>
             <span className={s.railSep} aria-hidden="true" />
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Bold"
+              title="Bold (Ctrl+B)"
+              onClick={() => wrapSelection(scriptTarget(), '**')}
+            >
+              <Icon name="Bold" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Italic"
+              title="Italic (Ctrl+I)"
+              onClick={() => wrapSelection(scriptTarget(), '*')}
+            >
+              <Icon name="Italic" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Underline"
+              title="Underline (Ctrl+U)"
+              onClick={() => wrapSelection(scriptTarget(), '_')}
+            >
+              <Icon name="Underline" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Uppercase selection"
+              title="Uppercase selection"
+              onClick={() => transformSelection(scriptTarget(), (text) => text.toUpperCase())}
+            >
+              <Icon name="CaseUpper" size={17} />
+            </button>
+            <span className={s.railSep} aria-hidden="true" />
             {formatTools.map((tool) => (
               <button
                 key={tool.label}
@@ -302,13 +574,133 @@ export function Writer() {
             <button
               type="button"
               className={s.railBtn}
+              aria-label="Bold"
+              title="Bold (Ctrl+B)"
+              onClick={() => wrapSelection(notesTarget(), '**')}
+            >
+              <Icon name="Bold" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Italic"
+              title="Italic (Ctrl+I)"
+              onClick={() => wrapSelection(notesTarget(), '*')}
+            >
+              <Icon name="Italic" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Underline"
+              title="Underline (Ctrl+U)"
+              onClick={() => wrapSelection(notesTarget(), '_')}
+            >
+              <Icon name="Underline" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Strikethrough"
+              title="Strikethrough (Ctrl+Shift+X)"
+              onClick={() => wrapSelection(notesTarget(), '~~')}
+            >
+              <Icon name="Strikethrough" size={17} />
+            </button>
+            <span className={s.railSep} aria-hidden="true" />
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Heading 1"
+              title="Heading 1"
+              onClick={() => applyLines(notesTarget(), (lines) => toggleHeading(lines, 1))}
+            >
+              <Icon name="Heading1" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Heading 2"
+              title="Heading 2"
+              onClick={() => applyLines(notesTarget(), (lines) => toggleHeading(lines, 2))}
+            >
+              <Icon name="Heading2" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Bullet list"
+              title="Bullet list"
+              onClick={() => applyLines(notesTarget(), (lines) => togglePrefix(lines, '- '))}
+            >
+              <Icon name="List" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Numbered list"
+              title="Numbered list"
+              onClick={() => applyLines(notesTarget(), toggleNumbered)}
+            >
+              <Icon name="ListOrdered" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Task list item"
+              title="Task list item"
+              onClick={() => applyLines(notesTarget(), toggleTaskLines)}
+            >
+              <Icon name="ListPlus" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Quote"
+              title="Quote"
+              onClick={() => applyLines(notesTarget(), (lines) => togglePrefix(lines, '> '))}
+            >
+              <Icon name="Quote" size={17} />
+            </button>
+            <span className={s.railSep} aria-hidden="true" />
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Indent"
+              title="Indent (Tab)"
+              onClick={() => applyLines(notesTarget(), indentLines)}
+            >
+              <Icon name="IndentIncrease" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Outdent"
+              title="Outdent (Shift+Tab)"
+              onClick={() => applyLines(notesTarget(), outdentLines)}
+            >
+              <Icon name="IndentDecrease" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Clear formatting"
+              title="Clear formatting"
+              onClick={() => applyLines(notesTarget(), clearFormattingLines)}
+            >
+              <Icon name="Eraser" size={17} />
+            </button>
+            <span className={s.railSep} aria-hidden="true" />
+            <button
+              type="button"
+              className={s.railBtn}
               aria-label="Toggle task list"
               aria-pressed={showTasks}
               disabled={!tasks.length}
               title="Toggle task list"
               onClick={() => setShowTasks((v) => !v)}
             >
-              <Icon name="ListPlus" size={17} />
+              <Icon name="ListTodo" size={17} />
             </button>
             <span className={s.railSep} aria-hidden="true" />
           </>
@@ -393,6 +785,16 @@ export function Writer() {
                     }
                   }}
                 />
+                <button
+                  type="button"
+                  className={s.iconBtn}
+                  aria-label="Match case"
+                  aria-pressed={matchCase}
+                  title="Match case"
+                  onClick={() => setMatchCase((v) => !v)}
+                >
+                  <Icon name="CaseSensitive" size={16} />
+                </button>
                 <span className={s.findCount} role="status">
                   {findQuery
                     ? findMatches.length
@@ -432,6 +834,44 @@ export function Writer() {
                 >
                   <Icon name="X" size={15} />
                 </button>
+                <div className={s.replaceRow}>
+                  <input
+                    aria-label="Replace with"
+                    placeholder="Replace with"
+                    value={replaceQuery}
+                    onChange={(e) => setReplaceQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        replaceMatch();
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        setFindOpen(false);
+                        scriptRef.current?.focus();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className={s.findAction}
+                    aria-label="Replace"
+                    title="Replace"
+                    disabled={!findMatches.length}
+                    onClick={replaceMatch}
+                  >
+                    Replace
+                  </button>
+                  <button
+                    type="button"
+                    className={s.findAction}
+                    aria-label="Replace all"
+                    title="Replace all"
+                    disabled={!findMatches.length}
+                    onClick={replaceAllMatches}
+                  >
+                    Replace all
+                  </button>
+                </div>
               </div>
             )}
             <textarea
@@ -441,17 +881,19 @@ export function Writer() {
               placeholder={'INT. LOCATION — DAY\n\nStart writing your story…'}
               value={story.script}
               onChange={(e) => writeText('script', e.target.value)}
-              onSelect={(e) =>
-                setCursorLine(
-                  e.currentTarget.value.slice(0, e.currentTarget.selectionStart ?? 0).split('\n').length - 1
-                )
-              }
+              onSelect={(e) => {
+                const el = e.currentTarget;
+                setCursorLine(el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1);
+                setSelectionRange([el.selectionStart ?? 0, el.selectionEnd ?? 0]);
+              }}
+              onKeyDown={editorKeyDown(scriptTarget())}
+              spellCheck
               onBlur={finish}
             />
             <p className={s.statusBar} aria-label="Script statistics">
-              {stats.words} words · {stats.lines} lines · {stats.headings}{' '}
-              {stats.headings === 1 ? 'scene heading' : 'scene headings'} · ≈ {stats.pages}{' '}
-              {stats.pages === 1 ? 'page' : 'pages'}
+              {selectionRange[1] > selectionRange[0]
+                ? `${story.script.slice(selectionRange[0], selectionRange[1]).trim().split(/\s+/).filter(Boolean).length} selected · ${selectionRange[1] - selectionRange[0]} chars`
+                : `${stats.words} words · ${stats.lines} lines · ${stats.headings} ${stats.headings === 1 ? 'scene heading' : 'scene headings'} · ≈ ${stats.pages} ${stats.pages === 1 ? 'page' : 'pages'}`}
             </p>
           </>
         )}
@@ -478,17 +920,25 @@ export function Writer() {
               </div>
             )}
             <textarea
+              ref={notesRef}
               className={s.editor}
               id="alpha-notes"
               placeholder="Start planning…"
               value={story.notes}
               onChange={(e) => writeText('notes', e.target.value)}
+              onSelect={(e) =>
+                setSelectionRange([e.currentTarget.selectionStart ?? 0, e.currentTarget.selectionEnd ?? 0])
+              }
+              onKeyDown={editorKeyDown(notesTarget())}
+              spellCheck
               onBlur={finish}
             />
             <p className={s.statusBar}>
-              {tasks.length
-                ? `${tasksDone} of ${tasks.length} tasks done · ${notesWords} words of notes`
-                : `${notesWords} words of notes`}
+              {selectionRange[1] > selectionRange[0]
+                ? `${story.notes.slice(selectionRange[0], selectionRange[1]).trim().split(/\s+/).filter(Boolean).length} selected · ${selectionRange[1] - selectionRange[0]} chars`
+                : tasks.length
+                  ? `${tasksDone} of ${tasks.length} tasks done · ${notesWords} words of notes`
+                  : `${notesWords} words of notes`}
             </p>
           </>
         )}
