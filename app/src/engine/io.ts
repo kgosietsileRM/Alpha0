@@ -51,6 +51,8 @@ import { media, scene } from '@/state/access';
 import { editor, patchUI, readUI, useEditor, workingProject } from '@/state/editor';
 import { mutate } from '@/state/history';
 import { getRecentSnapshot, rememberExistingProject, rememberRecentProject } from '@/state/recentProjects';
+import { getProjectTemplateSnapshot, rememberProjectTemplate } from '@/state/projectTemplates';
+import { encodeProjectContainer } from './archiveContainer';
 import { defaults, type EditorUI } from '@/state/view';
 
 /* Project transport, media handling, local recovery, and client-side renders. */
@@ -725,6 +727,59 @@ export async function openStoredRecent(id: string): Promise<boolean> {
     void rememberRecentProject(snapshot.data, recentAssociation());
   }
   return loaded;
+}
+
+/** Save the current project as a template on this device (Start screen library). */
+export async function saveTemplateOnDevice(): Promise<boolean> {
+  try {
+    const doc = bundle();
+    const saved = await rememberProjectTemplate(doc, renderProjectThumbnail());
+    if (saved) say(`Saved “${doc.project.name}” as a template on this device`, 'LayoutTemplate');
+    return saved;
+  } catch (error) {
+    say(error instanceof Error ? error.message : 'Could not save the template', 'CircleAlert');
+    return false;
+  }
+}
+
+/** Open a saved template as a new project copy (fresh uid, like a .a0t file). */
+export async function openStoredTemplate(id: string): Promise<boolean> {
+  if (!(await confirmProjectTransition(saveProject))) return false;
+  await preserveCurrentRecent();
+  const snapshot = await getProjectTemplateSnapshot(id);
+  if (!snapshot) {
+    say('The template is no longer available', 'CircleAlert');
+    return false;
+  }
+  const data = structuredClone(snapshot.data);
+  data.project.uid = uid();
+  const loaded = await loadProject(data, false);
+  if (loaded) {
+    useEditor.setState({ dirty: true });
+    void rememberRecentProject(data, { dirty: true, thumbnail: renderProjectThumbnail() });
+  }
+  return loaded;
+}
+
+/** Download a saved template as a .a0t file. */
+export async function exportStoredTemplate(id: string): Promise<boolean> {
+  try {
+    const snapshot = await getProjectTemplateSnapshot(id);
+    if (!snapshot) {
+      say('The template is no longer available', 'CircleAlert');
+      return false;
+    }
+    const name = safeName(snapshot.data.project.name || 'Template') + '.a0t';
+    await writeProjectDestination(
+      { kind: 'download', name },
+      new Blob([encodeProjectContainer(snapshot.data, 'template')], { type: 'application/zip' })
+    );
+    say('Download started: ' + name, 'FileDown');
+    return true;
+  } catch (error) {
+    say(error instanceof Error ? error.message : 'Could not export the template', 'CircleAlert');
+    return false;
+  }
 }
 
 async function asData(file: File) {
