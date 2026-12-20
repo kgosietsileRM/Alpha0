@@ -32,10 +32,10 @@ export function encodeAssetArchive(data: AssetDocument) {
   return encodeProjectArchive(data);
 }
 
-export function decodeAssetArchive(bytes: Uint8Array): AssetDocument {
+export async function decodeAssetArchive(bytes: Uint8Array): Promise<AssetDocument> {
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 3 || bytes[3] !== 4)
     throw Error('Expected a ZIP-based Alpha0 asset archive');
-  const data = decodeProjectArchive(bytes) as AssetDocument;
+  const data = (await decodeProjectArchive(bytes)) as AssetDocument;
   const info = data?.alpha0Asset;
   if (
     !info ||

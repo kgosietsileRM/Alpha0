@@ -177,7 +177,7 @@ describe('project save lifecycle', () => {
     await exportLibraryAsset('library-item');
     expect(mocks.choose).toHaveBeenCalledWith('My-Asset.aa0', 'aa0', 'application/zip', 'Alpha0 asset');
     const blob = mocks.write.mock.calls[0][1] as Blob;
-    const doc = decodeAssetArchive(new Uint8Array(await blob.arrayBuffer()));
+    const doc = await decodeAssetArchive(new Uint8Array(await blob.arrayBuffer()));
     expect(doc.project.scenes.main.layers.map((layer) => layer.name)).toEqual(['Library artwork']);
     expect(doc.project.scenes.main.markers[0].name).toBe('Cue');
     expect(doc.project.scenes.main.notes[3].dialogue).toBe('Hello');
@@ -1036,7 +1036,7 @@ describe('project save lifecycle', () => {
     await exportSelectedAsset();
     expect(mocks.write).toHaveBeenCalledOnce();
     const blob = mocks.write.mock.calls[0][1] as Blob;
-    const data = decodeAssetArchive(new Uint8Array(await blob.arrayBuffer()));
+    const data = await decodeAssetArchive(new Uint8Array(await blob.arrayBuffer()));
     expect(data.project.media.find((item) => item.id === 'offline')).toBeTruthy();
     expect(data.files.offline).toBeUndefined();
   });

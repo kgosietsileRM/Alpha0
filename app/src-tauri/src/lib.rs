@@ -106,6 +106,42 @@ async fn build_export_zip(
 }
 
 #[tauri::command]
+async fn build_project_container(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 128 * 1024 * 1024 => bytes.clone(),
+        tauri::ipc::InvokeBody::Raw(_) => return Err("Container request too large".into()),
+        _ => return Err("Expected binary container data".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || archive::build_container(&bytes))
+        .await
+        .map_err(|error| error.to_string())?
+        .map(tauri::ipc::Response::new)
+}
+
+/// Read a stored-only container and return its entries as a binary stream:
+/// u32 entry count, then per entry u32 name length, u32 data length, name bytes,
+/// data bytes (all little-endian).
+#[tauri::command]
+async fn read_project_container(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 128 * 1024 * 1024 => bytes.clone(),
+        tauri::ipc::InvokeBody::Raw(_) => return Err("Container too large".into()),
+        _ => return Err("Expected binary container data".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || -> Result<Vec<u8>, String> {
+        let entries = archive::read_container(&bytes)?;
+        Ok(archive::encode_entries(&entries))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
 async fn build_normal_map(
     request: tauri::ipc::Request<'_>,
 ) -> Result<tauri::ipc::Response, String> {
@@ -534,6 +570,8 @@ pub fn run() {
             mix_graph_audio,
             decode_local_pcm,
             build_export_zip,
+            build_project_container,
+            read_project_container,
             build_normal_map,
             pack_orm_map,
             calculate_waveform_peaks,

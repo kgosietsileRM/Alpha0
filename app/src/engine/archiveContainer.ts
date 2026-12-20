@@ -1,4 +1,5 @@
 import type { ProjectFile } from '@/model/types';
+import { nativeDecodeZip, nativeEncodeZip } from './nativeContainer';
 
 export const CONTAINER_LIMIT = 128 * 1024 * 1024;
 export const MAX_CONTAINER_ENTRIES = 4096;
@@ -236,10 +237,10 @@ export interface ProjectContainerManifest {
 }
 
 /** Convert a legacy ProjectFile (inline data URLs) into a ZIP container. */
-export function encodeProjectContainer(
+export async function encodeProjectContainer(
   doc: ProjectFile,
   kind: 'project' | 'template' = 'project'
-): Uint8Array<ArrayBuffer> {
+): Promise<Uint8Array<ArrayBuffer>> {
   const files: ProjectContainerManifest['files'] = [],
     entries: StoredEntry[] = [];
   let index = 0;
@@ -259,10 +260,12 @@ export function encodeProjectContainer(
     document,
     files,
   };
-  return encodeStoredZip([
+  const full = [
     { name: 'manifest.json', data: textEncoder.encode(JSON.stringify(manifest)) },
     ...entries,
-  ]);
+  ];
+  // Native CRC/serialize when available; otherwise the strict stored-ZIP writer.
+  return (await nativeEncodeZip(full)) ?? encodeStoredZip(full);
 }
 
 function manifestObject(files: Record<string, Uint8Array>): ProjectContainerManifest {
@@ -290,9 +293,23 @@ function manifestObject(files: Record<string, Uint8Array>): ProjectContainerMani
   return manifest as ProjectContainerManifest;
 }
 
+function entriesToRecord(entries: Map<string, Uint8Array>): Record<string, Uint8Array> {
+  const out = Object.create(null) as Record<string, Uint8Array>;
+  for (const [name, data] of entries) out[name] = data;
+  return out;
+}
+
+/** Read a container natively when available; otherwise the strict stored-ZIP decoder. */
+async function decodeContainerEntries(
+  bytes: Uint8Array
+): Promise<Record<string, Uint8Array>> {
+  const native = await nativeDecodeZip(bytes);
+  return native ? entriesToRecord(native) : decodeStoredZip(bytes);
+}
+
 /** Decode a project ZIP into the same ProjectFile shape as legacy JSON files. */
-export function decodeProjectContainer(bytes: Uint8Array): ProjectFile {
-  const zip = decodeStoredZip(bytes),
+export async function decodeProjectContainer(bytes: Uint8Array): Promise<ProjectFile> {
+  const zip = await decodeContainerEntries(bytes),
     manifest = manifestObject(zip),
     expected = new Set(['manifest.json']),
     fileIDs = new Set<string>(),

@@ -255,9 +255,9 @@ export async function importAssetFile(file: File): Promise<boolean> {
       remapAssetGraphChannels,
     } = await import('./simpleAsset');
     const bytes = new Uint8Array(await file.arrayBuffer());
-    let data: ReturnType<typeof decodeAssetArchive>;
+    let data: Awaited<ReturnType<typeof decodeAssetArchive>>;
     try {
-      data = decodeAssetArchive(bytes);
+      data = await decodeAssetArchive(bytes);
     } catch (error) {
       // Earlier builds wrote a distinct scene-based archive. Only migrate its
       // supported subset; preserve explicit errors for incompatible content.
@@ -879,7 +879,7 @@ export async function exportStoredTemplate(id: string): Promise<boolean> {
     const name = safeName(snapshot.data.project.name || 'Template') + '.a0t';
     await writeProjectDestination(
       { kind: 'download', name },
-      new Blob([encodeProjectContainer(snapshot.data, 'template')], { type: 'application/zip' })
+      new Blob([await encodeProjectContainer(snapshot.data, 'template')], { type: 'application/zip' })
     );
     say('Download started: ' + name, 'FileDown');
     return true;
@@ -1169,7 +1169,7 @@ export async function importFiles(files: File[], attach?: (items: MediaItem[]) =
 
 async function openProjectData(bytes: Uint8Array, name: string, target?: Destination): Promise<boolean> {
   try {
-    const data = decodeProjectArchive(bytes);
+    const data = await decodeProjectArchive(bytes);
     const template = name.toLowerCase().endsWith('.a0t');
     if (template && data?.project) data.project.uid = uid();
     const loaded = await loadProject(data);

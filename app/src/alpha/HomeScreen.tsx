@@ -61,7 +61,7 @@ async function saveTemplate() {
     }
     await writeProjectDestination(
       target,
-      new Blob([encodeProjectContainer(bundle(), 'template')], { type: 'application/zip' })
+      new Blob([await encodeProjectContainer(bundle(), 'template')], { type: 'application/zip' })
     );
     rememberCurrentProject();
     say(
