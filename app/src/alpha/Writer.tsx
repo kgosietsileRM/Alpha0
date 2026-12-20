@@ -8,6 +8,7 @@ import {
   type UIEvent as ReactUIEvent,
   type MouseEvent as ReactMouseEvent,
   type ChangeEvent as ReactChangeEvent,
+  type ReactNode,
 } from 'react';
 import { enterScene } from '@/commands/forms';
 import { Icon } from '@/components/controls';
@@ -319,6 +320,8 @@ export function Writer() {
     }
   });
   const [scrollPct, setScrollPct] = useState(0);
+  const [previewScript, setPreviewScript] = useState(false);
+  const [previewNotes, setPreviewNotes] = useState(false);
   const [composing, setComposing] = useState<{
     source: 'script' | 'notes';
     quote: string;
@@ -373,6 +376,26 @@ export function Writer() {
       else localStorage.removeItem(goalKey);
     } catch {}
   }, [goalPages, goalKey]);
+  const notesGoalKey = `alpha0.writerNotesGoal.${project.uid}`;
+  const [notesGoal, setNotesGoal] = useState(() => {
+    try {
+      return Number(localStorage.getItem(notesGoalKey)) || 0;
+    } catch {
+      return 0;
+    }
+  });
+  useEffect(() => {
+    try {
+      if (notesGoal > 0) localStorage.setItem(notesGoalKey, String(notesGoal));
+      else localStorage.removeItem(notesGoalKey);
+    } catch {}
+  }, [notesGoal, notesGoalKey]);
+  useEffect(() => {
+    try {
+      setNotesGoal(Number(localStorage.getItem(notesGoalKey)) || 0);
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.uid]);
   useEffect(() => {
     try {
       setGoalPages(Number(localStorage.getItem(goalKey)) || 0);
@@ -500,9 +523,11 @@ export function Writer() {
     return [...seen].map(([href, label]) => ({ href, label }));
   }, [story.notes, story.script]);
 
+  const findSource = tab === 'Planning' ? 'notes' : 'script';
+  const findText = findSource === 'script' ? story.script : story.notes;
   const findMatches = useMemo(
-    () => allMatches(story.script, findQuery, matchCase),
-    [story.script, findQuery, matchCase]
+    () => allMatches(findText, findQuery, matchCase),
+    [findText, findQuery, matchCase]
   );
 
   const tasks = useMemo(
@@ -581,9 +606,13 @@ export function Writer() {
       el.scrollTop = Math.max(0, (line - 2) * lineHeightOf(el));
       if (source === 'script') setCursorLine(line);
     };
-    if (tab === (source === 'script' ? 'Script' : 'Planning')) requestAnimationFrame(goto);
+    const wasPreview = source === 'script' ? previewScript : previewNotes;
+    if (source === 'script') setPreviewScript(false);
+    else setPreviewNotes(false);
+    if (!wasPreview && tab === (source === 'script' ? 'Script' : 'Planning')) requestAnimationFrame(goto);
     else {
-      setTab(source === 'script' ? 'Script' : 'Planning');
+      if (tab !== (source === 'script' ? 'Script' : 'Planning'))
+        setTab(source === 'script' ? 'Script' : 'Planning');
       setTimeout(goto, 80);
     }
   }
@@ -599,25 +628,20 @@ export function Writer() {
     if (!list.length) return;
     const at = ((index % list.length) + list.length) % list.length;
     setMatchIndex(at);
-    const el = scriptRef.current;
-    if (!el) return;
-    el.focus();
-    el.setSelectionRange(list[at], list[at] + findQuery.length);
-    const line = story.script.slice(0, list[at]).split('\n').length - 1;
-    el.scrollTop = Math.max(0, (line - 2) * lineHeightOf(el));
+    jumpToPosition(findSource, list[at], findQuery.length);
   }
 
   function changeFindQuery(value: string) {
     setFindQuery(value);
     setMatchIndex(0);
     if (!value) return;
-    const at = allMatches(story.script, value, matchCase)[0] ?? -1;
+    const at = allMatches(findText, value, matchCase)[0] ?? -1;
     if (at < 0) return;
     requestAnimationFrame(() => {
-      const el = scriptRef.current;
+      const el = findSource === 'script' ? scriptRef.current : notesRef.current;
       if (!el) return;
       el.setSelectionRange(at, at + value.length);
-      const line = story.script.slice(0, at).split('\n').length - 1;
+      const line = findText.slice(0, at).split('\n').length - 1;
       el.scrollTop = Math.max(0, (line - 2) * lineHeightOf(el));
     });
   }
@@ -846,28 +870,24 @@ export function Writer() {
   function replaceMatch() {
     const at = findMatches[Math.min(matchIndex, findMatches.length - 1)];
     if (at === undefined) return;
-    const next = story.script.slice(0, at) + replaceQuery + story.script.slice(at + findQuery.length);
-    writeText('script', next);
+    const next = findText.slice(0, at) + replaceQuery + findText.slice(at + findQuery.length);
+    writeText(findSource, next);
     requestAnimationFrame(() => {
       const found = allMatches(next, findQuery, matchCase);
       const following = found.find((pos) => pos >= at + replaceQuery.length) ?? found[0];
-      const el = scriptRef.current;
-      if (!el || following === undefined) return;
-      el.focus();
-      el.setSelectionRange(following, following + findQuery.length);
-      const line = next.slice(0, following).split('\n').length - 1;
-      el.scrollTop = Math.max(0, (line - 2) * lineHeightOf(el));
+      if (following === undefined) return;
+      jumpToPosition(findSource, following, findQuery.length);
       setMatchIndex(found.indexOf(following));
     });
   }
 
   function replaceAllMatches() {
     if (!findQuery) return;
-    const next = story.script.replace(
+    const next = findText.replace(
       new RegExp(escapeRegExp(findQuery), matchCase ? 'g' : 'gi'),
       () => replaceQuery
     );
-    writeText('script', next);
+    writeText(findSource, next);
     setMatchIndex(0);
   }
 
@@ -1476,6 +1496,359 @@ export function Writer() {
     }
   }
 
+  function jumpToTask(line: number) {
+    const lines = story.notes.split('\n');
+    const start = lines.slice(0, line).reduce((sum, l) => sum + l.length + 1, 0);
+    jumpToPosition('notes', start, lines[line]?.trim().length ?? 0);
+  }
+
+  function moveTask(index: number, dir: -1 | 1) {
+    const other = index + dir;
+    if (other < 0 || other >= tasks.length) return;
+    const lines = story.notes.split('\n');
+    const a = tasks[index].line;
+    const b = tasks[other].line;
+    [lines[a], lines[b]] = [lines[b], lines[a]];
+    writeText('notes', lines.join('\n'));
+  }
+
+  function renderInline(text: string): ReactNode {
+    const parts: ReactNode[] = [];
+    const pattern = /\*\*(.+?)\*\*|\*(.+?)\*|~~(.+?)~~|`([^`]+)`/g;
+    let last = 0;
+    let k = 0;
+    let m: RegExpExecArray | null;
+    while ((m = pattern.exec(text))) {
+      if (m.index > last) parts.push(text.slice(last, m.index));
+      if (m[1] !== undefined) parts.push(<strong key={k++}>{m[1]}</strong>);
+      else if (m[2] !== undefined) parts.push(<em key={k++}>{m[2]}</em>);
+      else if (m[3] !== undefined) parts.push(<s key={k++}>{m[3]}</s>);
+      else
+        parts.push(
+          <code key={k++} className={s.pvCodeSpan}>
+            {m[4]}
+          </code>
+        );
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) parts.push(text.slice(last));
+    return parts.length ? parts : text;
+  }
+
+  function renderScriptPreview() {
+    const blocks: ReactNode[] = [];
+    let inDialogue = false;
+    story.script.split('\n').forEach((raw, i) => {
+      const line = raw.trim();
+      if (!line) {
+        inDialogue = false;
+        blocks.push(<div key={i} className={s.pvBlank} />);
+        return;
+      }
+      if (SCENE_HEADING.test(line)) {
+        inDialogue = false;
+        blocks.push(
+          <div key={i} className={s.pvScene}>
+            {renderInline(line)}
+          </div>
+        );
+        return;
+      }
+      if (/^> .* <$/.test(line)) {
+        inDialogue = false;
+        blocks.push(
+          <div key={i} className={s.pvCenter}>
+            {renderInline(line.slice(2, -2))}
+          </div>
+        );
+        return;
+      }
+      if (line === '>') {
+        blocks.push(<div key={i} className={s.pvBlank} />);
+        return;
+      }
+      if (line.startsWith('>')) {
+        inDialogue = false;
+        blocks.push(
+          <div key={i} className={s.pvTransition}>
+            {renderInline(line.slice(1).trim())}
+          </div>
+        );
+        return;
+      }
+      if (/^-{3,}$/.test(line)) {
+        inDialogue = false;
+        blocks.push(<div key={i} className={s.pvDivider} />);
+        return;
+      }
+      if (/^[A-Z][A-Z0-9 .,'\-]*:$/.test(line) && line.length >= 3) {
+        inDialogue = false;
+        blocks.push(
+          <div key={i} className={s.pvTransition}>
+            {renderInline(line)}
+          </div>
+        );
+        return;
+      }
+      if (/^[A-Z][A-Z0-9 .,'()\-]{1,34}$/.test(line)) {
+        inDialogue = true;
+        blocks.push(
+          <div key={i} className={s.pvCue}>
+            {renderInline(line)}
+          </div>
+        );
+        return;
+      }
+      if (inDialogue && line.startsWith('(')) {
+        blocks.push(
+          <div key={i} className={s.pvParen}>
+            {renderInline(line)}
+          </div>
+        );
+        return;
+      }
+      blocks.push(
+        <div key={i} className={inDialogue ? s.pvDialogue : s.pvAction}>
+          {renderInline(line)}
+        </div>
+      );
+    });
+    return (
+      <div className={s.previewPage} aria-label="Script preview">
+        {blocks}
+      </div>
+    );
+  }
+
+  function renderNotesPreview() {
+    const blocks: ReactNode[] = [];
+    let inCode = false;
+    story.notes.split('\n').forEach((raw, i) => {
+      const line = raw.trim();
+      if (line.startsWith('```')) {
+        inCode = !inCode;
+        return;
+      }
+      if (inCode) {
+        blocks.push(
+          <div key={i} className={s.pvCode}>
+            {raw}
+          </div>
+        );
+        return;
+      }
+      if (!line) {
+        blocks.push(<div key={i} className={s.pvBlank} />);
+        return;
+      }
+      const heading = line.match(/^(#{1,6})\s+(.*)$/);
+      if (heading) {
+        const level = heading[1].length;
+        blocks.push(
+          <div key={i} className={`${s.pvHeading} ${level === 1 ? s.pvH1 : level === 2 ? s.pvH2 : s.pvH3}`}>
+            {renderInline(heading[2])}
+          </div>
+        );
+        return;
+      }
+      if (/^> .* <$/.test(line)) {
+        blocks.push(
+          <div key={i} className={s.pvCenter}>
+            {renderInline(line.slice(2, -2))}
+          </div>
+        );
+        return;
+      }
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) {
+        blocks.push(<div key={i} className={s.pvDivider} />);
+        return;
+      }
+      const task = line.match(/^- \[( |x|X)\]\s+(.*)$/);
+      if (task) {
+        const done = task[1].toLowerCase() === 'x';
+        blocks.push(
+          <div key={i} className={s.pvRow}>
+            <button
+              type="button"
+              className={s.pvCheck}
+              aria-pressed={done}
+              aria-label={done ? 'Mark incomplete' : 'Mark complete'}
+              onClick={() => toggleTask(i, done)}
+            >
+              {done && <Icon name="Check" size={12} />}
+            </button>
+            <span className={done ? s.pvTaskDone : undefined}>{renderInline(task[2])}</span>
+          </div>
+        );
+        return;
+      }
+      const bullet = line.match(/^[-*]\s+(.*)$/);
+      if (bullet) {
+        blocks.push(
+          <div key={i} className={s.pvRow}>
+            <span className={s.pvMark} aria-hidden="true">
+              •
+            </span>
+            <span>{renderInline(bullet[1])}</span>
+          </div>
+        );
+        return;
+      }
+      const numbered = line.match(/^\d+[.)]\s+(.*)$/);
+      if (numbered) {
+        blocks.push(
+          <div key={i} className={s.pvRow}>
+            <span className={s.pvMark} aria-hidden="true">
+              {line.match(/^\d+[.)]/)?.[0]}
+            </span>
+            <span>{renderInline(numbered[1])}</span>
+          </div>
+        );
+        return;
+      }
+      if (line.startsWith('>')) {
+        blocks.push(
+          <div key={i} className={s.pvQuote}>
+            {renderInline(line.replace(/^>\s?/, ''))}
+          </div>
+        );
+        return;
+      }
+      if (line.startsWith('|')) {
+        blocks.push(
+          <div key={i} className={s.pvTableLine}>
+            {line}
+          </div>
+        );
+        return;
+      }
+      blocks.push(
+        <p key={i} className={s.pvPara}>
+          {renderInline(line)}
+        </p>
+      );
+    });
+    return (
+      <div className={s.previewPage} aria-label="Planning preview">
+        {blocks}
+      </div>
+    );
+  }
+
+  function renderFindBar() {
+    if (!findOpen) return null;
+    const findLabel = findSource === 'script' ? 'Find in script' : 'Find in notes';
+    return (
+      <div className={s.findBar} role="search" aria-label={findLabel}>
+        <input
+          ref={findRef}
+          aria-label={findLabel}
+          placeholder={findLabel}
+          value={findQuery}
+          autoFocus
+          onChange={(e) => changeFindQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              jumpToMatch(matchIndex + (e.shiftKey ? -1 : 1));
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              setFindOpen(false);
+              (findSource === 'script' ? scriptRef : notesRef).current?.focus();
+            }
+          }}
+        />
+        <button
+          type="button"
+          className={s.iconBtn}
+          aria-label="Match case"
+          aria-pressed={matchCase}
+          title="Match case"
+          onClick={() => setMatchCase((v) => !v)}
+        >
+          <Icon name="CaseSensitive" size={16} />
+        </button>
+        <span className={s.findCount} role="status">
+          {findQuery
+            ? findMatches.length
+              ? `${Math.min(matchIndex, findMatches.length - 1) + 1} / ${findMatches.length}`
+              : 'No matches'
+            : ''}
+        </span>
+        <button
+          type="button"
+          className={s.iconBtn}
+          aria-label="Previous match"
+          title="Previous match"
+          disabled={!findMatches.length}
+          onClick={() => jumpToMatch(matchIndex - 1)}
+        >
+          <Icon name="ChevronUp" size={15} />
+        </button>
+        <button
+          type="button"
+          className={s.iconBtn}
+          aria-label="Next match"
+          title="Next match"
+          disabled={!findMatches.length}
+          onClick={() => jumpToMatch(matchIndex + 1)}
+        >
+          <Icon name="ChevronDown" size={15} />
+        </button>
+        <button
+          type="button"
+          className={s.iconBtn}
+          aria-label="Close find"
+          title="Close find"
+          onClick={() => {
+            setFindOpen(false);
+            (findSource === 'script' ? scriptRef : notesRef).current?.focus();
+          }}
+        >
+          <Icon name="X" size={15} />
+        </button>
+        <div className={s.replaceRow}>
+          <input
+            aria-label="Replace with"
+            placeholder="Replace with"
+            value={replaceQuery}
+            onChange={(e) => setReplaceQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                replaceMatch();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setFindOpen(false);
+                (findSource === 'script' ? scriptRef : notesRef).current?.focus();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className={s.findAction}
+            aria-label="Replace"
+            title="Replace"
+            disabled={!findMatches.length}
+            onClick={replaceMatch}
+          >
+            Replace
+          </button>
+          <button
+            type="button"
+            className={s.findAction}
+            aria-label="Replace all"
+            title="Replace all"
+            disabled={!findMatches.length}
+            onClick={replaceAllMatches}
+          >
+            Replace all
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   function insertAtCursor(snippet: string) {
     const el = scriptRef.current;
     if (!el) {
@@ -1626,6 +1999,21 @@ export function Writer() {
             >
               <Icon name="MessageSquare" size={17} />
             </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Toggle formatted preview"
+              aria-pressed={previewScript}
+              title="Formatted preview"
+              onClick={() => {
+                setPreviewScript((v) => !v);
+                setSelBar(null);
+                setSlash(null);
+                setComposing(null);
+              }}
+            >
+              <Icon name="Eye" size={17} />
+            </button>
             <span className={s.railSep} aria-hidden="true" />
           </>
         )}
@@ -1743,6 +2131,31 @@ export function Writer() {
               onClick={() => startComment('notes')}
             >
               <Icon name="MessageSquare" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Find in notes"
+              aria-pressed={findOpen}
+              title="Find in notes"
+              onClick={() => setFindOpen((v) => !v)}
+            >
+              <Icon name="Search" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Toggle formatted preview"
+              aria-pressed={previewNotes}
+              title="Formatted preview"
+              onClick={() => {
+                setPreviewNotes((v) => !v);
+                setSelBar(null);
+                setSlash(null);
+                setComposing(null);
+              }}
+            >
+              <Icon name="Eye" size={17} />
             </button>
             <span className={s.railSep} aria-hidden="true" />
             <button
@@ -1912,142 +2325,37 @@ export function Writer() {
 
         {tab === 'Script' && (
           <>
-            {findOpen && (
-              <div className={s.findBar} role="search" aria-label="Find in script">
-                <input
-                  ref={findRef}
-                  aria-label="Find in script"
-                  placeholder="Find in script"
-                  value={findQuery}
-                  autoFocus
-                  onChange={(e) => changeFindQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      jumpToMatch(matchIndex + (e.shiftKey ? -1 : 1));
-                    } else if (e.key === 'Escape') {
-                      e.preventDefault();
-                      setFindOpen(false);
-                      scriptRef.current?.focus();
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  className={s.iconBtn}
-                  aria-label="Match case"
-                  aria-pressed={matchCase}
-                  title="Match case"
-                  onClick={() => setMatchCase((v) => !v)}
-                >
-                  <Icon name="CaseSensitive" size={16} />
-                </button>
-                <span className={s.findCount} role="status">
-                  {findQuery
-                    ? findMatches.length
-                      ? `${Math.min(matchIndex, findMatches.length - 1) + 1} / ${findMatches.length}`
-                      : 'No matches'
-                    : ''}
-                </span>
-                <button
-                  type="button"
-                  className={s.iconBtn}
-                  aria-label="Previous match"
-                  title="Previous match"
-                  disabled={!findMatches.length}
-                  onClick={() => jumpToMatch(matchIndex - 1)}
-                >
-                  <Icon name="ChevronUp" size={15} />
-                </button>
-                <button
-                  type="button"
-                  className={s.iconBtn}
-                  aria-label="Next match"
-                  title="Next match"
-                  disabled={!findMatches.length}
-                  onClick={() => jumpToMatch(matchIndex + 1)}
-                >
-                  <Icon name="ChevronDown" size={15} />
-                </button>
-                <button
-                  type="button"
-                  className={s.iconBtn}
-                  aria-label="Close find"
-                  title="Close find"
-                  onClick={() => {
-                    setFindOpen(false);
-                    scriptRef.current?.focus();
-                  }}
-                >
-                  <Icon name="X" size={15} />
-                </button>
-                <div className={s.replaceRow}>
-                  <input
-                    aria-label="Replace with"
-                    placeholder="Replace with"
-                    value={replaceQuery}
-                    onChange={(e) => setReplaceQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        replaceMatch();
-                      } else if (e.key === 'Escape') {
-                        e.preventDefault();
-                        setFindOpen(false);
-                        scriptRef.current?.focus();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className={s.findAction}
-                    aria-label="Replace"
-                    title="Replace"
-                    disabled={!findMatches.length}
-                    onClick={replaceMatch}
-                  >
-                    Replace
-                  </button>
-                  <button
-                    type="button"
-                    className={s.findAction}
-                    aria-label="Replace all"
-                    title="Replace all"
-                    disabled={!findMatches.length}
-                    onClick={replaceAllMatches}
-                  >
-                    Replace all
-                  </button>
-                </div>
-              </div>
+            {renderFindBar()}
+            {!previewScript && (
+              <textarea
+                ref={scriptRef}
+                className={s.editor}
+                id="alpha-script"
+                placeholder={'INT. LOCATION — DAY\n\nStart writing your story…'}
+                value={story.script}
+                onChange={(e) => {
+                  writeText('script', e.target.value);
+                  afterEdit('script');
+                }}
+                onSelect={(e) => {
+                  const el = e.currentTarget;
+                  setCursorLine(el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1);
+                  setSelectionRange([el.selectionStart ?? 0, el.selectionEnd ?? 0]);
+                  updateSelBar('script', el);
+                }}
+                onKeyDown={editorKeyDown(scriptTarget(), true)}
+                onKeyUp={typewriterKeyUp}
+                onScroll={editorScroll}
+                style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
+                spellCheck
+                onBlur={() => {
+                  finish();
+                  setSelBar(null);
+                  setSlash(null);
+                }}
+              />
             )}
-            <textarea
-              ref={scriptRef}
-              className={s.editor}
-              id="alpha-script"
-              placeholder={'INT. LOCATION — DAY\n\nStart writing your story…'}
-              value={story.script}
-              onChange={(e) => {
-                writeText('script', e.target.value);
-                afterEdit('script');
-              }}
-              onSelect={(e) => {
-                const el = e.currentTarget;
-                setCursorLine(el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1);
-                setSelectionRange([el.selectionStart ?? 0, el.selectionEnd ?? 0]);
-                updateSelBar('script', el);
-              }}
-              onKeyDown={editorKeyDown(scriptTarget(), true)}
-              onKeyUp={typewriterKeyUp}
-              onScroll={editorScroll}
-              style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
-              spellCheck
-              onBlur={() => {
-                finish();
-                setSelBar(null);
-                setSlash(null);
-              }}
-            />
+            {previewScript && renderScriptPreview()}
             {renderSlashMenu('script')}
             {renderSelBar('script')}
             {renderComposer()}
@@ -2099,48 +2407,82 @@ export function Writer() {
           <>
             {showTasks && tasks.length > 0 && (
               <div className={s.tasks} aria-label="Planning tasks">
-                {tasks.map((task) => (
-                  <button
-                    key={task.line}
-                    type="button"
-                    className={s.taskBtn}
-                    aria-pressed={task.done}
-                    aria-label={`${task.done ? 'Mark incomplete' : 'Mark complete'}: ${task.text}`}
-                    onClick={() => toggleTask(task.line, task.done)}
-                  >
-                    <span className={s.taskBox} aria-hidden="true">
-                      {task.done && <Icon name="Check" size={12} />}
-                    </span>
-                    <span className={s.taskText}>{task.text}</span>
-                  </button>
+                {tasks.map((task, taskIndex) => (
+                  <div className={s.taskItem} key={task.line}>
+                    <button
+                      type="button"
+                      className={s.taskBtn}
+                      aria-pressed={task.done}
+                      aria-label={`${task.done ? 'Mark incomplete' : 'Mark complete'}: ${task.text}`}
+                      onClick={() => toggleTask(task.line, task.done)}
+                    >
+                      <span className={s.taskBox} aria-hidden="true">
+                        {task.done && <Icon name="Check" size={12} />}
+                      </span>
+                      <span className={s.taskText}>{task.text}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={s.iconBtn}
+                      aria-label={`Jump to task: ${task.text}`}
+                      title="Jump to task line"
+                      onClick={() => jumpToTask(task.line)}
+                    >
+                      <Icon name="CornerDownRight" size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className={s.iconBtn}
+                      aria-label={`Move task up: ${task.text}`}
+                      title="Move task up"
+                      disabled={taskIndex === 0}
+                      onClick={() => moveTask(taskIndex, -1)}
+                    >
+                      <Icon name="ChevronUp" size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className={s.iconBtn}
+                      aria-label={`Move task down: ${task.text}`}
+                      title="Move task down"
+                      disabled={taskIndex === tasks.length - 1}
+                      onClick={() => moveTask(taskIndex, 1)}
+                    >
+                      <Icon name="ChevronDown" size={13} />
+                    </button>
+                  </div>
                 ))}
               </div>
             )}
-            <textarea
-              ref={notesRef}
-              className={s.editor}
-              id="alpha-notes"
-              placeholder="Start planning…"
-              value={story.notes}
-              onChange={(e) => {
-                writeText('notes', e.target.value);
-                afterEdit('notes');
-              }}
-              onSelect={(e) => {
-                setSelectionRange([e.currentTarget.selectionStart ?? 0, e.currentTarget.selectionEnd ?? 0]);
-                updateSelBar('notes', e.currentTarget);
-              }}
-              onKeyDown={editorKeyDown(notesTarget())}
-              onKeyUp={typewriterKeyUp}
-              onScroll={editorScroll}
-              style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
-              spellCheck
-              onBlur={() => {
-                finish();
-                setSelBar(null);
-                setSlash(null);
-              }}
-            />
+            {renderFindBar()}
+            {!previewNotes && (
+              <textarea
+                ref={notesRef}
+                className={s.editor}
+                id="alpha-notes"
+                placeholder="Start planning…"
+                value={story.notes}
+                onChange={(e) => {
+                  writeText('notes', e.target.value);
+                  afterEdit('notes');
+                }}
+                onSelect={(e) => {
+                  setSelectionRange([e.currentTarget.selectionStart ?? 0, e.currentTarget.selectionEnd ?? 0]);
+                  updateSelBar('notes', e.currentTarget);
+                }}
+                onKeyDown={editorKeyDown(notesTarget())}
+                onKeyUp={typewriterKeyUp}
+                onScroll={editorScroll}
+                style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
+                spellCheck
+                onBlur={() => {
+                  finish();
+                  setSelBar(null);
+                  setSlash(null);
+                }}
+              />
+            )}
+            {previewNotes && renderNotesPreview()}
             {renderSlashMenu('notes')}
             {renderSelBar('notes')}
             {renderComposer()}
@@ -2151,7 +2493,7 @@ export function Writer() {
               <span className={s.statusText}>
                 {selectionRange[1] > selectionRange[0]
                   ? `${story.notes.slice(selectionRange[0], selectionRange[1]).trim().split(/\s+/).filter(Boolean).length} selected · ${selectionRange[1] - selectionRange[0]} chars`
-                  : `Ln ${story.notes.slice(0, selectionRange[0]).split('\n').length}, Col ${cursorCol} · ${notesWords} words${tasks.length ? ` · ${tasksDone} of ${tasks.length} tasks done` : ''}${issues.length ? ` · ${issues.length} issues` : ''} · ~${notesReadMinutes} min read`}
+                  : `Ln ${story.notes.slice(0, selectionRange[0]).split('\n').length}, Col ${cursorCol} · ${notesWords} words${tasks.length ? ` · ${tasksDone} of ${tasks.length} tasks done` : ''}${notesGoal > 0 ? ` · ${notesWords}/${notesGoal} goal words` : ''}${issues.length ? ` · ${issues.length} issues` : ''} · ~${notesReadMinutes} min read`}
               </span>
               <span className={s.statusZoom}>
                 <button
@@ -2409,6 +2751,20 @@ export function Writer() {
                       placeholder="Set goal"
                       value={goalPages || ''}
                       onChange={(e) => setGoalPages(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                    />
+                  </dd>
+                </div>
+                <div className={s.param}>
+                  <dt className={s.pname}>Word goal</dt>
+                  <dd className={s.pvalue}>
+                    <input
+                      className={s.goalInput}
+                      type="number"
+                      min={0}
+                      aria-label="Word goal (notes words)"
+                      placeholder="Set goal"
+                      value={notesGoal || ''}
+                      onChange={(e) => setNotesGoal(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
                     />
                   </dd>
                 </div>
