@@ -9,12 +9,12 @@ import {
   saveTemplateOnDevice,
 } from '@/engine/io';
 import { encodeProjectContainer } from '@/engine/archiveContainer';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { run } from '@/commands/registry';
 import { confirmDialog, inputDialog } from '@/components/Fields';
 import { Icon } from '@/components/controls';
 import { chooseDestination, writeProjectDestination, destinationMessage } from '@/engine/saveFile';
-import { editor, workingProject } from '@/state/editor';
+import { editor, useEditor, workingProject } from '@/state/editor';
 import {
   clearRecentProjects,
   hydrateRecentProjects,
@@ -31,7 +31,8 @@ import {
   type ProjectTemplateMeta,
 } from '@/state/projectTemplates';
 import { say } from '@/app/overlays';
-import { Wizard, canCreateNewProject } from './NewProjectWizard';
+import { Wizard } from './NewProjectWizard';
+import pkg from '../../package.json';
 import { useAlpha } from './state';
 import s from './HomeScreen.module.css';
 
@@ -40,6 +41,8 @@ type SortOrder = 'updated' | 'oldest' | 'name';
 type ProjectMetaLike = RecentProjectMeta | ProjectTemplateMeta;
 
 const VIEW_KEY = 'alpha0.homeView';
+const HERO_BG_KEY = 'alpha0.homeHeroBg';
+const APP_VERSION = typeof pkg.version === 'string' && pkg.version ? pkg.version : '0.1.0';
 
 function initialView(): HomeView {
   try {
@@ -76,6 +79,63 @@ async function saveTemplate() {
   } catch (error) {
     say(error instanceof Error ? error.message : 'Could not save template', 'CircleAlert');
   }
+}
+
+/** Downscale a picked image for the hero background so the stored copy stays small. */
+async function fittedImage(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(Error('Could not read that image'));
+      img.src = url;
+    });
+    const scale = Math.min(1, 1600 / Math.max(1, img.naturalWidth));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw Error('Image rendering is unavailable');
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function HeroDoodles() {
+  return (
+    <svg
+      className={s.heroDoodles}
+      viewBox="0 0 900 240"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+    >
+      <g fill="none" stroke="var(--accent-light)" strokeWidth="2" opacity="0.35">
+        <circle cx="770" cy="52" r="44" />
+        <circle cx="770" cy="52" r="26" strokeDasharray="3 7" />
+        <path d="M96 196 q18 -22 36 0 t36 0 t36 0 t36 0 t36 0" />
+        <path d="M560 204 l22 -34 l22 34 l22 -34 l22 34" />
+        <path d="M150 34 L156 50 L172 56 L156 62 L150 78 L144 62 L128 56 L144 50 Z" />
+        <path d="M430 44 L436 58 L450 64 L436 70 L430 84 L424 70 L410 64 L424 58 Z" />
+        <path d="M640 150 l26 44 h-52 Z" />
+        <path d="M300 60 a26 26 0 1 1 -18 44 a17 17 0 1 0 12 -28" />
+      </g>
+      <g fill="var(--accent-light)" opacity="0.4">
+        <circle cx="240" cy="120" r="3.5" />
+        <circle cx="520" cy="110" r="3" />
+        <circle cx="690" cy="180" r="3.5" />
+        <circle cx="60" cy="90" r="3" />
+        <circle cx="850" cy="150" r="4" />
+      </g>
+      <g fill="none" stroke="#ffffff" strokeWidth="1.6" opacity="0.16">
+        <circle cx="350" cy="170" r="30" />
+        <path d="M820 40 q16 -18 32 0 t32 0" />
+        <path d="M40 140 l18 30 h-36 Z" />
+      </g>
+    </svg>
+  );
 }
 
 function updatedLabel(timestamp: number): string {
@@ -335,7 +395,17 @@ export function HomeScreen() {
   const templatesLoading = useProjectTemplates((state) => state.loading);
   const templatesError = useProjectTemplates((state) => state.error);
   const [opening, setOpening] = useState<string | null>(null);
-  const [wizardOpen, setWizardOpen] = useState(false);
+  const profile = useEditor((state) => state.ui.profile);
+  const userName = (profile || 'Local artist').trim() || 'Local artist';
+  const [heroBg, setHeroBg] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(HERO_BG_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const heroInputRef = useRef<HTMLInputElement>(null);
+  const wizardPanelRef = useRef<HTMLElement>(null);
   const [view, setView] = useState<HomeView>(initialView);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortOrder>('updated');
@@ -381,9 +451,43 @@ export function HomeScreen() {
     window.dispatchEvent(new Event('resize'));
   }
 
-  async function openWizard() {
-    if (wizardOpen) return;
-    if (await canCreateNewProject()) setWizardOpen(true);
+  function focusWizard() {
+    wizardPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const field = document.getElementById('np-home-name');
+    if (field instanceof HTMLInputElement) {
+      field.focus();
+      field.select();
+    }
+  }
+
+  async function pickHeroBg(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      say('Choose an image file for the hero background', 'CircleAlert');
+      return;
+    }
+    try {
+      const dataUrl = await fittedImage(file);
+      try {
+        localStorage.setItem(HERO_BG_KEY, dataUrl);
+      } catch {
+        say('That image is too large to store on this device', 'CircleAlert');
+        return;
+      }
+      setHeroBg(dataUrl);
+      say('Hero background updated', 'ImagePlus');
+    } catch (error) {
+      say(error instanceof Error ? error.message : 'Could not use that image', 'CircleAlert');
+    }
+  }
+
+  function clearHeroBg() {
+    try {
+      localStorage.removeItem(HERO_BG_KEY);
+    } catch {
+      // Storage unavailable; the in-memory background is cleared below.
+    }
+    setHeroBg(null);
   }
 
   async function openAnyProject() {
@@ -469,44 +573,26 @@ export function HomeScreen() {
   return (
     <div className={s.home}>
       <aside className={s.rail} aria-label="Start a project">
-        <div className={s.actionsStack}>
-          <button
-            type="button"
-            className={`${s.actionCard} ${s.newAction}`}
-            aria-label="New project"
-            aria-expanded={wizardOpen}
-            onClick={() => void openWizard()}
-          >
-            <span className={s.actionIcon} aria-hidden="true">
-              <Icon name="FilePlus" size={22} />
-            </span>
-            <span className={s.actionText}>
-              <strong>New project</strong>
-              <span>Set up a canvas and start creating</span>
-            </span>
-            <span className={s.actionArrow} aria-hidden="true">
-              <Icon name="ArrowUpRight" size={18} />
-            </span>
-          </button>
-          <button
-            type="button"
-            className={s.actionCard}
-            aria-label="Open project"
-            onClick={() => void openAnyProject()}
-          >
-            <span className={s.actionIcon} aria-hidden="true">
-              <Icon name="FolderOpen" size={21} />
-            </span>
-            <span className={s.actionText}>
-              <strong>Open project</strong>
-              <span>Browse for a saved project or template</span>
-            </span>
-            <span className={s.actionArrow} aria-hidden="true">
-              <Icon name="ArrowUpRight" size={18} />
-            </span>
-          </button>
-        </div>
-
+        <section className={s.wizardPanel} aria-label="New project" ref={wizardPanelRef}>
+          <Wizard embedded />
+        </section>
+        <button
+          type="button"
+          className={s.actionCard}
+          aria-label="Open project"
+          onClick={() => void openAnyProject()}
+        >
+          <span className={s.actionIcon} aria-hidden="true">
+            <Icon name="FolderOpen" size={21} />
+          </span>
+          <span className={s.actionText}>
+            <strong>Open project</strong>
+            <span>Browse for a saved project or template</span>
+          </span>
+          <span className={s.actionArrow} aria-hidden="true">
+            <Icon name="ArrowUpRight" size={18} />
+          </span>
+        </button>
         <div className={s.quickLinks} aria-label="Resources">
           <button type="button" className={s.utilityLink} onClick={() => void saveTemplate()}>
             <Icon name="FileDown" size={16} />
@@ -525,15 +611,68 @@ export function HomeScreen() {
             Open example project
           </button>
         </div>
-
-        {wizardOpen && (
-          <section className={s.wizardPanel} aria-label="New project">
-            <Wizard embedded onCancel={() => setWizardOpen(false)} />
-          </section>
-        )}
       </aside>
 
       <div className={s.mainCol}>
+        <header className={s.hero} style={heroBg ? { backgroundImage: `url(${heroBg})` } : undefined}>
+          {!heroBg && <HeroDoodles />}
+          <span className={s.heroScrim} aria-hidden="true" />
+          <div className={s.heroContent}>
+            <div className={s.heroUser}>
+              <span className={s.heroAvatar} aria-hidden="true">
+                {userName.trim()[0]?.toUpperCase() || 'A'}
+              </span>
+              <span className={s.heroText}>
+                <strong>{userName}</strong>
+                <small>
+                  Alpha0 v{APP_VERSION}
+                  {items.length || templates.length
+                    ? ` · ${items.length} recent · ${templates.length} templates`
+                    : ''}
+                </small>
+              </span>
+            </div>
+            <div className={s.heroActions}>
+              <button type="button" className={s.createBtn} onClick={focusWizard}>
+                <Icon name="FilePlus" size={16} />
+                Create new
+              </button>
+              <span className={s.heroBgBtns}>
+                <button
+                  type="button"
+                  className={s.heroIconBtn}
+                  aria-label="Set hero background image"
+                  title="Set hero background image"
+                  onClick={() => heroInputRef.current?.click()}
+                >
+                  <Icon name="ImagePlus" size={16} />
+                </button>
+                {heroBg && (
+                  <button
+                    type="button"
+                    className={s.heroIconBtn}
+                    aria-label="Remove hero background image"
+                    title="Remove hero background image"
+                    onClick={clearHeroBg}
+                  >
+                    <Icon name="CircleX" size={16} />
+                  </button>
+                )}
+              </span>
+            </div>
+          </div>
+          <input
+            ref={heroInputRef}
+            type="file"
+            accept="image/*"
+            hidden
+            aria-label="Hero background image"
+            onChange={(event) => {
+              void pickHeroBg(event.target.files?.[0]);
+              event.target.value = '';
+            }}
+          />
+        </header>
         <div className={s.viewBar}>
           <span className={s.viewHint}>
             <Icon name="HardDrive" size={13} />

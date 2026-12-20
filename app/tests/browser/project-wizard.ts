@@ -12,10 +12,20 @@ export interface NewProjectOptions {
 export async function submitNewProject(page: Page, options: NewProjectOptions = {}) {
   const dialog = page.getByRole('dialog', { name: 'New project' });
   await expect(dialog).toBeVisible();
-  const next = dialog.getByRole('button', { name: 'Next', exact: true });
-  if (await next.isVisible()) {
-    if (options.preset) await dialog.getByRole('button', { name: options.preset }).click();
-    await next.click();
+  if (options.preset) {
+    const format = dialog.locator('#np-format');
+    const values = await format.locator('option').evaluateAll((els) =>
+      els.map((el) => ({
+        value: (el as HTMLOptionElement).value,
+        label: (el as HTMLOptionElement).label,
+      }))
+    );
+    const match = values.find((v) =>
+      options.preset instanceof RegExp
+        ? options.preset.test(v.label)
+        : v.label.includes(String(options.preset))
+    );
+    if (match) await format.selectOption(match.value);
   }
   await expect(dialog.locator('#np-name')).toBeVisible();
   if (options.name !== undefined) await dialog.locator('#np-name').fill(options.name);

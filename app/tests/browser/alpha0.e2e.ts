@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 test('Alpha0: home, Writer, project and template round trip', async ({ page }) => {
   await page.goto(process.env.KINETIC_URL || process.env.KINETIC_PORTABLE || '/');
   await expect(page.getByRole('heading', { name: 'Alpha0' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'New project', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New project', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Create new', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open project', exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Shape the story/ }).click();
   await page.locator('#alpha-script').fill('INT. STUDIO — DAY\nA story begins.');
@@ -234,13 +235,11 @@ test('Alpha0: open legacy packages in the visual graph', async ({ page }) => {
     nodes: [{ id: 'b', kind: 'button', text: 'Save copy', action: 'save' }],
   };
   page.once('dialog', (dialog) => dialog.accept());
-  await page
-    .getByLabel('Choose plugin graph')
-    .setInputFiles({
-      name: 'old.a0x',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(legacy)),
-    });
+  await page.getByLabel('Choose plugin graph').setInputFiles({
+    name: 'old.a0x',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(legacy)),
+  });
   await expect(page.getByLabel('Plugin name')).toHaveValue('Old panel');
   await expect(page.getByLabel('Action command')).toHaveValue('save');
   const [download] = await Promise.all([
