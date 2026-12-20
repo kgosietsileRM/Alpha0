@@ -1666,7 +1666,7 @@ export function Writer() {
     writeText('notes', lines.join('\n'));
   }
 
-  function renderInline(text: string, multiline = false): ReactNode {
+  function renderInline(text: string, multiline = false, ghostMarkers = false): ReactNode {
     const parts: ReactNode[] = [];
     const dot = multiline ? '[\\s\\S]' : '.';
     const pattern = new RegExp(
@@ -1684,22 +1684,42 @@ export function Writer() {
         continue;
       }
       if (m.index > last) parts.push(text.slice(last, m.index));
-      if (m[1] !== undefined) parts.push(<strong key={k++}>{m[1]}</strong>);
-      else if (m[2] !== undefined) parts.push(<em key={k++}>{m[2]}</em>);
-      else if (m[3] !== undefined) parts.push(<s key={k++}>{m[3]}</s>);
-      else if (m[4] !== undefined)
+      const gi =
+        m[1] !== undefined
+          ? 1
+          : m[2] !== undefined
+            ? 2
+            : m[3] !== undefined
+              ? 3
+              : m[4] !== undefined
+                ? 4
+                : m[5] !== undefined
+                  ? 5
+                  : 6;
+      const content = m[gi];
+      let node: ReactNode;
+      if (gi === 1) node = <strong>{content}</strong>;
+      else if (gi === 2) node = <em>{content}</em>;
+      else if (gi === 3) node = <s>{content}</s>;
+      else if (gi === 4) node = <code className={s.pvCodeSpan}>{content}</code>;
+      else if (gi === 5) node = <u>{content}</u>;
+      else node = <mark className={s.pvHighlight}>{content}</mark>;
+      if (ghostMarkers) {
+        const openLen = (m[0].length - content.length) / 2;
         parts.push(
-          <code key={k++} className={s.pvCodeSpan}>
-            {m[4]}
-          </code>
+          <span key={k++} className={s.invisibleMark}>
+            {m[0].slice(0, openLen)}
+          </span>
         );
-      else if (m[5] !== undefined) parts.push(<u key={k++}>{m[5]}</u>);
-      else
+        parts.push(<span key={k++}>{node}</span>);
         parts.push(
-          <mark key={k++} className={s.pvHighlight}>
-            {m[6]}
-          </mark>
+          <span key={k++} className={s.invisibleMark}>
+            {m[0].slice(-openLen)}
+          </span>
         );
+      } else {
+        parts.push(<span key={k++}>{node}</span>);
+      }
       last = m.index + m[0].length;
     }
     if (last < text.length) parts.push(text.slice(last));
@@ -1707,7 +1727,7 @@ export function Writer() {
   }
 
   function renderRichText(text: string): ReactNode {
-    return renderInline(text, true);
+    return renderInline(text, true, true);
   }
 
   function renderScriptPreview() {
