@@ -1706,7 +1706,7 @@ label.dockName {
   margin: 0 auto;
   background: var(--raised);
   color: var(--text);
-  padding: 56px 72px;
+  padding: 80px 72px;
   border-radius: 3px;
   box-shadow:
     0 24px 60px rgba(0, 0, 0, 0.55),
@@ -1719,7 +1719,7 @@ label.dockName {
 .pageLabel {
   position: absolute;
   right: -58px;
-  top: 56px;
+  top: 80px;
   font-size: 11px;
   color: var(--dim2);
   font-family: var(--mono);
@@ -1940,4 +1940,308 @@ label.dockName {
     height: auto;
     padding-block: 4px;
   }
+}
+
+/* --- Design refinement: ribbon letterforms, sidebar rows, popups --- */
+.letterB {
+  font-weight: 800;
+  font-size: 14px;
+  line-height: 1;
+}
+.letterI {
+  font-style: italic;
+  font-weight: 700;
+  font-size: 14px;
+  font-family: Georgia, 'Times New Roman', serif;
+  line-height: 1;
+}
+.letterU {
+  text-decoration: underline;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1;
+}
+.letterS {
+  text-decoration: line-through;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1;
+}
+.letterH {
+  position: relative;
+  font-weight: 800;
+  font-size: 14px;
+  line-height: 1;
+  padding-bottom: 4px;
+}
+.letterH::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 1px;
+  background: #facc15;
+}
+
+/* Slash menu: icon tiles with two-line label/description. */
+.slashItem {
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+.slashIcon {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--field);
+  border: 1px solid var(--stroke);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text);
+  flex: none;
+}
+.slashItem[data-active='true'] .slashIcon {
+  background: var(--accent-wash);
+  border-color: var(--accent-edge);
+  color: var(--accent-light);
+}
+.slashContent {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.slashLabel {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+.slashHint {
+  color: var(--dim2);
+  font-family: var(--ui);
+  font-size: 11px;
+  margin-top: 1px;
+}
+
+/* Pages: scene rows as reference page thumbnails. */
+.sceneList .sceneBtn {
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  padding: 10px;
+  background: var(--well);
+}
+.sceneList .sceneBtn:hover {
+  border-color: var(--accent-edge);
+  background: var(--raised);
+}
+.sceneInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+.sceneInfo .sceneMeta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Comments: reference comment rows (avatar, author, time, quoted lines). */
+.commentItem {
+  border: 0;
+  border-bottom: 1px solid var(--stroke);
+  border-radius: 0;
+  background: transparent;
+  padding: 12px 2px;
+  gap: 0;
+}
+.commentHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.commentAvatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--hot), var(--accent));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  flex: none;
+}
+.commentAuthor {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--white);
+}
+.commentTime {
+  font-size: 10px;
+  color: var(--dim2);
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.commentQuote {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-size: 11px;
+  color: var(--dim);
+  font-style: italic;
+  background: var(--well);
+  border-left: 2px solid #e5be92;
+  padding: 4px 8px;
+  border-radius: 2px;
+  margin-bottom: 6px;
+}
+.commentQuote:hover {
+  color: var(--text);
+}
+.commentBody {
+  font-size: 12px;
+  margin: 0 0 8px;
+}
+.commentActions .findAction[aria-pressed='true'] {
+  background: #8fd6a41f;
+  color: #8fd6a4;
+  border-color: #8fd6a44d;
+}
+
+/* Issues: severity-ruled rows with accent Apply pills. */
+.issueItem {
+  border: 0;
+  border-bottom: 1px solid var(--stroke);
+  border-left: 2px solid var(--stroke);
+  border-radius: 0;
+  background: transparent;
+  padding: 10px 12px;
+}
+.issueItem:has(.issueError) {
+  border-left-color: #ff9d97;
+}
+.issueItem:has(.issueWarning) {
+  border-left-color: #e5be92;
+}
+.issueItem:has(.issueInfo) {
+  border-left-color: var(--accent);
+}
+.issueApply {
+  font-size: 10px;
+  padding: 3px 8px;
+  background: var(--accent-wash);
+  border: 1px solid var(--accent-edge);
+  border-radius: 4px;
+  color: var(--accent-light);
+  flex: none;
+  transition: background 0.12s ease;
+}
+.issueApply:hover {
+  background: var(--accent-edge);
+}
+.issueContext {
+  background: var(--well);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.issueMatch {
+  background: #e5be9233;
+  color: var(--white);
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+/* Snapshots: reference version-history timeline. */
+.snapItem {
+  position: relative;
+  border: 0;
+  border-bottom: 1px solid var(--stroke);
+  border-radius: 0;
+  background: transparent;
+  padding: 10px 2px 10px 22px;
+  gap: 0;
+}
+.snapItem::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--stroke);
+}
+.snapDot {
+  position: absolute;
+  left: 2px;
+  top: 16px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dim2);
+  z-index: 1;
+}
+.snapCurrent .snapDot {
+  background: var(--accent-light);
+  box-shadow: 0 0 8px var(--accent-light);
+}
+.snapInfo {
+  flex: 1;
+  min-width: 0;
+}
+.snapMeta {
+  display: block;
+  font-style: italic;
+  margin-top: 2px;
+}
+
+/* Comment composer popup + sidebar search field polish. */
+.composer {
+  border-radius: 10px;
+  padding: 14px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
+}
+.composerQuote {
+  border-left: 2px solid #e5be92;
+  background: var(--well);
+  padding: 4px 8px;
+  border-radius: 2px;
+}
+.sideSection .findBar input {
+  background: var(--well);
+}
+.sideSection .findBar input:focus {
+  background: var(--accent-wash);
+  border-color: var(--accent);
+}
+.outlineBtn[aria-current='true'] {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* Ruler: tinted margin zones beside the tick track. */
+.ruler {
+  padding: 0;
+}
+.rulerMargin {
+  flex: 1;
+  height: 100%;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-right: 1px solid var(--accent-edge);
+}
+.rulerMargin:last-child {
+  border-right: 0;
+  border-left: 1px solid var(--accent-edge);
+}
+.rulerTicks {
+  flex: none;
+  width: min(780px, 100%);
+  margin: 0;
 }

@@ -141,6 +141,13 @@ function toggleCenterLines(lines: string[]): string[] {
   return lines.map((line) => (line.trim() ? `> ${line.trim()} <` : line));
 }
 
+function clearCenterLines(lines: string[]): string[] {
+  return lines.map((line) => {
+    const trimmed = line.trim();
+    return /^> .* <$/.test(trimmed) ? trimmed.replace(/^> /, '').replace(/ <$/, '') : line;
+  });
+}
+
 type WriterSnapshot = {
   id: string;
   name: string;
@@ -1513,9 +1520,13 @@ export function Writer() {
                 applySlashItem(item);
               }}
             >
-              <Icon name={item.icon} size={15} />
-              <span className={s.slashLabel}>{item.label}</span>
-              <span className={s.slashHint}>{item.hint}</span>
+              <span className={s.slashIcon} aria-hidden="true">
+                <Icon name={item.icon} size={16} />
+              </span>
+              <span className={s.slashContent}>
+                <span className={s.slashLabel}>{item.label}</span>
+                <span className={s.slashHint}>{item.hint}</span>
+              </span>
             </button>
           ))
         ) : (
@@ -1532,19 +1543,49 @@ export function Writer() {
       e.preventDefault();
       action();
     };
-    const tools: { label: string; icon: string; action: () => void }[] = [
-      { label: 'Bold', icon: 'Bold', action: () => wrapSelection(target, '**') },
-      { label: 'Italic', icon: 'Italic', action: () => wrapSelection(target, '*') },
-      { label: 'Underline', icon: 'Underline', action: () => wrapSelection(target, '_') },
-    ];
-    if (source === 'notes') {
-      tools.push({
+    const tools: {
+      label: string;
+      icon: string;
+      letter?: string;
+      letterClass?: string;
+      action: () => void;
+    }[] = [
+      {
+        label: 'Bold',
+        icon: 'Bold',
+        letter: 'B',
+        letterClass: s.letterB,
+        action: () => wrapSelection(target, '**'),
+      },
+      {
+        label: 'Italic',
+        icon: 'Italic',
+        letter: 'I',
+        letterClass: s.letterI,
+        action: () => wrapSelection(target, '*'),
+      },
+      {
+        label: 'Underline',
+        icon: 'Underline',
+        letter: 'U',
+        letterClass: s.letterU,
+        action: () => wrapSelection(target, '_'),
+      },
+      {
         label: 'Strikethrough',
         icon: 'Strikethrough',
+        letter: 'S',
+        letterClass: s.letterS,
         action: () => wrapSelection(target, '~~'),
-      });
-      tools.push({ label: 'Highlight', icon: 'Highlighter', action: () => wrapSelection(target, '==') });
-    }
+      },
+      {
+        label: 'Highlight',
+        icon: 'Highlighter',
+        letter: 'H',
+        letterClass: s.letterH,
+        action: () => wrapSelection(target, '=='),
+      },
+    ];
     tools.push({ label: 'Inline code', icon: 'Code', action: () => wrapSelection(target, '`') });
     tools.push({ label: 'Add comment', icon: 'MessageSquare', action: () => startComment(source) });
     tools.push({
@@ -1571,7 +1612,13 @@ export function Writer() {
             title={tool.label}
             onMouseDown={press(tool.action)}
           >
-            <Icon name={tool.icon} size={15} />
+            {tool.letter ? (
+              <span className={tool.letterClass} aria-hidden="true">
+                {tool.letter}
+              </span>
+            ) : (
+              <Icon name={tool.icon} size={15} />
+            )}
           </button>
         ))}
       </div>
@@ -2624,7 +2671,9 @@ export function Writer() {
               title="Bold (Ctrl+B)"
               onClick={() => wrapSelection(scriptTarget(), '**')}
             >
-              <Icon name="Bold" size={17} />
+              <span className={s.letterB} aria-hidden="true">
+                B
+              </span>
             </button>
             <button
               type="button"
@@ -2633,7 +2682,9 @@ export function Writer() {
               title="Italic (Ctrl+I)"
               onClick={() => wrapSelection(scriptTarget(), '*')}
             >
-              <Icon name="Italic" size={17} />
+              <span className={s.letterI} aria-hidden="true">
+                I
+              </span>
             </button>
             <button
               type="button"
@@ -2642,7 +2693,31 @@ export function Writer() {
               title="Underline (Ctrl+U)"
               onClick={() => wrapSelection(scriptTarget(), '_')}
             >
-              <Icon name="Underline" size={17} />
+              <span className={s.letterU} aria-hidden="true">
+                U
+              </span>
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Strikethrough"
+              title="Strikethrough (Ctrl+Shift+X)"
+              onClick={() => wrapSelection(scriptTarget(), '~~')}
+            >
+              <span className={s.letterS} aria-hidden="true">
+                S
+              </span>
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Highlight"
+              title="Highlight"
+              onClick={() => wrapSelection(scriptTarget(), '==')}
+            >
+              <span className={s.letterH} aria-hidden="true">
+                H
+              </span>
             </button>
             <button
               type="button"
@@ -2675,6 +2750,15 @@ export function Writer() {
                 <Icon name={tool.icon} size={17} />
               </button>
             ))}
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Align left"
+              title="Align left (clear centering)"
+              onClick={() => applyLines(scriptTarget(), clearCenterLines)}
+            >
+              <Icon name="AlignLeft" size={17} />
+            </button>
             <button
               type="button"
               className={s.railBtn}
@@ -2758,7 +2842,9 @@ export function Writer() {
               title="Bold (Ctrl+B)"
               onClick={() => wrapSelection(notesTarget(), '**')}
             >
-              <Icon name="Bold" size={17} />
+              <span className={s.letterB} aria-hidden="true">
+                B
+              </span>
             </button>
             <button
               type="button"
@@ -2767,7 +2853,9 @@ export function Writer() {
               title="Italic (Ctrl+I)"
               onClick={() => wrapSelection(notesTarget(), '*')}
             >
-              <Icon name="Italic" size={17} />
+              <span className={s.letterI} aria-hidden="true">
+                I
+              </span>
             </button>
             <button
               type="button"
@@ -2776,7 +2864,9 @@ export function Writer() {
               title="Underline (Ctrl+U)"
               onClick={() => wrapSelection(notesTarget(), '_')}
             >
-              <Icon name="Underline" size={17} />
+              <span className={s.letterU} aria-hidden="true">
+                U
+              </span>
             </button>
             <button
               type="button"
@@ -2785,7 +2875,9 @@ export function Writer() {
               title="Strikethrough (Ctrl+Shift+X)"
               onClick={() => wrapSelection(notesTarget(), '~~')}
             >
-              <Icon name="Strikethrough" size={17} />
+              <span className={s.letterS} aria-hidden="true">
+                S
+              </span>
             </button>
             <button
               type="button"
@@ -2803,7 +2895,9 @@ export function Writer() {
               title="Highlight"
               onClick={() => wrapSelection(notesTarget(), '==')}
             >
-              <Icon name="Highlighter" size={17} />
+              <span className={s.letterH} aria-hidden="true">
+                H
+              </span>
             </button>
             <button
               type="button"
@@ -2938,6 +3032,24 @@ export function Writer() {
             <button
               type="button"
               className={s.railBtn}
+              aria-label="Align left"
+              title="Align left (clear centering)"
+              onClick={() => applyLines(notesTarget(), clearCenterLines)}
+            >
+              <Icon name="AlignLeft" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Center line"
+              title="Center line"
+              onClick={() => applyLines(notesTarget(), toggleCenterLines)}
+            >
+              <Icon name="AlignHorizontalJustifyCenter" size={17} />
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
               aria-label="Indent"
               title="Indent (Tab)"
               onClick={() => applyLines(notesTarget(), indentLines)}
@@ -2998,6 +3110,7 @@ export function Writer() {
             <>
               <div className={s.canvas}>
                 <div className={s.ruler} aria-hidden="true">
+                  <span className={s.rulerMargin} />
                   <div className={s.rulerTicks}>
                     {rulerTicks.map((tick) => (
                       <span
@@ -3009,6 +3122,7 @@ export function Writer() {
                       </span>
                     ))}
                   </div>
+                  <span className={s.rulerMargin} />
                 </div>
                 <div className={s.paperWrap}>
                   <div className={s.paper} style={{ fontFamily: docFontFamily }}>
@@ -3127,6 +3241,7 @@ export function Writer() {
               )}
               <div className={s.canvas}>
                 <div className={s.ruler} aria-hidden="true">
+                  <span className={s.rulerMargin} />
                   <div className={s.rulerTicks}>
                     {rulerTicks.map((tick) => (
                       <span
@@ -3138,6 +3253,7 @@ export function Writer() {
                       </span>
                     ))}
                   </div>
+                  <span className={s.rulerMargin} />
                 </div>
                 <div className={s.paperWrap}>
                   <div className={s.paper} style={{ fontFamily: docFontFamily }}>
@@ -3162,7 +3278,7 @@ export function Writer() {
                           ref={notesRef}
                           className={s.editor}
                           id="alpha-notes"
-                          placeholder="Start planning…"
+                          placeholder={'Start writing, or type "/" for commands…'}
                           value={story.notes}
                           onChange={(e) => {
                             writeText('notes', e.target.value);
@@ -3208,6 +3324,7 @@ export function Writer() {
             <>
               <div className={s.canvas}>
                 <div className={s.ruler} aria-hidden="true">
+                  <span className={s.rulerMargin} />
                   <div className={s.rulerTicks}>
                     {rulerTicks.map((tick) => (
                       <span
@@ -3219,6 +3336,7 @@ export function Writer() {
                       </span>
                     ))}
                   </div>
+                  <span className={s.rulerMargin} />
                 </div>
                 <div className={s.shotsBody}>
                   {story.shots.length ? (
@@ -3579,12 +3697,12 @@ export function Writer() {
                           </span>
                           <button
                             type="button"
-                            className={s.iconBtn}
+                            className={s.issueApply}
                             aria-label={`Apply fix: ${issue.type}`}
                             title="Apply fix"
                             onClick={() => applyIssueFix(issue)}
                           >
-                            <Icon name="Check" size={14} />
+                            Apply
                           </button>
                         </div>
                         <button
@@ -3732,12 +3850,14 @@ export function Writer() {
                             <span className={s.sceneThumb} aria-hidden="true">
                               <ScenePreview sc={scene} frame={scene.start} />
                             </span>
-                            <span className={s.sceneName}>{scene.name}</span>
-                            <span className={s.sceneMeta}>
-                              {scene.w}×{scene.h} · {scene.fps} fps · {formatDuration(sceneSeconds(scene))}
-                              {shotSceneIds.has(scene.id)
-                                ? ` · ${shotCountByScene.get(scene.id) ?? 0} ${(shotCountByScene.get(scene.id) ?? 0) === 1 ? 'shot' : 'shots'}`
-                                : ' · no shots'}
+                            <span className={s.sceneInfo}>
+                              <span className={s.sceneName}>{scene.name}</span>
+                              <span className={s.sceneMeta}>
+                                {scene.w}×{scene.h} · {scene.fps} fps · {formatDuration(sceneSeconds(scene))}
+                                {shotSceneIds.has(scene.id)
+                                  ? ` · ${shotCountByScene.get(scene.id) ?? 0} ${(shotCountByScene.get(scene.id) ?? 0) === 1 ? 'shot' : 'shots'}`
+                                  : ' · no shots'}
+                              </span>
                             </span>
                           </button>
                           <button
@@ -3831,16 +3951,25 @@ export function Writer() {
                         className={`${s.commentItem} ${comment.resolved ? s.commentResolved : ''}`}
                         key={comment.id}
                       >
+                        <div className={s.commentHead}>
+                          <span className={s.commentAvatar} aria-hidden="true">
+                            <Icon name="MessageSquare" size={10} />
+                          </span>
+                          <span className={s.commentAuthor}>
+                            {comment.source === 'script' ? 'Script' : 'Notes'}
+                          </span>
+                          <span className={s.commentTime}>
+                            Ln {comment.line + 1} · {new Date(comment.createdAt).toLocaleDateString()}
+                          </span>
+                        </div>
                         <button
                           type="button"
                           className={s.commentQuote}
                           aria-label="Jump to comment"
+                          title="Jump to comment"
                           onClick={() => jumpToComment(comment)}
                         >
-                          <span className={s.commentSource}>
-                            {comment.source === 'script' ? 'Script' : 'Notes'} · Ln {comment.line + 1}
-                          </span>
-                          <span className={s.commentText}>“{comment.quote}”</span>
+                          “{comment.quote}”
                         </button>
                         <p className={s.commentBody}>{comment.body}</p>
                         <div className={s.commentActions}>
@@ -3890,33 +4019,36 @@ export function Writer() {
                     </button>
                   </div>
                   {snapshots.length ? (
-                    snapshots.map((snap) => (
-                      <div className={s.snapItem} key={snap.id}>
-                        <div className={s.snapHead}>
-                          <span className={s.snapName}>{snap.name}</span>
-                          <button
-                            type="button"
-                            className={s.iconBtn}
-                            aria-label={`Restore ${snap.name}`}
-                            title="Restore snapshot"
-                            onClick={() => restoreSnapshot(snap)}
-                          >
-                            <Icon name="RotateCcw" size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className={s.iconBtn}
-                            aria-label={`Delete ${snap.name}`}
-                            title="Delete snapshot"
-                            onClick={() => deleteSnapshot(snap.id)}
-                          >
-                            <Icon name="Trash2" size={14} />
-                          </button>
+                    snapshots.map((snap, snapIndex) => (
+                      <div className={`${s.snapItem} ${snapIndex === 0 ? s.snapCurrent : ''}`} key={snap.id}>
+                        <span className={s.snapDot} aria-hidden="true" />
+                        <div className={s.snapInfo}>
+                          <div className={s.snapHead}>
+                            <span className={s.snapName}>{snap.name}</span>
+                            <button
+                              type="button"
+                              className={s.iconBtn}
+                              aria-label={`Restore ${snap.name}`}
+                              title="Restore snapshot"
+                              onClick={() => restoreSnapshot(snap)}
+                            >
+                              <Icon name="RotateCcw" size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className={s.iconBtn}
+                              aria-label={`Delete ${snap.name}`}
+                              title="Delete snapshot"
+                              onClick={() => deleteSnapshot(snap.id)}
+                            >
+                              <Icon name="Trash2" size={14} />
+                            </button>
+                          </div>
+                          <span className={s.snapMeta}>
+                            {new Date(snap.at).toLocaleString()} ·{' '}
+                            {snap.script.trim() ? snap.script.trim().split(/\s+/).length : 0} words
+                          </span>
                         </div>
-                        <span className={s.snapMeta}>
-                          {new Date(snap.at).toLocaleString()} ·{' '}
-                          {snap.script.trim() ? snap.script.trim().split(/\s+/).length : 0} words
-                        </span>
                       </div>
                     ))
                   ) : (
