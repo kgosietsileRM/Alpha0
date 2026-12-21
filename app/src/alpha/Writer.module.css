@@ -1706,7 +1706,7 @@ label.dockName {
   margin: 0 auto;
   background: var(--raised);
   color: var(--text);
-  padding: 80px 72px;
+  padding: 80px 88px;
   border-radius: 3px;
   box-shadow:
     0 24px 60px rgba(0, 0, 0, 0.55),
@@ -2244,4 +2244,165 @@ label.dockName {
   flex: none;
   width: min(780px, 100%);
   margin: 0;
+}
+
+/* --- Design refinement 3: editor flags, align glyphs, full-bleed rows --- */
+
+/* Live grammar flags + search highlights in the editor backdrop. */
+.issueFlagError {
+  border-bottom: 2px wavy #ff9d97;
+  padding-bottom: 1px;
+}
+.issueFlagWarning {
+  border-bottom: 2px wavy #e5be92;
+  padding-bottom: 1px;
+}
+.issueFlagInfo {
+  border-bottom: 2px wavy var(--accent);
+  padding-bottom: 1px;
+}
+.searchHl {
+  background: var(--accent-wash);
+  border-radius: 2px;
+}
+.searchHlCurrent {
+  background: var(--accent-edge);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* Alignment buttons: three-line glyphs (left / center / right). */
+.alignGlyph {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+  width: 15px;
+}
+.alignGlyph i {
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.alignGlyph i:nth-child(1) {
+  width: 100%;
+}
+.alignGlyph i:nth-child(2) {
+  width: 70%;
+}
+.alignGlyph i:nth-child(3) {
+  width: 85%;
+}
+.alignGlyphL i {
+  margin-right: auto;
+}
+.alignGlyphC i {
+  margin-left: auto;
+  margin-right: auto;
+}
+.alignGlyphR i {
+  margin-left: auto;
+}
+
+/* Slash menu section header. */
+.slashMenuHead {
+  padding: 6px 10px 4px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--dim2);
+}
+
+/* Your own avatar gets a presence dot. */
+.collabAvatarYou {
+  position: relative;
+}
+.collabAvatarYou::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8fd6a4;
+  border: 1.5px solid var(--bar);
+  z-index: 1;
+}
+
+/* Comments/Grammar panels: rows bleed to the sidebar edges (reference). */
+.sideSection[data-panel='comments'],
+.sideSection[data-panel='grammar'] {
+  padding-left: 0;
+  padding-right: 0;
+}
+.sideSection[data-panel='comments'] .foldHead,
+.sideSection[data-panel='grammar'] .foldHead {
+  padding-left: 16px;
+}
+.sideSection[data-panel='comments'] .panelEmpty,
+.sideSection[data-panel='grammar'] .panelEmpty {
+  padding-left: 16px;
+  padding-right: 16px;
+}
+.sideSection[data-panel='comments'] .foldBody > .findAction {
+  align-self: flex-start;
+  margin-left: 16px;
+}
+.sideSection[data-panel='comments'] .commentItem {
+  padding: 12px 16px;
+}
+.sideSection[data-panel='grammar'] .issueActions {
+  padding-left: 16px;
+}
+.sideSection[data-panel='grammar'] .issueItem {
+  padding: 10px 16px;
+}
+
+/* Focus mode also recedes the chrome; hovering brings it back. */
+.writer.focusMode .titleBar,
+.writer.focusMode .toolRail {
+  opacity: 0.45;
+  transition: opacity 0.2s ease;
+}
+.writer.focusMode .titleBar:hover,
+.writer.focusMode .toolRail:hover {
+  opacity: 1;
+}
+
+/* Storyboard: caption label overlaid on the thumbnail, gentle hover lift. */
+.shot {
+  transition:
+    border-color 0.12s ease,
+    background 0.12s ease,
+    transform 0.15s ease;
+}
+.shot:hover {
+  transform: translateY(-1px);
+}
+.shotThumbLabel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 16px 8px 5px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.68));
+  color: #ffffff;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Ribbon select widths + sidebar replace-row buttons share the row. */
+.ribbonGroup .ribbonSelect:first-child {
+  min-width: 104px;
+}
+.ribbonGroup .ribbonSelect:last-child {
+  min-width: 52px;
+  text-align: center;
+}
+.replaceRow .findAction {
+  flex: 1;
 }

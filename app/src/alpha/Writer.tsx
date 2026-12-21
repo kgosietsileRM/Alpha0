@@ -16,7 +16,7 @@ import { uid } from '@/model/math';
 import type { StoryComment, StoryDocument } from '@/model/types';
 import { useEditor, workingProject } from '@/state/editor';
 import { say } from '@/app/overlays';
-import { mutate, ParameterEdit } from '@/state/history';
+import { mutate, ParameterEdit, historyStep } from '@/state/history';
 import { ScenePreview } from '@/space/StudioDialogs';
 import { useUserProfiles } from '@/state/userProfiles';
 import { useAlpha } from './state';
@@ -145,6 +145,17 @@ function clearCenterLines(lines: string[]): string[] {
   return lines.map((line) => {
     const trimmed = line.trim();
     return /^> .* <$/.test(trimmed) ? trimmed.replace(/^> /, '').replace(/ <$/, '') : line;
+  });
+}
+
+function toggleTransitionLines(lines: string[]): string[] {
+  const filled = lines.filter((line) => line.trim());
+  if (filled.length && filled.every((line) => /^> /.test(line.trim()) && !/^> .* <$/.test(line.trim())))
+    return lines.map((line) => (line.trim() ? line.trim().replace(/^> /, '') : line));
+  return lines.map((line) => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('>')) return line;
+    return `> ${trimmed}`;
   });
 }
 
@@ -464,6 +475,7 @@ export function Writer() {
   const profileUsers = useUserProfiles((state) => state.users);
   const activeProfileId = useUserProfiles((state) => state.activeId);
   const [saving, setSaving] = useState(false);
+  const [lastEditAt, setLastEditAt] = useState<number | null>(null);
   const [cursorLine, setCursorLine] = useState(0);
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState('');
@@ -644,6 +656,7 @@ export function Writer() {
 
   const writeEdit = (change: (story: StoryDocument) => void) => {
     setSaving(true);
+    setLastEditAt(Date.now());
     edit.current.preview(() => changeStory(change));
     clearTimeout(timer.current);
     timer.current = setTimeout(finish, 800);
@@ -1495,6 +1508,7 @@ export function Writer() {
         role="listbox"
         aria-label="Insert"
       >
+        <div className={s.slashMenuHead}>Blocks</div>
         {items.length ? (
           items.map((item, i) => (
             <button
@@ -1578,16 +1592,24 @@ export function Writer() {
         letterClass: s.letterS,
         action: () => wrapSelection(target, '~~'),
       },
-      {
-        label: 'Highlight',
-        icon: 'Highlighter',
-        letter: 'H',
-        letterClass: s.letterH,
-        action: () => wrapSelection(target, '=='),
-      },
     ];
     tools.push({ label: 'Inline code', icon: 'Code', action: () => wrapSelection(target, '`') });
+    tools.push({
+      label: 'Insert link',
+      icon: 'Link2',
+      action: () => {
+        const [a, b] = currentRange(target);
+        insertLinkAt(target, a, b);
+      },
+    });
     tools.push({ label: 'Add comment', icon: 'MessageSquare', action: () => startComment(source) });
+    tools.push({
+      label: 'Highlight',
+      icon: 'Highlighter',
+      letter: 'H',
+      letterClass: s.letterH,
+      action: () => wrapSelection(target, '=='),
+    });
     tools.push({
       label: 'Clear formatting',
       icon: 'Eraser',
@@ -1915,8 +1937,56 @@ export function Writer() {
     return parts.length ? parts : text;
   }
 
-  function renderRichText(text: string): ReactNode {
-    return renderInline(text, true, true);
+  function renderRichText(text: string, source?: 'script' | 'notes'): ReactNode {
+    if (!source) return renderInline(text, true, true);
+    type Seg = { start: number; end: number; cls?: string };
+    const spans: Seg[] = [];
+    for (const issue of issues) {
+      if (issue.source !== source) continue;
+      spans.push({
+        start: issue.start,
+        end: issue.end,
+        cls:
+          issue.severity === 'error'
+            ? s.issueFlagError
+            : issue.severity === 'warning'
+              ? s.issueFlagWarning
+              : s.issueFlagInfo,
+      });
+    }
+    const matches = source === 'script' ? scriptMatches : notesMatches;
+    const currentAt =
+      findPos && findPos.source === source
+        ? matches[findPos.index]
+        : findSource === source
+          ? matches[matchIndex]
+          : undefined;
+    if (findQuery)
+      for (const at of matches)
+        spans.push({
+          start: at,
+          end: at + findQuery.length,
+          cls: at === currentAt ? s.searchHlCurrent : s.searchHl,
+        });
+    if (!spans.length) return renderInline(text, true, true);
+    spans.sort((a, b) => a.start - b.start || b.end - a.end);
+    const nodes: ReactNode[] = [];
+    let cursor = 0;
+    let key = 0;
+    for (const span of spans) {
+      if (span.start < cursor || span.end <= span.start) continue;
+      if (span.start > cursor)
+        nodes.push(<span key={key++}>{renderInline(text.slice(cursor, span.start), true, true)}</span>);
+      nodes.push(
+        <span key={key++} className={span.cls}>
+          {renderInline(text.slice(span.start, Math.min(span.end, text.length)), true, true)}
+        </span>
+      );
+      cursor = Math.min(span.end, text.length);
+    }
+    if (cursor < text.length)
+      nodes.push(<span key={key++}>{renderInline(text.slice(cursor), true, true)}</span>);
+    return nodes;
   }
 
   function renderScriptPreview() {
@@ -2476,6 +2546,16 @@ export function Writer() {
           : undefined;
   const rulerTicks = Array.from({ length: 21 }, (_, i) => i);
 
+  function formatEditAgo(at: number) {
+    const seconds = Math.max(0, Math.floor((sessionNow - at) / 1000));
+    if (seconds < 45) return 'just now';
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} hr ago`;
+    return `${Math.floor(hours / 24)} d ago`;
+  }
+
   function applyBlockStyle(value: string) {
     if (!value) return;
     if (tab === 'Script') {
@@ -2508,7 +2588,11 @@ export function Writer() {
           <div className={s.docStatus}>
             <span className={`${s.saveDot} ${saving ? s.saveDotSaving : ''}`} aria-hidden="true" />
             <span>
-              {saving ? 'Editing…' : 'Saved in project'}
+              {saving
+                ? 'Saving…'
+                : lastEditAt
+                  ? `Saved · Edited ${formatEditAgo(lastEditAt)}`
+                  : 'Saved in project'}
               {tab === 'Storyboard' ? ` · ${story.shots.length} shots` : ''}
             </span>
           </div>
@@ -2517,7 +2601,9 @@ export function Writer() {
           {profileUsers.slice(0, 3).map((user) => (
             <span
               key={user.id}
-              className={s.collabAvatar}
+              className={
+                user.id === activeProfileId ? `${s.collabAvatar} ${s.collabAvatarYou}` : s.collabAvatar
+              }
               title={`${user.name}${user.id === activeProfileId ? ' (you)' : ''}`}
               style={{ background: user.avatar ? undefined : user.color || 'var(--accent)' }}
             >
@@ -2586,7 +2672,7 @@ export function Writer() {
                   : downloadText(`${fileBaseName()}.notes.md`, story.notes)
               }
             >
-              <Icon name="Download" size={13} /> Export
+              <Icon name="Upload" size={13} /> Export
             </button>
           )}
         </div>
@@ -2757,7 +2843,11 @@ export function Writer() {
               title="Align left (clear centering)"
               onClick={() => applyLines(scriptTarget(), clearCenterLines)}
             >
-              <Icon name="AlignLeft" size={17} />
+              <span className={`${s.alignGlyph} ${s.alignGlyphL}`} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
             </button>
             <button
               type="button"
@@ -2766,7 +2856,24 @@ export function Writer() {
               title="Center line"
               onClick={() => applyLines(scriptTarget(), toggleCenterLines)}
             >
-              <Icon name="AlignHorizontalJustifyCenter" size={17} />
+              <span className={`${s.alignGlyph} ${s.alignGlyphC}`} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+            </button>
+            <button
+              type="button"
+              className={s.railBtn}
+              aria-label="Align right"
+              title="Align right (transition)"
+              onClick={() => applyLines(scriptTarget(), toggleTransitionLines)}
+            >
+              <span className={`${s.alignGlyph} ${s.alignGlyphR}`} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
             </button>
             <button
               type="button"
@@ -3036,7 +3143,11 @@ export function Writer() {
               title="Align left (clear centering)"
               onClick={() => applyLines(notesTarget(), clearCenterLines)}
             >
-              <Icon name="AlignLeft" size={17} />
+              <span className={`${s.alignGlyph} ${s.alignGlyphL}`} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
             </button>
             <button
               type="button"
@@ -3045,7 +3156,11 @@ export function Writer() {
               title="Center line"
               onClick={() => applyLines(notesTarget(), toggleCenterLines)}
             >
-              <Icon name="AlignHorizontalJustifyCenter" size={17} />
+              <span className={`${s.alignGlyph} ${s.alignGlyphC}`} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
             </button>
             <button
               type="button"
@@ -3090,6 +3205,35 @@ export function Writer() {
           </>
         )}
         <div className={s.bins}>
+          <button
+            type="button"
+            className={s.railBtn}
+            aria-label="Undo"
+            title="Undo (Ctrl+Z)"
+            onClick={() => {
+              finish();
+              setSelBar(null);
+              setSlash(null);
+              historyStep(true);
+            }}
+          >
+            <Icon name="Undo2" size={17} />
+          </button>
+          <button
+            type="button"
+            className={s.railBtn}
+            aria-label="Redo"
+            title="Redo (Ctrl+Shift+Z)"
+            onClick={() => {
+              finish();
+              setSelBar(null);
+              setSlash(null);
+              historyStep(false);
+            }}
+          >
+            <Icon name="Redo2" size={17} />
+          </button>
+          <span className={s.railSep} aria-hidden="true" />
           <button
             type="button"
             className={s.railBtn}
@@ -3140,7 +3284,7 @@ export function Writer() {
                               fontFamily: docFontFamily,
                             }}
                           >
-                            {renderRichText(story.script)}
+                            {renderRichText(story.script, 'script')}
                           </div>
                         </div>
                         <textarea
@@ -3271,7 +3415,7 @@ export function Writer() {
                               fontFamily: docFontFamily,
                             }}
                           >
-                            {renderRichText(story.notes)}
+                            {renderRichText(story.notes, 'notes')}
                           </div>
                         </div>
                         <textarea
