@@ -15,11 +15,11 @@ import { BenchDocks } from '@/studio/Workbench';
 import { Theme } from '@/studio/Preferences';
 import { Monitor } from '@/components/Monitor';
 import { OverlayHost } from '@/components/OverlayHost';
-import { importAssetFile, importFiles, openFile, saveProject } from '@/engine/io';
+import { importAssetFile, importFiles, openFileDetailed, openProjectPath, saveProject } from '@/engine/io';
 import { confirmProjectTransition } from '@/engine/projectGuard';
 import { editor } from '@/state/editor';
 import { play } from '@/engine/transport';
-import { isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { ExportPanel } from '@/engine/export';
 import { useView } from '@/state/editor';
 import { timelineVisible } from '@/state/view';
@@ -131,7 +131,7 @@ export function App() {
               .then(async (ok) => {
                 if (ok && !disposed) {
                   allowClose = true;
-                  await win.close();
+                  await win.destroy();
                 }
               })
               .catch(() => {
@@ -159,6 +159,53 @@ export function App() {
     });
     void useCreativePlugins.getState().refresh();
     return stop;
+  }, []);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false,
+      draining = false,
+      again = false,
+      unlisten: (() => void) | undefined;
+    const drain = async () => {
+      if (draining) {
+        again = true;
+        return;
+      }
+      draining = true;
+      try {
+        do {
+          again = false;
+          const paths = await invoke<string[]>('take_open_files');
+          for (const path of paths) {
+            if (disposed) return;
+            const result = await openProjectPath(path);
+            if (result.opened && !disposed) useAlpha.getState().go(result.mode ?? 'Artist');
+          }
+        } while (again && !disposed);
+      } catch {
+        /* Another instance or the operating system may have consumed the request. */
+      } finally {
+        draining = false;
+      }
+    };
+    void import('@tauri-apps/api/event')
+      .then(async ({ listen }) => {
+        const stop = await listen('alpha0-open-file', () => void drain());
+        if (disposed) stop();
+        else {
+          unlisten = stop;
+          void drain();
+        }
+      })
+      .catch(() => {});
+    const androidPoll = /Android/i.test(navigator.userAgent)
+      ? window.setInterval(() => void drain(), 800)
+      : undefined;
+    return () => {
+      disposed = true;
+      unlisten?.();
+      if (androidPoll !== undefined) window.clearInterval(androidPoll);
+    };
   }, []);
   const { uiMode, drawer, leftOpen, rightOpen, timeline, editing } = useView((ui) => ({
     uiMode: ui.uiMode,
@@ -356,8 +403,8 @@ export function App() {
         onChange={(e) => {
           const file = e.currentTarget.files?.[0];
           if (file) {
-            void openFile(file).then((opened) => {
-              if (opened) useAlpha.getState().go('Artist');
+            void openFileDetailed(file).then((result) => {
+              if (result.opened) useAlpha.getState().go(result.mode ?? 'Artist');
             });
           }
           e.currentTarget.value = '';

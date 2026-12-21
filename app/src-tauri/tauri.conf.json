@@ -38,6 +38,43 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": ["a0"],
+        "name": "Alpha0 Project",
+        "description": "Alpha0 Project",
+        "mimeType": "application/x-alpha0-project",
+        "role": "Editor"
+      },
+      {
+        "ext": ["a0t"],
+        "name": "Alpha0 Template",
+        "description": "Alpha0 Template",
+        "mimeType": "application/x-alpha0-template",
+        "role": "Editor"
+      },
+      {
+        "ext": ["aa0"],
+        "name": "Alpha0 Asset",
+        "description": "Alpha0 Asset",
+        "mimeType": "application/x-alpha0-asset",
+        "role": "Editor"
+      },
+      {
+        "ext": ["and"],
+        "name": "Alpha0 Node Graph",
+        "description": "Alpha0 Node Graph",
+        "mimeType": "application/x-alpha0-nodes",
+        "role": "Editor"
+      },
+      {
+        "ext": ["a0x"],
+        "name": "Alpha0 Plugin",
+        "description": "Alpha0 Plugin",
+        "mimeType": "application/x-alpha0-plugin",
+        "role": "Editor"
+      }
     ]
   }
 }

@@ -80,6 +80,16 @@ export function destinationMessage(target: Destination): string {
   return `${target.name} · check your browser downloads`;
 }
 
+export async function readProjectAt(
+  path: string
+): Promise<{ name: string; data: Uint8Array; target: Destination }> {
+  return {
+    name: path.split(/[\\/]/).pop() || path,
+    data: await readFile(path),
+    target: { kind: 'desktop', path },
+  };
+}
+
 /** Desktop and supported browsers retain the chosen file for subsequent saves.
  * The fallback input cannot expose a writable path, so its first save is Save As. */
 export async function chooseProjectToOpen(): Promise<
@@ -92,11 +102,7 @@ export async function chooseProjectToOpen(): Promise<
       filters: [{ name: 'Alpha0 project', extensions: ['a0', 'a0t', 'json', 'kinetic'] }],
     });
     if (!path) return null;
-    return {
-      name: path.split(/[\\/]/).pop() || path,
-      data: await readFile(path),
-      target: { kind: 'desktop', path },
-    };
+    return readProjectAt(path);
   }
   type OpenHandle = BrowserHandle & { getFile: () => Promise<File> };
   type OpenPicker = (options: {

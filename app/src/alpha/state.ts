@@ -1,7 +1,12 @@
 import { create } from 'zustand';
+import type { AppMode } from '@/model/types';
 
-export type AlphaMode = 'Artist' | 'Writer' | 'Marketplace' | 'Developer';
+export type AlphaMode = AppMode;
 export type WriterTab = 'Script' | 'Storyboard' | 'Planning';
+export const ALPHA_MODES: AlphaMode[] = ['Artist', 'Writer', 'Marketplace', 'Developer'];
+export function isAlphaMode(value: unknown): value is AlphaMode {
+  return value === 'Artist' || value === 'Writer' || value === 'Marketplace' || value === 'Developer';
+}
 type State = {
   page: 'Home' | AlphaMode;
   go: (page: State['page']) => void;
