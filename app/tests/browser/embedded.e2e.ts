@@ -152,7 +152,8 @@ if (!process.env.KINETIC_URL) {
     await ui('Layout name').fill('Small desk');
     await ui('Layout name').press('Enter');
     await expect(ui('Edit layout manager')).toBeHidden();
-    await app.locator('[data-room=Sounds]').click();
+    await app.locator('[data-room=Cut]').click();
+    await app.locator('#reel [data-pane=media] [data-asset-tab=audio]').click();
     await ui('Preview Quick pass').click();
     await ui('Add sound at playhead').click();
     await app.locator('[data-room=Effects]').click();

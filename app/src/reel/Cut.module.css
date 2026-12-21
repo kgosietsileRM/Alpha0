@@ -9,6 +9,30 @@
   min-width: 0;
   border-bottom: none;
 }
+.toolRow[data-mobile-cut-tools] .toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+.quickTools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.toolRow[data-mobile-cut-tools] .quickTools {
+  grid-column: 2;
+}
+.toolRow[data-mobile-cut-tools] .quickTools > button {
+  width: 34px;
+  min-width: 34px;
+  height: 32px;
+  padding: 0;
+  border-radius: 7px;
+}
+.toolRow[data-mobile-cut-tools] .toolbar > .flex {
+  grid-column: 3;
+  justify-self: end;
+}
 @container (max-width:445px) {
   .toolbar button[data-edit-tool='Volume'] {
     font-size: 0;
@@ -730,6 +754,39 @@
 }
 .rippleState {
   color: #7acbba;
+}
+@container panel (max-width:602px) {
+  .toolRow[data-mobile-cut-tools] {
+    display: flex;
+    padding: 0;
+    gap: 0;
+  }
+  .toolRow[data-mobile-cut-tools] .toolbar {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    padding: 5px;
+    overflow: visible;
+  }
+  .toolRow[data-mobile-cut-tools] .toolbar > .quickTools {
+    display: flex;
+    grid-column: 2;
+    justify-self: center;
+  }
+  .toolRow[data-mobile-cut-tools] .toolbar > .flex {
+    display: block;
+    grid-column: 3;
+  }
+  .toolRow[data-mobile-cut-tools] .toolbar > .quickTools > button {
+    flex: none;
+    width: 34px;
+    min-width: 34px;
+    height: 32px;
+    margin: 0;
+    padding: 0;
+    font-size: 0;
+    gap: 0;
+  }
 }
 @container (max-width:602px) {
   .rippleState,

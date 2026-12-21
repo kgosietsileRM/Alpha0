@@ -1,10 +1,11 @@
 import { useAlpha } from '@/alpha/state';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useCreativePlugins } from '@/alpha/creativePlugins';
-import { invalidate, monitorEdit } from '@/engine/compositor';
+import { invalidate, monitorEdit, sceneSize } from '@/engine/compositor';
 import { refresh } from './workspace';
 import { AlphaWorkspace } from '@/alpha/Workspace';
 import { MaterialPanel } from '@/surface/MaterialPanel';
+import { useSpace } from '@/space/Viewports';
 import { EffectStudio } from '@/fx/Studio';
 import { PersonalTools } from '@/studio/ToolBuilder';
 import { Palette } from '@/draw/PaletteView';
@@ -17,6 +18,7 @@ import { OverlayHost } from '@/components/OverlayHost';
 import { importAssetFile, importFiles, openFileDetailed, openProjectPath, saveProject } from '@/engine/io';
 import { confirmProjectTransition } from '@/engine/projectGuard';
 import { editor } from '@/state/editor';
+import { play } from '@/engine/transport';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { ExportPanel } from '@/engine/export';
 import { useView } from '@/state/editor';
@@ -25,9 +27,83 @@ import { PreviewWindow } from '@/timeline/PreviewWindow';
 import { Timeline } from '@/timeline/Timeline';
 import s from './App.module.css';
 import { DividerGrip } from './Dividers';
+import { MobileBar } from './MobileBar';
 import { handleCommandClick } from './interaction';
 import { useStudio } from './useStudio';
 import { closeDrawer } from './workspace';
+
+type FullscreenDocument = Document & {
+  webkitFullscreenElement?: Element | null;
+  mozFullScreenElement?: Element | null;
+  msFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => void | Promise<void>;
+  mozCancelFullScreen?: () => void | Promise<void>;
+  msExitFullscreen?: () => void | Promise<void>;
+  permissionsPolicy?: { allowsFeature?: (feature: string) => boolean };
+  featurePolicy?: { allowsFeature?: (feature: string) => boolean };
+};
+type FullscreenElement = HTMLElement & {
+  webkitRequestFullscreen?: () => void | Promise<void>;
+  mozRequestFullScreen?: () => void | Promise<void>;
+  msRequestFullscreen?: () => void | Promise<void>;
+};
+
+function activeFullscreenElement() {
+  const doc = document as FullscreenDocument;
+  return (
+    document.fullscreenElement ??
+    doc.webkitFullscreenElement ??
+    doc.mozFullScreenElement ??
+    doc.msFullscreenElement ??
+    null
+  );
+}
+
+function nativeFullscreenPermitted() {
+  const doc = document as FullscreenDocument;
+  try {
+    // Embedded previews often lack `allow="fullscreen"`. Prefer the CSS
+    // fallback there rather than triggering a Permissions Policy violation.
+    if (window.self !== window.top) return false;
+    const policy = doc.permissionsPolicy ?? doc.featurePolicy;
+    return policy?.allowsFeature ? policy.allowsFeature('fullscreen') : true;
+  } catch {
+    return false;
+  }
+}
+
+function requestNativeFullscreen(element: HTMLElement): Promise<boolean> {
+  try {
+    const target = element as FullscreenElement;
+    const request =
+      target.requestFullscreen ??
+      target.webkitRequestFullscreen ??
+      target.mozRequestFullScreen ??
+      target.msRequestFullscreen;
+    if (!request) return Promise.resolve(false);
+    return Promise.resolve(request.call(target)).then(
+      () => true,
+      () => false
+    );
+  } catch {
+    // Some browsers throw synchronously when Permissions Policy blocks the
+    // request; keep the already-open CSS fullscreen fallback active.
+    return Promise.resolve(false);
+  }
+}
+
+function exitNativeFullscreen() {
+  const doc = document as FullscreenDocument;
+  if (document.exitFullscreen) return document.exitFullscreen();
+  if (doc.webkitExitFullscreen) return doc.webkitExitFullscreen();
+  if (doc.mozCancelFullScreen) return doc.mozCancelFullScreen();
+  if (doc.msExitFullscreen) return doc.msExitFullscreen();
+}
+
+function isAppFullscreen(app: HTMLElement | null) {
+  const active = activeFullscreenElement();
+  return !!app && !!active && app.contains(active);
+}
 
 export function App() {
   useEffect(() => {
@@ -140,6 +216,108 @@ export function App() {
     editing: ui.mode === 'edit' && timelineVisible(ui),
   }));
   const page = useAlpha((state) => state.page);
+  const space = useSpace();
+  const [mobilePlaybackOpen, setMobilePlaybackOpen] = useState(false);
+  const [fullscreenPlaybackOpen, setFullscreenPlaybackOpen] = useState(false);
+  const nativeFullscreen = useRef(false);
+  const measureFullscreenLayout = () => {
+    if (!editor().ready || !document.getElementById('stage')) return;
+    sceneSize();
+    monitorEdit();
+  };
+  const measureFullscreenLayoutRef = useRef(measureFullscreenLayout);
+  const refreshFullscreenLayout = () => {
+    requestAnimationFrame(() => {
+      window.dispatchEvent(new Event('resize'));
+      measureFullscreenLayoutRef.current();
+    });
+  };
+  useEffect(() => {
+    measureFullscreenLayoutRef.current = measureFullscreenLayout;
+  });
+  const startFullscreenPlayback = () => {
+    const app = document.getElementById('app');
+    // Start the CSS immersive fallback first. Native fullscreen is an optional
+    // enhancement and must never block playback if the browser policy rejects it.
+    setMobilePlaybackOpen(false);
+    setFullscreenPlaybackOpen(true);
+    nativeFullscreen.current = false;
+    try {
+      const active = activeFullscreenElement();
+      nativeFullscreen.current = isAppFullscreen(app);
+      // Keep the native request in the tap/click call stack for browsers that
+      // require user activation. A denied or unsupported request leaves the
+      // in-app fullscreen view active.
+      if (app && !active && nativeFullscreenPermitted()) {
+        void requestNativeFullscreen(app)
+          .then((entered) => {
+            nativeFullscreen.current = entered && isAppFullscreen(app);
+          })
+          .catch(() => {
+            nativeFullscreen.current = false;
+          });
+      }
+    } catch {
+      nativeFullscreen.current = false;
+    }
+    if (!editor().playing) play(1);
+    refreshFullscreenLayout();
+  };
+  const exitFullscreenPlayback = () => {
+    const app = document.getElementById('app');
+    const ownsNativeFullscreen = isAppFullscreen(app);
+    setFullscreenPlaybackOpen(false);
+    nativeFullscreen.current = false;
+    if (ownsNativeFullscreen) {
+      try {
+        void Promise.resolve(exitNativeFullscreen()).catch(() => {});
+      } catch {
+        // The in-app fullscreen layout still closes even if native exit fails.
+      }
+    }
+    refreshFullscreenLayout();
+  };
+  useEffect(() => {
+    if (!fullscreenPlaybackOpen) return;
+    const syncFullscreen = () => {
+      const app = document.getElementById('app');
+      const active = isAppFullscreen(app);
+      const exitedNativeFullscreen = nativeFullscreen.current && !active;
+      nativeFullscreen.current = active;
+      if (exitedNativeFullscreen) setFullscreenPlaybackOpen(false);
+      refreshFullscreenLayout();
+    };
+    const events = [
+      'fullscreenchange',
+      'webkitfullscreenchange',
+      'mozfullscreenchange',
+      'MSFullscreenChange',
+    ];
+    events.forEach((event) => document.addEventListener(event, syncFullscreen));
+    return () => events.forEach((event) => document.removeEventListener(event, syncFullscreen));
+  }, [fullscreenPlaybackOpen]);
+  useEffect(() => {
+    if (!fullscreenPlaybackOpen) return;
+    const escapeFallback = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isAppFullscreen(document.getElementById('app'))) {
+        setFullscreenPlaybackOpen(false);
+        refreshFullscreenLayout();
+      }
+    };
+    const viewportChanged = () => requestAnimationFrame(measureFullscreenLayout);
+    window.addEventListener('keydown', escapeFallback, true);
+    window.addEventListener('orientationchange', viewportChanged);
+    window.addEventListener('resize', viewportChanged);
+    window.visualViewport?.addEventListener('resize', viewportChanged);
+    window.visualViewport?.addEventListener('scroll', viewportChanged);
+    return () => {
+      window.removeEventListener('keydown', escapeFallback, true);
+      window.removeEventListener('orientationchange', viewportChanged);
+      window.removeEventListener('resize', viewportChanged);
+      window.visualViewport?.removeEventListener('resize', viewportChanged);
+      window.visualViewport?.removeEventListener('scroll', viewportChanged);
+    };
+  }, [fullscreenPlaybackOpen]);
   const failed = useStudio(uiMode, leftOpen, rightOpen, timeline);
   return (
     <>
@@ -152,6 +330,8 @@ export function App() {
         data-left={leftOpen}
         data-right={rightOpen}
         data-drawer={drawer ?? undefined}
+        data-space={space || undefined}
+        data-fullscreen-playback={fullscreenPlaybackOpen || undefined}
         onClick={handleCommandClick}
       >
         <Header timeline={timeline} />
@@ -160,7 +340,16 @@ export function App() {
             <ToolRail />
             <BenchDocks />
             <DividerGrip id="grip-left" />
-            <Monitor failed={failed} />
+            <Monitor
+              failed={failed}
+              mobilePlaybackOpen={mobilePlaybackOpen}
+              onMobilePlaybackChange={setMobilePlaybackOpen}
+              fullscreenPlaybackOpen={fullscreenPlaybackOpen}
+              onFullscreenPlaybackChange={(open) => {
+                if (open) setFullscreenPlaybackOpen(true);
+                else exitFullscreenPlayback();
+              }}
+            />
 
             <InspectorRail />
             <DividerGrip id="grip-right" />
@@ -169,6 +358,11 @@ export function App() {
           <Timeline visible={timeline} />
         </div>
         {page !== 'Artist' && <AlphaWorkspace page={page} />}
+        <MobileBar
+          playbackControlsOpen={mobilePlaybackOpen}
+          onPlaybackControlsChange={setMobilePlaybackOpen}
+          onStartFullscreenPlayback={startFullscreenPlayback}
+        />
         <PreviewWindow />
         <PersonalTools />
       </main>

@@ -14,8 +14,17 @@ openStudio();
 const ui = (p: Page, name: string) => p.locator(`[aria-label="${name}"]:visible`);
 const pane = (p: Page, name: string) => p.locator(`[data-pane=${name}]`);
 const room = async (p: Page, name = 'Cut') => {
-  if (!(await p.locator('#reel').isVisible())) await p.locator('#tabs [data-v=edit]').click();
-  await p.locator(`[data-room=${name}]`).click();
+  if (!(await p.locator('#reel').isVisible())) {
+    const editTab = p.locator('#tabs [data-v=edit]');
+    if (await editTab.isVisible()) await editTab.click();
+    else {
+      await p.locator('#tabs [data-timeline-view-select]').click();
+      await p.locator('#popover [data-act=mode][data-v=edit]').click();
+    }
+  }
+  const mobileTab = p.locator(`[data-edit-room-tabs] [data-room=${name}]`);
+  if (await mobileTab.isVisible()) await mobileTab.click();
+  else await p.getByRole('navigation', { name: 'Edit workspace' }).locator(`[data-room=${name}]`).click();
   await expect(p.locator('#reel')).toHaveAttribute('data-view', name);
 };
 const modal = (p: Page) => p.locator('#modal');
@@ -320,6 +329,28 @@ test('Desk: drag an effect to a clip on the compact timeline and take a detected
   await expect(p.locator('#reel')).toHaveAttribute('data-view', 'Cut');
   await expect(p.locator('[data-beat]')).toHaveCount(12);
   await expect(ui(p, 'Beat guides')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Desk: a shallow wide workspace uses compact room navigation and keeps the active panel beside the picture', async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 1024, height: 360 });
+  await room(p);
+  const roomTabs = p.locator('[data-edit-room-tabs]');
+  await expect(roomTabs).toBeVisible();
+  await expect(roomTabs.getByRole('tab')).toHaveCount(5);
+  for (const tab of await roomTabs.getByRole('tab').all()) await expect(tab).toHaveText('');
+  await expect(p.locator('#reel')).toHaveAttribute('data-landscape', 'true');
+  await expect(p.locator('#modebar [data-cut-timeline-options]')).toBeVisible();
+
+  const picture = (await p.locator('#preview').boundingBox())!,
+    panel = (await pane(p, 'timeline').boundingBox())!;
+  expect(picture.width).toBeGreaterThan(264);
+  expect(panel.height).toBeGreaterThan(180);
+  expect(picture.x + picture.width).toBeLessThan(panel.x);
+
+  await room(p, 'Mixer');
+  await expect(roomTabs.getByRole('tab', { name: 'Mixer' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('Desk: a short landscape phone has a usable picture next to the active panel', async ({ page: p }) => {

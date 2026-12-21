@@ -199,3 +199,58 @@
   background: var(--accent-wash);
   margin-block: 2px;
 }
+
+.mobilePanelTabs {
+  display: none;
+}
+
+@media (max-width: 740px) {
+  .mobilePanelTabs {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 5px;
+    min-width: 0;
+    height: 56px;
+    padding: 5px 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    border-bottom: 1px solid var(--stroke);
+    background: var(--dock);
+    touch-action: pan-x;
+  }
+
+  .mobilePanelTabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobilePanelTab:global(.btn) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 11px;
+    color: #b5b7c2;
+    background: #ffffff05;
+    scroll-snap-align: start;
+  }
+
+  .mobilePanelTab:global(.btn):global(.active) {
+    color: var(--accent-light);
+    border-color: var(--accent-edge);
+    background: var(--accent-wash);
+  }
+
+  .mobilePanelTab:global(.btn):focus-visible {
+    outline: 2px solid var(--accent-light);
+    outline-offset: -2px;
+  }
+}

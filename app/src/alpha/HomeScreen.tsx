@@ -33,7 +33,7 @@ import {
 import { say } from '@/app/overlays';
 import { openUserManager } from '@/components/UserManager';
 import { fittedImageFile, setUserHeroBg, setUserHomeView, useUserProfiles } from '@/state/userProfiles';
-import { Wizard } from './NewProjectWizard';
+import { openNewProjectWizard, Wizard } from './NewProjectWizard';
 import pkg from '../../package.json';
 import { useAlpha } from './state';
 import s from './HomeScreen.module.css';
@@ -375,8 +375,10 @@ export function HomeScreen() {
   const [sort, setSort] = useState<SortOrder>('updated');
   const [templateQuery, setTemplateQuery] = useState('');
   const [templateSort, setTemplateSort] = useState<SortOrder>('updated');
+  const [resourcesOpen, setResourcesOpen] = useState(false);
   const list = userHomeView === 'list';
   const busy = !!opening;
+  const hasLibraryItems = items.length > 0 || templates.length > 0;
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -512,28 +514,62 @@ export function HomeScreen() {
   }
 
   return (
-    <div className={s.home}>
+    <div className={s.home} data-has-library-items={hasLibraryItems || undefined}>
       <aside className={s.rail} aria-label="Start a project">
         <section className={s.wizardPanel} aria-label="New project">
           <Wizard embedded />
         </section>
-        <div className={s.quickLinks} aria-label="Resources">
-          <button type="button" className={s.utilityLink} onClick={() => void saveTemplate()}>
-            <Icon name="FileDown" size={16} />
-            Save current project as template
+        <div className={`${s.quickLinks} ${resourcesOpen ? s.quickLinksOpen : ''}`}>
+          <button
+            type="button"
+            className={s.quickLinksToggle}
+            aria-expanded={resourcesOpen}
+            aria-controls="home-resources-links"
+            onClick={() => setResourcesOpen((open) => !open)}
+          >
+            <span>More options</span>
+            <Icon name="ChevronDown" size={16} />
           </button>
-          <button type="button" className={s.utilityLink} onClick={() => void openAnyProject()}>
-            <Icon name="FolderOpen" size={16} />
-            Open a template file
-          </button>
-          <button type="button" className={s.utilityLink} onClick={exploreGuide}>
-            <Icon name="BookOpen" size={16} />
-            Explore the guide
-          </button>
-          <button type="button" className={s.utilityLink} onClick={openExample}>
-            <Icon name="Play" size={16} />
-            Open example project
-          </button>
+          <div id="home-resources-links" className={s.quickLinksGrid}>
+            <button
+              type="button"
+              className={`${s.utilityLink} ${s.mobileResource}`}
+              onClick={openUserManager}
+            >
+              <Icon name="CircleUserRound" size={16} />
+              Switch profile
+            </button>
+            <button type="button" className={s.utilityLink} onClick={() => void saveTemplate()}>
+              <Icon name="FileDown" size={16} />
+              Save current project as template
+            </button>
+            <button type="button" className={s.utilityLink} onClick={() => void openAnyProject()}>
+              <Icon name="FolderOpen" size={16} />
+              Open a template file
+            </button>
+            <button type="button" className={s.utilityLink} onClick={exploreGuide}>
+              <Icon name="BookOpen" size={16} />
+              Explore the guide
+            </button>
+            <button type="button" className={s.utilityLink} onClick={openExample}>
+              <Icon name="Play" size={16} />
+              Open example project
+            </button>
+            <button
+              type="button"
+              className={`${s.utilityLink} ${s.mobileResource}`}
+              onClick={() => heroInputRef.current?.click()}
+            >
+              <Icon name="ImagePlus" size={16} />
+              Change start screen image
+            </button>
+            {heroBg && (
+              <button type="button" className={`${s.utilityLink} ${s.mobileResource}`} onClick={clearHeroBg}>
+                <Icon name="CircleX" size={16} />
+                Remove start screen image
+              </button>
+            )}
+          </div>
         </div>
       </aside>
 
@@ -541,6 +577,14 @@ export function HomeScreen() {
         {!heroBg && <HeroDoodles />}
         <span className={s.heroScrim} aria-hidden="true" />
         <div className={s.heroContent}>
+          <div className={s.mobileIntro}>
+            <span className={s.mobileEyebrow}>
+              <Icon name="Clapperboard" size={13} />
+              ALPHA0 · CREATIVE STUDIO
+            </span>
+            <h1>What will you create today?</h1>
+            <p>Start something new or pick up where you left off.</p>
+          </div>
           <button
             type="button"
             className={`${s.heroUser} ${s.heroUserBtn}`}
@@ -577,7 +621,19 @@ export function HomeScreen() {
             <Icon name="ChevronDown" size={16} className={s.heroChevron} />
           </button>
           <div className={s.heroActions}>
-            <button type="button" className={s.createBtn} onClick={() => void openAnyProject()}>
+            <button
+              type="button"
+              className={`${s.createBtn} ${s.mobileNewProject}`}
+              onClick={() => void openNewProjectWizard()}
+            >
+              <Icon name="FilePlus" size={16} />
+              New project
+            </button>
+            <button
+              type="button"
+              className={`${s.createBtn} ${s.openProjectBtn}`}
+              onClick={() => void openAnyProject()}
+            >
               <Icon name="FolderOpen" size={16} />
               Open project
             </button>
@@ -621,7 +677,8 @@ export function HomeScreen() {
         <div className={s.viewBar}>
           <span className={s.viewHint}>
             <Icon name="HardDrive" size={13} />
-            Recent projects and templates are stored on this device
+            <span className={s.desktopHint}>Recent projects and templates are stored on this device</span>
+            <span className={s.mobileHint}>Your projects on this device</span>
           </span>
           <div className={s.viewToggle} role="group" aria-label="Library view">
             <button
@@ -724,24 +781,33 @@ export function HomeScreen() {
               <span className={s.emptyIcon} aria-hidden="true">
                 <Icon name="Search" size={22} />
               </span>
-              <strong>No matching projects</strong>
-              <p>No recent projects match “{query.trim()}”.</p>
-              <button
-                type="button"
-                className={s.emptyAction}
-                aria-label="Clear recent search"
-                onClick={() => setQuery('')}
-              >
-                Clear search
-              </button>
+              <div className={s.emptyCopy}>
+                <strong>No matching projects</strong>
+                <p>No recent projects match “{query.trim()}”.</p>
+                <button
+                  type="button"
+                  className={s.emptyAction}
+                  aria-label="Clear recent search"
+                  onClick={() => setQuery('')}
+                >
+                  Clear search
+                </button>
+              </div>
             </div>
           ) : (
             <div className={s.empty}>
               <span className={s.emptyIcon} aria-hidden="true">
                 <Icon name="History" size={24} />
               </span>
-              <strong>No recent projects yet</strong>
-              <p>Projects you create, open or save will appear here on this device.</p>
+              <div className={s.emptyCopy}>
+                <strong>No recent projects yet</strong>
+                <p>
+                  <span className={s.desktopHint}>
+                    Projects you create, open or save will appear here on this device.
+                  </span>
+                  <span className={s.mobileHint}>Projects you open or create will appear here.</span>
+                </p>
+              </div>
             </div>
           )}
 
@@ -840,35 +906,42 @@ export function HomeScreen() {
               <span className={s.emptyIcon} aria-hidden="true">
                 <Icon name="Search" size={22} />
               </span>
-              <strong>No matching templates</strong>
-              <p>No templates match “{templateQuery.trim()}”.</p>
-              <button
-                type="button"
-                className={s.emptyAction}
-                aria-label="Clear template search"
-                onClick={() => setTemplateQuery('')}
-              >
-                Clear search
-              </button>
+              <div className={s.emptyCopy}>
+                <strong>No matching templates</strong>
+                <p>No templates match “{templateQuery.trim()}”.</p>
+                <button
+                  type="button"
+                  className={s.emptyAction}
+                  aria-label="Clear template search"
+                  onClick={() => setTemplateQuery('')}
+                >
+                  Clear search
+                </button>
+              </div>
             </div>
           ) : (
             <div className={s.empty}>
               <span className={s.emptyIcon} aria-hidden="true">
                 <Icon name="LayoutTemplate" size={24} />
               </span>
-              <strong>No templates yet</strong>
-              <p>
-                Save the current project on this device, then start new work from it any time. Opening a
-                template creates a new copy — the template itself is never changed.
-              </p>
-              <button
-                type="button"
-                className={s.emptyAction}
-                onClick={() => void saveCurrentToTemplates()}
-                disabled={busy}
-              >
-                Save current project to templates
-              </button>
+              <div className={s.emptyCopy}>
+                <strong>No templates yet</strong>
+                <p>
+                  <span className={s.desktopHint}>
+                    Save the current project on this device, then start new work from it any time. Opening a
+                    template creates a new copy — the template itself is never changed.
+                  </span>
+                  <span className={s.mobileHint}>Save a project as a template to reuse it later.</span>
+                </p>
+                <button
+                  type="button"
+                  className={s.emptyAction}
+                  onClick={() => void saveCurrentToTemplates()}
+                  disabled={busy}
+                >
+                  Save current project to templates
+                </button>
+              </div>
             </div>
           )}
 
