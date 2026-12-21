@@ -4,9 +4,10 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
-  type RefObject,
-  type UIEvent as ReactUIEvent,
   type MouseEvent as ReactMouseEvent,
+  type ClipboardEvent as ReactClipboardEvent,
+  forwardRef,
+  useImperativeHandle,
   type ChangeEvent as ReactChangeEvent,
   type ReactNode,
 } from 'react';
@@ -116,7 +117,7 @@ function clearFormattingLines(lines: string[]): string[] {
 }
 
 type EditorTarget = {
-  ref: RefObject<HTMLTextAreaElement | null>;
+  handle: () => RichEditorHandle | null;
   get: () => string;
   set: (value: string) => void;
 };
@@ -262,35 +263,6 @@ function lintSource(text: string, source: 'script' | 'notes', cap: number): Lint
     offset += line.length + 1;
   }
   return issues;
-}
-
-function caretCoords(el: HTMLTextAreaElement, offset: number) {
-  const mirror = document.createElement('div');
-  const cs = getComputedStyle(el);
-  mirror.style.position = 'absolute';
-  mirror.style.top = '0';
-  mirror.style.left = '0';
-  mirror.style.visibility = 'hidden';
-  mirror.style.whiteSpace = 'pre-wrap';
-  mirror.style.wordWrap = 'break-word';
-  mirror.style.overflowWrap = 'break-word';
-  mirror.style.fontFamily = cs.fontFamily;
-  mirror.style.fontSize = cs.fontSize;
-  mirror.style.fontWeight = cs.fontWeight;
-  mirror.style.lineHeight = cs.lineHeight;
-  mirror.style.letterSpacing = cs.letterSpacing;
-  mirror.style.padding = cs.padding;
-  mirror.style.width = `${el.clientWidth}px`;
-  mirror.textContent = el.value.slice(0, offset);
-  const marker = document.createElement('span');
-  marker.textContent = '\u200b';
-  mirror.appendChild(marker);
-  document.body.appendChild(mirror);
-  const rect = el.getBoundingClientRect();
-  const x = rect.left + (parseFloat(cs.borderLeftWidth) || 0) + marker.offsetLeft - el.scrollLeft;
-  const y = rect.top + (parseFloat(cs.borderTopWidth) || 0) + marker.offsetTop - el.scrollTop;
-  mirror.remove();
-  return { x, y };
 }
 
 type ScriptLineKind =
@@ -460,6 +432,849 @@ const NOTES_PRINT_CSS = `
   mark { background: #ffe98a; padding: 0 2px; }
 `;
 
+/* ------------------------------------------------------------------ */
+/* Rich text engine (replaces the textarea + backdrop approach).       */
+/* The editing surface is a real contenteditable DOM: lines render as  */
+/* styled blocks with real <strong>/<em>/<a>… inline elements,          */
+/* formatting commands act on the live DOM (execCommand / Range), and  */
+/* the DOM serializes back to the plain-text model (markers + line    */
+/* prefixes) that storage, export, find, comments and lint operate   */
+/* on. While typing, the DOM is authoritative — re-renders from the    */
+/* model happen only for external changes (undo, replace, import…),  */
+/* so the caret is never rebuilt under the user's fingers.           */
+/* ------------------------------------------------------------------ */
+
+type RichSource = 'script' | 'notes';
+
+type RichEditorHandle = {
+  focus: () => void;
+  getOffsets: () => [number, number];
+  setOffsets: (start: number, end: number) => void;
+  caretRectAt: (offset: number) => { x: number; y: number; height: number } | null;
+  reveal: (start: number, end: number) => void;
+  sync: () => void;
+  formatInline: (kind: string) => boolean;
+  centerCaret: () => void;
+  root: () => HTMLElement | null;
+};
+
+type RichDecoration = { start: number; end: number; cls: string };
+
+function renderRichInline(text: string): ReactNode {
+  const parts: ReactNode[] = [];
+  const pattern = new RegExp(
+    String.raw`\*\*([\s\S]+?)\*\*|\*([\s\S]+?)\*|~~([\s\S]+?)~~|` +
+      '`([^`]+)`' +
+      String.raw`|_([^_]+)_|==([\s\S]+?)==|\[([^\]]+)\]\(([^)\s]+)\)`,
+    'g'
+  );
+  let last = 0;
+  let k = 0;
+  let m: RegExpExecArray | null;
+  while ((m = pattern.exec(text))) {
+    if (m[5] !== undefined && m.index > 0 && /\w/.test(text[m.index - 1])) {
+      parts.push(text.slice(last, m.index + 1));
+      last = m.index + 1;
+      pattern.lastIndex = m.index + 1;
+      continue;
+    }
+    if (m.index > last) parts.push(text.slice(last, m.index));
+    const gi =
+      m[1] !== undefined
+        ? 1
+        : m[2] !== undefined
+          ? 2
+          : m[3] !== undefined
+            ? 3
+            : m[4] !== undefined
+              ? 4
+              : m[5] !== undefined
+                ? 5
+                : m[6] !== undefined
+                  ? 6
+                  : 7;
+    const content = m[gi];
+    let node: ReactNode;
+    if (gi === 1) node = <strong>{content}</strong>;
+    else if (gi === 2) node = <em>{content}</em>;
+    else if (gi === 3) node = <s>{content}</s>;
+    else if (gi === 4) node = <code>{content}</code>;
+    else if (gi === 5) node = <u>{content}</u>;
+    else if (gi === 6) node = <mark>{content}</mark>;
+    else
+      node = (
+        <a href={m[8]} target="_blank" rel="noreferrer">
+          {content}
+        </a>
+      );
+    parts.push(<span key={k++}>{node}</span>);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts.length ? parts : text;
+}
+
+function scriptRichBlocks(text: string): ReactNode {
+  const lines = text.split('\n');
+  const kinds = classifyScriptLines(text);
+  return lines.map((raw, i) => {
+    const kind = kinds[i]?.kind ?? 'action';
+    if (kind === 'blank')
+      return (
+        <div key={i} className={`${s.richBlock} ${s.blkBlank}`} data-block data-kind="blank">
+          <br />
+        </div>
+      );
+    if (kind === 'divider')
+      return (
+        <div
+          key={i}
+          className={`${s.richBlock} ${s.richDivider}`}
+          data-block
+          data-kind="divider"
+          contentEditable={false}
+        >
+          <br />
+        </div>
+      );
+    const display = kind === 'transition' || kind === 'center' ? (kinds[i]?.text ?? raw) : raw;
+    const cls =
+      kind === 'scene'
+        ? s.blkScene
+        : kind === 'cue'
+          ? s.blkCue
+          : kind === 'dialogue'
+            ? s.blkDialogue
+            : kind === 'paren'
+              ? s.blkParen
+              : kind === 'transition'
+                ? s.blkTransition
+                : kind === 'center'
+                  ? s.blkCenter
+                  : s.blkAction;
+    const hadGt = kind === 'transition' && raw.trim().startsWith('>');
+    return (
+      <div
+        key={i}
+        className={`${s.richBlock} ${cls}`}
+        data-block
+        data-kind={kind}
+        data-prefix={hadGt ? '> ' : kind === 'transition' ? '' : undefined}
+      >
+        {display ? renderRichInline(display) : <br />}
+      </div>
+    );
+  });
+}
+
+function notesRichBlocks(text: string, onToggleTask: (line: number, done: boolean) => void): ReactNode {
+  const items = classifyNotesLines(text);
+  let num = 0;
+  return items.map((item, i) => {
+    const key = i;
+    if (item.kind === 'numbered') num += 1;
+    else num = 0;
+    switch (item.kind) {
+      case 'blank':
+        return (
+          <div key={key} className={`${s.richBlock} ${s.blkBlank}`} data-block data-kind="blank">
+            <br />
+          </div>
+        );
+      case 'fence':
+        return (
+          <div
+            key={key}
+            className={`${s.richBlock} ${s.richFence}`}
+            data-block
+            data-kind="fence"
+            contentEditable={false}
+          >
+            {'```'}
+          </div>
+        );
+      case 'code':
+        return (
+          <div key={key} className={`${s.richBlock} ${s.richCode}`} data-block data-kind="code">
+            {item.text ? item.text : <br />}
+          </div>
+        );
+      case 'heading': {
+        const cls = item.level === 1 ? s.richH1 : item.level === 2 ? s.richH2 : s.richH3;
+        return (
+          <div
+            key={key}
+            className={`${s.richBlock} ${cls}`}
+            data-block
+            data-kind="heading"
+            data-level={item.level}
+          >
+            {item.text ? renderRichInline(item.text) : <br />}
+          </div>
+        );
+      }
+      case 'task':
+        return (
+          <div
+            key={key}
+            className={`${s.richBlock} ${s.richTask}`}
+            data-block
+            data-kind="task"
+            data-done={item.done ? '1' : '0'}
+          >
+            <span
+              data-glyph
+              contentEditable={false}
+              className={s.taskGlyph}
+              aria-hidden="true"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onToggleTask(i, !!item.done)}
+            >
+              {item.done ? '☑' : '☐'}
+            </span>
+            {renderRichInline(item.text)}
+          </div>
+        );
+      case 'bullet':
+        return (
+          <div key={key} className={`${s.richBlock} ${s.richList}`} data-block data-kind="bullet">
+            <span data-glyph contentEditable={false} className={s.listGlyph} aria-hidden="true">
+              •
+            </span>
+            {renderRichInline(item.text)}
+          </div>
+        );
+      case 'numbered':
+        return (
+          <div key={key} className={`${s.richBlock} ${s.richList}`} data-block data-kind="numbered">
+            <span data-glyph contentEditable={false} className={s.listGlyph} aria-hidden="true">
+              {num}.
+            </span>
+            {renderRichInline(item.text)}
+          </div>
+        );
+      case 'quote':
+        return (
+          <div key={key} className={`${s.richBlock} ${s.richQuote}`} data-block data-kind="quote">
+            {renderRichInline(item.text)}
+          </div>
+        );
+      case 'center':
+        return (
+          <div key={key} className={`${s.richBlock} ${s.blkCenter}`} data-block data-kind="center">
+            {renderRichInline(item.text)}
+          </div>
+        );
+      case 'divider':
+        return (
+          <div
+            key={key}
+            className={`${s.richBlock} ${s.richDivider}`}
+            data-block
+            data-kind="divider"
+            contentEditable={false}
+          >
+            <br />
+          </div>
+        );
+      case 'table':
+        return (
+          <div key={key} className={`${s.richBlock} ${s.richTable}`} data-block data-kind="table">
+            {item.text}
+          </div>
+        );
+      default:
+        return (
+          <div key={key} className={`${s.richBlock} ${s.blkAction}`} data-block data-kind="para">
+            {item.text ? renderRichInline(item.text) : <br />}
+          </div>
+        );
+    }
+  });
+}
+
+type PlainSeg = { node: Text; start: number; end: number };
+type PlainWalk = { text: string; segs: PlainSeg[]; anchor: number | null; focus: number | null };
+
+function plainWalk(
+  root: HTMLElement,
+  source: RichSource,
+  sel?: { aNode: Node | null; aOff: number; fNode: Node | null; fOff: number }
+): PlainWalk {
+  let out = '';
+  const segs: PlainSeg[] = [];
+  let anchor: number | null = null;
+  let focus: number | null = null;
+  const boundary = (el: HTMLElement, idx: number) => {
+    if (!sel) return;
+    if (anchor === null && sel.aNode === el && sel.aOff === idx) anchor = out.length;
+    if (focus === null && sel.fNode === el && sel.fOff === idx) focus = out.length;
+  };
+  const isGlyph = (n: Node) => n.nodeType === 1 && (n as HTMLElement).hasAttribute('data-glyph');
+
+  function walkText(node: Text) {
+    if (sel) {
+      if (anchor === null && sel.aNode === node) anchor = out.length + sel.aOff;
+      if (focus === null && sel.fNode === node) focus = out.length + sel.fOff;
+    }
+    segs.push({ node, start: out.length, end: out.length + node.data.length });
+    out += node.data;
+  }
+
+  function walkInline(node: Node) {
+    if (node.nodeType === 3) {
+      walkText(node as Text);
+      return;
+    }
+    if (node.nodeType !== 1 || isGlyph(node)) return;
+    const el = node as HTMLElement;
+    if (el.tagName === 'BR') return;
+    boundary(el, 0);
+    let open = '';
+    let close = '';
+    const tag = el.tagName;
+    if (tag === 'STRONG' || tag === 'B') {
+      open = '**';
+      close = '**';
+    } else if (tag === 'EM' || tag === 'I') {
+      open = '*';
+      close = '*';
+    } else if (tag === 'U') {
+      open = '_';
+      close = '_';
+    } else if (tag === 'S' || tag === 'STRIKE') {
+      open = '~~';
+      close = '~~';
+    } else if (tag === 'CODE') {
+      open = '`';
+      close = '`';
+    } else if (tag === 'MARK') {
+      open = '==';
+      close = '==';
+    } else if (tag === 'A') {
+      const href = el.getAttribute('href');
+      if (href) {
+        open = '[';
+        close = `](${href})`;
+      }
+    }
+    out += open;
+    const kids = Array.from(el.childNodes);
+    kids.forEach((child, idx) => {
+      walkInline(child);
+      boundary(el, idx + 1);
+    });
+    out += close;
+  }
+
+  function walkRaw(node: Node) {
+    if (node.nodeType === 3) {
+      walkText(node as Text);
+      return;
+    }
+    if (node.nodeType !== 1 || isGlyph(node)) return;
+    if ((node as HTMLElement).tagName === 'BR') return;
+    Array.from(node.childNodes).forEach(walkRaw);
+  }
+
+  const blockTags = new Set([
+    'DIV',
+    'P',
+    'H1',
+    'H2',
+    'H3',
+    'H4',
+    'H5',
+    'H6',
+    'LI',
+    'PRE',
+    'BLOCKQUOTE',
+    'TR',
+  ]);
+  const isBlock = (n: Node): n is HTMLElement =>
+    n.nodeType === 1 &&
+    !isGlyph(n) &&
+    ((n as HTMLElement).hasAttribute('data-block') || blockTags.has((n as HTMLElement).tagName));
+
+  let numbered = 0;
+  const processBlock = (el: HTMLElement) => {
+    const kind = el.getAttribute('data-kind') ?? (el.tagName.startsWith('H') ? 'heading' : 'para');
+    if (kind === 'fence') {
+      out += '```';
+      return;
+    }
+    if (kind === 'divider') {
+      out += '---';
+      return;
+    }
+    let prefix = '';
+    let suffix = '';
+    if (kind === 'transition') prefix = el.getAttribute('data-prefix') ?? '> ';
+    else if (kind === 'center') {
+      prefix = '> ';
+      suffix = ' <';
+    } else if (kind === 'heading') {
+      const lvl = Math.min(6, Math.max(1, Number(el.getAttribute('data-level') ?? el.tagName[1] ?? 1) || 1));
+      prefix = `${'#'.repeat(lvl)} `;
+    } else if (kind === 'quote') prefix = '> ';
+    else if (kind === 'task') prefix = el.getAttribute('data-done') === '1' ? '- [x] ' : '- [ ] ';
+    else if (kind === 'bullet') prefix = '- ';
+    else if (kind === 'numbered') {
+      numbered += 1;
+      prefix = `${numbered}. `;
+    }
+    if (kind !== 'numbered') numbered = 0;
+    out += prefix;
+    boundary(el, 0);
+    if (kind === 'code' || kind === 'table') Array.from(el.childNodes).forEach(walkRaw);
+    else Array.from(el.childNodes).forEach(walkInline);
+    boundary(el, el.childNodes.length);
+    out += suffix;
+  };
+
+  let first = true;
+  let buffer: Node[] = [];
+  const flushBuffer = () => {
+    if (!buffer.length) return;
+    const nodes = buffer;
+    buffer = [];
+    if (!nodes.some((n) => n.nodeType === 1 || (n.nodeType === 3 && (n as Text).data.trim() !== ''))) return;
+    if (!first) out += '\n';
+    first = false;
+    nodes.forEach(walkInline);
+  };
+  for (const child of Array.from(root.childNodes)) {
+    if (isBlock(child)) {
+      flushBuffer();
+      if (!first) out += '\n';
+      first = false;
+      processBlock(child);
+    } else if (!isGlyph(child)) {
+      buffer.push(child);
+    }
+  }
+  flushBuffer();
+  void source;
+  return { text: out, segs, anchor, focus };
+}
+
+function domPosForOffset(
+  root: HTMLElement,
+  source: RichSource,
+  offset: number,
+  isEnd: boolean
+): { node: Node; offset: number } {
+  const w = plainWalk(root, source);
+  const clamp = Math.max(0, Math.min(offset, w.text.length));
+  if (!w.segs.length) {
+    const block = root.querySelector('[data-block]') ?? root;
+    return { node: block, offset: 0 };
+  }
+  if (isEnd) {
+    for (let i = w.segs.length - 1; i >= 0; i--) {
+      const seg = w.segs[i];
+      if (clamp > seg.start) return { node: seg.node, offset: Math.min(seg.end, clamp) - seg.start };
+    }
+    return { node: w.segs[0].node, offset: 0 };
+  }
+  for (const seg of w.segs) {
+    if (clamp < seg.end) return { node: seg.node, offset: Math.max(0, clamp - seg.start) };
+  }
+  const last = w.segs[w.segs.length - 1];
+  return { node: last.node, offset: last.node.data.length };
+}
+
+const RichEditor = forwardRef<
+  RichEditorHandle,
+  {
+    id?: string;
+    source: RichSource;
+    text: string;
+    zoom: number;
+    fontFamily?: string;
+    placeholder?: string;
+    ariaLabel?: string;
+    decorations: RichDecoration[];
+    onWrite: (text: string) => void;
+    onInput: (text: string, start: number, end: number) => void;
+    onSelectionChange: (start: number, end: number) => void;
+    onToggleTask?: (line: number, done: boolean) => void;
+    onKeyDown?: (e: ReactKeyboardEvent<HTMLDivElement>) => void;
+    onKeyUp?: (e: ReactKeyboardEvent<HTMLDivElement>) => void;
+    onScrollMetrics?: (m: { top: number; max: number }) => void;
+    onBlur?: () => void;
+  }
+>(function RichEditor(props, ref) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const latestRef = useRef(props);
+  latestRef.current = props;
+  const ownTextRef = useRef(props.text);
+  const builtTextRef = useRef<string | null>(null);
+  const appliedTextRef = useRef<string | null>(null);
+  const cacheRef = useRef<ReactNode>(null);
+  const pendingSelRef = useRef<{ a: number; b: number; at: number } | null>(null);
+  const lastSelRef = useRef<[number, number]>([0, 0]);
+  const paintTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  function buildNodes(text: string): ReactNode {
+    return latestRef.current.source === 'script'
+      ? scriptRichBlocks(text)
+      : notesRichBlocks(text, (line, done) => latestRef.current.onToggleTask?.(line, done));
+  }
+
+  function currentWalk(withSel = true) {
+    const root = rootRef.current;
+    if (!root) return null;
+    let selArg: { aNode: Node | null; aOff: number; fNode: Node | null; fOff: number } | undefined;
+    if (withSel) {
+      const sel = document.getSelection();
+      if (sel && sel.rangeCount > 0 && root.contains(sel.anchorNode)) {
+        selArg = {
+          aNode: sel.anchorNode,
+          aOff: sel.anchorOffset,
+          fNode: sel.focusNode,
+          fOff: sel.focusOffset,
+        };
+      }
+    }
+    return plainWalk(root, latestRef.current.source, selArg);
+  }
+
+  function offsetsNow(): [number, number] {
+    try {
+      const w = currentWalk(true);
+      if (!w || (w.anchor === null && w.focus === null)) return lastSelRef.current;
+      const a = w.anchor ?? 0;
+      const b = w.focus ?? a;
+      return [Math.min(a, b), Math.max(a, b)];
+    } catch {
+      return lastSelRef.current;
+    }
+  }
+
+  function applySelection(a: number, b: number) {
+    const root = rootRef.current;
+    if (!root) return;
+    try {
+      const startPos = domPosForOffset(root, latestRef.current.source, a, false);
+      const endPos = domPosForOffset(root, latestRef.current.source, b, true);
+      const sel = document.getSelection();
+      if (!sel) return;
+      root.focus({ preventScroll: true });
+      sel.setBaseAndExtent(startPos.node, startPos.offset, endPos.node, endPos.offset);
+      lastSelRef.current = [a, b];
+    } catch {
+      /* selection restore is best-effort */
+    }
+  }
+
+  function syncFromDom() {
+    const root = rootRef.current;
+    if (!root) return;
+    try {
+      const w = currentWalk(true);
+      if (!w) return;
+      const [lo, hi] = offsetsNow();
+      if (w.text !== ownTextRef.current) {
+        ownTextRef.current = w.text;
+        latestRef.current.onWrite(w.text);
+      }
+      latestRef.current.onInput(w.text, lo, hi);
+    } catch {
+      /* typing continues in the DOM even if a sync hiccups */
+    }
+  }
+
+  function paintDecorations() {
+    const root = rootRef.current;
+    if (!root) return;
+    try {
+      root.querySelectorAll('span[data-deco]').forEach((sp) => {
+        const parent = sp.parentNode;
+        if (!parent) return;
+        while (sp.firstChild) parent.insertBefore(sp.firstChild, sp);
+        parent.removeChild(sp);
+      });
+      root.normalize();
+      const decos = latestRef.current.decorations;
+      if (!decos.length) return;
+      const w = plainWalk(root, latestRef.current.source);
+      type Piece = { node: Text; from: number; to: number; cls: string };
+      const byNode = new Map<Text, Piece[]>();
+      for (const deco of decos) {
+        for (const seg of w.segs) {
+          const s = Math.max(deco.start, seg.start);
+          const e = Math.min(deco.end, seg.end);
+          if (e > s) {
+            const piece: Piece = { node: seg.node, from: s - seg.start, to: e - seg.start, cls: deco.cls };
+            const list = byNode.get(seg.node);
+            if (list) list.push(piece);
+            else byNode.set(seg.node, [piece]);
+          }
+        }
+      }
+      for (const [node, list] of byNode) {
+        list.sort((x, y) => y.from - x.from);
+        for (const piece of list) {
+          if (piece.to < node.data.length) node.splitText(piece.to);
+          const mid = piece.from === 0 ? node : node.splitText(piece.from);
+          const span = document.createElement('span');
+          span.className = piece.cls;
+          span.dataset.deco = '1';
+          mid.parentNode?.replaceChild(span, mid);
+          span.appendChild(mid);
+        }
+      }
+    } catch {
+      /* decorations are cosmetic */
+    }
+  }
+
+  function schedulePaint() {
+    clearTimeout(paintTimerRef.current);
+    paintTimerRef.current = setTimeout(paintDecorations, 700);
+  }
+
+  useEffect(() => () => clearTimeout(paintTimerRef.current), []);
+
+  useEffect(() => {
+    const onSel = () => {
+      const root = rootRef.current;
+      const sel = document.getSelection();
+      if (!root || !sel || sel.rangeCount === 0 || !root.contains(sel.anchorNode)) return;
+      try {
+        const w = plainWalk(root, latestRef.current.source, {
+          aNode: sel.anchorNode,
+          aOff: sel.anchorOffset,
+          fNode: sel.focusNode,
+          fOff: sel.focusOffset,
+        });
+        if (w.anchor === null && w.focus === null) return;
+        const a = w.anchor ?? 0;
+        const b = w.focus ?? a;
+        const lo = Math.min(a, b);
+        const hi = Math.max(a, b);
+        lastSelRef.current = [lo, hi];
+        latestRef.current.onSelectionChange(lo, hi);
+      } catch {
+        /* ignore */
+      }
+    };
+    document.addEventListener('selectionchange', onSel);
+    return () => document.removeEventListener('selectionchange', onSel);
+  }, []);
+
+  useEffect(() => {
+    paintDecorations();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.decorations]);
+
+  useEffect(() => {
+    if (builtTextRef.current === props.text && appliedTextRef.current !== props.text) {
+      appliedTextRef.current = props.text;
+      if (pendingSelRef.current) {
+        const pending = pendingSelRef.current;
+        pendingSelRef.current = null;
+        if (Date.now() - pending.at < 1500) applySelection(pending.a, pending.b);
+      }
+      paintDecorations();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.text]);
+
+  function blockOf(node: Node | null): HTMLElement | null {
+    if (!node) return null;
+    const el = node.nodeType === 1 ? (node as HTMLElement) : node.parentElement;
+    return el?.closest('[data-block]') ?? null;
+  }
+
+  function formatInline(kind: string): boolean {
+    const root = rootRef.current;
+    if (!root) return false;
+    try {
+      root.focus();
+      const sel = document.getSelection();
+      if (!sel || sel.rangeCount === 0 || !root.contains(sel.anchorNode)) return false;
+      if (kind === 'code' || kind === 'highlight') {
+        const aBlock = blockOf(sel.anchorNode);
+        const fBlock = blockOf(sel.focusNode);
+        if (!aBlock || aBlock !== fBlock) return false;
+        const mark = kind === 'code' ? '`' : '==';
+        if (sel.isCollapsed) {
+          if (typeof document.execCommand !== 'function') return false;
+          if (!document.execCommand('insertText', false, mark + mark)) return false;
+          const [s] = offsetsNow();
+          applySelection(s - mark.length, s - mark.length);
+          syncFromDom();
+          return true;
+        }
+        const range = sel.getRangeAt(0);
+        const el = document.createElement(kind === 'code' ? 'code' : 'mark');
+        range.surroundContents(el);
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        sel.removeAllRanges();
+        sel.addRange(r);
+        syncFromDom();
+        return true;
+      }
+      if (typeof document.execCommand !== 'function') return false;
+      const cmd =
+        kind === 'bold'
+          ? 'bold'
+          : kind === 'italic'
+            ? 'italic'
+            : kind === 'underline'
+              ? 'underline'
+              : 'strikeThrough';
+      const ok = document.execCommand(cmd, false);
+      if (ok) syncFromDom();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  useImperativeHandle(ref, () => ({
+    focus: () => rootRef.current?.focus(),
+    getOffsets: () => offsetsNow(),
+    setOffsets: (a, b) => {
+      pendingSelRef.current = { a, b, at: Date.now() };
+      applySelection(a, b);
+    },
+    caretRectAt: (offset) => {
+      const root = rootRef.current;
+      if (!root) return null;
+      try {
+        const pos = domPosForOffset(root, latestRef.current.source, offset, false);
+        const range = document.createRange();
+        range.setStart(pos.node, pos.offset);
+        range.collapse(true);
+        const rect = range.getClientRects()[0] ?? range.getBoundingClientRect();
+        if (!rect || (rect.left === 0 && rect.top === 0)) return null;
+        return { x: rect.left, y: rect.top, height: rect.height || 20 };
+      } catch {
+        return null;
+      }
+    },
+    reveal: (a, b) => {
+      pendingSelRef.current = { a, b, at: Date.now() };
+      applySelection(a, b);
+      const root = rootRef.current;
+      if (!root) return;
+      const rect = rangeRect(root, a);
+      if (!rect) return;
+      const rr = root.getBoundingClientRect();
+      if (rect.top < rr.top + 48 || rect.bottom > rr.bottom - 48) {
+        root.scrollTop += rect.top - rr.top - root.clientHeight / 2 + rect.height / 2;
+      }
+    },
+    sync: () => syncFromDom(),
+    formatInline: (kind) => formatInline(kind),
+    centerCaret: () => {
+      const root = rootRef.current;
+      if (!root) return;
+      const [s] = offsetsNow();
+      const rect = rangeRect(root, s);
+      if (!rect) return;
+      const rr = root.getBoundingClientRect();
+      root.scrollTop += rect.top - rr.top - root.clientHeight / 2 + rect.height / 2;
+    },
+    root: () => rootRef.current,
+  }));
+
+  function rangeRect(root: HTMLElement, offset: number) {
+    try {
+      const pos = domPosForOffset(root, latestRef.current.source, offset, false);
+      const range = document.createRange();
+      range.setStart(pos.node, pos.offset);
+      range.collapse(true);
+      return range.getClientRects()[0] ?? range.getBoundingClientRect();
+    } catch {
+      return null;
+    }
+  }
+
+  let nodes: ReactNode;
+  if (cacheRef.current !== null && ownTextRef.current === props.text && builtTextRef.current !== null) {
+    nodes = cacheRef.current;
+  } else {
+    nodes = buildNodes(props.text);
+    cacheRef.current = nodes;
+    builtTextRef.current = props.text;
+    ownTextRef.current = props.text;
+  }
+
+  const handleInput = () => {
+    syncFromDom();
+    schedulePaint();
+  };
+
+  const handlePaste = (e: ReactClipboardEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const txt = e.clipboardData.getData('text/plain');
+    if (!txt) return;
+    try {
+      if (typeof document.execCommand === 'function' && document.execCommand('insertText', false, txt)) {
+        syncFromDom();
+        return;
+      }
+    } catch {
+      /* fall through */
+    }
+    const sel = document.getSelection();
+    const root = rootRef.current;
+    if (!sel || !root || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    range.deleteContents();
+    const node = document.createTextNode(txt);
+    range.insertNode(node);
+    const r = document.createRange();
+    r.setStartAfter(node);
+    r.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    syncFromDom();
+  };
+
+  return (
+    <div
+      ref={rootRef}
+      id={props.id}
+      className={`${s.richEditor} ${props.source === 'script' ? s.richScript : s.richNotes}`}
+      role="textbox"
+      aria-multiline="true"
+      aria-label={props.ariaLabel}
+      contentEditable
+      suppressContentEditableWarning
+      spellCheck
+      data-empty={props.text === '' ? 'true' : undefined}
+      style={{
+        fontSize: `calc((var(--font) + 0.5px) * ${props.zoom})`,
+        fontFamily: props.fontFamily,
+      }}
+      onInput={handleInput}
+      onPaste={handlePaste}
+      onKeyDown={props.onKeyDown}
+      onKeyUp={props.onKeyUp}
+      onScroll={(e) =>
+        props.onScrollMetrics?.({
+          top: e.currentTarget.scrollTop,
+          max: e.currentTarget.scrollHeight - e.currentTarget.clientHeight,
+        })
+      }
+      onBlur={() => props.onBlur?.()}
+    >
+      {props.text === '' && props.placeholder ? (
+        <div data-glyph className={s.richPlaceholder} aria-hidden="true">
+          {props.placeholder}
+        </div>
+      ) : null}
+      {nodes}
+    </div>
+  );
+});
+
 export function Writer() {
   const project = useEditor((state) => state.project);
   const story = project.story ?? emptyStory();
@@ -483,9 +1298,7 @@ export function Writer() {
   const [findPos, setFindPos] = useState<{ source: 'script' | 'notes'; index: number } | null>(null);
   const [showTasks, setShowTasks] = useState(true);
   const findRef = useRef<HTMLInputElement>(null);
-  const notesRef = useRef<HTMLTextAreaElement>(null);
-  const scriptBackdropRef = useRef<HTMLDivElement>(null);
-  const notesBackdropRef = useRef<HTMLDivElement>(null);
+  const notesHandleRef = useRef<RichEditorHandle | null>(null);
   const [selectionRange, setSelectionRange] = useState<[number, number]>([0, 0]);
   const [slash, setSlash] = useState<{
     source: 'script' | 'notes';
@@ -632,7 +1445,7 @@ export function Writer() {
   }, [project.uid]);
   const edit = useRef(new ParameterEdit());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const scriptRef = useRef<HTMLTextAreaElement>(null);
+  const scriptHandleRef = useRef<RichEditorHandle | null>(null);
 
   const finish = () => {
     clearTimeout(timer.current);
@@ -821,6 +1634,51 @@ export function Writer() {
   );
   const visibleComments = commentsOpenOnly ? sortedComments.filter((c) => !c.resolved) : sortedComments;
 
+  function decorationsFor(source: 'script' | 'notes'): RichDecoration[] {
+    const list: RichDecoration[] = [];
+    const snapshot = source === 'script' ? linted.script : linted.notes;
+    const current = source === 'script' ? story.script : story.notes;
+    if (snapshot === current)
+      for (const issue of issues)
+        if (issue.source === source)
+          list.push({
+            start: issue.start,
+            end: issue.end,
+            cls:
+              issue.severity === 'error'
+                ? s.issueFlagError
+                : issue.severity === 'warning'
+                  ? s.issueFlagWarning
+                  : s.issueFlagInfo,
+          });
+    const matches = source === 'script' ? scriptMatches : notesMatches;
+    const currentAt =
+      findPos && findPos.source === source
+        ? matches[findPos.index]
+        : findSource === source
+          ? matches[matchIndex]
+          : undefined;
+    if (findQuery)
+      for (const at of matches)
+        list.push({
+          start: at,
+          end: at + findQuery.length,
+          cls: at === currentAt ? s.searchHlCurrent : s.searchHl,
+        });
+    return list;
+  }
+
+  const scriptDecorations = useMemo(
+    () => decorationsFor('script'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [issues, linted, story.script, findQuery, scriptMatches, matchIndex, findPos, findSource]
+  );
+  const notesDecorations = useMemo(
+    () => decorationsFor('notes'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [issues, linted, story.notes, findQuery, notesMatches, matchIndex, findPos, findSource]
+  );
+
   function goScene(sceneId: string) {
     enterScene(sceneId);
     useAlpha.getState().go('Artist');
@@ -848,21 +1706,13 @@ export function Writer() {
     );
   }
 
-  function lineHeightOf(el: HTMLTextAreaElement) {
-    const size = parseFloat(getComputedStyle(el).lineHeight);
-    return Number.isFinite(size) && size > 0 ? size : parseFloat(getComputedStyle(el).fontSize) * 1.6;
-  }
-
   function jumpToPosition(source: 'script' | 'notes', offset: number, length = 0) {
     const goto = () => {
-      const el = source === 'script' ? scriptRef.current : notesRef.current;
-      if (!el) return;
+      const handle = source === 'script' ? scriptHandleRef.current : notesHandleRef.current;
+      if (!handle) return;
       const text = source === 'script' ? story.script : story.notes;
-      el.focus();
-      el.setSelectionRange(offset, offset + length);
-      const line = text.slice(0, offset).split('\n').length - 1;
-      el.scrollTop = Math.max(0, (line - 2) * lineHeightOf(el));
-      if (source === 'script') setCursorLine(line);
+      handle.reveal(offset, offset + length);
+      if (source === 'script') setCursorLine(text.slice(0, offset).split('\n').length - 1);
     };
     const wasPreview = source === 'script' ? previewScript : previewNotes;
     if (source === 'script') setPreviewScript(false);
@@ -912,11 +1762,10 @@ export function Writer() {
     if (at >= 0) {
       setFindPos({ source: findSource, index: 0 });
       requestAnimationFrame(() => {
-        const el = findSource === 'script' ? scriptRef.current : notesRef.current;
-        if (!el) return;
-        el.setSelectionRange(at, at + value.length);
-        const line = findText.slice(0, at).split('\n').length - 1;
-        el.scrollTop = Math.max(0, (line - 2) * lineHeightOf(el));
+        (findSource === 'script' ? scriptHandleRef.current : notesHandleRef.current)?.reveal(
+          at,
+          at + value.length
+        );
       });
       return;
     }
@@ -953,41 +1802,53 @@ export function Writer() {
   }
 
   const scriptTarget = (): EditorTarget => ({
-    ref: scriptRef,
+    handle: () => scriptHandleRef.current,
     get: () => story.script,
     set: (value) => writeText('script', value),
   });
   const notesTarget = (): EditorTarget => ({
-    ref: notesRef,
+    handle: () => notesHandleRef.current,
     get: () => story.notes,
     set: (value) => writeText('notes', value),
   });
 
   function restoreSelection(target: EditorTarget, start: number, end: number) {
     requestAnimationFrame(() => {
-      const el = target.ref.current;
-      if (!el) return;
-      el.focus();
-      el.setSelectionRange(start, end);
+      const handle = target.handle();
+      if (!handle) return;
+      handle.focus();
+      handle.setOffsets(start, end);
     });
   }
 
   function wrapSelection(target: EditorTarget, mark: string) {
-    const el = target.ref.current;
-    if (!el) return;
+    const kind =
+      mark === '**'
+        ? 'bold'
+        : mark === '*'
+          ? 'italic'
+          : mark === '_'
+            ? 'underline'
+            : mark === '~~'
+              ? 'strike'
+              : mark === '`'
+                ? 'code'
+                : mark === '=='
+                  ? 'highlight'
+                  : null;
+    const handle = target.handle();
+    if (handle && kind && handle.formatInline(kind)) return;
     const value = target.get();
-    const start = el.selectionStart ?? 0;
-    const end = el.selectionEnd ?? start;
+    const [start, end] = handle ? handle.getOffsets() : [0, 0];
     target.set(value.slice(0, start) + mark + value.slice(start, end) + mark + value.slice(end));
     restoreSelection(target, start + mark.length, end + mark.length);
   }
 
   function transformSelection(target: EditorTarget, transform: (text: string) => string) {
-    const el = target.ref.current;
-    if (!el) return;
+    const handle = target.handle();
+    if (!handle) return;
     const value = target.get();
-    let start = el.selectionStart ?? 0;
-    let end = el.selectionEnd ?? start;
+    let [start, end] = handle.getOffsets();
     if (start === end) {
       while (start > 0 && /[A-Za-z0-9']/.test(value[start - 1])) start--;
       while (end < value.length && /[A-Za-z0-9']/.test(value[end])) end++;
@@ -999,11 +1860,10 @@ export function Writer() {
   }
 
   function applyLines(target: EditorTarget, transform: LineTransform) {
-    const el = target.ref.current;
-    if (!el) return;
+    const handle = target.handle();
+    if (!handle) return;
     const value = target.get();
-    const start = el.selectionStart ?? 0;
-    const end = el.selectionEnd ?? start;
+    const [start, end] = handle.getOffsets();
     const lineStart = value.lastIndexOf('\n', start - 1) + 1;
     const effectiveEnd = end > start && end > lineStart && value[end - 1] === '\n' ? end - 1 : end;
     const endIndex = value.indexOf('\n', effectiveEnd);
@@ -1014,11 +1874,11 @@ export function Writer() {
   }
 
   function moveLine(target: EditorTarget, direction: -1 | 1) {
-    const el = target.ref.current;
-    if (!el) return;
+    const handle = target.handle();
+    if (!handle) return;
     const value = target.get();
     const lines = value.split('\n');
-    const cursor = el.selectionStart ?? 0;
+    const cursor = handle.getOffsets()[0];
     const index = value.slice(0, cursor).split('\n').length - 1;
     const swap = index + direction;
     if (index < 0 || swap < 0 || swap >= lines.length) return;
@@ -1031,11 +1891,11 @@ export function Writer() {
   }
 
   function duplicateLine(target: EditorTarget) {
-    const el = target.ref.current;
-    if (!el) return;
+    const handle = target.handle();
+    if (!handle) return;
     const value = target.get();
     const lines = value.split('\n');
-    const cursor = el.selectionStart ?? 0;
+    const cursor = handle.getOffsets()[0];
     const index = value.slice(0, cursor).split('\n').length - 1;
     const column = cursor - lines.slice(0, index).reduce((sum, line) => sum + line.length + 1, 0);
     lines.splice(index + 1, 0, lines[index]);
@@ -1045,7 +1905,7 @@ export function Writer() {
   }
 
   function editorKeyDown(target: EditorTarget, screenplay = false) {
-    return (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    return (e: ReactKeyboardEvent<HTMLElement>) => {
       const command = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       if (slash && !command && !e.altKey && (slash.source === 'script') === screenplay) {
@@ -1071,9 +1931,8 @@ export function Writer() {
         if (e.key === 'Enter' && !items.length) setSlash(null);
       }
       if (!command && !e.altKey && !e.shiftKey && (e.key === '.' || e.key === '-')) {
-        const el = e.currentTarget;
-        const start = el.selectionStart ?? 0;
-        if ((el.selectionEnd ?? start) === start) {
+        const [start, end] = target.handle()?.getOffsets() ?? [0, 0];
+        if (end === start) {
           const value = target.get();
           const before = value.slice(0, start);
           if (e.key === '.' && before.endsWith('..') && !before.endsWith('...')) {
@@ -1091,7 +1950,19 @@ export function Writer() {
         }
       }
       if (command && !e.altKey) {
-        if (!e.shiftKey && key === 'b') {
+        if (key === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          finish();
+          setSelBar(null);
+          setSlash(null);
+          historyStep(true);
+        } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+          e.preventDefault();
+          finish();
+          setSelBar(null);
+          setSlash(null);
+          historyStep(false);
+        } else if (!e.shiftKey && key === 'b') {
           e.preventDefault();
           wrapSelection(target, '**');
         } else if (!e.shiftKey && key === 'i') {
@@ -1126,10 +1997,9 @@ export function Writer() {
         e.preventDefault();
         moveLine(target, 1);
       } else if (screenplay && e.key === 'Enter' && !e.shiftKey && !command) {
-        const el = e.currentTarget;
         const value = target.get();
-        const start = el.selectionStart ?? 0;
-        if ((el.selectionEnd ?? start) === start) {
+        const [start, end] = target.handle()?.getOffsets() ?? [0, 0];
+        if (end === start) {
           const lineStart = value.lastIndexOf('\n', start - 1) + 1;
           const endIndex = value.indexOf('\n', start);
           const lineEnd = endIndex < 0 ? value.length : endIndex;
@@ -1230,40 +2100,37 @@ export function Writer() {
     say('Smart typography applied', 'Check');
   }
 
-  function typewriterKeyUp(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
+  function typewriterKeyUp(e: ReactKeyboardEvent<HTMLElement>) {
     if (!typewriter) return;
-    const el = e.currentTarget;
-    const line = el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1;
-    const lh = lineHeightOf(el);
-    const caretTop = 12 + line * lh - el.scrollTop;
-    el.scrollTop += caretTop - el.clientHeight / 2 + lh / 2;
+    const handle = e.currentTarget.id === 'alpha-notes' ? notesHandleRef.current : scriptHandleRef.current;
+    handle?.centerCaret();
   }
 
-  function editorScroll(e: ReactUIEvent<HTMLTextAreaElement>) {
-    const el = e.currentTarget;
-    const max = el.scrollHeight - el.clientHeight;
-    setScrollPct(max > 0 ? Math.round((el.scrollTop / max) * 100) : 100);
-    const backdrop = el.id === 'alpha-script' ? scriptBackdropRef.current : notesBackdropRef.current;
-    if (backdrop) backdrop.style.transform = `translate(${-el.scrollLeft}px, ${-el.scrollTop}px)`;
-    const source = el.id === 'alpha-script' ? 'script' : 'notes';
+  function richScrollMetrics(source: 'script' | 'notes', top: number, max: number) {
+    setScrollPct(max > 0 ? Math.round((top / max) * 100) : 100);
+    const handle = source === 'script' ? scriptHandleRef.current : notesHandleRef.current;
+    if (!handle) return;
     if (slash && slash.source === source) {
-      const at = caretCoords(el, slash.start);
-      setSlash({
-        ...slash,
-        x: Math.max(8, Math.min(at.x, window.innerWidth - 250)),
-        y: at.y + lineHeightOf(el) * 1.35,
-      });
+      const at = handle.caretRectAt(slash.start);
+      if (at)
+        setSlash({
+          ...slash,
+          x: Math.max(8, Math.min(at.x, window.innerWidth - 250)),
+          y: at.y + at.height * 1.35,
+        });
     }
     if (selBar && selBar.source === source) {
-      const at = caretCoords(el, selBar.offset);
-      const rect = el.getBoundingClientRect();
-      const below = at.y < rect.top + 90;
-      setSelBar({
-        ...selBar,
-        x: Math.max(8, Math.min(at.x, window.innerWidth - 280)),
-        y: below ? at.y + lineHeightOf(el) + 12 : at.y - 10,
-        below,
-      });
+      const at = handle.caretRectAt(selBar.offset);
+      const rect = handle.root()?.getBoundingClientRect();
+      if (at) {
+        const below = !rect || at.y < rect.top + 90;
+        setSelBar({
+          ...selBar,
+          x: Math.max(8, Math.min(at.x, window.innerWidth - 280)),
+          y: below ? at.y + at.height + 12 : at.y - 10,
+          below,
+        });
+      }
     }
   }
 
@@ -1271,37 +2138,37 @@ export function Writer() {
   const zoomOut = () => setZoom((z) => Math.max(0.6, Math.round((z - 0.1) * 10) / 10));
 
   function placeSlash(source: 'script' | 'notes', start: number, filter: string, index: number) {
-    const el = source === 'script' ? scriptRef.current : notesRef.current;
-    if (!el) return;
-    const at = caretCoords(el, start);
+    const handle = source === 'script' ? scriptHandleRef.current : notesHandleRef.current;
+    if (!handle) return;
+    const at = handle.caretRectAt(start);
+    if (!at) return;
     setSlash({
       source,
       start,
       filter,
       index,
       x: Math.max(8, Math.min(at.x, window.innerWidth - 250)),
-      y: at.y + lineHeightOf(el) * 1.35,
+      y: at.y + at.height * 1.35,
     });
   }
 
   function placeSelBar(source: 'script' | 'notes', offset: number) {
-    const el = source === 'script' ? scriptRef.current : notesRef.current;
-    if (!el) return;
-    const at = caretCoords(el, offset);
-    const rect = el.getBoundingClientRect();
-    const below = at.y < rect.top + 90;
+    const handle = source === 'script' ? scriptHandleRef.current : notesHandleRef.current;
+    if (!handle) return;
+    const at = handle.caretRectAt(offset);
+    if (!at) return;
+    const rect = handle.root()?.getBoundingClientRect();
+    const below = !rect || at.y < rect.top + 90;
     setSelBar({
       source,
       offset,
       x: Math.max(8, Math.min(at.x, window.innerWidth - 280)),
-      y: below ? at.y + lineHeightOf(el) + 12 : at.y - 10,
+      y: below ? at.y + at.height + 12 : at.y - 10,
       below,
     });
   }
 
-  function updateSelBar(source: 'script' | 'notes', el: HTMLTextAreaElement) {
-    const start = el.selectionStart ?? 0;
-    const end = el.selectionEnd ?? start;
+  function updateSelBar(source: 'script' | 'notes', start: number, end: number) {
     if (start === end) {
       setSelBar(null);
       return;
@@ -1309,12 +2176,9 @@ export function Writer() {
     placeSelBar(source, start);
   }
 
-  function afterEdit(source: 'script' | 'notes') {
+  function afterEdit(source: 'script' | 'notes', text: string, caret: number) {
     setSelBar(null);
-    const el = source === 'script' ? scriptRef.current : notesRef.current;
-    if (!el) return;
-    const caret = el.selectionStart ?? 0;
-    const m = el.value.slice(0, caret).match(/(?:^|\s)\/([\w-]*)$/);
+    const m = text.slice(0, caret).match(/(?:^|\s)\/([\w-]*)$/);
     if (!m) {
       if (slash?.source === source) setSlash(null);
       return;
@@ -1323,9 +2187,7 @@ export function Writer() {
   }
 
   function currentRange(target: EditorTarget): [number, number] {
-    const el = target.ref.current;
-    const start = el?.selectionStart ?? 0;
-    return [start, el?.selectionEnd ?? start];
+    return target.handle()?.getOffsets() ?? [0, 0];
   }
 
   function replaceRange(
@@ -1489,8 +2351,7 @@ export function Writer() {
   function applySlashItem(item: SlashItem) {
     if (!slash) return;
     const target = slash.source === 'script' ? scriptTarget() : notesTarget();
-    const el = target.ref.current;
-    const end = el?.selectionStart ?? slash.start;
+    const end = target.handle()?.getOffsets()[0] ?? slash.start;
     const { start } = slash;
     setSlash(null);
     item.run(target, start, end);
@@ -1655,10 +2516,9 @@ export function Writer() {
 
   function startComment(source: 'script' | 'notes') {
     const target = source === 'script' ? scriptTarget() : notesTarget();
-    const el = target.ref.current;
-    if (!el) return;
-    const start = el.selectionStart ?? 0;
-    const end = el.selectionEnd ?? start;
+    const handle = target.handle();
+    if (!handle) return;
+    const [start, end] = handle.getOffsets();
     if (start === end) {
       say('Select some text first, then add a comment', 'Info');
       return;
@@ -1666,14 +2526,14 @@ export function Writer() {
     const text = target.get();
     const quote = text.slice(start, end).trim().slice(0, 280);
     const line = text.slice(0, start).split('\n').length - 1;
-    const at = caretCoords(el, start);
+    const at = handle.caretRectAt(start);
     setSelBar(null);
     setComposing({
       source,
       quote,
       line,
-      x: Math.max(8, Math.min(at.x, window.innerWidth - 296)),
-      y: at.y + lineHeightOf(el) + 10,
+      x: Math.max(8, Math.min(at?.x ?? 8, window.innerWidth - 296)),
+      y: (at?.y ?? 0) + (at?.height ?? 22) + 10,
     });
     setCommentDraft('');
   }
@@ -1810,9 +2670,9 @@ export function Writer() {
   }
 
   function jumpScene(dir: -1 | 1) {
-    const el = scriptRef.current;
-    if (!el || !scriptScenes.length) return;
-    const cursor = el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1;
+    const handle = scriptHandleRef.current;
+    if (!handle || !scriptScenes.length) return;
+    const cursor = story.script.slice(0, handle.getOffsets()[0]).split('\n').length - 1;
     const target =
       dir === -1
         ? [...scriptScenes].reverse().find((s) => s.line < cursor)
@@ -1935,58 +2795,6 @@ export function Writer() {
     }
     if (last < text.length) parts.push(text.slice(last));
     return parts.length ? parts : text;
-  }
-
-  function renderRichText(text: string, source?: 'script' | 'notes'): ReactNode {
-    if (!source) return renderInline(text, true, true);
-    type Seg = { start: number; end: number; cls?: string };
-    const spans: Seg[] = [];
-    for (const issue of issues) {
-      if (issue.source !== source) continue;
-      spans.push({
-        start: issue.start,
-        end: issue.end,
-        cls:
-          issue.severity === 'error'
-            ? s.issueFlagError
-            : issue.severity === 'warning'
-              ? s.issueFlagWarning
-              : s.issueFlagInfo,
-      });
-    }
-    const matches = source === 'script' ? scriptMatches : notesMatches;
-    const currentAt =
-      findPos && findPos.source === source
-        ? matches[findPos.index]
-        : findSource === source
-          ? matches[matchIndex]
-          : undefined;
-    if (findQuery)
-      for (const at of matches)
-        spans.push({
-          start: at,
-          end: at + findQuery.length,
-          cls: at === currentAt ? s.searchHlCurrent : s.searchHl,
-        });
-    if (!spans.length) return renderInline(text, true, true);
-    spans.sort((a, b) => a.start - b.start || b.end - a.end);
-    const nodes: ReactNode[] = [];
-    let cursor = 0;
-    let key = 0;
-    for (const span of spans) {
-      if (span.start < cursor || span.end <= span.start) continue;
-      if (span.start > cursor)
-        nodes.push(<span key={key++}>{renderInline(text.slice(cursor, span.start), true, true)}</span>);
-      nodes.push(
-        <span key={key++} className={span.cls}>
-          {renderInline(text.slice(span.start, Math.min(span.end, text.length)), true, true)}
-        </span>
-      );
-      cursor = Math.min(span.end, text.length);
-    }
-    if (cursor < text.length)
-      nodes.push(<span key={key++}>{renderInline(text.slice(cursor), true, true)}</span>);
-    return nodes;
   }
 
   function renderScriptPreview() {
@@ -2114,7 +2922,7 @@ export function Writer() {
             } else if (e.key === 'Escape') {
               e.preventDefault();
               setFindOpen(false);
-              (findSource === 'script' ? scriptRef : notesRef).current?.focus();
+              (findSource === 'script' ? scriptHandleRef : notesHandleRef).current?.focus();
             }
           }}
         />
@@ -2175,7 +2983,7 @@ export function Writer() {
           title="Close find"
           onClick={() => {
             setFindOpen(false);
-            (findSource === 'script' ? scriptRef : notesRef).current?.focus();
+            (findSource === 'script' ? scriptHandleRef : notesHandleRef).current?.focus();
           }}
         >
           <Icon name="X" size={15} />
@@ -2193,7 +3001,7 @@ export function Writer() {
               } else if (e.key === 'Escape') {
                 e.preventDefault();
                 setFindOpen(false);
-                (findSource === 'script' ? scriptRef : notesRef).current?.focus();
+                (findSource === 'script' ? scriptHandleRef : notesHandleRef).current?.focus();
               }
             }}
           />
@@ -2513,20 +3321,13 @@ export function Writer() {
   }
 
   function insertAtCursor(snippet: string) {
-    const el = scriptRef.current;
-    if (!el) {
+    const target = scriptTarget();
+    if (!target.handle()) {
       writeText('script', story.script + snippet);
       return;
     }
-    const start = el.selectionStart ?? el.value.length;
-    const end = el.selectionEnd ?? start;
-    const next = el.value.slice(0, start) + snippet + el.value.slice(end);
-    writeText('script', next);
-    requestAnimationFrame(() => {
-      el.focus();
-      const pos = start + snippet.length;
-      el.setSelectionRange(pos, pos);
-    });
+    const [start, end] = currentRange(target);
+    replaceRange(target, start, end, snippet);
   }
 
   const formatTools = [
@@ -3274,50 +4075,36 @@ export function Writer() {
                       Page {Math.max(1, Math.ceil(stats.pages || 1))}
                     </span>
                     {!previewScript && (
-                      <div className={s.editorWrap}>
-                        <div className={s.editorBackdrop} aria-hidden="true">
-                          <div
-                            ref={scriptBackdropRef}
-                            className={s.editorBackdropInner}
-                            style={{
-                              fontSize: `calc((var(--font) + 0.5px) * ${zoom})`,
-                              fontFamily: docFontFamily,
-                            }}
-                          >
-                            {renderRichText(story.script, 'script')}
-                          </div>
-                        </div>
-                        <textarea
-                          ref={scriptRef}
-                          className={s.editor}
-                          id="alpha-script"
-                          placeholder={'INT. LOCATION — DAY\n\nStart writing your story…'}
-                          value={story.script}
-                          onChange={(e) => {
-                            writeText('script', e.target.value);
-                            afterEdit('script');
-                          }}
-                          onSelect={(e) => {
-                            const el = e.currentTarget;
-                            setCursorLine(el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1);
-                            setSelectionRange([el.selectionStart ?? 0, el.selectionEnd ?? 0]);
-                            updateSelBar('script', el);
-                          }}
-                          onKeyDown={editorKeyDown(scriptTarget(), true)}
-                          onKeyUp={typewriterKeyUp}
-                          onScroll={editorScroll}
-                          style={{
-                            fontSize: `calc((var(--font) + 0.5px) * ${zoom})`,
-                            fontFamily: docFontFamily,
-                          }}
-                          spellCheck
-                          onBlur={() => {
-                            finish();
-                            setSelBar(null);
-                            setSlash(null);
-                          }}
-                        />
-                      </div>
+                      <RichEditor
+                        ref={scriptHandleRef}
+                        id="alpha-script"
+                        source="script"
+                        text={story.script}
+                        zoom={zoom}
+                        fontFamily={docFontFamily}
+                        placeholder={'INT. LOCATION — DAY\n\nStart writing your story…'}
+                        ariaLabel="Screenplay"
+                        decorations={scriptDecorations}
+                        onWrite={(text) => writeText('script', text)}
+                        onInput={(text, start, end) => {
+                          setSelectionRange([start, end]);
+                          setCursorLine(text.slice(0, start).split('\n').length - 1);
+                          afterEdit('script', text, start);
+                        }}
+                        onSelectionChange={(start, end) => {
+                          setCursorLine(story.script.slice(0, start).split('\n').length - 1);
+                          setSelectionRange([start, end]);
+                          updateSelBar('script', start, end);
+                        }}
+                        onKeyDown={editorKeyDown(scriptTarget(), true)}
+                        onKeyUp={typewriterKeyUp}
+                        onScrollMetrics={(m) => richScrollMetrics('script', m.top, m.max)}
+                        onBlur={() => {
+                          finish();
+                          setSelBar(null);
+                          setSlash(null);
+                        }}
+                      />
                     )}
                     {previewScript && renderScriptPreview()}
                   </div>
@@ -3405,51 +4192,35 @@ export function Writer() {
                       Page {Math.max(1, Math.ceil(notesWords / 450))}
                     </span>
                     {!previewNotes && (
-                      <div className={s.editorWrap}>
-                        <div className={s.editorBackdrop} aria-hidden="true">
-                          <div
-                            ref={notesBackdropRef}
-                            className={s.editorBackdropInner}
-                            style={{
-                              fontSize: `calc((var(--font) + 0.5px) * ${zoom})`,
-                              fontFamily: docFontFamily,
-                            }}
-                          >
-                            {renderRichText(story.notes, 'notes')}
-                          </div>
-                        </div>
-                        <textarea
-                          ref={notesRef}
-                          className={s.editor}
-                          id="alpha-notes"
-                          placeholder={'Start writing, or type "/" for commands…'}
-                          value={story.notes}
-                          onChange={(e) => {
-                            writeText('notes', e.target.value);
-                            afterEdit('notes');
-                          }}
-                          onSelect={(e) => {
-                            setSelectionRange([
-                              e.currentTarget.selectionStart ?? 0,
-                              e.currentTarget.selectionEnd ?? 0,
-                            ]);
-                            updateSelBar('notes', e.currentTarget);
-                          }}
-                          onKeyDown={editorKeyDown(notesTarget())}
-                          onKeyUp={typewriterKeyUp}
-                          onScroll={editorScroll}
-                          style={{
-                            fontSize: `calc((var(--font) + 0.5px) * ${zoom})`,
-                            fontFamily: docFontFamily,
-                          }}
-                          spellCheck
-                          onBlur={() => {
-                            finish();
-                            setSelBar(null);
-                            setSlash(null);
-                          }}
-                        />
-                      </div>
+                      <RichEditor
+                        ref={notesHandleRef}
+                        id="alpha-notes"
+                        source="notes"
+                        text={story.notes}
+                        zoom={zoom}
+                        fontFamily={docFontFamily}
+                        placeholder={'Start writing, or type "/" for commands…'}
+                        ariaLabel="Production notes"
+                        decorations={notesDecorations}
+                        onWrite={(text) => writeText('notes', text)}
+                        onInput={(text, start, end) => {
+                          setSelectionRange([start, end]);
+                          afterEdit('notes', text, start);
+                        }}
+                        onSelectionChange={(start, end) => {
+                          setSelectionRange([start, end]);
+                          updateSelBar('notes', start, end);
+                        }}
+                        onToggleTask={(line, done) => toggleTask(line, done)}
+                        onKeyDown={editorKeyDown(notesTarget())}
+                        onKeyUp={typewriterKeyUp}
+                        onScrollMetrics={(m) => richScrollMetrics('notes', m.top, m.max)}
+                        onBlur={() => {
+                          finish();
+                          setSelBar(null);
+                          setSlash(null);
+                        }}
+                      />
                     )}
                     {previewNotes && renderNotesPreview()}
                   </div>

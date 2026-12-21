@@ -8,7 +8,8 @@ test('Alpha0: home, Writer, project and template round trip', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Open project', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open project', exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Shape the story/ }).click();
-  await page.locator('#alpha-script').fill('INT. STUDIO — DAY\nA story begins.');
+  await page.locator('#alpha-script').click();
+  await page.keyboard.type('INT. STUDIO — DAY\nA story begins.');
   await page.getByRole('button', { name: 'Storyboard', exact: true }).click();
   await page.getByRole('button', { name: '+ Add shot' }).click();
   await page.getByLabel('Title', { exact: true }).fill('Opening');
@@ -33,7 +34,8 @@ test('Alpha0: home, Writer, project and template round trip', async ({ page }) =
   await page.locator('#fileInput').setInputFiles((await template.path()) as string);
   await expect(page.locator('#studio')).toBeVisible();
   await page.getByLabel('Application mode').selectOption('Writer');
-  await expect(page.locator('#alpha-script')).toHaveValue('INT. STUDIO — DAY\nA story begins.');
+  await expect(page.locator('#alpha-script')).toContainText('INT. STUDIO — DAY');
+  await expect(page.locator('#alpha-script')).toContainText('A story begins.');
 });
 
 test('Alpha0: local content persists without executing packages', async ({ page }) => {
@@ -85,7 +87,7 @@ test('Alpha0: shared theme follows Artist colours across modes', async ({ page }
     'background-color',
     'rgb(23, 32, 49)'
   );
-  await expect(page.locator('#alpha-script').locator('..')).toHaveCSS('background-color', 'rgb(41, 58, 75)');
+  await expect(page.locator('#alpha-script').locator('..')).toHaveCSS('background-color', 'rgb(34, 36, 42)');
   await page.getByLabel('Application mode').selectOption('Developer');
   await expect(page.getByLabel('Developer node graph')).toHaveCSS('background-color', 'rgb(31, 47, 63)');
   await expect(page.getByLabel('Plugin name')).toBeVisible();
@@ -148,7 +150,8 @@ test('Alpha0: build, review, install and open a constrained plugin', async ({ pa
 test('Alpha0: export still JPEG and Writer script', async ({ page }) => {
   await page.goto(process.env.KINETIC_URL || process.env.KINETIC_PORTABLE || '/');
   await page.getByRole('button', { name: /Shape the story/ }).click();
-  await page.locator('#alpha-script').fill('A short script.');
+  await page.locator('#alpha-script').click();
+  await page.keyboard.type('A short script.');
   await page.getByRole('button', { name: 'Export project media ↗' }).click();
   let dialog = page.getByRole('dialog', { name: 'Export', exact: true });
   await dialog.locator('[name=format]').selectOption('script');
