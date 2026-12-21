@@ -18,6 +18,7 @@ import { useEditor, workingProject } from '@/state/editor';
 import { say } from '@/app/overlays';
 import { mutate, ParameterEdit } from '@/state/history';
 import { ScenePreview } from '@/space/StudioDialogs';
+import { useUserProfiles } from '@/state/userProfiles';
 import { useAlpha } from './state';
 import s from './Writer.module.css';
 
@@ -449,6 +450,12 @@ export function Writer() {
   const tab = useAlpha((state) => state.writerTab);
   const setTab = useAlpha((state) => state.setWriterTab);
   const [focusMode, setFocusMode] = useState(false);
+  const [sideTab, setSideTab] = useState<'outline' | 'pages' | 'comments' | 'grammar' | 'history' | 'search'>(
+    'outline'
+  );
+  const [docFont, setDocFont] = useState('mono');
+  const profileUsers = useUserProfiles((state) => state.users);
+  const activeProfileId = useUserProfiles((state) => state.activeId);
   const [saving, setSaving] = useState(false);
   const [cursorLine, setCursorLine] = useState(0);
   const [findOpen, setFindOpen] = useState(false);
@@ -2412,18 +2419,200 @@ export function Writer() {
     { icon: 'AlignLeft', label: 'New paragraph', snippet: '\n\n' },
   ];
 
+  const docFontFamily =
+    docFont === 'serif'
+      ? "Georgia, 'Times New Roman', serif"
+      : docFont === 'sans'
+        ? "Inter, -apple-system, 'Segoe UI', sans-serif"
+        : docFont === 'courier'
+          ? "'Courier New', Courier, monospace"
+          : undefined;
+  const rulerTicks = Array.from({ length: 21 }, (_, i) => i);
+
+  function applyBlockStyle(value: string) {
+    if (!value) return;
+    if (tab === 'Script') {
+      const tool = formatTools.find((item) => item.label === value);
+      if (tool) insertAtCursor(tool.snippet);
+      return;
+    }
+    if (tab === 'Planning') {
+      if (value === 'Heading 1') applyLines(notesTarget(), (lines) => toggleHeading(lines, 1));
+      else if (value === 'Heading 2') applyLines(notesTarget(), (lines) => toggleHeading(lines, 2));
+      else if (value === 'Heading 3') applyLines(notesTarget(), (lines) => toggleHeading(lines, 3));
+      else if (value === 'Quote') applyLines(notesTarget(), (lines) => togglePrefix(lines, '> '));
+      else if (value === 'Bulleted list') applyLines(notesTarget(), (lines) => togglePrefix(lines, '- '));
+      else if (value === 'Task list') applyLines(notesTarget(), toggleTaskLines);
+      else if (value === 'Normal') applyLines(notesTarget(), clearFormattingLines);
+    }
+  }
+
   return (
     <div className={`${s.writer} ${focusMode ? s.focusMode : ''}`}>
+      <div className={s.titleBar}>
+        <div className={s.docIcon} aria-hidden="true">
+          <Icon name="File" size={13} />
+        </div>
+        <div className={s.docInfo}>
+          <div className={s.docName} title={project.name || 'Untitled project'}>
+            {project.name || 'Untitled project'}
+            {tab === 'Script' ? '.fountain' : tab === 'Planning' ? '.notes.md' : ''}
+          </div>
+          <div className={s.docStatus}>
+            <span className={`${s.saveDot} ${saving ? s.saveDotSaving : ''}`} aria-hidden="true" />
+            <span>
+              {saving ? 'Editing…' : 'Saved in project'}
+              {tab === 'Storyboard' ? ` · ${story.shots.length} shots` : ''}
+            </span>
+          </div>
+        </div>
+        <div className={s.collaborators} role="img" aria-label="User profiles on this device">
+          {profileUsers.slice(0, 3).map((user) => (
+            <span
+              key={user.id}
+              className={s.collabAvatar}
+              title={`${user.name}${user.id === activeProfileId ? ' (you)' : ''}`}
+              style={{ background: user.avatar ? undefined : user.color || 'var(--accent)' }}
+            >
+              {user.avatar ? (
+                <img src={user.avatar} alt="" />
+              ) : (
+                user.name
+                  .trim()
+                  .split(/\s+/)
+                  .map((word) => word[0])
+                  .slice(0, 2)
+                  .join('')
+                  .toUpperCase()
+              )}
+            </span>
+          ))}
+          {profileUsers.length > 3 && <span className={s.collabCount}>+{profileUsers.length - 3}</span>}
+        </div>
+        <div className={s.titleActions}>
+          <button
+            type="button"
+            className={s.titleBtn}
+            title="Document info"
+            onClick={() => {
+              setFocusMode(false);
+              setSideTab('outline');
+            }}
+          >
+            <Icon name="Info" size={13} /> <span className={s.titleBtnText}>Info</span>
+          </button>
+          {tab !== 'Storyboard' && (
+            <>
+              <button
+                type="button"
+                className={s.titleBtn}
+                title={tab === 'Script' ? 'Print script' : 'Print notes'}
+                onClick={tab === 'Script' ? printScript : printNotes}
+              >
+                <Icon name="Printer" size={13} /> <span className={s.titleBtnText}>Print</span>
+              </button>
+              <button
+                type="button"
+                className={s.titleBtn}
+                title={tab === 'Script' ? 'Copy formatted script' : 'Copy notes'}
+                onClick={() => {
+                  if (tab === 'Script') void copyFormattedScript();
+                  else copyText('Notes', story.notes);
+                }}
+              >
+                <Icon name="ClipboardCopy" size={13} /> <span className={s.titleBtnText}>Copy</span>
+              </button>
+            </>
+          )}
+          {tab === 'Storyboard' ? (
+            <button type="button" className="button primary" onClick={addShot}>
+              + Add shot
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="button primary"
+              title={tab === 'Script' ? 'Download script (.fountain)' : 'Download notes (.md)'}
+              onClick={() =>
+                tab === 'Script'
+                  ? downloadText(`${fileBaseName()}.fountain`, story.script)
+                  : downloadText(`${fileBaseName()}.notes.md`, story.notes)
+              }
+            >
+              <Icon name="Download" size={13} /> Export
+            </button>
+          )}
+        </div>
+      </div>
       <nav className={s.toolRail} aria-label="Writer tools">
+        {tab !== 'Storyboard' && (
+          <>
+            <div className={s.ribbonGroup}>
+              <select
+                className={s.ribbonSelect}
+                aria-label="Block style"
+                value=""
+                onChange={(e) => applyBlockStyle(e.target.value)}
+              >
+                <option value="">Block style</option>
+                {tab === 'Script' ? (
+                  formatTools.map((tool) => (
+                    <option key={tool.label} value={tool.label}>
+                      {tool.label}
+                    </option>
+                  ))
+                ) : (
+                  <>
+                    <option value="Normal">Normal</option>
+                    <option value="Heading 1">Heading 1</option>
+                    <option value="Heading 2">Heading 2</option>
+                    <option value="Heading 3">Heading 3</option>
+                    <option value="Quote">Quote</option>
+                    <option value="Bulleted list">Bulleted list</option>
+                    <option value="Task list">Task list</option>
+                  </>
+                )}
+              </select>
+              <select
+                className={s.ribbonSelect}
+                aria-label="Editor font"
+                value={docFont}
+                onChange={(e) => setDocFont(e.target.value)}
+              >
+                <option value="mono">Mono</option>
+                <option value="courier">Courier</option>
+                <option value="serif">Georgia</option>
+                <option value="sans">Sans</option>
+              </select>
+              <select
+                className={s.ribbonSelect}
+                aria-label="Text size"
+                value={String(zoom)}
+                onChange={(e) => setZoom(Number(e.target.value))}
+              >
+                {[0.8, 1, 1.13, 1.33, 1.5].map((value) => (
+                  <option key={value} value={value}>
+                    {Math.round(value * 15)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <span className={s.ribbonSep} aria-hidden="true" />
+          </>
+        )}
         {tab === 'Script' && (
           <>
             <button
               type="button"
               className={s.railBtn}
               aria-label="Find in script"
-              aria-pressed={findOpen}
+              aria-pressed={findOpen && sideTab === 'search'}
               title="Find in script"
-              onClick={() => setFindOpen((v) => !v)}
+              onClick={() => {
+                setFindOpen(true);
+                setSideTab('search');
+                setFocusMode(false);
+              }}
             >
               <Icon name="Search" size={17} />
             </button>
@@ -2472,16 +2661,6 @@ export function Writer() {
               onClick={() => transformSelection(scriptTarget(), (text) => text.toUpperCase())}
             >
               <Icon name="CaseUpper" size={17} />
-            </button>
-            <button
-              type="button"
-              className={s.railBtn}
-              aria-label="Typewriter mode"
-              aria-pressed={typewriter}
-              title="Typewriter mode (Ctrl+Shift+T)"
-              onClick={() => setTypewriter((v) => !v)}
-            >
-              <Icon name="Crosshair" size={17} />
             </button>
             <span className={s.railSep} aria-hidden="true" />
             {formatTools.map((tool) => (
@@ -2675,9 +2854,13 @@ export function Writer() {
               type="button"
               className={s.railBtn}
               aria-label="Find in notes"
-              aria-pressed={findOpen}
+              aria-pressed={findOpen && sideTab === 'search'}
               title="Find in notes"
-              onClick={() => setFindOpen((v) => !v)}
+              onClick={() => {
+                setFindOpen(true);
+                setSideTab('search');
+                setFocusMode(false);
+              }}
             >
               <Icon name="Search" size={17} />
             </button>
@@ -2783,16 +2966,6 @@ export function Writer() {
             <button
               type="button"
               className={s.railBtn}
-              aria-label="Typewriter mode"
-              aria-pressed={typewriter}
-              title="Typewriter mode (Ctrl+Shift+T)"
-              onClick={() => setTypewriter((v) => !v)}
-            >
-              <Icon name="Crosshair" size={17} />
-            </button>
-            <button
-              type="button"
-              className={s.railBtn}
               aria-label="Toggle task list"
               aria-pressed={showTasks}
               disabled={!tasks.length}
@@ -2808,16 +2981,6 @@ export function Writer() {
           <button
             type="button"
             className={s.railBtn}
-            aria-label={focusMode ? 'Exit focus mode' : 'Focus mode'}
-            aria-pressed={focusMode}
-            title={focusMode ? 'Exit focus mode' : 'Focus mode — hide the story dock'}
-            onClick={() => setFocusMode((v) => !v)}
-          >
-            <Icon name={focusMode ? 'Minimize2' : 'Maximize2'} size={17} />
-          </button>
-          <button
-            type="button"
-            className={s.railBtn}
             aria-label="Open in Artist"
             title="Open in Artist"
             onClick={() => {
@@ -2829,705 +2992,816 @@ export function Writer() {
           </button>
         </div>
       </nav>
-
-      <section className={s.dock} aria-label="Writer editor">
-        <header className={s.dockHead}>
+      <div className={s.bodyRow}>
+        <section className={s.dock} aria-label="Writer editor">
           {tab === 'Script' && (
-            <label className={s.dockName} htmlFor="alpha-script">
-              <Icon name="PenLine" size={16} />
-              Screenplay
-            </label>
-          )}
-          {tab === 'Storyboard' && (
-            <span className={s.dockName}>
-              <Icon name="ListVideo" size={16} />
-              Shots
-            </span>
-          )}
-          {tab === 'Planning' && (
-            <label className={s.dockName} htmlFor="alpha-notes">
-              <Icon name="Rows3" size={16} />
-              Production notes
-            </label>
-          )}
-          <div className={s.dockHeadActions}>
-            <span className={s.saveState} role="status">
-              {saving ? 'Editing…' : 'Saved in project'}
-            </span>
-            {tab === 'Storyboard' && (
-              <button type="button" className="button primary" onClick={addShot}>
-                + Add shot
-              </button>
-            )}
-          </div>
-        </header>
-
-        {tab === 'Script' && (
-          <>
-            {renderFindBar()}
-            {!previewScript && (
-              <div className={s.editorWrap}>
-                <div className={s.editorBackdrop} aria-hidden="true">
-                  <div
-                    ref={scriptBackdropRef}
-                    className={s.editorBackdropInner}
-                    style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
-                  >
-                    {renderRichText(story.script)}
-                  </div>
-                </div>
-                <textarea
-                  ref={scriptRef}
-                  className={s.editor}
-                  id="alpha-script"
-                  placeholder={'INT. LOCATION — DAY\n\nStart writing your story…'}
-                  value={story.script}
-                  onChange={(e) => {
-                    writeText('script', e.target.value);
-                    afterEdit('script');
-                  }}
-                  onSelect={(e) => {
-                    const el = e.currentTarget;
-                    setCursorLine(el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1);
-                    setSelectionRange([el.selectionStart ?? 0, el.selectionEnd ?? 0]);
-                    updateSelBar('script', el);
-                  }}
-                  onKeyDown={editorKeyDown(scriptTarget(), true)}
-                  onKeyUp={typewriterKeyUp}
-                  onScroll={editorScroll}
-                  style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
-                  spellCheck
-                  onBlur={() => {
-                    finish();
-                    setSelBar(null);
-                    setSlash(null);
-                  }}
-                />
-              </div>
-            )}
-            {previewScript && renderScriptPreview()}
-            {renderSlashMenu('script')}
-            {renderSelBar('script')}
-            {renderComposer()}
-            <div className={s.readTrack} aria-hidden="true">
-              <div className={s.readFill} style={{ width: `${scrollPct}%` }} />
-            </div>
-            <p className={s.statusBar} aria-label="Script statistics">
-              <span className={s.statusText}>
-                {selectionRange[1] > selectionRange[0]
-                  ? `${story.script.slice(selectionRange[0], selectionRange[1]).trim().split(/\s+/).filter(Boolean).length} selected · ${selectionRange[1] - selectionRange[0]} chars`
-                  : `Ln ${cursorLine + 1}, Col ${cursorCol} · ${stats.words} words · ${stats.lines} lines · ${stats.headings} ${stats.headings === 1 ? 'scene heading' : 'scene headings'} · ≈ ${stats.pages} ${stats.pages === 1 ? 'page' : 'pages'}${goalPages > 0 ? ` · ${stats.pages}/${goalPages} goal pages` : ''}${issues.length ? ` · ${issues.length} issues` : ''} · ~${readMinutes} min read`}
-              </span>
-              {renderSprint()}
-              <span className={s.statusZoom}>
-                <button
-                  type="button"
-                  className={s.iconBtn}
-                  aria-label="Zoom out"
-                  title="Zoom out"
-                  disabled={zoom <= 0.6}
-                  onClick={zoomOut}
-                >
-                  <Icon name="Minus" size={13} />
-                </button>
-                <button
-                  type="button"
-                  className={s.zoomValue}
-                  aria-label="Reset zoom"
-                  title="Reset zoom"
-                  onClick={() => setZoom(1)}
-                >
-                  {Math.round(zoom * 100)}%
-                </button>
-                <button
-                  type="button"
-                  className={s.iconBtn}
-                  aria-label="Zoom in"
-                  title="Zoom in"
-                  disabled={zoom >= 1.5}
-                  onClick={zoomIn}
-                >
-                  <Icon name="Plus" size={13} />
-                </button>
-              </span>
-            </p>
-          </>
-        )}
-
-        {tab === 'Planning' && (
-          <>
-            {showTasks && tasks.length > 0 && (
-              <div className={s.tasks} aria-label="Planning tasks">
-                {tasks.map((task, taskIndex) => (
-                  <div className={s.taskItem} key={task.line}>
-                    <button
-                      type="button"
-                      className={s.taskBtn}
-                      aria-pressed={task.done}
-                      aria-label={`${task.done ? 'Mark incomplete' : 'Mark complete'}: ${task.text}`}
-                      onClick={() => toggleTask(task.line, task.done)}
-                    >
-                      <span className={s.taskBox} aria-hidden="true">
-                        {task.done && <Icon name="Check" size={12} />}
-                      </span>
-                      <span className={s.taskText}>{task.text}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={s.iconBtn}
-                      aria-label={`Jump to task: ${task.text}`}
-                      title="Jump to task line"
-                      onClick={() => jumpToTask(task.line)}
-                    >
-                      <Icon name="CornerDownRight" size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      className={s.iconBtn}
-                      aria-label={`Move task up: ${task.text}`}
-                      title="Move task up"
-                      disabled={taskIndex === 0}
-                      onClick={() => moveTask(taskIndex, -1)}
-                    >
-                      <Icon name="ChevronUp" size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      className={s.iconBtn}
-                      aria-label={`Move task down: ${task.text}`}
-                      title="Move task down"
-                      disabled={taskIndex === tasks.length - 1}
-                      onClick={() => moveTask(taskIndex, 1)}
-                    >
-                      <Icon name="ChevronDown" size={13} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-            {renderFindBar()}
-            {!previewNotes && (
-              <div className={s.editorWrap}>
-                <div className={s.editorBackdrop} aria-hidden="true">
-                  <div
-                    ref={notesBackdropRef}
-                    className={s.editorBackdropInner}
-                    style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
-                  >
-                    {renderRichText(story.notes)}
-                  </div>
-                </div>
-                <textarea
-                  ref={notesRef}
-                  className={s.editor}
-                  id="alpha-notes"
-                  placeholder="Start planning…"
-                  value={story.notes}
-                  onChange={(e) => {
-                    writeText('notes', e.target.value);
-                    afterEdit('notes');
-                  }}
-                  onSelect={(e) => {
-                    setSelectionRange([
-                      e.currentTarget.selectionStart ?? 0,
-                      e.currentTarget.selectionEnd ?? 0,
-                    ]);
-                    updateSelBar('notes', e.currentTarget);
-                  }}
-                  onKeyDown={editorKeyDown(notesTarget())}
-                  onKeyUp={typewriterKeyUp}
-                  onScroll={editorScroll}
-                  style={{ fontSize: `calc((var(--font) + 0.5px) * ${zoom})` }}
-                  spellCheck
-                  onBlur={() => {
-                    finish();
-                    setSelBar(null);
-                    setSlash(null);
-                  }}
-                />
-              </div>
-            )}
-            {previewNotes && renderNotesPreview()}
-            {renderSlashMenu('notes')}
-            {renderSelBar('notes')}
-            {renderComposer()}
-            <div className={s.readTrack} aria-hidden="true">
-              <div className={s.readFill} style={{ width: `${scrollPct}%` }} />
-            </div>
-            <p className={s.statusBar}>
-              <span className={s.statusText}>
-                {selectionRange[1] > selectionRange[0]
-                  ? `${story.notes.slice(selectionRange[0], selectionRange[1]).trim().split(/\s+/).filter(Boolean).length} selected · ${selectionRange[1] - selectionRange[0]} chars`
-                  : `Ln ${story.notes.slice(0, selectionRange[0]).split('\n').length}, Col ${cursorCol} · ${notesWords} words${tasks.length ? ` · ${tasksDone} of ${tasks.length} tasks done` : ''}${notesGoal > 0 ? ` · ${notesWords}/${notesGoal} goal words` : ''}${issues.length ? ` · ${issues.length} issues` : ''} · ~${notesReadMinutes} min read`}
-              </span>
-              {renderSprint()}
-              <span className={s.statusZoom}>
-                <button
-                  type="button"
-                  className={s.iconBtn}
-                  aria-label="Zoom out"
-                  title="Zoom out"
-                  disabled={zoom <= 0.6}
-                  onClick={zoomOut}
-                >
-                  <Icon name="Minus" size={13} />
-                </button>
-                <button
-                  type="button"
-                  className={s.zoomValue}
-                  aria-label="Reset zoom"
-                  title="Reset zoom"
-                  onClick={() => setZoom(1)}
-                >
-                  {Math.round(zoom * 100)}%
-                </button>
-                <button
-                  type="button"
-                  className={s.iconBtn}
-                  aria-label="Zoom in"
-                  title="Zoom in"
-                  disabled={zoom >= 1.5}
-                  onClick={zoomIn}
-                >
-                  <Icon name="Plus" size={13} />
-                </button>
-              </span>
-            </p>
-          </>
-        )}
-
-        {tab === 'Storyboard' && (
-          <>
-            <div className={s.shotsBody}>
-              {story.shots.length ? (
-                <div
-                  ref={shotsRef}
-                  className={s.shots}
-                  tabIndex={0}
-                  aria-label="Shots. Arrow keys move between shots, Enter edits the selected shot title."
-                  onKeyDown={onStoryboardKeyDown}
-                >
-                  {story.shots.map((shot, i) => {
-                    const scene = shot.sceneId ? project.scenes[shot.sceneId] : undefined;
-                    const shotStart = story.shots
-                      .slice(0, i)
-                      .reduce(
-                        (sum, x) => sum + sceneSeconds(x.sceneId ? project.scenes[x.sceneId] : undefined),
-                        0
-                      );
-                    const shotDur = sceneSeconds(scene);
-                    const scriptScene = scene
-                      ? scriptScenes.find((sc) => sc.text.toLowerCase() === scene.name.trim().toLowerCase())
-                      : undefined;
-                    return (
-                      <article
-                        className={`${s.shot} ${selectedShot === shot.id ? s.shotSelected : ''}`}
-                        id={`writer-shot-${shot.id}`}
-                        key={shot.id}
-                        aria-current={selectedShot === shot.id ? true : undefined}
-                        onClick={(e) => {
-                          setSelectedShot(shot.id);
-                          if (!(e.target as HTMLElement).closest('input, textarea, select, button'))
-                            shotsRef.current?.focus({ preventScroll: true });
-                        }}
+            <>
+              <div className={s.canvas}>
+                <div className={s.ruler} aria-hidden="true">
+                  <div className={s.rulerTicks}>
+                    {rulerTicks.map((tick) => (
+                      <span
+                        key={tick}
+                        className={tick % 2 === 0 ? s.rulerTickMajor : s.rulerTick}
+                        style={{ left: `${tick * 5}%` }}
                       >
-                        <div className={s.shotThumb} aria-hidden="true">
-                          {scene ? (
-                            <>
-                              <ScenePreview sc={scene} frame={scene.start} />
-                              <span className={s.shotThumbLabel}>
-                                {scene.name} · {scene.w}×{scene.h} · {scene.fps} fps ·{' '}
-                                {formatDuration(sceneSeconds(scene))}
-                              </span>
-                            </>
-                          ) : (
-                            <span className={s.shotThumbEmpty}>
-                              <Icon name="Clapperboard" size={20} />
-                              No linked scene
-                            </span>
-                          )}
-                        </div>
-                        <div className={s.shotTopRow}>
-                          <small>SHOT {String(i + 1).padStart(2, '0')}</small>
-                          <span className={s.shotRowActions}>
-                            <button
-                              type="button"
-                              className={s.iconBtn}
-                              aria-label={`Move shot ${i + 1} up`}
-                              title="Move up"
-                              disabled={i === 0}
-                              onClick={() => moveShot(shot.id, -1)}
-                            >
-                              <Icon name="ChevronUp" size={15} />
-                            </button>
-                            <button
-                              type="button"
-                              className={s.iconBtn}
-                              aria-label={`Move shot ${i + 1} down`}
-                              title="Move down"
-                              disabled={i === story.shots.length - 1}
-                              onClick={() => moveShot(shot.id, 1)}
-                            >
-                              <Icon name="ChevronDown" size={15} />
-                            </button>
-                            <button
-                              type="button"
-                              className={s.iconBtn}
-                              aria-label={`Duplicate shot ${i + 1}`}
-                              title="Duplicate shot"
-                              onClick={() => duplicateShot(shot.id)}
-                            >
-                              <Icon name="Copy" size={15} />
-                            </button>
-                            <button
-                              type="button"
-                              className={`${s.iconBtn} ${s.dangerBtn}`}
-                              aria-label={`Remove shot ${i + 1}`}
-                              title="Remove shot"
-                              onClick={() =>
-                                changeStory((st) => {
-                                  st.shots = st.shots.filter((x) => x.id !== shot.id);
-                                })
-                              }
-                            >
-                              <Icon name="Trash2" size={15} />
-                            </button>
-                          </span>
-                        </div>
-                        {scene && (
-                          <p className={s.shotTimecode}>
-                            {formatDuration(shotStart)} – {formatDuration(shotStart + shotDur)} ·{' '}
-                            {formatDuration(shotDur)}
-                          </p>
-                        )}
-                        <label>
-                          Title
-                          <input
-                            id={`writer-shot-title-${shot.id}`}
-                            value={shot.title}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              writeEdit((st) => {
-                                const item = st.shots.find((x) => x.id === shot.id);
-                                if (item) item.title = value;
-                              });
-                            }}
-                            onBlur={finish}
-                          />
-                        </label>
-                        <label>
-                          Action / framing
-                          <textarea
-                            rows={2}
-                            value={shot.description}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              writeEdit((st) => {
-                                const item = st.shots.find((x) => x.id === shot.id);
-                                if (item) item.description = value;
-                              });
-                            }}
-                            onBlur={finish}
-                          />
-                        </label>
-                        <label>
-                          Linked scene
-                          <select
-                            value={shot.sceneId}
-                            onChange={(e) =>
-                              changeStory((st) => {
-                                const item = st.shots.find((x) => x.id === shot.id);
-                                if (item) item.sceneId = e.target.value;
-                              })
-                            }
-                          >
-                            <option value="">None</option>
-                            {scenes.map((scene) => (
-                              <option key={scene.id} value={scene.id}>
-                                {scene.name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        {scene && (
-                          <div className={s.shotButtons}>
-                            <button type="button" className="button" onClick={() => goScene(scene.id)}>
-                              Open linked scene in Artist →
-                            </button>
-                            {scriptScene && (
-                              <button
-                                type="button"
-                                className="button"
-                                onClick={() => jumpToScriptScene(scriptScene.line)}
-                              >
-                                Jump to scene in Script
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </article>
-                    );
-                  })}
+                        {tick % 2 === 0 ? <span>{tick / 2}</span> : null}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-              ) : (
-                <div className={s.empty}>
-                  <span className={s.emptyIcon} aria-hidden="true">
-                    <Icon name="Clapperboard" size={24} />
-                  </span>
-                  <strong>No shots yet</strong>
-                  <p>Plan the shots for your scenes, describe the framing, and link each shot to a scene.</p>
-                  <button type="button" className={s.emptyAction} onClick={addShot}>
-                    Add first shot
-                  </button>
+                <div className={s.paperWrap}>
+                  <div className={s.paper} style={{ fontFamily: docFontFamily }}>
+                    <span className={s.pageLabel} aria-hidden="true">
+                      Page {Math.max(1, Math.ceil(stats.pages || 1))}
+                    </span>
+                    {!previewScript && (
+                      <div className={s.editorWrap}>
+                        <div className={s.editorBackdrop} aria-hidden="true">
+                          <div
+                            ref={scriptBackdropRef}
+                            className={s.editorBackdropInner}
+                            style={{
+                              fontSize: `calc((var(--font) + 0.5px) * ${zoom})`,
+                              fontFamily: docFontFamily,
+                            }}
+                          >
+                            {renderRichText(story.script)}
+                          </div>
+                        </div>
+                        <textarea
+                          ref={scriptRef}
+                          className={s.editor}
+                          id="alpha-script"
+                          placeholder={'INT. LOCATION — DAY\n\nStart writing your story…'}
+                          value={story.script}
+                          onChange={(e) => {
+                            writeText('script', e.target.value);
+                            afterEdit('script');
+                          }}
+                          onSelect={(e) => {
+                            const el = e.currentTarget;
+                            setCursorLine(el.value.slice(0, el.selectionStart ?? 0).split('\n').length - 1);
+                            setSelectionRange([el.selectionStart ?? 0, el.selectionEnd ?? 0]);
+                            updateSelBar('script', el);
+                          }}
+                          onKeyDown={editorKeyDown(scriptTarget(), true)}
+                          onKeyUp={typewriterKeyUp}
+                          onScroll={editorScroll}
+                          style={{
+                            fontSize: `calc((var(--font) + 0.5px) * ${zoom})`,
+                            fontFamily: docFontFamily,
+                          }}
+                          spellCheck
+                          onBlur={() => {
+                            finish();
+                            setSelBar(null);
+                            setSlash(null);
+                          }}
+                        />
+                      </div>
+                    )}
+                    {previewScript && renderScriptPreview()}
+                  </div>
+                </div>
+                <div className={s.readProgress} aria-hidden="true">
+                  <div className={s.readFillV} style={{ height: `${scrollPct}%` }} />
+                </div>
+              </div>
+              {renderSlashMenu('script')}
+              {renderSelBar('script')}
+              {renderComposer()}
+            </>
+          )}
+
+          {tab === 'Planning' && (
+            <>
+              {showTasks && tasks.length > 0 && (
+                <div className={s.tasks} aria-label="Planning tasks">
+                  {tasks.map((task, taskIndex) => (
+                    <div className={s.taskItem} key={task.line}>
+                      <button
+                        type="button"
+                        className={s.taskBtn}
+                        aria-pressed={task.done}
+                        aria-label={`${task.done ? 'Mark incomplete' : 'Mark complete'}: ${task.text}`}
+                        onClick={() => toggleTask(task.line, task.done)}
+                      >
+                        <span className={s.taskBox} aria-hidden="true">
+                          {task.done && <Icon name="Check" size={12} />}
+                        </span>
+                        <span className={s.taskText}>{task.text}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={s.iconBtn}
+                        aria-label={`Jump to task: ${task.text}`}
+                        title="Jump to task line"
+                        onClick={() => jumpToTask(task.line)}
+                      >
+                        <Icon name="CornerDownRight" size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className={s.iconBtn}
+                        aria-label={`Move task up: ${task.text}`}
+                        title="Move task up"
+                        disabled={taskIndex === 0}
+                        onClick={() => moveTask(taskIndex, -1)}
+                      >
+                        <Icon name="ChevronUp" size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className={s.iconBtn}
+                        aria-label={`Move task down: ${task.text}`}
+                        title="Move task down"
+                        disabled={taskIndex === tasks.length - 1}
+                        onClick={() => moveTask(taskIndex, 1)}
+                      >
+                        <Icon name="ChevronDown" size={13} />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               )}
-            </div>
-            <p className={s.statusBar}>
-              {story.shots.length} shots · {linkedShots} linked · {formatDuration(linkedRuntime)} of linked
-              scenes · {coveredScenes} of {scenes.length} scenes covered
-            </p>
-          </>
-        )}
-      </section>
+              <div className={s.canvas}>
+                <div className={s.ruler} aria-hidden="true">
+                  <div className={s.rulerTicks}>
+                    {rulerTicks.map((tick) => (
+                      <span
+                        key={tick}
+                        className={tick % 2 === 0 ? s.rulerTickMajor : s.rulerTick}
+                        style={{ left: `${tick * 5}%` }}
+                      >
+                        {tick % 2 === 0 ? <span>{tick / 2}</span> : null}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className={s.paperWrap}>
+                  <div className={s.paper} style={{ fontFamily: docFontFamily }}>
+                    <span className={s.pageLabel} aria-hidden="true">
+                      Page {Math.max(1, Math.ceil(notesWords / 450))}
+                    </span>
+                    {!previewNotes && (
+                      <div className={s.editorWrap}>
+                        <div className={s.editorBackdrop} aria-hidden="true">
+                          <div
+                            ref={notesBackdropRef}
+                            className={s.editorBackdropInner}
+                            style={{
+                              fontSize: `calc((var(--font) + 0.5px) * ${zoom})`,
+                              fontFamily: docFontFamily,
+                            }}
+                          >
+                            {renderRichText(story.notes)}
+                          </div>
+                        </div>
+                        <textarea
+                          ref={notesRef}
+                          className={s.editor}
+                          id="alpha-notes"
+                          placeholder="Start planning…"
+                          value={story.notes}
+                          onChange={(e) => {
+                            writeText('notes', e.target.value);
+                            afterEdit('notes');
+                          }}
+                          onSelect={(e) => {
+                            setSelectionRange([
+                              e.currentTarget.selectionStart ?? 0,
+                              e.currentTarget.selectionEnd ?? 0,
+                            ]);
+                            updateSelBar('notes', e.currentTarget);
+                          }}
+                          onKeyDown={editorKeyDown(notesTarget())}
+                          onKeyUp={typewriterKeyUp}
+                          onScroll={editorScroll}
+                          style={{
+                            fontSize: `calc((var(--font) + 0.5px) * ${zoom})`,
+                            fontFamily: docFontFamily,
+                          }}
+                          spellCheck
+                          onBlur={() => {
+                            finish();
+                            setSelBar(null);
+                            setSlash(null);
+                          }}
+                        />
+                      </div>
+                    )}
+                    {previewNotes && renderNotesPreview()}
+                  </div>
+                </div>
+                <div className={s.readProgress} aria-hidden="true">
+                  <div className={s.readFillV} style={{ height: `${scrollPct}%` }} />
+                </div>
+              </div>
+              {renderSlashMenu('notes')}
+              {renderSelBar('notes')}
+              {renderComposer()}
+            </>
+          )}
 
-      {!focusMode && (
-        <aside className={s.dock} aria-label="Story outline">
-          <header className={s.dockHead}>
-            <span className={s.dockName}>
-              <Icon name="BookOpen" size={16} />
-              Story
-            </span>
-          </header>
-          <div className={s.sideBody}>
-            <section className={s.insSection}>
-              <h2 className={s.foldHead}>Facts</h2>
-              <dl className={s.foldBody}>
-                <div className={s.param}>
-                  <dt className={s.pname}>Project</dt>
-                  <dd className={s.pvalue}>{project.name}</dd>
+          {tab === 'Storyboard' && (
+            <>
+              <div className={s.canvas}>
+                <div className={s.ruler} aria-hidden="true">
+                  <div className={s.rulerTicks}>
+                    {rulerTicks.map((tick) => (
+                      <span
+                        key={tick}
+                        className={tick % 2 === 0 ? s.rulerTickMajor : s.rulerTick}
+                        style={{ left: `${tick * 5}%` }}
+                      >
+                        {tick % 2 === 0 ? <span>{tick / 2}</span> : null}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                <div className={s.param}>
-                  <dt className={s.pname}>Words</dt>
-                  <dd className={s.pvalue}>{stats.words}</dd>
+                <div className={s.shotsBody}>
+                  {story.shots.length ? (
+                    <div
+                      ref={shotsRef}
+                      className={s.shots}
+                      tabIndex={0}
+                      aria-label="Shots. Arrow keys move between shots, Enter edits the selected shot title."
+                      onKeyDown={onStoryboardKeyDown}
+                    >
+                      {story.shots.map((shot, i) => {
+                        const scene = shot.sceneId ? project.scenes[shot.sceneId] : undefined;
+                        const shotStart = story.shots
+                          .slice(0, i)
+                          .reduce(
+                            (sum, x) => sum + sceneSeconds(x.sceneId ? project.scenes[x.sceneId] : undefined),
+                            0
+                          );
+                        const shotDur = sceneSeconds(scene);
+                        const scriptScene = scene
+                          ? scriptScenes.find(
+                              (sc) => sc.text.toLowerCase() === scene.name.trim().toLowerCase()
+                            )
+                          : undefined;
+                        return (
+                          <article
+                            className={`${s.shot} ${selectedShot === shot.id ? s.shotSelected : ''}`}
+                            id={`writer-shot-${shot.id}`}
+                            key={shot.id}
+                            aria-current={selectedShot === shot.id ? true : undefined}
+                            onClick={(e) => {
+                              setSelectedShot(shot.id);
+                              if (!(e.target as HTMLElement).closest('input, textarea, select, button'))
+                                shotsRef.current?.focus({ preventScroll: true });
+                            }}
+                          >
+                            <div className={s.shotThumb} aria-hidden="true">
+                              {scene ? (
+                                <>
+                                  <ScenePreview sc={scene} frame={scene.start} />
+                                  <span className={s.shotThumbLabel}>
+                                    {scene.name} · {scene.w}×{scene.h} · {scene.fps} fps ·{' '}
+                                    {formatDuration(sceneSeconds(scene))}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className={s.shotThumbEmpty}>
+                                  <Icon name="Clapperboard" size={20} />
+                                  No linked scene
+                                </span>
+                              )}
+                            </div>
+                            <div className={s.shotTopRow}>
+                              <small>SHOT {String(i + 1).padStart(2, '0')}</small>
+                              <span className={s.shotRowActions}>
+                                <button
+                                  type="button"
+                                  className={s.iconBtn}
+                                  aria-label={`Move shot ${i + 1} up`}
+                                  title="Move up"
+                                  disabled={i === 0}
+                                  onClick={() => moveShot(shot.id, -1)}
+                                >
+                                  <Icon name="ChevronUp" size={15} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className={s.iconBtn}
+                                  aria-label={`Move shot ${i + 1} down`}
+                                  title="Move down"
+                                  disabled={i === story.shots.length - 1}
+                                  onClick={() => moveShot(shot.id, 1)}
+                                >
+                                  <Icon name="ChevronDown" size={15} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className={s.iconBtn}
+                                  aria-label={`Duplicate shot ${i + 1}`}
+                                  title="Duplicate shot"
+                                  onClick={() => duplicateShot(shot.id)}
+                                >
+                                  <Icon name="Copy" size={15} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`${s.iconBtn} ${s.dangerBtn}`}
+                                  aria-label={`Remove shot ${i + 1}`}
+                                  title="Remove shot"
+                                  onClick={() =>
+                                    changeStory((st) => {
+                                      st.shots = st.shots.filter((x) => x.id !== shot.id);
+                                    })
+                                  }
+                                >
+                                  <Icon name="Trash2" size={15} />
+                                </button>
+                              </span>
+                            </div>
+                            {scene && (
+                              <p className={s.shotTimecode}>
+                                {formatDuration(shotStart)} – {formatDuration(shotStart + shotDur)} ·{' '}
+                                {formatDuration(shotDur)}
+                              </p>
+                            )}
+                            <label>
+                              Title
+                              <input
+                                id={`writer-shot-title-${shot.id}`}
+                                value={shot.title}
+                                onChange={(e) => {
+                                  const value = e.target.value;
+                                  writeEdit((st) => {
+                                    const item = st.shots.find((x) => x.id === shot.id);
+                                    if (item) item.title = value;
+                                  });
+                                }}
+                                onBlur={finish}
+                              />
+                            </label>
+                            <label>
+                              Action / framing
+                              <textarea
+                                rows={2}
+                                value={shot.description}
+                                onChange={(e) => {
+                                  const value = e.target.value;
+                                  writeEdit((st) => {
+                                    const item = st.shots.find((x) => x.id === shot.id);
+                                    if (item) item.description = value;
+                                  });
+                                }}
+                                onBlur={finish}
+                              />
+                            </label>
+                            <label>
+                              Linked scene
+                              <select
+                                value={shot.sceneId}
+                                onChange={(e) =>
+                                  changeStory((st) => {
+                                    const item = st.shots.find((x) => x.id === shot.id);
+                                    if (item) item.sceneId = e.target.value;
+                                  })
+                                }
+                              >
+                                <option value="">None</option>
+                                {scenes.map((scene) => (
+                                  <option key={scene.id} value={scene.id}>
+                                    {scene.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            {scene && (
+                              <div className={s.shotButtons}>
+                                <button type="button" className="button" onClick={() => goScene(scene.id)}>
+                                  Open linked scene in Artist →
+                                </button>
+                                {scriptScene && (
+                                  <button
+                                    type="button"
+                                    className="button"
+                                    onClick={() => jumpToScriptScene(scriptScene.line)}
+                                  >
+                                    Jump to scene in Script
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className={s.empty}>
+                      <span className={s.emptyIcon} aria-hidden="true">
+                        <Icon name="Clapperboard" size={24} />
+                      </span>
+                      <strong>No shots yet</strong>
+                      <p>
+                        Plan the shots for your scenes, describe the framing, and link each shot to a scene.
+                      </p>
+                      <button type="button" className={s.emptyAction} onClick={addShot}>
+                        Add first shot
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <div className={s.param}>
-                  <dt className={s.pname}>Characters</dt>
-                  <dd className={s.pvalue}>{story.script.length}</dd>
-                </div>
-                <div className={s.param}>
-                  <dt className={s.pname}>Read time</dt>
-                  <dd className={s.pvalue}>~{readMinutes} min</dd>
-                </div>
-                <div className={s.param}>
-                  <dt className={s.pname}>Shots</dt>
-                  <dd className={s.pvalue}>
-                    {linkedShots} of {story.shots.length} linked
-                  </dd>
-                </div>
-                <div className={s.param}>
-                  <dt className={s.pname}>Scenes</dt>
-                  <dd className={s.pvalue}>{scenes.length}</dd>
-                </div>
-                {scriptScenes.length > 0 && (
+              </div>
+            </>
+          )}
+        </section>
+
+        {!focusMode && (
+          <aside className={s.sidebar} data-sidepanel={sideTab} aria-label="Story outline">
+            <div className={s.sideTabs}>
+              {(
+                [
+                  ['outline', 'ListTree', 'Outline'],
+                  ['pages', 'File', 'Pages'],
+                  ['comments', 'MessageSquare', 'Comments'],
+                  ['grammar', 'PenLine', 'Grammar issues'],
+                  ['history', 'History', 'History'],
+                  ['search', 'Search', 'Find'],
+                ] as const
+              ).map(([value, icon, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={s.sideTab}
+                  data-active={sideTab === value}
+                  aria-label={label}
+                  title={label}
+                  onClick={() => {
+                    setSideTab(value);
+                    if (value === 'search') setFindOpen(true);
+                  }}
+                >
+                  <Icon name={icon} size={13} />
+                  {value === 'comments' && openComments > 0 && (
+                    <span className={s.sideBadge}>{openComments}</span>
+                  )}
+                  {value === 'grammar' && issues.length > 0 && (
+                    <span className={`${s.sideBadge} ${s.sideBadgeWarn}`}>{issues.length}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <div className={s.sideBody}>
+              <section className={`${s.insSection} ${s.sideSection}`} data-panel="search">
+                <h2 className={s.foldHead}>Find &amp; replace</h2>
+                <div className={s.foldBody}>{renderFindBar()}</div>
+              </section>
+              <section className={`${s.insSection} ${s.sideSection}`} data-panel="outline">
+                <h2 className={s.foldHead}>Facts</h2>
+                <dl className={s.foldBody}>
                   <div className={s.param}>
-                    <dt className={s.pname}>Avg scene</dt>
+                    <dt className={s.pname}>Project</dt>
+                    <dd className={s.pvalue}>{project.name}</dd>
+                  </div>
+                  <div className={s.param}>
+                    <dt className={s.pname}>Words</dt>
+                    <dd className={s.pvalue}>{stats.words}</dd>
+                  </div>
+                  <div className={s.param}>
+                    <dt className={s.pname}>Characters</dt>
+                    <dd className={s.pvalue}>{story.script.length}</dd>
+                  </div>
+                  <div className={s.param}>
+                    <dt className={s.pname}>Read time</dt>
+                    <dd className={s.pvalue}>~{readMinutes} min</dd>
+                  </div>
+                  <div className={s.param}>
+                    <dt className={s.pname}>Shots</dt>
                     <dd className={s.pvalue}>
-                      {Math.round(
-                        scriptScenes.reduce((sum, scene) => sum + scene.length, 0) / scriptScenes.length
-                      )}{' '}
-                      lines
+                      {linkedShots} of {story.shots.length} linked
                     </dd>
                   </div>
-                )}
-                <div className={s.param}>
-                  <dt className={s.pname}>Dialogue lines</dt>
-                  <dd className={s.pvalue}>
-                    {dialogueLines}
-                    {stats.lines ? ` (${Math.round((dialogueLines / stats.lines) * 100)}%)` : ''}
-                  </dd>
-                </div>
-                <div className={s.param}>
-                  <dt className={s.pname}>Session words</dt>
-                  <dd className={s.pvalue}>
-                    {sessionWordsDelta > 0 ? `+${sessionWordsDelta}` : sessionWordsDelta}
-                  </dd>
-                </div>
-                <div className={s.param}>
-                  <dt className={s.pname}>Session time</dt>
-                  <dd className={s.pvalue}>{formatSessionClock(sessionMs)}</dd>
-                </div>
-                <div className={s.param}>
-                  <dt className={s.pname}>Runtime</dt>
-                  <dd className={s.pvalue}>{formatDuration(totalRuntime)}</dd>
-                </div>
-                <div className={s.param}>
-                  <dt className={s.pname}>Page goal</dt>
-                  <dd className={s.pvalue}>
-                    <input
-                      className={s.goalInput}
-                      type="number"
-                      min={0}
-                      aria-label="Page goal (pages)"
-                      placeholder="Set goal"
-                      value={goalPages || ''}
-                      onChange={(e) => setGoalPages(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
-                    />
-                  </dd>
-                </div>
-                <div className={s.param}>
-                  <dt className={s.pname}>Word goal</dt>
-                  <dd className={s.pvalue}>
-                    <input
-                      className={s.goalInput}
-                      type="number"
-                      min={0}
-                      aria-label="Word goal (notes words)"
-                      placeholder="Set goal"
-                      value={notesGoal || ''}
-                      onChange={(e) => setNotesGoal(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
-                    />
-                  </dd>
-                </div>
-              </dl>
-            </section>
-
-            <section className={s.insSection}>
-              <h2 className={s.foldHead}>
-                Issues
-                {issues.length > 0 && <span className={s.issueCount}>{issues.length}</span>}
-              </h2>
-              <div className={s.foldBody}>
-                <div className={s.issueActions}>
-                  <button type="button" className={s.findAction} onClick={checkNow}>
-                    Check now
-                  </button>
-                  <button type="button" className={s.findAction} onClick={fixTypographyAll}>
-                    Fix typography
-                  </button>
-                </div>
-                {issues.length ? (
-                  issues.slice(0, 60).map((issue) => (
-                    <div className={s.issueItem} key={issue.id}>
-                      <div className={s.issueHead}>
-                        <span
-                          className={`${s.issueType} ${
-                            issue.severity === 'error'
-                              ? s.issueError
-                              : issue.severity === 'warning'
-                                ? s.issueWarning
-                                : s.issueInfo
-                          }`}
-                        >
-                          {issue.type}
-                        </span>
-                        <span className={s.issueSource}>
-                          {issue.source === 'script' ? 'Script' : 'Notes'}
-                        </span>
-                        <button
-                          type="button"
-                          className={s.iconBtn}
-                          aria-label={`Apply fix: ${issue.type}`}
-                          title="Apply fix"
-                          onClick={() => applyIssueFix(issue)}
-                        >
-                          <Icon name="Check" size={14} />
-                        </button>
-                      </div>
-                      <button
-                        type="button"
-                        className={s.issueContext}
-                        aria-label={`Jump to ${issue.type}`}
-                        onClick={() => jumpToPosition(issue.source, issue.start, issue.end - issue.start)}
-                      >
-                        {issue.before}
-                        <span className={s.issueMatch}>{issue.match}</span>
-                        {issue.after}
-                      </button>
-                      <span className={s.issueSuggestion}>{issue.suggestion}</span>
+                  <div className={s.param}>
+                    <dt className={s.pname}>Scenes</dt>
+                    <dd className={s.pvalue}>{scenes.length}</dd>
+                  </div>
+                  {scriptScenes.length > 0 && (
+                    <div className={s.param}>
+                      <dt className={s.pname}>Avg scene</dt>
+                      <dd className={s.pvalue}>
+                        {Math.round(
+                          scriptScenes.reduce((sum, scene) => sum + scene.length, 0) / scriptScenes.length
+                        )}{' '}
+                        lines
+                      </dd>
                     </div>
-                  ))
-                ) : (
-                  <p className={s.panelEmpty}>No issues found.</p>
-                )}
-                {issues.length > 60 && <p className={s.panelEmpty}>+{issues.length - 60} more issues</p>}
-              </div>
-            </section>
+                  )}
+                  <div className={s.param}>
+                    <dt className={s.pname}>Dialogue lines</dt>
+                    <dd className={s.pvalue}>
+                      {dialogueLines}
+                      {stats.lines ? ` (${Math.round((dialogueLines / stats.lines) * 100)}%)` : ''}
+                    </dd>
+                  </div>
+                  <div className={s.param}>
+                    <dt className={s.pname}>Session words</dt>
+                    <dd className={s.pvalue}>
+                      {sessionWordsDelta > 0 ? `+${sessionWordsDelta}` : sessionWordsDelta}
+                    </dd>
+                  </div>
+                  <div className={s.param}>
+                    <dt className={s.pname}>Session time</dt>
+                    <dd className={s.pvalue}>{formatSessionClock(sessionMs)}</dd>
+                  </div>
+                  <div className={s.param}>
+                    <dt className={s.pname}>Runtime</dt>
+                    <dd className={s.pvalue}>{formatDuration(totalRuntime)}</dd>
+                  </div>
+                  <div className={s.param}>
+                    <dt className={s.pname}>Page goal</dt>
+                    <dd className={s.pvalue}>
+                      <input
+                        className={s.goalInput}
+                        type="number"
+                        min={0}
+                        aria-label="Page goal (pages)"
+                        placeholder="Set goal"
+                        value={goalPages || ''}
+                        onChange={(e) => setGoalPages(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                      />
+                    </dd>
+                  </div>
+                  <div className={s.param}>
+                    <dt className={s.pname}>Word goal</dt>
+                    <dd className={s.pvalue}>
+                      <input
+                        className={s.goalInput}
+                        type="number"
+                        min={0}
+                        aria-label="Word goal (notes words)"
+                        placeholder="Set goal"
+                        value={notesGoal || ''}
+                        onChange={(e) => setNotesGoal(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                      />
+                    </dd>
+                  </div>
+                </dl>
+              </section>
 
-            {scriptScenes.length > 0 && (
-              <section className={s.insSection}>
-                <h2 className={s.foldHead}>Script scenes</h2>
+              <section className={`${s.insSection} ${s.sideSection}`} data-panel="grammar">
+                <h2 className={s.foldHead}>
+                  Issues
+                  {issues.length > 0 && <span className={s.issueCount}>{issues.length}</span>}
+                </h2>
                 <div className={s.foldBody}>
-                  <ol className={s.outline}>
-                    {scriptScenes.map((scene, sceneIndex) => (
-                      <li key={scene.line} className={s.sceneRow}>
+                  <div className={s.issueActions}>
+                    <button type="button" className={s.findAction} onClick={checkNow}>
+                      Check now
+                    </button>
+                    <button type="button" className={s.findAction} onClick={fixTypographyAll}>
+                      Fix typography
+                    </button>
+                  </div>
+                  {issues.length ? (
+                    issues.slice(0, 60).map((issue) => (
+                      <div className={s.issueItem} key={issue.id}>
+                        <div className={s.issueHead}>
+                          <span
+                            className={`${s.issueType} ${
+                              issue.severity === 'error'
+                                ? s.issueError
+                                : issue.severity === 'warning'
+                                  ? s.issueWarning
+                                  : s.issueInfo
+                            }`}
+                          >
+                            {issue.type}
+                          </span>
+                          <span className={s.issueSource}>
+                            {issue.source === 'script' ? 'Script' : 'Notes'}
+                          </span>
+                          <button
+                            type="button"
+                            className={s.iconBtn}
+                            aria-label={`Apply fix: ${issue.type}`}
+                            title="Apply fix"
+                            onClick={() => applyIssueFix(issue)}
+                          >
+                            <Icon name="Check" size={14} />
+                          </button>
+                        </div>
                         <button
                           type="button"
-                          className={`${s.outlineBtn} ${s.sceneBtn}`}
-                          aria-current={activeScene?.line === scene.line ? true : undefined}
-                          onClick={() => jumpToScriptScene(scene.line)}
+                          className={s.issueContext}
+                          aria-label={`Jump to ${issue.type}`}
+                          onClick={() => jumpToPosition(issue.source, issue.start, issue.end - issue.start)}
                         >
-                          <span className={s.outlineNo}>L{scene.line + 1}</span>
-                          <span className={s.outlineTitle}>{scene.text}</span>
-                          <span className={s.outlineScene}>
-                            {scene.length} lines
-                            {linkedSceneNames.has(scene.text.toLowerCase()) ? '' : ' · no shot'}
-                          </span>
+                          {issue.before}
+                          <span className={s.issueMatch}>{issue.match}</span>
+                          {issue.after}
                         </button>
-                        <span className={s.sceneActions}>
-                          <button
-                            type="button"
-                            className={s.iconBtn}
-                            aria-label={`Move ${scene.text} up`}
-                            title="Move scene up"
-                            disabled={sceneIndex === 0}
-                            onClick={() => moveScene(sceneIndex, -1)}
-                          >
-                            <Icon name="ChevronUp" size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className={s.iconBtn}
-                            aria-label={`Move ${scene.text} down`}
-                            title="Move scene down"
-                            disabled={sceneIndex === scriptScenes.length - 1}
-                            onClick={() => moveScene(sceneIndex, 1)}
-                          >
-                            <Icon name="ChevronDown" size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className={s.iconBtn}
-                            aria-label={`Duplicate ${scene.text}`}
-                            title="Duplicate scene"
-                            onClick={() => duplicateScene(sceneIndex)}
-                          >
-                            <Icon name="Copy" size={14} />
-                          </button>
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
+                        <span className={s.issueSuggestion}>{issue.suggestion}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className={s.panelEmpty}>No issues found.</p>
+                  )}
+                  {issues.length > 60 && <p className={s.panelEmpty}>+{issues.length - 60} more issues</p>}
                 </div>
               </section>
-            )}
 
-            {speakers.length > 0 && (
-              <section className={s.insSection}>
-                <h2 className={s.foldHead}>Speakers</h2>
+              {scriptScenes.length > 0 && (
+                <section className={`${s.insSection} ${s.sideSection}`} data-panel="outline">
+                  <h2 className={s.foldHead}>Script scenes</h2>
+                  <div className={s.foldBody}>
+                    <ol className={s.outline}>
+                      {scriptScenes.map((scene, sceneIndex) => (
+                        <li key={scene.line} className={s.sceneRow}>
+                          <button
+                            type="button"
+                            className={`${s.outlineBtn} ${s.sceneBtn}`}
+                            aria-current={activeScene?.line === scene.line ? true : undefined}
+                            onClick={() => jumpToScriptScene(scene.line)}
+                          >
+                            <span className={s.outlineNo}>L{scene.line + 1}</span>
+                            <span className={s.outlineTitle}>{scene.text}</span>
+                            <span className={s.outlineScene}>
+                              {scene.length} lines
+                              {linkedSceneNames.has(scene.text.toLowerCase()) ? '' : ' · no shot'}
+                            </span>
+                          </button>
+                          <span className={s.sceneActions}>
+                            <button
+                              type="button"
+                              className={s.iconBtn}
+                              aria-label={`Move ${scene.text} up`}
+                              title="Move scene up"
+                              disabled={sceneIndex === 0}
+                              onClick={() => moveScene(sceneIndex, -1)}
+                            >
+                              <Icon name="ChevronUp" size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className={s.iconBtn}
+                              aria-label={`Move ${scene.text} down`}
+                              title="Move scene down"
+                              disabled={sceneIndex === scriptScenes.length - 1}
+                              onClick={() => moveScene(sceneIndex, 1)}
+                            >
+                              <Icon name="ChevronDown" size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className={s.iconBtn}
+                              aria-label={`Duplicate ${scene.text}`}
+                              title="Duplicate scene"
+                              onClick={() => duplicateScene(sceneIndex)}
+                            >
+                              <Icon name="Copy" size={14} />
+                            </button>
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                </section>
+              )}
+
+              {speakers.length > 0 && (
+                <section className={`${s.insSection} ${s.sideSection}`} data-panel="outline">
+                  <h2 className={s.foldHead}>Speakers</h2>
+                  <div className={s.foldBody}>
+                    <ol className={s.outline}>
+                      {speakers.map((speaker) => (
+                        <li key={speaker.name}>
+                          <button
+                            type="button"
+                            className={s.outlineBtn}
+                            aria-label={`Jump to first ${speaker.name} cue`}
+                            onClick={() => jumpToScriptScene(speaker.line)}
+                          >
+                            <span className={s.outlineTitle}>{speaker.name}</span>
+                            <span className={s.outlineScene}>
+                              {speaker.cues} {speaker.cues === 1 ? 'cue' : 'cues'} · {speaker.dialogue} lines
+                              · {speaker.words} words
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                </section>
+              )}
+
+              <section className={`${s.insSection} ${s.sideSection}`} data-panel="outline">
+                <h2 className={s.foldHead}>Shots</h2>
+                <div className={s.foldBody}>
+                  {story.shots.length ? (
+                    <ol className={s.outline}>
+                      {story.shots.map((shot, i) => (
+                        <li key={shot.id}>
+                          <button type="button" className={s.outlineBtn} onClick={() => jumpToShot(shot.id)}>
+                            <span className={s.outlineNo}>{String(i + 1).padStart(2, '0')}</span>
+                            <span className={s.outlineTitle}>{shot.title || 'Untitled shot'}</span>
+                            <span className={s.outlineScene}>
+                              {shot.sceneId && project.scenes[shot.sceneId]
+                                ? project.scenes[shot.sceneId].name
+                                : 'Not linked'}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className={s.panelEmpty}>No shots yet. Add one from the Storyboard tab.</p>
+                  )}
+                </div>
+              </section>
+
+              <section className={`${s.insSection} ${s.sideSection}`} data-panel="pages">
+                <h2 className={s.foldHead}>Scenes</h2>
+                <div className={s.foldBody}>
+                  {scenes.length ? (
+                    <ul className={s.sceneList}>
+                      {scenes.map((scene) => (
+                        <li className={s.sceneRow} key={scene.id}>
+                          <button
+                            type="button"
+                            className={`${s.sceneBtn} ${shotSceneIds.has(scene.id) ? '' : s.sceneUncovered}`}
+                            aria-label={shotSceneIds.has(scene.id) ? undefined : `${scene.name} (no shots)`}
+                            onClick={() => goScene(scene.id)}
+                          >
+                            <span className={s.sceneThumb} aria-hidden="true">
+                              <ScenePreview sc={scene} frame={scene.start} />
+                            </span>
+                            <span className={s.sceneName}>{scene.name}</span>
+                            <span className={s.sceneMeta}>
+                              {scene.w}×{scene.h} · {scene.fps} fps · {formatDuration(sceneSeconds(scene))}
+                              {shotSceneIds.has(scene.id)
+                                ? ` · ${shotCountByScene.get(scene.id) ?? 0} ${(shotCountByScene.get(scene.id) ?? 0) === 1 ? 'shot' : 'shots'}`
+                                : ' · no shots'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className={s.iconBtn}
+                            aria-label={`Add shot linked to ${scene.name}`}
+                            title="Add linked shot"
+                            onClick={() => addSceneShot(scene.id, scene.name)}
+                          >
+                            <Icon name="Plus" size={15} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className={s.panelEmpty}>This project has no scenes yet.</p>
+                  )}
+                </div>
+              </section>
+              {links.length > 0 && (
+                <section className={`${s.insSection} ${s.sideSection}`} data-panel="outline">
+                  <h2 className={s.foldHead}>Links</h2>
+                  <div className={s.foldBody}>
+                    <ol className={s.outline}>
+                      {links.map((link) => (
+                        <li key={link.href}>
+                          <button
+                            type="button"
+                            className={s.outlineBtn}
+                            aria-label={`Open ${link.label}`}
+                            title={link.href}
+                            onClick={() => window.open(link.href, '_blank', 'noopener')}
+                          >
+                            <span className={s.outlineTitle}>{link.label}</span>
+                            <span className={s.outlineScene} aria-hidden="true">
+                              <Icon name="Link2" size={12} />
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                </section>
+              )}
+
+              <section className={`${s.insSection} ${s.sideSection}`} data-panel="outline">
+                <h2 className={s.foldHead}>Notes outline</h2>
                 <div className={s.foldBody}>
                   <ol className={s.outline}>
-                    {speakers.map((speaker) => (
-                      <li key={speaker.name}>
+                    {notesOutline.map((h) => (
+                      <li key={h.line}>
                         <button
                           type="button"
                           className={s.outlineBtn}
-                          aria-label={`Jump to first ${speaker.name} cue`}
-                          onClick={() => jumpToScriptScene(speaker.line)}
+                          aria-label={`Jump to heading ${h.title}`}
+                          onClick={() => {
+                            const lines = story.notes.split('\n');
+                            const start = lines.slice(0, h.line).reduce((sum, l) => sum + l.length + 1, 0);
+                            jumpToPosition('notes', start, lines[h.line].trim().length);
+                          }}
                         >
-                          <span className={s.outlineTitle}>{speaker.name}</span>
-                          <span className={s.outlineScene}>
-                            {speaker.cues} {speaker.cues === 1 ? 'cue' : 'cues'} · {speaker.dialogue} lines ·{' '}
-                            {speaker.words} words
+                          <span className={s.outlineNo}>L{h.line + 1}</span>
+                          <span className={s.outlineTitle} data-level={h.level}>
+                            {h.title}
                           </span>
                         </button>
                       </li>
@@ -3535,307 +3809,331 @@ export function Writer() {
                   </ol>
                 </div>
               </section>
-            )}
 
-            <section className={s.insSection}>
-              <h2 className={s.foldHead}>Shots</h2>
-              <div className={s.foldBody}>
-                {story.shots.length ? (
-                  <ol className={s.outline}>
-                    {story.shots.map((shot, i) => (
-                      <li key={shot.id}>
-                        <button type="button" className={s.outlineBtn} onClick={() => jumpToShot(shot.id)}>
-                          <span className={s.outlineNo}>{String(i + 1).padStart(2, '0')}</span>
-                          <span className={s.outlineTitle}>{shot.title || 'Untitled shot'}</span>
-                          <span className={s.outlineScene}>
-                            {shot.sceneId && project.scenes[shot.sceneId]
-                              ? project.scenes[shot.sceneId].name
-                              : 'Not linked'}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className={s.panelEmpty}>No shots yet. Add one from the Storyboard tab.</p>
-                )}
-              </div>
-            </section>
-
-            <section className={s.insSection}>
-              <h2 className={s.foldHead}>Scenes</h2>
-              <div className={s.foldBody}>
-                {scenes.length ? (
-                  <ul className={s.sceneList}>
-                    {scenes.map((scene) => (
-                      <li className={s.sceneRow} key={scene.id}>
-                        <button
-                          type="button"
-                          className={`${s.sceneBtn} ${shotSceneIds.has(scene.id) ? '' : s.sceneUncovered}`}
-                          aria-label={shotSceneIds.has(scene.id) ? undefined : `${scene.name} (no shots)`}
-                          onClick={() => goScene(scene.id)}
-                        >
-                          <span className={s.sceneName}>{scene.name}</span>
-                          <span className={s.sceneMeta}>
-                            {scene.w}×{scene.h} · {scene.fps} fps · {formatDuration(sceneSeconds(scene))}
-                            {shotSceneIds.has(scene.id)
-                              ? ` · ${shotCountByScene.get(scene.id) ?? 0} ${(shotCountByScene.get(scene.id) ?? 0) === 1 ? 'shot' : 'shots'}`
-                              : ' · no shots'}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          className={s.iconBtn}
-                          aria-label={`Add shot linked to ${scene.name}`}
-                          title="Add linked shot"
-                          onClick={() => addSceneShot(scene.id, scene.name)}
-                        >
-                          <Icon name="Plus" size={15} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className={s.panelEmpty}>This project has no scenes yet.</p>
-                )}
-              </div>
-            </section>
-            {links.length > 0 && (
-              <section className={s.insSection}>
-                <h2 className={s.foldHead}>Links</h2>
+              <section className={`${s.insSection} ${s.sideSection}`} data-panel="comments">
+                <h2 className={s.foldHead}>
+                  Comments
+                  {openComments > 0 && <span className={s.issueCount}>{openComments}</span>}
+                </h2>
                 <div className={s.foldBody}>
-                  <ol className={s.outline}>
-                    {links.map((link) => (
-                      <li key={link.href}>
+                  <button
+                    type="button"
+                    className={s.findAction}
+                    aria-pressed={commentsOpenOnly}
+                    title="Show only unresolved comments"
+                    onClick={() => setCommentsOpenOnly((v) => !v)}
+                  >
+                    Open only
+                  </button>
+                  {visibleComments.length ? (
+                    visibleComments.map((comment) => (
+                      <div
+                        className={`${s.commentItem} ${comment.resolved ? s.commentResolved : ''}`}
+                        key={comment.id}
+                      >
                         <button
                           type="button"
-                          className={s.outlineBtn}
-                          aria-label={`Open ${link.label}`}
-                          title={link.href}
-                          onClick={() => window.open(link.href, '_blank', 'noopener')}
+                          className={s.commentQuote}
+                          aria-label="Jump to comment"
+                          onClick={() => jumpToComment(comment)}
                         >
-                          <span className={s.outlineTitle}>{link.label}</span>
-                          <span className={s.outlineScene} aria-hidden="true">
-                            <Icon name="Link2" size={12} />
+                          <span className={s.commentSource}>
+                            {comment.source === 'script' ? 'Script' : 'Notes'} · Ln {comment.line + 1}
                           </span>
+                          <span className={s.commentText}>“{comment.quote}”</span>
                         </button>
-                      </li>
-                    ))}
-                  </ol>
+                        <p className={s.commentBody}>{comment.body}</p>
+                        <div className={s.commentActions}>
+                          <button
+                            type="button"
+                            className={s.findAction}
+                            aria-pressed={comment.resolved}
+                            onClick={() => toggleResolved(comment.id)}
+                          >
+                            {comment.resolved ? 'Resolved' : 'Resolve'}
+                          </button>
+                          <button
+                            type="button"
+                            className={s.iconBtn}
+                            aria-label="Delete comment"
+                            title="Delete comment"
+                            onClick={() => deleteComment(comment.id)}
+                          >
+                            <Icon name="Trash2" size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <p className={s.panelEmpty}>
+                      {commentsOpenOnly && comments.length
+                        ? 'No open comments.'
+                        : 'No comments yet. Select text in an editor, then use the comment button in the floating toolbar.'}
+                    </p>
+                  )}
                 </div>
               </section>
-            )}
 
-            <section className={s.insSection}>
-              <h2 className={s.foldHead}>Notes outline</h2>
-              <div className={s.foldBody}>
-                <ol className={s.outline}>
-                  {notesOutline.map((h) => (
-                    <li key={h.line}>
-                      <button
-                        type="button"
-                        className={s.outlineBtn}
-                        aria-label={`Jump to heading ${h.title}`}
-                        onClick={() => {
-                          const lines = story.notes.split('\n');
-                          const start = lines.slice(0, h.line).reduce((sum, l) => sum + l.length + 1, 0);
-                          jumpToPosition('notes', start, lines[h.line].trim().length);
-                        }}
-                      >
-                        <span className={s.outlineNo}>L{h.line + 1}</span>
-                        <span className={s.outlineTitle} data-level={h.level}>
-                          {h.title}
+              <section className={`${s.insSection} ${s.sideSection}`} data-panel="history">
+                <h2 className={s.foldHead}>Snapshots</h2>
+                <div className={s.foldBody}>
+                  <div className={s.snapRow}>
+                    <input
+                      className={s.snapInput}
+                      value={snapName}
+                      onChange={(e) => setSnapName(e.target.value)}
+                      placeholder="Name (optional)"
+                      aria-label="Snapshot name"
+                    />
+                    <button type="button" className={s.findAction} onClick={takeSnapshot}>
+                      Take snapshot
+                    </button>
+                  </div>
+                  {snapshots.length ? (
+                    snapshots.map((snap) => (
+                      <div className={s.snapItem} key={snap.id}>
+                        <div className={s.snapHead}>
+                          <span className={s.snapName}>{snap.name}</span>
+                          <button
+                            type="button"
+                            className={s.iconBtn}
+                            aria-label={`Restore ${snap.name}`}
+                            title="Restore snapshot"
+                            onClick={() => restoreSnapshot(snap)}
+                          >
+                            <Icon name="RotateCcw" size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className={s.iconBtn}
+                            aria-label={`Delete ${snap.name}`}
+                            title="Delete snapshot"
+                            onClick={() => deleteSnapshot(snap.id)}
+                          >
+                            <Icon name="Trash2" size={14} />
+                          </button>
+                        </div>
+                        <span className={s.snapMeta}>
+                          {new Date(snap.at).toLocaleString()} ·{' '}
+                          {snap.script.trim() ? snap.script.trim().split(/\s+/).length : 0} words
                         </span>
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            </section>
-
-            <section className={s.insSection}>
-              <h2 className={s.foldHead}>
-                Comments
-                {openComments > 0 && <span className={s.issueCount}>{openComments}</span>}
-              </h2>
-              <div className={s.foldBody}>
-                <button
-                  type="button"
-                  className={s.findAction}
-                  aria-pressed={commentsOpenOnly}
-                  title="Show only unresolved comments"
-                  onClick={() => setCommentsOpenOnly((v) => !v)}
-                >
-                  Open only
-                </button>
-                {visibleComments.length ? (
-                  visibleComments.map((comment) => (
-                    <div
-                      className={`${s.commentItem} ${comment.resolved ? s.commentResolved : ''}`}
-                      key={comment.id}
-                    >
-                      <button
-                        type="button"
-                        className={s.commentQuote}
-                        aria-label="Jump to comment"
-                        onClick={() => jumpToComment(comment)}
-                      >
-                        <span className={s.commentSource}>
-                          {comment.source === 'script' ? 'Script' : 'Notes'} · Ln {comment.line + 1}
-                        </span>
-                        <span className={s.commentText}>“{comment.quote}”</span>
-                      </button>
-                      <p className={s.commentBody}>{comment.body}</p>
-                      <div className={s.commentActions}>
-                        <button
-                          type="button"
-                          className={s.findAction}
-                          aria-pressed={comment.resolved}
-                          onClick={() => toggleResolved(comment.id)}
-                        >
-                          {comment.resolved ? 'Resolved' : 'Resolve'}
-                        </button>
-                        <button
-                          type="button"
-                          className={s.iconBtn}
-                          aria-label="Delete comment"
-                          title="Delete comment"
-                          onClick={() => deleteComment(comment.id)}
-                        >
-                          <Icon name="Trash2" size={14} />
-                        </button>
                       </div>
-                    </div>
-                  ))
-                ) : (
-                  <p className={s.panelEmpty}>
-                    {commentsOpenOnly && comments.length
-                      ? 'No open comments.'
-                      : 'No comments yet. Select text in an editor, then use the comment button in the floating toolbar.'}
-                  </p>
-                )}
-              </div>
-            </section>
+                    ))
+                  ) : (
+                    <p className={s.panelEmpty}>No snapshots yet.</p>
+                  )}
+                  <p className={s.snapHint}>Restoring replaces the current text — undo brings it back.</p>
+                </div>
+              </section>
 
-            <section className={s.insSection}>
-              <h2 className={s.foldHead}>Snapshots</h2>
-              <div className={s.foldBody}>
-                <div className={s.snapRow}>
+              <section className={`${s.insSection} ${s.sideSection}`} data-panel="history">
+                <h2 className={s.foldHead}>Files</h2>
+                <div className={s.foldBody}>
                   <input
-                    className={s.snapInput}
-                    value={snapName}
-                    onChange={(e) => setSnapName(e.target.value)}
-                    placeholder="Name (optional)"
-                    aria-label="Snapshot name"
+                    ref={importRef}
+                    type="file"
+                    accept=".txt,.md,.markdown,.fountain,.text"
+                    hidden
+                    onChange={onImportFile}
                   />
-                  <button type="button" className={s.findAction} onClick={takeSnapshot}>
-                    Take snapshot
-                  </button>
+                  <div className={s.fileGrid}>
+                    <button
+                      type="button"
+                      className={s.findAction}
+                      onClick={() => downloadText(`${fileBaseName()}.fountain`, story.script)}
+                    >
+                      <Icon name="Download" size={13} /> Script (.fountain)
+                    </button>
+                    <button type="button" className={s.findAction} onClick={printScript}>
+                      <Icon name="Printer" size={13} /> Print script
+                    </button>
+                    <button type="button" className={s.findAction} onClick={printNotes}>
+                      <Icon name="Printer" size={13} /> Print notes
+                    </button>
+                    <button
+                      type="button"
+                      className={s.findAction}
+                      onClick={() => {
+                        void copyFormattedScript();
+                      }}
+                    >
+                      <Icon name="ClipboardCopy" size={13} /> Copy formatted script
+                    </button>
+                    <button
+                      type="button"
+                      className={s.findAction}
+                      onClick={() => downloadText(`${fileBaseName()}.notes.md`, story.notes)}
+                    >
+                      <Icon name="Download" size={13} /> Notes (.md)
+                    </button>
+                    <button
+                      type="button"
+                      className={s.findAction}
+                      onClick={() => copyText('Script', story.script)}
+                    >
+                      <Icon name="ClipboardCopy" size={13} /> Copy script
+                    </button>
+                    <button
+                      type="button"
+                      className={s.findAction}
+                      onClick={() => copyText('Notes', story.notes)}
+                    >
+                      <Icon name="ClipboardCopy" size={13} /> Copy notes
+                    </button>
+                    <button type="button" className={s.findAction} onClick={() => beginImport('script')}>
+                      <Icon name="Upload" size={13} /> Import script…
+                    </button>
+                    <button type="button" className={s.findAction} onClick={() => beginImport('notes')}>
+                      <Icon name="Upload" size={13} /> Import notes…
+                    </button>
+                  </div>
+                  <p className={s.snapHint}>Imports replace the current text — undo brings it back.</p>
                 </div>
-                {snapshots.length ? (
-                  snapshots.map((snap) => (
-                    <div className={s.snapItem} key={snap.id}>
-                      <div className={s.snapHead}>
-                        <span className={s.snapName}>{snap.name}</span>
-                        <button
-                          type="button"
-                          className={s.iconBtn}
-                          aria-label={`Restore ${snap.name}`}
-                          title="Restore snapshot"
-                          onClick={() => restoreSnapshot(snap)}
-                        >
-                          <Icon name="RotateCcw" size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          className={s.iconBtn}
-                          aria-label={`Delete ${snap.name}`}
-                          title="Delete snapshot"
-                          onClick={() => deleteSnapshot(snap.id)}
-                        >
-                          <Icon name="Trash2" size={14} />
-                        </button>
-                      </div>
-                      <span className={s.snapMeta}>
-                        {new Date(snap.at).toLocaleString()} ·{' '}
-                        {snap.script.trim() ? snap.script.trim().split(/\s+/).length : 0} words
-                      </span>
-                    </div>
-                  ))
-                ) : (
-                  <p className={s.panelEmpty}>No snapshots yet.</p>
-                )}
-                <p className={s.snapHint}>Restoring replaces the current text — undo brings it back.</p>
-              </div>
-            </section>
-
-            <section className={s.insSection}>
-              <h2 className={s.foldHead}>Files</h2>
-              <div className={s.foldBody}>
-                <input
-                  ref={importRef}
-                  type="file"
-                  accept=".txt,.md,.markdown,.fountain,.text"
-                  hidden
-                  onChange={onImportFile}
-                />
-                <div className={s.fileGrid}>
-                  <button
-                    type="button"
-                    className={s.findAction}
-                    onClick={() => downloadText(`${fileBaseName()}.fountain`, story.script)}
-                  >
-                    <Icon name="Download" size={13} /> Script (.fountain)
-                  </button>
-                  <button type="button" className={s.findAction} onClick={printScript}>
-                    <Icon name="Printer" size={13} /> Print script
-                  </button>
-                  <button type="button" className={s.findAction} onClick={printNotes}>
-                    <Icon name="Printer" size={13} /> Print notes
-                  </button>
-                  <button
-                    type="button"
-                    className={s.findAction}
-                    onClick={() => {
-                      void copyFormattedScript();
-                    }}
-                  >
-                    <Icon name="ClipboardCopy" size={13} /> Copy formatted script
-                  </button>
-                  <button
-                    type="button"
-                    className={s.findAction}
-                    onClick={() => downloadText(`${fileBaseName()}.notes.md`, story.notes)}
-                  >
-                    <Icon name="Download" size={13} /> Notes (.md)
-                  </button>
-                  <button
-                    type="button"
-                    className={s.findAction}
-                    onClick={() => copyText('Script', story.script)}
-                  >
-                    <Icon name="ClipboardCopy" size={13} /> Copy script
-                  </button>
-                  <button
-                    type="button"
-                    className={s.findAction}
-                    onClick={() => copyText('Notes', story.notes)}
-                  >
-                    <Icon name="ClipboardCopy" size={13} /> Copy notes
-                  </button>
-                  <button type="button" className={s.findAction} onClick={() => beginImport('script')}>
-                    <Icon name="Upload" size={13} /> Import script…
-                  </button>
-                  <button type="button" className={s.findAction} onClick={() => beginImport('notes')}>
-                    <Icon name="Upload" size={13} /> Import notes…
-                  </button>
-                </div>
-                <p className={s.snapHint}>Imports replace the current text — undo brings it back.</p>
-              </div>
-            </section>
-          </div>
-        </aside>
-      )}
+              </section>
+            </div>
+          </aside>
+        )}
+      </div>
+      <footer className={s.statusBar} aria-label="Writer status">
+        <div className={s.statusLeft}>
+          {tab === 'Storyboard' ? (
+            <span className={s.statusItemStatic}>
+              {story.shots.length} shots · {linkedShots} linked · {formatDuration(linkedRuntime)} of linked
+              scenes · {coveredScenes} of {scenes.length} scenes covered
+            </span>
+          ) : (
+            <>
+              <span className={s.statusItemStatic}>
+                {selectionRange[1] > selectionRange[0]
+                  ? `${
+                      (tab === 'Script' ? story.script : story.notes)
+                        .slice(selectionRange[0], selectionRange[1])
+                        .trim()
+                        .split(/\s+/)
+                        .filter(Boolean).length
+                    } selected · ${selectionRange[1] - selectionRange[0]} chars`
+                  : tab === 'Script'
+                    ? `Ln ${cursorLine + 1}, Col ${cursorCol}`
+                    : `Ln ${story.notes.slice(0, selectionRange[0]).split('\n').length}, Col ${cursorCol}`}
+              </span>
+              <span className={s.statusItemStatic}>
+                {tab === 'Script' ? `${stats.words} words` : `${notesWords} words`}
+              </span>
+              <span className={s.statusItemStatic}>
+                ~{tab === 'Script' ? readMinutes : notesReadMinutes} min read
+              </span>
+              {tab === 'Script' && (
+                <span className={s.statusItemStatic}>
+                  {stats.lines} lines · {stats.headings}{' '}
+                  {stats.headings === 1 ? 'scene heading' : 'scene headings'}
+                </span>
+              )}
+              {tab === 'Planning' && tasks.length > 0 && (
+                <span className={s.statusItemStatic}>
+                  {tasksDone} of {tasks.length} tasks done
+                </span>
+              )}
+              <button
+                type="button"
+                className={`${s.statusItemBtn} ${issues.length ? s.statusItemWarn : ''}`}
+                title="Grammar issues"
+                aria-label={`Grammar issues: ${issues.length}`}
+                onClick={() => {
+                  setFocusMode(false);
+                  setSideTab('grammar');
+                }}
+              >
+                <Icon name="PenLine" size={11} />
+                <span className={s.statusCount}>{issues.length}</span>
+              </button>
+              {tab === 'Script' && goalPages > 0 && (
+                <span className={s.wordTarget}>
+                  <span>
+                    {stats.pages}/{goalPages} pages
+                  </span>
+                  <span className={s.targetBar}>
+                    <span
+                      className={s.targetFill}
+                      style={{ width: `${Math.min(100, (stats.pages / goalPages) * 100)}%` }}
+                    />
+                  </span>
+                </span>
+              )}
+              {tab === 'Planning' && notesGoal > 0 && (
+                <span className={s.wordTarget}>
+                  <span>
+                    {notesWords}/{notesGoal} words
+                  </span>
+                  <span className={s.targetBar}>
+                    <span
+                      className={s.targetFill}
+                      style={{ width: `${Math.min(100, (notesWords / notesGoal) * 100)}%` }}
+                    />
+                  </span>
+                </span>
+              )}
+            </>
+          )}
+        </div>
+        <div className={s.statusRight}>
+          {tab !== 'Storyboard' && renderSprint()}
+          <button
+            type="button"
+            className={s.statusItemBtn}
+            data-active={focusMode}
+            aria-pressed={focusMode}
+            title={focusMode ? 'Exit focus mode' : 'Focus mode — hide the story sidebar'}
+            onClick={() => setFocusMode((v) => !v)}
+          >
+            <Icon name={focusMode ? 'Minimize2' : 'Maximize2'} size={11} /> Focus
+          </button>
+          {tab !== 'Storyboard' && (
+            <button
+              type="button"
+              className={s.statusItemBtn}
+              data-active={typewriter}
+              aria-pressed={typewriter}
+              title="Typewriter mode (Ctrl+Shift+T)"
+              onClick={() => setTypewriter((v) => !v)}
+            >
+              <Icon name="Crosshair" size={11} /> Typewriter
+            </button>
+          )}
+          {tab !== 'Storyboard' && (
+            <span className={s.zoomControl}>
+              <button
+                type="button"
+                className={s.zoomBtn}
+                aria-label="Zoom out"
+                title="Zoom out"
+                disabled={zoom <= 0.6}
+                onClick={zoomOut}
+              >
+                <Icon name="Minus" size={13} />
+              </button>
+              <button
+                type="button"
+                className={s.zoomValue}
+                aria-label="Reset zoom"
+                title="Reset zoom"
+                onClick={() => setZoom(1)}
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <button
+                type="button"
+                className={s.zoomBtn}
+                aria-label="Zoom in"
+                title="Zoom in"
+                disabled={zoom >= 1.5}
+                onClick={zoomIn}
+              >
+                <Icon name="Plus" size={13} />
+              </button>
+            </span>
+          )}
+        </div>
+      </footer>
     </div>
   );
 }
