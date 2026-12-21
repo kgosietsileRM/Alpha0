@@ -767,6 +767,23 @@
     position: relative;
   }
 
+  .mobileHistory:global(.btn) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 36px;
+    min-width: 36px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 9px;
+  }
+
+  .mobileHistory:global(.btn)[hidden] {
+    display: none !important;
+  }
+
   .mobileSave:global(.btn)[data-dirty='true']::after {
     content: '';
     position: absolute;

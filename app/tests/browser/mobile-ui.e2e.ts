@@ -15,6 +15,17 @@ test('Mobile studio: compact navigation opens full-width tool, asset, and inspec
   const home = page.locator('#topbar [data-mobile-header] button[aria-label="Home"]');
   await expect(home).toBeVisible();
   await expect(home.locator('svg')).toHaveClass(/logo/);
+  await expect(
+    page.locator('#topbar [data-mobile-header]').getByRole('button', { name: 'Undo' })
+  ).toBeVisible();
+  await expect(
+    page.locator('#topbar [data-mobile-header]').getByRole('button', { name: 'Redo' })
+  ).toBeVisible();
+  const headerWidth = await page.locator('#topbar [data-mobile-header]').evaluate((el) => ({
+    width: el.clientWidth,
+    content: el.scrollWidth,
+  }));
+  expect(headerWidth.content).toBeLessThanOrEqual(headerWidth.width + 1);
   await expect(page.locator('[data-rail=left]')).toBeHidden();
   await expect(page.locator('[data-rail=right]')).toBeHidden();
 
