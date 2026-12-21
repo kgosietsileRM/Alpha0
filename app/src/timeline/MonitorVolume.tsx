@@ -45,7 +45,7 @@ export function MonitorVolume() {
     return () => document.removeEventListener('pointerdown', outside);
   }, []);
   return (
-    <div className={s.control} ref={root}>
+    <div className={s.control} ref={root} data-monitor-volume="">
       <button
         type="button"
         className="btn"

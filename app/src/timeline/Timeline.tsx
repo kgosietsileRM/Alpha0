@@ -9,8 +9,8 @@ import { clock } from '@/state/access';
 import { patchUI, readUI, selectCurrent, selectScene, useEditor, useView } from '@/state/editor';
 import { lazy, Suspense, useLayoutEffect, useRef } from 'react';
 import { PreviewToggle } from './PreviewWindow';
-import { MonitorVolume } from './MonitorVolume';
 import { ExposureSheet } from './ExposureSheet';
+import { MonitorVolume } from './MonitorVolume';
 import { frameLabel, secondsAt } from './duration';
 import { Graph, GraphChannels } from './Graph';
 import graph from './Graph.module.css';
@@ -57,23 +57,40 @@ function DopeIcon() {
 function Tabs() {
   const order = useKit().views;
   const mode = useEditor((s) => s.ui.mode);
+  const [name, icon] = modes[mode];
+  const edit = mode === 'edit';
   return (
     <div id="tabs" className={s.tabs} role="group" aria-label="Timeline view">
-      {order.map((id) => {
-        const [, icon, label] = modes[id as Mode],
-          i = views.indexOf(id);
-        return (
-          <button
-            key={id}
-            className={cx('tab', mode === id && 'active')}
-            {...cmd('mode', id)}
-            {...tip(label + '|' + (i + 1))}
-            aria-pressed={mode === id}
-          >
-            {id === 'dope' ? <DopeIcon /> : <Icon name={icon} size={18} />}
-          </button>
-        );
-      })}
+      <div className={s.modeTabs}>
+        {order.map((id) => {
+          const [, glyph, label] = modes[id as Mode],
+            i = views.indexOf(id);
+          return (
+            <button
+              key={id}
+              className={cx('tab', mode === id && 'active')}
+              {...cmd('mode', id)}
+              {...tip(label + '|' + (i + 1))}
+              aria-pressed={mode === id}
+            >
+              {id === 'dope' ? <DopeIcon /> : <Icon name={glyph} size={18} />}
+            </button>
+          );
+        })}
+      </div>
+      <Btn
+        act="timeline-views"
+        label={`Timeline view: ${name}`}
+        className={cx(s.mobileModeSelect, edit && s.editModeSelect)}
+        icon={mode === 'dope' ? undefined : icon}
+        size={16}
+        aria-haspopup="menu"
+        data-timeline-view-select=""
+      >
+        {mode === 'dope' && <DopeIcon />}
+        <span>{name}</span>
+        <Icon name="ChevronDown" size={13} />
+      </Btn>
     </div>
   );
 }
@@ -93,6 +110,23 @@ function DurationButton() {
     </button>
   );
 }
+function TimelineSceneButton() {
+  const name = useEditor((state) => selectScene(state).name);
+  return (
+    <Btn
+      act="scenes"
+      icon="Clapperboard"
+      label={`Timeline scene: ${name}`}
+      className={s.timelineScene}
+      size={15}
+      aria-haspopup="menu"
+      data-timeline-dropdown=""
+    >
+      <span>{name}</span>
+      <Chevron />
+    </Btn>
+  );
+}
 function Modebar() {
   const { mode, graph, showNotes, clipTool, snap, onion, auto, uiMode } = useView(
     ({ mode, graph, showNotes, clipTool, snap, onion, auto, uiMode }) => ({
@@ -106,8 +140,19 @@ function Modebar() {
       uiMode,
     })
   );
+  const currentLayer = useEditor(selectCurrent);
   return (
     <div id="modebar" className={s.modebar}>
+      <Btn
+        act="layer-menu"
+        value={currentLayer?.id ?? ''}
+        icon="Layers2"
+        label="Layer menu"
+        className={s.layerMenu}
+        aria-haspopup="menu"
+        data-main-layer-menu=""
+      />
+      <TimelineSceneButton />
       <Tabs />
       <DurationButton />
       <div id="edit-tools" className={s.editTools}>
@@ -195,7 +240,22 @@ function Modebar() {
           <i />
         </Btn>
         <Divider />
-        <Btn act="timeline-options" icon="Settings2" label="Timeline settings" size={17} />
+        <Btn
+          act="timeline-options"
+          icon="Settings2"
+          label="Timeline options"
+          size={17}
+          aria-haspopup="menu"
+        />
+        <Btn
+          act="mobile-timeline-options"
+          icon="Settings2"
+          label="Timeline options"
+          className={s.mobileTimelineOptions}
+          size={18}
+          aria-haspopup="menu"
+          data-timeline-options=""
+        />
         <PreviewToggle />
         <MonitorVolume />
         <Btn

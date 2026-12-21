@@ -31,9 +31,22 @@ const restore = async (p: Page, buffer: Buffer) => {
 };
 const wave = (p: Page) => sceneFile(p, 'wav');
 const hash = async (p: Page) => (await canvasState(p.locator('#preview'))).hash;
+const chooseRoom = async (p: Page, name: string) => {
+  const mobileTab = p.locator(`[data-edit-room-tabs] [data-room=${name}]`);
+  if (await mobileTab.isVisible()) await mobileTab.click();
+  else await p.getByRole('navigation', { name: 'Edit workspace' }).locator(`[data-room=${name}]`).click();
+};
+const enterEditRoom = async (p: Page) => {
+  const editTab = p.locator('#tabs [data-v=edit]');
+  if (await editTab.isVisible()) await editTab.click();
+  else {
+    await p.locator('#tabs [data-timeline-view-select]').click();
+    await p.locator('#popover [data-act=mode][data-v=edit]').click();
+  }
+};
 const mixer = async (p: Page) => {
-  await p.locator('#tabs [data-v=edit]').click();
-  await p.locator('[data-room=Mixer]').click();
+  await enterEditRoom(p);
+  await chooseRoom(p, 'Mixer');
   if (p.viewportSize()!.width < 500) await p.locator('[data-tab-panel=strip]:visible').click();
   await expect(p.locator('[data-channel-rack]')).toBeVisible();
 };
@@ -348,7 +361,7 @@ test('Phone: texture handles remain reachable and floating processors cross the 
   });
   expect(hit).toBe(true);
   await ui(p, 'Close processor').click();
-  await p.locator('[data-room=Cut]').click();
+  await chooseRoom(p, 'Cut');
   await expect(p.locator('#reel')).toHaveAttribute('data-view', 'Cut');
 });
 

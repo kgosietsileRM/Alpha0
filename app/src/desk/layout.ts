@@ -200,7 +200,7 @@ export function arrange(
     : mobile && collapsedMobile
       ? 0
       : mobile
-        ? Math.round(Math.min(area - minViewer, area * (w > h ? 0.55 : 0.605)))
+        ? Math.round(clamp(area - Math.floor(area * l.split), Math.min(167, area * 0.44), area - minViewer))
         : active('lower')
           ? Math.round(
               clamp(
@@ -221,7 +221,7 @@ export function arrange(
   // Share the available height between a left monitor and the active panel.
   const sideBySide = mobile && !collapsedMobile && !focus && w >= 568 && h < 432 && w > 1.4 * h;
   if (sideBySide) {
-    viewer.w = Math.round(clamp(0.44 * w, 264, w - 291));
+    viewer.w = Math.round(clamp(l.split * w, 264, w - 291));
     viewer.h = area;
     const x = viewer.w + gap;
     boxes.lower = { x, y: 0, w: w - x, h: area };
