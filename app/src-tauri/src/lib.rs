@@ -64,12 +64,54 @@ fn queue_open_file(app: &tauri::AppHandle, path: String) {
 }
 
 #[tauri::command]
-fn take_open_files(files: tauri::State<'_, OpenFiles>) -> Vec<String> {
-    files
+fn take_open_files(
+    app: tauri::AppHandle,
+    files: tauri::State<'_, OpenFiles>,
+) -> Vec<String> {
+    let mut paths = files
         .0
         .lock()
         .map(|mut queued| std::mem::take(&mut *queued))
-        .unwrap_or_default()
+        .unwrap_or_default();
+
+    #[cfg(target_os = "android")]
+    if let Ok(cache_dir) = app.path().app_cache_dir() {
+        let queue_dir = cache_dir.join("alpha0-open-queue");
+        if let Ok(entries) = std::fs::read_dir(&queue_dir) {
+            let mut queued_paths: Vec<std::path::PathBuf> = entries
+                .filter_map(|entry| entry.ok().map(|item| item.path()))
+                .filter(|path| {
+                    path.extension()
+                        .and_then(|extension| extension.to_str())
+                        == Some("queue")
+                })
+                .collect();
+            queued_paths.sort();
+            for queue_file in queued_paths {
+                if let Ok(contents) = std::fs::read_to_string(&queue_file) {
+                    let path = contents.trim().to_string();
+                    let path_buf = std::path::PathBuf::from(&path);
+                    if path_buf.is_file() && is_associated_file(&path_buf) {
+                        if let Some(existing) = paths.iter().position(|item| {
+                            std::path::Path::new(item)
+                                .canonicalize()
+                                .ok()
+                                == path_buf.canonicalize().ok()
+                        }) {
+                            paths.remove(existing);
+                        }
+                        paths.push(path);
+                    }
+                }
+                let _ = std::fs::remove_file(queue_file);
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "android"))]
+    let _ = app;
+
+    paths
 }
 
 #[cfg(all(windows, not(debug_assertions)))]

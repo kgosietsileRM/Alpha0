@@ -122,9 +122,13 @@ export function App() {
         }
       })
       .catch(() => {});
+    const androidPoll = /Android/i.test(navigator.userAgent)
+      ? window.setInterval(() => void drain(), 800)
+      : undefined;
     return () => {
       disposed = true;
       unlisten?.();
+      if (androidPoll !== undefined) window.clearInterval(androidPoll);
     };
   }, []);
   const { uiMode, drawer, leftOpen, rightOpen, timeline, editing } = useView((ui) => ({
