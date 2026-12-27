@@ -141,6 +141,16 @@ const audioKeys = new Set([
 
 /** Compile once per document revision, not once per socket. Order does not depend
  * on where cards are drawn. Only one wire can drive any given inlet. */
+/** Stateful flow nodes (feedback, accumulate, hold, toggle) advance one frame
+ * at a time. A backward seek or a frame jump resets them to their initial
+ * value, which keeps out-of-order renders deterministic. */
+const flowState = new Map<
+  string,
+  { f: number; pending: number; sum: number; held: number; state: boolean; prev: boolean }
+>();
+export const clearFlowState = () => flowState.clear();
+const flowOn = (v: unknown) => v === true || (typeof v === 'number' && v !== 0) || v === 'true';
+
 export function compileGraph(
   sc: Scene,
   group: GraphLayer,
@@ -597,6 +607,8 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       }
       case 'materialStyle':
       case 'materialUV':
+      case 'materialWarp':
+      case 'materialReceive':
       case 'surfaceLamp': {
         const targets = parts().filter((p) => p.id);
         if (!targets.length) return warn('Connect a Vector Material or a member image');
@@ -605,7 +617,9 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
             targets.map((p) => {
               const pass: SurfacePass = { ...p.surf, target: p.id!, params: { ...p.surf?.params } },
                 params = pass.params!;
-              if (n.kind === 'materialUV')
+              if (n.kind === 'materialWarp') Object.assign(params, { mt_warp: x('warp') });
+              else if (n.kind === 'materialReceive') Object.assign(params, { mt_receive: x('response') });
+              else if (n.kind === 'materialUV')
                 Object.assign(params, {
                   mt_scale: x('scale'),
                   mt_turn: x('angle'),
@@ -641,6 +655,44 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
                   mt_glow: x('glow'),
                 });
               }
+              return { ...p, surf: pass };
+            })
+          ),
+        };
+      }
+      case 'materialMask': {
+        const targets = parts().filter((p) => p.id);
+        if (!targets.length) return warn('Connect a Vector Material or a member image');
+        const mask = asPicture(input.mask);
+        if (!mask) return warn('Connect a Mask image');
+        const amount = clamp(x('amount'), 0, 100);
+        return {
+          image: picture(
+            targets.map((p) => {
+              const pass: SurfacePass = { ...p.surf, target: p.id!, params: { ...p.surf?.params } };
+              pass.images = { ...pass.images, alpha: mask };
+              pass.params!.mt_mix = amount;
+              return { ...p, surf: pass };
+            })
+          ),
+        };
+      }
+      case 'materialBlend': {
+        const targets = parts().filter((p) => p.id);
+        if (!targets.length) return warn('Connect a Vector Material or a member image');
+        const over = asPicture(input.over)?.parts ?? [];
+        const amount = clamp(x('amount'), 0, 100);
+        return {
+          image: picture(
+            targets.map((p) => {
+              const extra = over.find((q) => q.id === p.id)?.surf;
+              const pass: SurfacePass = {
+                ...(extra ?? p.surf),
+                target: p.id!,
+                params: { ...p.surf?.params, ...extra?.params },
+                images: { ...p.surf?.images, ...extra?.images },
+              };
+              pass.params!.mt_mix = amount;
               return { ...p, surf: pass };
             })
           ),
@@ -1306,6 +1358,80 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         if (!items.length) return { text: '', exists: 0 };
         const idx = Math.min(items.length - 1, Math.max(0, Math.round(x('index'))));
         return { text: items[idx], exists: 1 };
+      }
+      case 'ifColor':
+        return { color: flowOn(input.condition) ? color('b') : color('a') };
+      case 'ifText': {
+        const txt = (k: string) => (typeof input[k] === 'string' ? (input[k] as string) : String(config[k] ?? ''));
+        return { text: flowOn(input.condition) ? txt('b') : txt('a') };
+      }
+      case 'ifGeometry':
+        return { geometry: flowOn(input.condition) ? path('b') : path('a') };
+      case 'multiSwitch': {
+        const idx = Math.min(3, Math.max(0, Math.round(x('index'))));
+        return { value: x(['a', 'b', 'c', 'd'][idx]), selected: idx };
+      }
+      case 'loopBack': {
+        const init = x('initial');
+        let s = flowState.get(n.id);
+        if (!s || f < s.f) {
+          s = { f: f - 1, pending: init, sum: 0, held: init, state: false, prev: false };
+        }
+        const out = f === s.f + 1 ? s.pending : init;
+        s.f = f;
+        s.pending = x('value');
+        flowState.set(n.id, s);
+        return { value: out };
+      }
+      case 'accumulate': {
+        let s = flowState.get(n.id);
+        if (!s || f !== s.f + 1) s = { f: f - 1, pending: 0, sum: x('initial'), held: 0, state: false, prev: false };
+        s.sum += x('value');
+        s.f = f;
+        flowState.set(n.id, s);
+        return { value: s.sum };
+      }
+      case 'gatedAccumulate': {
+        let s = flowState.get(n.id);
+        if (!s || f !== s.f + 1) s = { f: f - 1, pending: 0, sum: x('initial'), held: 0, state: false, prev: false };
+        if (flowOn(input.condition)) s.sum += x('value');
+        s.f = f;
+        flowState.set(n.id, s);
+        return { value: s.sum };
+      }
+      case 'holdValue': {
+        let s = flowState.get(n.id);
+        if (!s || f < s.f) {
+          s = { f, pending: 0, sum: 0, held: x('initial'), state: false, prev: false };
+        }
+        if (flowOn(input.condition)) s.held = x('value');
+        s.f = f;
+        flowState.set(n.id, s);
+        return { value: s.held };
+      }
+      case 'toggle': {
+        let s = flowState.get(n.id);
+        if (!s || f < s.f) {
+          s = { f: f - 1, pending: 0, sum: 0, held: 0, state: flowOn(input.initial), prev: false };
+        }
+        const trig = flowOn(input.value);
+        if (trig && !s.prev) s.state = !s.state;
+        s.prev = trig;
+        s.f = f;
+        flowState.set(n.id, s);
+        return { value: s.state ? 1 : 0 };
+      }
+      case 'edgeDetect': {
+        let s = flowState.get(n.id);
+        if (!s || f < s.f) {
+          s = { f: f - 1, pending: 0, sum: 0, held: 0, state: false, prev: false };
+        }
+        const level = flowOn(input.value);
+        const pulse = level && !s.prev;
+        s.prev = level;
+        s.f = f;
+        flowState.set(n.id, s);
+        return { pulse: pulse ? 1 : 0, value: level ? 1 : 0 };
       }
       case 'file':
         return {};

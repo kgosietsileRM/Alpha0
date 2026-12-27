@@ -340,8 +340,8 @@ describe('Live studies and advanced texture setups', () => {
   });
   it('has animated examples that drive a path with audio and light a procedural surface', () => {
     const { sc, group } = fixture();
-    expect(nodeKinds.filter((k) => catalog[k].category === 'Fields')).toHaveLength(26);
-    expect(nodeKinds.filter((k) => catalog[k].category === 'Materials')).toHaveLength(24);
+    expect(nodeKinds.filter((k) => catalog[k].category === 'Fields')).toHaveLength(31);
+    expect(nodeKinds.filter((k) => catalog[k].category === 'Materials')).toHaveLength(28);
     for (const name of ['petals', 'opal'] as const) {
       const g = recipe(name, [], '', sc);
       validateGraph(g);

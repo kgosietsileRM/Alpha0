@@ -371,3 +371,181 @@ export const convert2Nodes = {
     'List'
   ),
 };
+
+const condition = socket('condition', 'Condition', 'boolean');
+const boolOut = (id: string, title: string) => socket(id, title, 'boolean');
+
+/** Flow control: typed switches plus stateful loop/feedback nodes.
+ * Stateful nodes advance one frame at a time during playback; seeking
+ * backward (or jumping) resets them to their initial value. */
+export const flowNodes = {
+  ifColor: spec(
+    'Flow Control',
+    'Switch Color',
+    'Choose between two colors with a boolean condition.',
+    [condition, color('a', 'False', '#20242e'), color('b', 'True', '#ff784b')],
+    [socket('color', 'Color', 'color')],
+    [],
+    'GitBranch'
+  ),
+  ifText: spec(
+    'Flow Control',
+    'Switch Text',
+    'Choose between two texts with a boolean condition.',
+    [condition, socket('a', 'False', 'text'), socket('b', 'True', 'text')],
+    [textOut],
+    [],
+    'ALargeSmall'
+  ),
+  ifGeometry: spec(
+    'Flow Control',
+    'Switch Geometry',
+    'Route one of two geometry streams with a boolean condition.',
+    [condition, socket('a', 'False', 'geometry'), socket('b', 'True', 'geometry')],
+    [geo],
+    [],
+    'Shapes'
+  ),
+  multiSwitch: spec(
+    'Flow Control',
+    'Multi Switch',
+    'Pick one of four values by index (clamped to 0–3).',
+    [int('index', 'Index', 0), num('a', 'A', 0), num('b', 'B', 1), num('c', 'C', 2), num('d', 'D', 3)],
+    [result, socket('selected', 'Selected index')],
+    [],
+    'ListOrdered'
+  ),
+  loopBack: spec(
+    'Flow Control',
+    'Feedback Loop',
+    'One-frame delay: outputs last frame’s input, starting from Initial. Wire the output back through other nodes to build loops and counters. Seeking resets to Initial.',
+    [num('value', 'Value'), num('initial', 'Initial', 0)],
+    [result],
+    [],
+    'History'
+  ),
+  accumulate: spec(
+    'Flow Control',
+    'Accumulate',
+    'Running sum: adds Value every frame, starting from Initial. Resets when the playhead seeks.',
+    [num('value', 'Value'), num('initial', 'Initial', 0)],
+    [result],
+    [],
+    'Sigma'
+  ),
+  gatedAccumulate: spec(
+    'Flow Control',
+    'While Accumulate',
+    'While Accumulate: adds Value only while Condition is true (a while-loop accumulator). Resets when the playhead seeks.',
+    [condition, num('value', 'Value'), num('initial', 'Initial', 0)],
+    [result],
+    [],
+    'Timer'
+  ),
+  holdValue: spec(
+    'Flow Control',
+    'Sample & Hold',
+    'Passes Value through while Condition is true and holds the last passed value while it is false.',
+    [condition, num('value', 'Value'), num('initial', 'Initial', 0)],
+    [result],
+    [],
+    'Pin'
+  ),
+  toggle: spec(
+    'Flow Control',
+    'Toggle',
+    'Flips its boolean state on each rising edge of the trigger input.',
+    [socket('value', 'Trigger', 'boolean'), socket('initial', 'Initial', 'boolean')],
+    [boolOut('value', 'State')],
+    [],
+    'ToggleLeft'
+  ),
+  edgeDetect: spec(
+    'Flow Control',
+    'Rising Edge',
+    'Outputs a one-frame pulse on the rising edge of the input, plus the input’s current boolean level.',
+    [socket('value', 'Value', 'boolean')],
+    [boolOut('pulse', 'Pulse'), boolOut('value', 'Level')],
+    [],
+    'Zap'
+  ),
+};
+
+/** Analytic per-sample fields beyond the pattern texture set. */
+export const fieldExtNodes = {
+  sineField: spec(
+    'Fields',
+    'Wave Field',
+    'Directional sine bands: value = ½ + ½·sin(2π·(frequency along the angle) + phase). Animate Phase for travelling waves.',
+    [
+      socket('u', 'U', 'field'),
+      socket('v', 'V', 'field'),
+      num('frequency', 'Frequency', 6),
+      num('angle', 'Angle °'),
+      num('phase', 'Phase', 0),
+    ],
+    [socket('field', 'Field', 'field')],
+    [],
+    'Waves'
+  ),
+  falloffField: spec(
+    'Fields',
+    'Falloff Field',
+    'Radial falloff from a UV centre: smooth falloff, a ring band, or radiating pulses.',
+    [
+      socket('u', 'U', 'field'),
+      socket('v', 'V', 'field'),
+      num('cx', 'Centre U', 0.5),
+      num('cy', 'Centre V', 0.5),
+      num('radius', 'Radius', 0.5),
+      num('softness', 'Softness %', 50),
+    ],
+    [socket('field', 'Field', 'field')],
+    [option('mode', 'Mode', ['Falloff', 'Ring', 'Pulse'])],
+    'CircleDot'
+  ),
+  spiralField: spec(
+    'Fields',
+    'Spiral Field',
+    'Spiral bands winding around the UV centre from arm count, turns and phase.',
+    [
+      socket('u', 'U', 'field'),
+      socket('v', 'V', 'field'),
+      num('arms', 'Arms', 3),
+      num('freq', 'Frequency', 2),
+      num('phase', 'Phase', 0),
+    ],
+    [socket('field', 'Field', 'field')],
+    [],
+    'Shell'
+  ),
+  gradientField: spec(
+    'Fields',
+    'Gradient Field',
+    'Directional gradient across the UV plane at any angle, with softness and optional smooth curve.',
+    [
+      socket('u', 'U', 'field'),
+      socket('v', 'V', 'field'),
+      num('angle', 'Angle °'),
+      num('softness', 'Softness %', 100),
+    ],
+    [socket('field', 'Field', 'field')],
+    [option('mode', 'Mode', ['Linear', 'Smooth'])],
+    'Blend'
+  ),
+  warpField: spec(
+    'Fields',
+    'Warped Noise Field',
+    'Fractal noise whose sampling position is warped by a second noise octave — marble-style distortion as a field.',
+    [
+      socket('u', 'U', 'field'),
+      socket('v', 'V', 'field'),
+      num('scale', 'Scale', 4),
+      num('amount', 'Warp amount', 0.5),
+      num('seed', 'Seed', 5),
+    ],
+    [socket('field', 'Field', 'field')],
+    [],
+    'Spline'
+  ),
+};

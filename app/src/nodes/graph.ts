@@ -3,7 +3,7 @@ import type { Layer, Scene } from '@/model/types';
 import { portColors, catalog, specFor, isBoundary, type NodeKind } from './catalog';
 import type { GraphNode, NodeGraph, PortType, Wire } from './types';
 
-export const MAX_NODES = 512;
+export const MAX_NODES = 768;
 const maxInputs = Math.max(32, ...Object.values(catalog).map((spec) => spec.inputs.length));
 /** instancePath exists only on editor views into a shared definition, never on saved layers. */
 export type GraphLayer = Layer & { nodeGraph: NodeGraph; instancePath?: string };

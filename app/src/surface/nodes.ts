@@ -56,6 +56,42 @@ export const surfaceNodes = {
     [style],
     'Palette'
   ),
+  materialWarp: spec(
+    'Materials',
+    'UV Warp',
+    'Warp the surface UVs by a percentage before shading (0 is straight, 100 is the authored warp).',
+    [image, n('warp', 'UV warp %', 100)],
+    [image],
+    [],
+    'Wind'
+  ),
+  materialReceive: spec(
+    'Materials',
+    'Light Response',
+    'How strongly the surface receives 2D lights, as a percentage of the authored response.',
+    [image, n('response', 'Light response %', 100)],
+    [image],
+    [],
+    'Sun'
+  ),
+  materialMask: spec(
+    'Materials',
+    'Material Mask',
+    'Multiply the surface alpha by a mask image. Amount blends between unmasked and masked.',
+    [image, socket('mask', 'Mask', 'image'), n('amount', 'Mask %', 100)],
+    [image],
+    [],
+    'Layers'
+  ),
+  materialBlend: spec(
+    'Materials',
+    'Blend Materials',
+    'Merge a second material stream’s maps over the first per map slot (base, normal, roughness…). Mix sets the surface mix amount.',
+    [image, socket('over', 'Over', 'image'), n('amount', 'Mix %', 100)],
+    [image],
+    [],
+    'Blend'
+  ),
   surfaceLamp: spec(
     'Materials',
     '2D Surface Light',

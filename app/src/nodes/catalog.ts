@@ -11,7 +11,15 @@ import { color, field, number, option, socket, spec } from './schema';
 import { geometryOutput, geometryProperties, paintGeometry } from './appearance';
 import { physicsNodes, fluidNodes, volumeNodes, audioNodes } from './dynamicsCatalog';
 import { arrayNodes, convertNodes, mathExtNodes, vectorFxNodes } from './nodeExtCatalog';
-import { arrayGenNodes, convert2Nodes, mathExt2Nodes, measureNodes, vectorFx2Nodes } from './nodeExt2Catalog';
+import {
+  arrayGenNodes,
+  convert2Nodes,
+  fieldExtNodes,
+  flowNodes,
+  mathExt2Nodes,
+  measureNodes,
+  vectorFx2Nodes,
+} from './nodeExt2Catalog';
 export { categories, portColors } from './schema';
 
 const channel = field('key', 'Property', 'property');
@@ -614,6 +622,8 @@ export const catalog = {
   ...arrayGenNodes,
   ...measureNodes,
   ...convert2Nodes,
+  ...flowNodes,
+  ...fieldExtNodes,
 
   color: spec(
     'Color',
@@ -898,6 +908,21 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   polarCombine: 'Vectors',
   timecodeText: 'Text & Lists',
   listItem: 'Text & Lists',
+  ifColor: 'Switches',
+  ifText: 'Switches',
+  ifGeometry: 'Switches',
+  multiSwitch: 'Switches',
+  loopBack: 'Loops & State',
+  accumulate: 'Loops & State',
+  gatedAccumulate: 'Loops & State',
+  holdValue: 'Loops & State',
+  toggle: 'Loops & State',
+  edgeDetect: 'Loops & State',
+  sineField: 'Generators',
+  falloffField: 'Generators',
+  spiralField: 'Generators',
+  gradientField: 'Generators',
+  warpField: 'Generators',
   collectLayers: 'Layers',
   firstLayer: 'Layers',
   pbrSurface: 'Surfaces',
@@ -917,6 +942,10 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   stripesMap: 'Textures',
   noiseMap: 'Textures',
   voronoiMap: 'Textures',
+  materialWarp: 'Vector Material',
+  materialReceive: 'Vector Material',
+  materialMask: 'Vector Material',
+  materialBlend: 'Vector Material',
 };
 export const isBoundary = (n: GraphNode) => n.kind === 'groupInput' || n.kind === 'groupOutput';
 export const nodeKinds: NodeKind[] = (Object.keys(catalog) as NodeKind[]).filter(
