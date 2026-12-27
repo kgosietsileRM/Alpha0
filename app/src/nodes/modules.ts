@@ -35,6 +35,8 @@ const error = (message = 'Invalid custom node'): never => {
   throw Error(message);
 };
 export const nodeName = (n: GraphNode) => n.label || specFor(n).title;
+/** Custom definitions shown in the Add Node library (hidden ones stay project data). */
+export const visibleTypes = (types: NodeType[]) => types.filter((t) => !t.hidden);
 export function face(d: NodeType): NodeFace {
   return {
     id: d.id,
@@ -72,6 +74,7 @@ export function bindTypes(types: NodeType[], roots: NodeGraph[], load = false) {
       !t.body
     )
       error();
+    if (t.hidden !== undefined && typeof t.hidden !== 'boolean') error();
     if (
       t.metadata !== undefined &&
       (!t.metadata ||

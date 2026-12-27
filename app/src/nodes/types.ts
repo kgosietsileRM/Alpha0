@@ -8,7 +8,14 @@ export type Setting = string | number;
 export type GraphMode = 'Complete' | 'Geometry' | 'Compositing' | 'Material' | 'Audio';
 export type GraphPoint = { x: number; y: number };
 export type FrameGroup = { id: string; title: string; color: string; members: string[]; folded?: boolean };
-export type GuideMark = GraphPoint & { id: string; title: string; color: string; axis: 'X' | 'Y' | 'XY' };
+export type GuideMark = GraphPoint & {
+  id: string;
+  title: string;
+  color: string;
+  /** X/Y/XY are canvas bookmarks; FX/FY/FXY are field markers (◇ pins that
+   * align to field rows and report the world coordinate as a field value). */
+  axis: 'X' | 'Y' | 'XY' | 'FX' | 'FY' | 'FXY';
+};
 export type GraphNote = GraphPoint & {
   id: string;
   text: string;
@@ -25,6 +32,8 @@ export type NodeType = {
   name: string;
   category: string;
   description: string;
+  /** Hidden definitions stay in the project but leave the Add Node library. */
+  hidden?: boolean;
   metadata?: {
     author?: string;
     version?: string;
@@ -91,7 +100,27 @@ export type PortType =
   | 'fluid'
   | 'space'
   | 'surface'
-  | 'volume';
+  | 'volume'
+  | 'vec2'
+  | 'vec3'
+  | 'enum'
+  | 'menu'
+  | 'collection'
+  | 'list';
+/** Editor slot flavour layered on a port type (custom-node slots and a few
+ * regular nodes). Float/integer ride on `value`, string on `text`, and a
+ * layer-group slot rides on `layer`. */
+export type SlotKind =
+  | 'float'
+  | 'integer'
+  | 'string'
+  | 'enum'
+  | 'menu'
+  | 'collection'
+  | 'list'
+  | 'layerGroup'
+  | 'vec2'
+  | 'vec3';
 export interface Port {
   id: string;
   title: string;
@@ -100,6 +129,17 @@ export interface Port {
   optional?: boolean;
   /** Drawing controls apply the same limits to hand-entered and wired values. */
   range?: readonly [number, number, boolean];
+  slot?: SlotKind;
+  /** Canonical unit id for numeric slots (see nodes/units). Free-form custom
+   * unit labels are allowed; known families convert, others display as-is. */
+  unit?: string;
+  /** Divider/accordion heading this slot belongs to; consecutive slots that
+   * share a section render under one collapsible header. */
+  section?: string;
+  /** Choices for enum/menu slots. The stored setting is one of these strings. */
+  options?: string[];
+  /** Default X/Y/Z components for vec2/vec3 slots (stored as <id>X/Y/Z values). */
+  axes?: readonly number[];
 }
 export interface Control {
   id: string;
@@ -107,6 +147,8 @@ export interface Control {
   type: 'select' | 'layer' | 'property' | 'colorTarget' | 'text' | 'color';
   options?: string[];
   initial: string;
+  unit?: string;
+  section?: string;
 }
 export interface NodeSpec {
   category: string;
@@ -214,7 +256,11 @@ export interface SoundBus {
   type: 'audio';
   parts: SoundPart[];
 }
+export interface Vec2Signal { type: 'vec2'; x: number; y: number }
+export interface Vec3Signal { type: 'vec3'; x: number; y: number; z: number }
 export type Signal =
+  | Vec2Signal
+  | Vec3Signal
   | import('./element').ElementField
   | import('./rigFlow').RigSignal
   | Set3

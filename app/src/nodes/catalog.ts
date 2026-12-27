@@ -10,6 +10,7 @@ import { blends } from '@/model/constants';
 import { color, field, number, option, socket, spec } from './schema';
 import { geometryOutput, geometryProperties, paintGeometry } from './appearance';
 import { physicsNodes, fluidNodes, volumeNodes, audioNodes } from './dynamicsCatalog';
+import { arrayNodes, convertNodes, mathExtNodes, vectorFxNodes } from './nodeExtCatalog';
 export { categories, portColors } from './schema';
 
 const channel = field('key', 'Property', 'property');
@@ -359,6 +360,7 @@ export const catalog = {
     [],
     'Ruler'
   ),
+  ...mathExtNodes,
 
   compare: spec(
     'Logic',
@@ -603,6 +605,9 @@ export const catalog = {
   ),
   geometryProperties,
   paint: paintGeometry,
+  ...vectorFxNodes,
+  ...arrayNodes,
+  ...convertNodes,
 
   color: spec(
     'Color',
@@ -797,6 +802,84 @@ export const catalog = {
   ),
 };
 export type NodeKind = keyof typeof catalog;
+/** Second hierarchy level inside Add Node categories (rendered as subheads). */
+export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
+  math: 'Arithmetic',
+  map: 'Range & Remap',
+  mix: 'Blend & Range',
+  clamp: 'Range & Remap',
+  random: 'Random & Noise',
+  noise: 'Random & Noise',
+  distance: 'Angles & Vectors',
+  vecMath: 'Vectors',
+  vec3Math: 'Vectors',
+  angleMath: 'Angles',
+  ease: 'Curves',
+  sCurve: 'Curves',
+  quantize: 'Range & Remap',
+  wrapValue: 'Range & Remap',
+  stepRamp: 'Range & Remap',
+  hash: 'Random & Noise',
+  combineValues: 'Arithmetic',
+  ellipse: 'Create',
+  polygon: 'Create',
+  rectangle: 'Create',
+  spiral: 'Create',
+  line: 'Create',
+  layerPath: 'Read',
+  transform: 'Transform & Combine',
+  array: 'Arrays',
+  arrayPolar: 'Arrays',
+  arrayGrid: 'Arrays',
+  arrayPath: 'Arrays',
+  join: 'Transform & Combine',
+  sample: 'Measure',
+  pointsOfGeometry: 'Measure',
+  geometryProperties: 'Style',
+  paint: 'Style',
+  instancesOnPoints: 'Instances',
+  instancesOnFaces: 'Instances',
+  geometryToMesh: 'Mesh',
+  toBoolean: 'Logic',
+  toValue: 'Logic',
+  angleUnit: 'Units',
+  lengthUnit: 'Units',
+  percentRatio: 'Units',
+  frameSeconds: 'Units',
+  colorGray: 'Color',
+  grayColor: 'Color',
+  hsvSplit: 'Color',
+  hsvCombine: 'Color',
+  gradientColor: 'Color',
+  vec2Split: 'Vectors',
+  vec2Combine: 'Vectors',
+  vec3Split: 'Vectors',
+  vec3Combine: 'Vectors',
+  textNumber: 'Text & Lists',
+  textJoin: 'Text & Lists',
+  listText: 'Text & Lists',
+  textList: 'Text & Lists',
+  enumText: 'Text & Lists',
+  collectLayers: 'Layers',
+  firstLayer: 'Layers',
+  pbrSurface: 'Surfaces',
+  mixSurface: 'Surfaces',
+  surfaceOut: 'Surfaces',
+  materialMaps: 'Vector Material',
+  materialUV: 'Vector Material',
+  materialStyle: 'Vector Material',
+  surfaceLamp: 'Lighting',
+  libraryMap: 'Textures',
+  imageMap: 'Textures',
+  separateMap: 'Textures',
+  layerMap: 'Textures',
+  gradeMap: 'Textures',
+  checkerMap: 'Textures',
+  gradientMap: 'Textures',
+  stripesMap: 'Textures',
+  noiseMap: 'Textures',
+  voronoiMap: 'Textures',
+};
 export const isBoundary = (n: GraphNode) => n.kind === 'groupInput' || n.kind === 'groupOutput';
 export const nodeKinds: NodeKind[] = (Object.keys(catalog) as NodeKind[]).filter(
   (k) => k !== 'component' && k !== 'groupInput' && k !== 'groupOutput'

@@ -1,6 +1,7 @@
 import { clamp, mix, mod, seedRand } from '@/model/math';
 import type { Scene } from '@/model/types';
 import { TAU, radians } from './geometry';
+import { convertUnit } from './units';
 import type { GraphNode, Signals } from './types';
 
 export function waveform(wave: string, cycles: number) {
@@ -282,6 +283,152 @@ export function scalarNode(n: GraphNode, x: NumericInput, sc: Scene, f: number):
         Math.exp(-Math.max(0, x('damping')) * t) *
         Math.cos(t * Math.sqrt(Math.abs(x('gravity')) / length));
       return { x: length * Math.sin(radians(angle)), y: length * Math.cos(radians(angle)), angle };
+    }
+    case 'angleMath': {
+      const wrapped = (v: number) => ((v % 360) + 360) % 360;
+      const diff = wrapped(b - a + 180) - 180;
+      const out =
+        op === 'Shortest difference'
+          ? diff
+          : op === 'Wrap to ±180'
+            ? diff === -180 && a > 0
+              ? 180
+              : wrapped(a + 180) - 180
+            : op === 'Wrap to 0–360'
+              ? wrapped(a)
+              : op === 'Lerp shortest'
+                ? a + diff * clamp(x('factor'), 0, 1)
+                : a + diff / 2;
+      return { value: out, wrapped: wrapped(out) };
+    }
+    case 'ease': {
+      const u = clamp(v, 0, 1),
+        p = Math.max(0.01, x('power'));
+      const curve = String(n.values.curve);
+      const out =
+        curve === 'Smoothstep'
+          ? u * u * (3 - 2 * u)
+          : curve === 'Smootherstep'
+            ? u * u * u * (u * (u * 6 - 15) + 10)
+            : curve === 'Ease in quad'
+              ? u ** 2
+              : curve === 'Ease out quad'
+                ? 1 - (1 - u) ** 2
+                : curve === 'Ease in-out quad'
+                  ? u < 0.5
+                    ? 2 * u * u
+                    : 1 - (-2 * u + 2) ** 2 / 2
+                  : curve === 'Ease in cubic'
+                    ? u ** 3
+                    : curve === 'Ease out cubic'
+                      ? 1 - (1 - u) ** 3
+                      : curve === 'Ease in-out cubic'
+                        ? u < 0.5
+                          ? 4 * u * u * u
+                          : 1 - (-2 * u + 2) ** 3 / 2
+                        : u <= 0
+                          ? 0
+                          : u >= 1
+                            ? 1
+                            : 2 ** (10 * u - 10);
+      void p;
+      return { value: out };
+    }
+    case 'sCurve': {
+      const u = clamp(v, 0, 1) * 2 - 1,
+        k = Math.max(0.01, x('amount') / 100);
+      return { value: 0.5 + 0.5 * Math.sign(u) * Math.abs(u) ** (1 / k) };
+    }
+    case 'quantize': {
+      const step = x('step') || 1,
+        q = v / step;
+      const out =
+        op === 'Floor' || String(n.values.mode) === 'Floor'
+          ? Math.floor(q)
+          : String(n.values.mode) === 'Ceil'
+            ? Math.ceil(q)
+            : String(n.values.mode) === 'Truncate'
+              ? Math.trunc(q)
+              : Math.round(q);
+      return { value: out * step };
+    }
+    case 'wrapValue': {
+      const lo = Math.min(min, max),
+        span = Math.max(0, Math.abs(max - min)),
+        raw = v + x('offset');
+      if (!span) return { value: lo, cycle: 0 };
+      const mode = String(n.values.mode);
+      if (mode === 'Clamp') return { value: clamp(raw, lo, lo + span), cycle: 0 };
+      if (mode === 'Ping-pong') {
+        const u = mod(raw - lo, 2 * span);
+        return { value: lo + (u <= span ? u : 2 * span - u), cycle: Math.floor((raw - lo) / span) };
+      }
+      const u = mod(raw - lo, span);
+      return { value: lo + u, cycle: Math.floor((raw - lo) / span) };
+    }
+    case 'hash':
+      return {
+        value: mix(min, max, seedRand(Math.round(x('seed')) * 7919 + Math.round(x('index')) * 104729)()),
+      };
+    case 'combineValues': {
+      const xs = [a, b, x('c'), x('d')];
+      return {
+        value:
+          op === 'Multiply'
+            ? xs.reduce((s, q) => s * q, 1)
+            : op === 'Average'
+              ? xs.reduce((s, q) => s + q, 0) / xs.length
+              : op === 'Minimum'
+                ? Math.min(...xs)
+                : op === 'Maximum'
+                  ? Math.max(...xs)
+                  : xs.reduce((s, q) => s + q, 0),
+      };
+    }
+    case 'stepRamp': {
+      const steps = Math.max(1, Math.round(x('steps'))),
+        step = clamp(Math.floor(clamp(v, 0, 1) * steps), 0, steps - 1);
+      return { value: mix(x('from'), x('to'), steps === 1 ? 0 : step / (steps - 1)), step };
+    }
+    case 'toBoolean': {
+      const th = x('threshold');
+      return {
+        result: Number(
+          op === 'Greater than' ? v > th : op === 'Equal' ? v === th : op === 'Not equal' ? v !== th : v >= th
+        ),
+      };
+    }
+    case 'toValue':
+      return { value: x('value') ? x('true') : x('false') };
+    case 'angleUnit':
+    case 'lengthUnit': {
+      const table: Record<string, string> = {
+        Degrees: 'deg',
+        Radians: 'rad',
+        Turns: 'turn',
+        Gradians: 'grad',
+      };
+      const from = table[String(n.values.from)] ?? String(n.values.from);
+      const to = table[String(n.values.to)] ?? String(n.values.to);
+      return { value: convertUnit(v, from, to) };
+    }
+    case 'percentRatio': {
+      const mode = String(n.values.mode);
+      return {
+        value:
+          mode === 'Ratio to percent'
+            ? v * 100
+            : mode === 'Wrap percent'
+              ? mod(v, 100)
+              : v / 100,
+      };
+    }
+    case 'frameSeconds': {
+      const fps = x('fps') || sc.fps;
+      return {
+        value:
+          String(n.values.mode) === 'Seconds to frames' ? v * fps + x('offset') : (v + x('offset')) / fps,
+      };
     }
     case 'data': {
       const j = Math.floor(frame),

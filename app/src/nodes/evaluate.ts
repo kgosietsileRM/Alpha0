@@ -27,7 +27,31 @@ import { physicsNode } from './physics';
 import { volumeNode } from './volume';
 import { channelsFor, defaultChannel, isBaked, limitProperty } from './channels';
 import { fromLayer, geometry, line, radial, rectangle, samplePath, transformGeometry } from './geometry';
-import { bounded, members, type GraphLayer } from './graph';
+import { bounded, compatible, leafLayers, members, type GraphLayer } from './graph';
+import { mainRank } from './schema';
+import {
+  arrayGrid,
+  arrayOnPath,
+  arrayPolar,
+  bendGeometry,
+  instancesOnFaces,
+  instancesOnPoints,
+  jitterGeometry,
+  mirrorGeometry,
+  noiseDisplace,
+  resampleGeometry,
+  reverseGeometry,
+  scalePaths,
+  simplifyGeometry,
+  sliceGeometry,
+  smoothGeometry,
+  spacedPoints,
+  taperGeometry,
+  triangulate,
+  twistGeometry,
+  waveGeometry,
+  centroid,
+} from './vectorFx';
 import { scalarNode } from './signals';
 import type {
   Geometry,
@@ -155,6 +179,7 @@ export type Program = ReturnType<typeof compileGraph>;
  * evaluated scene. Side-effecting file operations are deliberately not here. */
 export function evaluateGraph(program: Program, f: number, sampler: Sampler): GraphResult {
   const { sc, byId, keys, incoming, order } = program;
+  const byNode = new Map(order.map((n) => [n.id, n]));
   const shapes = memberInputs(sc, program.group, sampler, f);
   const out: GraphResult = {
     cloth: new Map(),
@@ -216,10 +241,14 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     };
     const input: Signals = {};
     out.inputs.set(n.id, input);
+    const cfgNum = (k: string, fallback = 0) => {
+      const v = config[k];
+      return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+    };
     for (const p of spec.inputs) {
       const link = wires?.get(p.id);
       const literal = config[p.id] ?? p.initial;
-      const data = link
+      let data = link
         ? out.values.get(link.from)?.[link.output]
         : (assigned?.get(p.id) ??
           (p.type === 'layer'
@@ -227,10 +256,52 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
               ? { type: 'layer' as const, id: String(literal), channel: '' }
               : undefined
             : (literal ?? defaultFrame(p.id, f, sc))));
+      if (!link && data === undefined && (p.type === 'vec2' || p.type === 'vec3')) {
+        const axes = p.axes ?? [0, 0, 0];
+        data =
+          p.type === 'vec2'
+            ? { type: 'vec2' as const, x: cfgNum(p.id + 'X', axes[0] ?? 0), y: cfgNum(p.id + 'Y', axes[1] ?? 0) }
+            : {
+                type: 'vec3' as const,
+                x: cfgNum(p.id + 'X', axes[0] ?? 0),
+                y: cfgNum(p.id + 'Y', axes[1] ?? 0),
+                z: cfgNum(p.id + 'Z', axes[2] ?? 0),
+              };
+      }
       if (data !== undefined) input[p.id] = data;
     }
     const linkRef = asRef(input.layer);
-    const source = byId.get(has('layer') ? (linkRef?.id ?? '') : String(config.layer ?? ''));
+    let source = byId.get(has('layer') ? (linkRef?.id ?? '') : String(config.layer ?? ''));
+    // A linked group (even nested) works through its contained leaves for
+    // single-layer nodes: pick the first leaf of the required kind, and
+    // reject the operation when the group contains no such layer.
+    const groupNeeds: Record<string, [string, string[]]> = {
+      getText: ['text', ['text']],
+      setText: ['text', ['text']],
+      setPath: ['shape or guide', ['shape', 'guide']],
+      layerPath: ['drawing, vector or shape', ['drawing', 'vector', 'shape', 'image', 'text']],
+    };
+    if (
+      source?.type === 'group' &&
+      !['ref', 'media', 'clipInput'].includes(n.kind) &&
+      !Object.hasOwn(physicsNodes, n.kind) &&
+      spec.category !== 'Fluids' &&
+      spec.category !== 'Volume'
+    ) {
+      const leaves = leafLayers(sc, source);
+      const need = groupNeeds[n.kind];
+      const singleKinds = [
+        'set', 'read', 'get3D', 'set3D', 'writeBone', 'readBone', 'getColor', 'setColor',
+        'materialMaps', 'libraryMap', 'surfaceOut', 'clipBands',
+      ];
+      if (!leaves.length && (need || singleKinds.includes(n.kind)))
+        return warn('Linked group is empty');
+      if (need) {
+        const picked = leaves.find((l) => need[1].includes(l.type));
+        if (!picked) return warn(`Linked group contains no ${need[0]} layer`);
+        source = picked;
+      } else if (singleKinds.includes(n.kind) && leaves.length) source = leaves[0];
+    }
     let target = source ? String(config.key || linkRef?.channel || defaultChannel(source)) : '';
     const read = (k: string, at = f) => (source ? sampler.read(source, k, at, sc) : 0);
     const x = (k: string, otherwise = 0) => bounded(num(input[k], otherwise));
@@ -239,9 +310,46 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       const g = input[k];
       return typeof g === 'object' && g.type === 'geometry' ? g : geometry();
     };
+    const vec2Of = (k: string) => {
+      const s = input[k];
+      if (typeof s === 'object' && s.type === 'vec2') return { x: s.x, y: s.y };
+      if (typeof s === 'object' && s.type === 'vec3') return { x: s.x, y: s.y };
+      return { x: cfgNum(k + 'X'), y: cfgNum(k + 'Y') };
+    };
+    const vec3Of = (k: string) => {
+      const s = input[k];
+      if (typeof s === 'object' && s.type === 'vec3') return { x: s.x, y: s.y, z: s.z };
+      if (typeof s === 'object' && s.type === 'vec2') return { x: s.x, y: s.y, z: 0 };
+      return { x: cfgNum(k + 'X'), y: cfgNum(k + 'Y'), z: cfgNum(k + 'Z') };
+    };
     const parts = (k = 'image') => asPicture(input[k])?.parts ?? [];
     const sounds = (k = 'audio') => asSound(input[k])?.parts ?? [];
-    if (n.muted) return {};
+    if (n.muted) {
+      // Bypass: a muted node passes its main payload through untouched. Each
+      // output prefers the same-named input, then an exact type match, then
+      // the most desirable main type. With no similar input the output stays
+      // empty and downstream nodes fall back to their defaults.
+      const passed: Signals = {};
+      spec.outputs.forEach((op, oi) => {
+        if (input[op.id] !== undefined) {
+          passed[op.id] = input[op.id];
+          return;
+        }
+        const ranked = spec.inputs
+          .map((p, i) => ({ p, i }))
+          .filter(({ p }) => input[p.id] !== undefined && compatible(p.type, op.type))
+          .sort(
+            (a, b) =>
+              Number(a.p.type !== op.type) - Number(b.p.type !== op.type) ||
+              mainRank(a.p.type) - mainRank(b.p.type) ||
+              a.i - b.i
+          );
+        const pick = ranked.find(({ p }) => p.type === op.type) ?? ranked[0];
+        if (pick) passed[op.id] = input[pick.p.id];
+        void oi;
+      });
+      return passed;
+    }
     if (n.kind === 'component') {
       const values: Signals = {};
       for (const port of spec.outputs) {
@@ -265,7 +373,16 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       if (['set', 'read', 'ref', 'get3D', 'set3D'].includes(n.kind) && !keys.get(source.id)?.has(target))
         return warn('Choose an available property');
     }
-    if (wires && Array.from(wires.keys()).some((k) => input[k] === undefined && !(n.kind === 'file')))
+    if (
+      wires &&
+      Array.from(wires.keys()).some((k) => {
+        if (input[k] !== undefined || n.kind === 'file') return false;
+        const l = wires.get(k);
+        // A bypassed (muted) predecessor with no similar payload leaves this
+        // socket at its default instead of failing the whole chain.
+        return l ? !byNode.get(l.from)?.muted : true;
+      })
+    )
       return warn('Upstream socket has no value');
     if (Object.hasOwn(shaderNodes, n.kind))
       return shaderFlow(n, input, x, color, source, program.group, sc, f, out, warn, sampler.tile);
@@ -814,6 +931,227 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         }
         const bus = audio(sounds().map((p) => ({ ...p, gain: clamp(p.gain * gain, 0, 100) })));
         return n.kind === 'duck' ? { audio: bus, db: cut } : { audio: bus, gain };
+      }
+      case 'vecMath': {
+        const A = vec2Of('a'),
+          B = vec2Of('b'),
+          s = x('scale'),
+          op = String(config.op);
+        let rx = A.x,
+          ry = A.y;
+        if (op === 'Add') { rx = A.x + B.x; ry = A.y + B.y; }
+        else if (op === 'Subtract') { rx = A.x - B.x; ry = A.y - B.y; }
+        else if (op === 'Scale A') { rx = A.x * s; ry = A.y * s; }
+        else if (op === 'Dot') { rx = A.x * B.x + A.y * B.y; ry = 0; }
+        else if (op === 'Cross') { rx = A.x * B.y - A.y * B.x; ry = 0; }
+        else if (op === 'Length') { rx = Math.hypot(A.x, A.y); ry = 0; }
+        else if (op === 'Angle') { rx = 0; ry = (Math.atan2(A.y, A.x) * 180) / Math.PI; }
+        else if (op === 'Normalize') {
+          const l = Math.hypot(A.x, A.y) || 1;
+          rx = A.x / l; ry = A.y / l;
+        } else if (op === 'Rotate A by B') {
+          const a = (B.x * Math.PI) / 180, co = Math.cos(a), si = Math.sin(a);
+          rx = A.x * co - A.y * si; ry = A.x * si + A.y * co;
+        } else { const tt = clamp(s, 0, 1); rx = mix(A.x, B.x, tt); ry = mix(A.y, B.y, tt); }
+        return {
+          result: { type: 'vec2' as const, x: rx, y: ry },
+          length: Math.hypot(rx, ry),
+          angle: (Math.atan2(ry, rx) * 180) / Math.PI,
+        };
+      }
+      case 'vec3Math': {
+        const A = vec3Of('a'),
+          B = vec3Of('b'),
+          s = x('scale'),
+          op = String(config.op);
+        let rx = A.x, ry = A.y, rz = A.z;
+        if (op === 'Add') { rx = A.x + B.x; ry = A.y + B.y; rz = A.z + B.z; }
+        else if (op === 'Subtract') { rx = A.x - B.x; ry = A.y - B.y; rz = A.z - B.z; }
+        else if (op === 'Scale A') { rx = A.x * s; ry = A.y * s; rz = A.z * s; }
+        else if (op === 'Dot') { rx = A.x * B.x + A.y * B.y + A.z * B.z; ry = 0; rz = 0; }
+        else if (op === 'Cross') {
+          rx = A.y * B.z - A.z * B.y; ry = A.z * B.x - A.x * B.z; rz = A.x * B.y - A.y * B.x;
+        } else if (op === 'Length') { rx = Math.hypot(A.x, A.y, A.z); ry = 0; rz = 0; }
+        else if (op === 'Normalize') {
+          const l = Math.hypot(A.x, A.y, A.z) || 1;
+          rx = A.x / l; ry = A.y / l; rz = A.z / l;
+        }
+        return {
+          result: { type: 'vec3' as const, x: rx, y: ry, z: rz },
+          length: Math.hypot(rx, ry, rz),
+          dot: A.x * B.x + A.y * B.y + A.z * B.z,
+        };
+      }
+      case 'vec2Split': {
+        const v = vec2Of('value');
+        return { x: v.x, y: v.y, length: Math.hypot(v.x, v.y), angle: (Math.atan2(v.y, v.x) * 180) / Math.PI };
+      }
+      case 'vec2Combine':
+        return { result: { type: 'vec2' as const, x: x('x'), y: x('y') } };
+      case 'vec3Split': {
+        const v = vec3Of('value');
+        return { x: v.x, y: v.y, z: v.z, length: Math.hypot(v.x, v.y, v.z) };
+      }
+      case 'vec3Combine':
+        return { result: { type: 'vec3' as const, x: x('x'), y: x('y'), z: x('z') } };
+      case 'colorGray': {
+        const [r, g, b] = rgb(color('color'));
+        const gray = Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b);
+        return { gray, mono: hex([gray, gray, gray]), peak: Math.max(r, g, b) };
+      }
+      case 'grayColor': {
+        const v = clamp(x('value'), 0, 255),
+          tint = rgb(color('tint'));
+        return { color: hex(tint.map((q) => (q * v) / 255)) };
+      }
+      case 'hsvSplit': {
+        const [r, g, b] = rgb(color('color')).map((q) => q / 255);
+        const hi = Math.max(r, g, b),
+          lo = Math.min(r, g, b),
+          d = hi - lo;
+        let h = 0;
+        if (d) h = hi === r ? ((g - b) / d) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+        return { h: ((h * 60) % 360 + 360) % 360, s: hi ? d / hi : 0, v: hi };
+      }
+      case 'hsvCombine': {
+        const h = (((x('h') % 360) + 360) % 360) / 60,
+          s = clamp(x('s'), 0, 1),
+          v = clamp(x('v'), 0, 1),
+          c = v * s,
+          xx = c * (1 - Math.abs((h % 2) - 1)),
+          m = v - c;
+        const seg: [number, number, number][] = [
+          [c, xx, 0], [xx, c, 0], [0, c, xx], [0, xx, c], [xx, 0, c], [c, 0, xx],
+        ];
+        const [r, g, b] = seg[Math.min(5, Math.floor(h))] ?? seg[0];
+        return { color: hex([(r + m) * 255, (g + m) * 255, (b + m) * 255]) };
+      }
+      case 'gradientColor': {
+        const b = rgb(color('b'));
+        return { color: hex(rgb(color('a')).map((q, i) => mix(q, b[i], clamp(x('value'), 0, 1)))) };
+      }
+      case 'textNumber': {
+        let txt = typeof input.text === 'string' ? input.text : String(config.text ?? '');
+        if (config.mode === 'Percent strips %') txt = txt.replace(/%\s*$/, '');
+        if (config.mode === 'Frames strips f') txt = txt.replace(/f\s*$/i, '');
+        const parsed = parseFloat(txt.replace(',', '.'));
+        return Number.isFinite(parsed)
+          ? { value: parsed, valid: 1 }
+          : { value: x('fallback'), valid: 0 };
+      }
+      case 'textJoin':
+        return {
+          text:
+            (typeof input.a === 'string' ? input.a : String(config.a ?? '')) +
+            String(config.separator ?? '') +
+            (typeof input.b === 'string' ? input.b : String(config.b ?? '')),
+        };
+      case 'listText': {
+        const raw = typeof input.list === 'string' ? input.list : '';
+        const items = raw ? raw.split('\n') : [];
+        return { text: items.join(String(config.separator ?? ', ')), count: items.length };
+      }
+      case 'textList': {
+        const raw = typeof input.text === 'string' ? input.text : '';
+        const sep = String(config.separator ?? ',');
+        const items = raw ? raw.split(sep).map((q) => q.trim()).filter((q) => q.length > 0) : [];
+        return { list: items.join('\n'), count: items.length };
+      }
+      case 'collectLayers': {
+        if (!source) return warn('Choose a member layer or group');
+        const leaves = source.type === 'group' ? leafLayers(sc, source) : [source];
+        return { collection: leaves.map((l) => l.id).join(','), count: leaves.length };
+      }
+      case 'firstLayer': {
+        const raw = typeof input.collection === 'string' ? input.collection : String(config.collection ?? '');
+        const ids = raw.split(',').filter(Boolean),
+          id = ids[clamp(Math.round(x('index')), 0, Math.max(0, ids.length - 1))];
+        if (!id || !byId.get(id)) return warn('Collection has no usable layer');
+        return { layer: { type: 'layer' as const, id, channel: '' } };
+      }
+      case 'enumText': {
+        const options = spec.inputs.find((p) => p.id === 'value')?.options ?? [];
+        const txt = typeof input.value === 'string' ? input.value : String(config.value ?? options[0] ?? '');
+        return { index: Math.max(0, options.indexOf(txt)), text: txt };
+      }
+      case 'twist':
+        return { geometry: twistGeometry(path(), x('angle'), x('x'), x('y'), x('radius')) };
+      case 'bend':
+        return { geometry: bendGeometry(path(), x('angle'), x('x'), x('y')) };
+      case 'taper':
+        return { geometry: taperGeometry(path(), x('from') / 100, x('to') / 100) };
+      case 'waveFx':
+        return { geometry: waveGeometry(path(), x('amplitude'), x('wavelength'), x('angle'), x('phase')) };
+      case 'noiseDisplace':
+        return { geometry: noiseDisplace(path(), x('amount'), x('scale'), x('seed')) };
+      case 'jitter': {
+        const seed = config.mode === 'Frame-seeded' ? x('seed') + f : x('seed');
+        return { geometry: jitterGeometry(path(), x('amount'), seed) };
+      }
+      case 'mirror':
+        return {
+          geometry: mirrorGeometry(
+            path(),
+            config.axis === 'Y' ? 'Y' : 'X',
+            x('offset'),
+            config.mode === 'Mirror + original'
+          ),
+        };
+      case 'scalePaths':
+        return { geometry: scalePaths(path(), x('scale'), x('x'), x('y')) };
+      case 'smoothPath':
+        return { geometry: smoothGeometry(path(), x('passes')) };
+      case 'simplifyPath':
+        return { geometry: simplifyGeometry(path(), x('tolerance')) };
+      case 'resamplePath':
+        return { geometry: resampleGeometry(path(), x('count')) };
+      case 'slicePathFx':
+        return { geometry: sliceGeometry(path(), x('start') / 100, x('end') / 100) };
+      case 'reversePath':
+        return { geometry: reverseGeometry(path()) };
+      case 'outlineScale': {
+        const src = path(),
+          amount = x('amount');
+        return {
+          geometry: geometry(src.paths.map((p) => {
+            const c = centroid(p.points),
+              r = p.points.reduce((s, q) => s + Math.hypot(q[0] - c[0], q[1] - c[1]), 0) / Math.max(1, p.points.length);
+            const k = r > 0 ? (r + amount) / r : 1;
+            return { ...p, points: p.points.map(([px, py]): Point => [c[0] + (px - c[0]) * k, c[1] + (py - c[1]) * k]) };
+          })),
+        };
+      }
+      case 'arrayPolar':
+        return { geometry: arrayPolar(path(), x('count'), x('span'), x('radius'), x('x'), x('y')) };
+      case 'arrayGrid':
+        return { geometry: arrayGrid(path(), x('cols'), x('rows'), x('stepX'), x('stepY')) };
+      case 'arrayPath':
+        return { geometry: arrayOnPath(path(), path('along'), x('count'), config.align !== 'Keep rotation') };
+      case 'instancesOnPoints':
+        return {
+          geometry: instancesOnPoints(path(), path('points'), x('every'), config.align !== 'Keep rotation'),
+        };
+      case 'instancesOnFaces':
+        return {
+          geometry: instancesOnFaces(path(), path('faces'), x('every'), config.align !== 'Keep rotation'),
+        };
+      case 'geometryToMesh': {
+        const mesh = triangulate(path());
+        return {
+          mesh,
+          triangles: mesh.paths.filter((p) => p.points.length === 3).length,
+        };
+      }
+      case 'pointsOfGeometry': {
+        const spots = spacedPoints(path());
+        const which = String(config.which),
+          spot = which === 'Last point' ? spots.at(-1) : which === 'Middle point' ? spots[Math.floor(spots.length / 2)] : spots[0];
+        return {
+          count: spots.length,
+          x: spot?.at[0] ?? 0,
+          y: spot?.at[1] ?? 0,
+          angle: spot ? (spot.angle * 180) / Math.PI : 0,
+        };
       }
       case 'file':
         return {};

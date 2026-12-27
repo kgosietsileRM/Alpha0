@@ -9,7 +9,7 @@ import type { Anchor } from '@/commands/registry';
 import { Icon, cx, styleVars } from '@/components/controls';
 import formStyles from '@/components/Fields.module.css';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { catalog, categories, nodeKinds, type NodeKind } from './catalog';
+import { catalog, categories, nodeKinds, nodeSubcategory, type NodeKind } from './catalog';
 import s from './NodeLibrary.module.css';
 import { recipes, type Recipe } from './recipes';
 import type { CreativePackage } from '@/alpha/creativePlugins';
@@ -143,8 +143,12 @@ interface Props {
   lens?: GraphMode;
   definitions?: NodeType[];
   openLibrary?: () => void;
+  /** Toggle a custom definition's visibility in this library. */
+  onToggleHidden?: (type: NodeType) => void;
+  /** Include hidden custom definitions (shown dimmed, restorable). */
+  showHidden?: boolean;
 }
-function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openLibrary }: Props) {
+function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openLibrary, onToggleHidden, showHidden = false }: Props) {
   const [all, setAll] = useState(lens === 'Complete');
   const [query, setQuery] = useState(''),
     [group, setGroup] = useState(
@@ -161,7 +165,12 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
     [active, setActive] = useState(0);
   const search = useRef<HTMLInputElement>(null),
     list = useRef<HTMLDivElement>(null);
-  const palette: Choice[] = [...nodeKinds, ...definitions];
+  const [showHiddenNow, setShowHiddenNow] = useState(showHidden);
+  const hiddenCount = definitions.filter((d) => d.hidden).length;
+  const palette: Choice[] = [
+    ...nodeKinds,
+    ...definitions.filter((d) => showHiddenNow || !d.hidden),
+  ];
   const options = palette.filter(
     (k) =>
       (!filter || filter(k)) && (all || query.trim() || typeof k !== 'string' || belongs(catalog[k], lens))
@@ -300,6 +309,18 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
         ) : (
           !term && <kbd>Shift A</kbd>
         )}
+        {hiddenCount > 0 && onToggleHidden && (
+          <button
+            className={s.browse}
+            type="button"
+            aria-label={showHiddenNow ? 'Hide hidden custom nodes' : `Show ${hiddenCount} hidden custom nodes`}
+            title={showHiddenNow ? 'Hide hidden custom nodes' : `Show hidden (${hiddenCount})`}
+            aria-pressed={showHiddenNow}
+            onClick={() => setShowHiddenNow(!showHiddenNow)}
+          >
+            <Icon name={showHiddenNow ? 'Eye' : 'EyeOff'} size={16} />
+          </button>
+        )}
         {openLibrary && (
           <button
             className={s.browse}
@@ -381,6 +402,24 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
           )}
           <div ref={list} className={s.choices}>
             {results.map((k, i) => {
+                const sub =
+                  typeof k === 'string' ? nodeSubcategory[k] : 'Custom';
+                const prev = results[i - 1];
+                const prevSub =
+                  typeof prev === 'string'
+                    ? nodeSubcategory[prev]
+                    : prev
+                      ? 'Custom'
+                      : undefined;
+                return (
+                  <>
+                    {sub && sub !== prevSub && (
+                      <div key={'sub:' + sub + ':' + i} className={s.subhead}>
+                        {sub}
+                      </div>
+                    )}
+                    <span key={typeof k === 'string' ? k : k.id} style={{ display: 'contents' }}>
+                    {(() => {
               const spec = describeChoice(k),
                 drawing = tool(k);
               return (
@@ -405,9 +444,30 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
                     </i>
                   )}
                   {!!term && drawing && <small aria-hidden="true">Draw</small>}
+                  {typeof k !== 'string' && onToggleHidden && (
+                    <span
+                      role="button"
+                      tabIndex={-1}
+                      aria-label={k.hidden ? `Show ${k.name} in library` : `Hide ${k.name} from library`}
+                      title={k.hidden ? 'Show in library' : 'Hide from library'}
+                      className={s.eye}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        onToggleHidden(k);
+                      }}
+                      onMouseDown={(e) => e.stopPropagation()}
+                    >
+                      <Icon name={k.hidden ? 'EyeOff' : 'Eye'} size={13} />
+                    </span>
+                  )}
                 </button>
               );
-            })}
+                    })()}
+                    </span>
+                  </>
+                );
+              })}
             {!results.length && <p>No matching nodes</p>}
           </div>
         </div>

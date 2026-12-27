@@ -212,7 +212,10 @@ describe('geometry paint streams', () => {
     expect(at(23).images[0].parts[0].geometry!.paths[0].paint?.fillOpacity).toBe(0.23);
     out.values.style = 'Fill & stroke';
     clearNodeCache();
-    expect(at(23).issues.get(out.id)).toMatch(/Upstream/);
+    // Bypassed color node: the stroke socket falls back to its default
+    // paint instead of failing the whole geometryOut chain.
+    expect(at(23).issues.size).toBe(0);
+    expect(at(23).images[0].parts[0].geometry!.paths[0].paint?.stroke).toBe('#ffffff');
     color.muted = false;
     clearNodeCache();
     for (const f of [23, 41, 7])

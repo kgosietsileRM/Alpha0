@@ -28,6 +28,7 @@ export function belongs(spec: NodeSpec, mode: GraphMode) {
       'Fields',
       'Drawing',
       'Geometry',
+      'Vector FX',
       '2D Rig',
       'Physics',
       'Fluids',

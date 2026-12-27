@@ -119,9 +119,19 @@ export function bindFirstMember(sc: Scene, owner: GraphLayer) {
 export function createNode(kind: NodeKind, x = 0, y = 0): GraphNode {
   const spec = catalog[kind];
   const values: GraphNode['values'] = {};
-  for (const field of [...spec.controls, ...spec.inputs])
+  for (const field of [...spec.controls, ...spec.inputs]) {
     if (field.initial !== undefined) values[field.id] = field.initial;
+    if ('type' in field && (field.type === 'vec2' || field.type === 'vec3'))
+      for (const [i, axis] of ['X', 'Y', 'Z'].entries())
+        values[field.id + axis] = field.axes?.[i] ?? 0;
+  }
   return { id: uid(), kind, x: Math.round(x), y: Math.round(y), values };
+}
+/** Expand a linked layer to the leaves it works on: a group (even nested)
+ * contributes its contained members, anything else is itself. */
+export function leafLayers(sc: Scene, layer: Layer): Layer[] {
+  if (layer.type !== 'group') return [layer];
+  return members(sc, layer.id).filter((l) => l.type !== 'group');
 }
 export const blankGraph = (): NodeGraph => ({ version: 1, nodes: [], links: [] });
 export function starterGraph(layer = ''): NodeGraph {
@@ -142,8 +152,10 @@ export function starterGraph(layer = ''): NodeGraph {
 // A collider is an inlet, not a new output signal. A Physics Collider chain
 // carries restitution/friction; direct paths and member refs use defaults.
 const barriers = ['geometry', 'layer', 'force'];
+const textFamily = (t: PortType) => t === 'text' || t === 'enum' || t === 'menu';
 export const compatible = (a: PortType, b: PortType) =>
   a === b ||
+  (textFamily(a) && textFamily(b)) ||
   (b === 'field' && (a === 'boolean' || a === 'value')) ||
   (a === 'collider' && barriers.includes(b)) ||
   (b === 'collider' && barriers.includes(a)) ||
@@ -260,7 +272,10 @@ export function validateGraph(g: NodeGraph) {
     )
       fail();
     const spec = specFor(n);
-    const allowed = new Set([...spec.controls, ...spec.inputs].map((c) => c.id));
+    const allowed = new Set<string>([...spec.controls, ...spec.inputs].map((c) => c.id));
+    for (const p of spec.inputs)
+      if (p.type === 'vec2' || p.type === 'vec3')
+        for (const axis of ['X', 'Y', 'Z']) allowed.add(p.id + axis);
     for (const [key, v] of Object.entries(n.values)) {
       if (!allowed.has(key) || (typeof v === 'string' ? v.length > 4096 : !Number.isFinite(v))) fail();
       if (typeof v === 'string' && ['constructor', 'prototype', '__proto__'].includes(v)) fail();
@@ -271,9 +286,31 @@ export function validateGraph(g: NodeGraph) {
     }
     for (const input of spec.inputs) {
       const v = n.values[input.id];
+      if (input.type === 'vec2' || input.type === 'vec3') {
+        for (const axis of input.type === 'vec2' ? ['X', 'Y'] : ['X', 'Y', 'Z']) {
+          const av = n.values[input.id + axis];
+          if (av !== undefined && !Number.isFinite(av)) fail();
+        }
+        continue;
+      }
       if (v === undefined) continue;
-      if (input.type === 'color' || input.type === 'layer' || input.type === 'text') {
+      if (
+        input.type === 'color' ||
+        input.type === 'layer' ||
+        input.type === 'text' ||
+        input.type === 'enum' ||
+        input.type === 'menu' ||
+        input.type === 'collection' ||
+        input.type === 'list'
+      ) {
         if (typeof v !== 'string' || (input.type === 'color' && !/^#[a-f0-9]{6}$/i.test(v))) fail();
+        if (
+          (input.type === 'enum' || input.type === 'menu') &&
+          input.options?.length &&
+          !(input.initial !== undefined && input.options.includes(String(input.initial))) &&
+          !input.options.includes(String(v))
+        )
+          fail();
       } else if (!Number.isFinite(v) || !['boolean', 'value', 'field'].includes(input.type)) fail();
     }
     if (
@@ -407,7 +444,7 @@ function validateBoard(g: NodeGraph, ids: Set<string>) {
       g.guides.length > maxMarks ||
       g.guides.some(
         (m) =>
-          !item(m) || !named(m.title) || !['X', 'Y', 'XY'].includes(m.axis) || !finite(m.x) || !finite(m.y)
+          !item(m) || !named(m.title) || !['X', 'Y', 'XY', 'FX', 'FY', 'FXY'].includes(m.axis) || !finite(m.x) || !finite(m.y)
       ))
   )
     fail();

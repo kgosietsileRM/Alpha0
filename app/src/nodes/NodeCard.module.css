@@ -684,3 +684,69 @@
   padding: 0 4px;
   font-size: clamp(18px, 10px / var(--scale), 35px);
 }
+
+/* Node Graph upgrade: units, sections, vector editors */
+.unitTag {
+  font-size: 10px;
+  color: var(--muted, #8a93a6);
+  margin-left: 2px;
+  white-space: nowrap;
+}
+.unitMenu {
+  font-size: 10px;
+  margin-left: 4px;
+  max-width: 64px;
+}
+.vecField {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.vecAxis {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.vecAxis b {
+  font-size: 10px;
+  color: var(--muted, #8a93a6);
+}
+.vecAxis input {
+  width: 52px;
+}
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 2px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text, inherit);
+  text-align: left;
+  width: 100%;
+}
+.sectionItem {
+  display: contents;
+}
+.sectionDivider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted, #8a93a6);
+  padding: 6px 2px 2px;
+}
+.sectionDivider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.25;
+}

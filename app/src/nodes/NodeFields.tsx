@@ -18,6 +18,7 @@ import { clamp, rnd } from '@/model/math';
 import { types } from '@/model/constants';
 
 import { workingProject, readUI, editFrame, editor, selectScene } from '@/state/editor';
+import type { ReactNode } from 'react';
 import { mutate } from '@/state/history';
 import { useRef, useState, type PointerEvent } from 'react';
 import { PaintColor, paintTips } from './PaintFields';
@@ -26,6 +27,7 @@ import { meshSide, passes } from './clothMesh';
 import { canSupplyShape } from './simulationInputs';
 import { actionMenu } from './NodeLibrary';
 import { specFor } from './catalog';
+import { KNOWN_UNITS, convertUnit, unitSuffix } from './units';
 import { channelsFor, defaultChannel, optionLabels } from './channels';
 import { asRef } from './evaluate';
 import { objectSignal } from './fields';
@@ -70,6 +72,8 @@ export function display(v: Signal | undefined) {
   if (v.type === 'volume') return `${v.size}³ voxels`;
   if (v.type === 'force') return `${v.fields.length} field${v.fields.length === 1 ? '' : 's'}`;
   if (v.type === 'geometry') return `${v.paths.reduce((count, p) => count + p.points.length, 0)} pts`;
+  if (v.type === 'vec2') return `(${displayNumber(v.x)}, ${displayNumber(v.y)})`;
+  if (v.type === 'vec3') return `(${displayNumber(v.x)}, ${displayNumber(v.y)}, ${displayNumber(v.z)})`;
   if (v.type === 'space') return v.items.length + ' in 3D';
   if (v.type === 'surface') return v.color;
   if (!v.parts.length) return '—';
@@ -185,6 +189,23 @@ function ValueField({
         arrows={changeStep}
         set={write}
       />
+      {p.unit && <small className={s.unitTag} aria-label={`unit ${p.unit}`}>{unitSuffix(p.unit)}</small>}
+      {p.unit && (
+        <select
+          className={s.unitMenu}
+          aria-label={`${title} · unit`}
+          data-setting={p.id + 'Unit'}
+          value={p.unit}
+          disabled={locked}
+          onChange={(e) => change(p.id + 'Unit', e.target.value)}
+        >
+          {KNOWN_UNITS.map((u) => (
+            <option key={u} value={u}>
+              {u}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
   );
 }
@@ -319,6 +340,17 @@ export function nodeFields(props: FieldProps) {
       redraw
     );
   function change(key: string, v: Setting) {
+    if (key.endsWith('Unit') && typeof v === 'string') {
+      const base = key.slice(0, -4);
+      const port = spec.inputs.find((p) => p.id === base);
+      if (port?.unit && typeof n.values[base] === 'number') {
+        edit((t) => {
+          t.values[base] = convertUnit(Number(t.values[base]), port.unit as string, String(v));
+          t.values[key] = v;
+        });
+        return;
+      }
+    }
     if (typeof v === 'number') v = fieldNumber(n, key, v);
     if (v === graphDocument(group.id)?.nodeGraph.nodes.find((t) => t.id === n.id)?.values[key]) return;
     if (ink && key === 'style') props.onPage(v === 'As is' ? 'Transform' : 'Quick');
@@ -683,6 +715,82 @@ export function nodeFields(props: FieldProps) {
           {p.title}
         </label>
       );
+    if ((p.type === 'vec2' || p.type === 'vec3') && p.axes) {
+      const axes = p.type === 'vec2' ? ['X', 'Y'] : ['X', 'Y', 'Z'];
+      return (
+        <div className={s.vecField}>
+          <span>{p.title}</span>
+          {axes.map((axis, i) => (
+            <label key={axis} className={s.vecAxis}>
+              <b>{axis}</b>
+              <input
+                type="text"
+                inputMode="decimal"
+                data-setting={p.id + axis}
+                aria-label={`${spec.title} · ${p.title} ${axis}`}
+                disabled={group.lock}
+                value={String(values[p.id + axis] ?? p.axes?.[i] ?? 0)}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  change(p.id + axis, Number.isFinite(next) ? next : 0);
+                  e.currentTarget.blur();
+                }}
+              />
+            </label>
+          ))}
+        </div>
+      );
+    }
+    if ((p.type === 'enum' || p.type === 'menu') && p.options?.length)
+      return (
+        <>
+          <span>{p.title}</span>
+          <select
+            className={s.indexChoice}
+            data-setting={p.id}
+            disabled={group.lock}
+            value={String(values[p.id] ?? p.initial ?? p.options[0])}
+            aria-label={`${spec.title} · ${p.title}`}
+            onChange={(e) => {
+              change(p.id, e.target.value);
+              e.currentTarget.blur();
+            }}
+          >
+            {p.options.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        </>
+      );
+    if (p.type === 'collection' && !connected(p.id)) {
+      const ids = String(values[p.id] ?? '').split(',').filter(Boolean);
+      const leaves = layer && layer.type === 'group' ? members.filter((m) => ids.includes(m.id)) : [];
+      return (
+        <>
+          <span>{p.title}</span>
+          <small>
+            <Icon name={layer?.icon || 'Layers'} size={11} /> {ids.length} layer{ids.length === 1 ? '' : 's'} linked
+            {leaves.length ? ` · ${leaves.map((l) => l.name).join(', ')}` : ''}
+          </small>
+        </>
+      );
+    }
+    if (p.type === 'list')
+      return (
+        <div className={s.drawingText}>
+          <span>{p.title}</span>
+          <textarea
+            data-setting={p.id}
+            aria-label={`${spec.title} · ${p.title}`}
+            disabled={group.lock}
+            rows={3}
+            value={String(values[p.id] ?? p.initial ?? '')}
+            onChange={(e) => change(p.id, e.target.value)}
+          />
+        </div>
+      );
     if (p.initial !== undefined) return <ValueField port={p} n={n} group={group} change={change} />;
     if (n.kind === 'set' && p.id === 'value')
       return (
@@ -711,5 +819,34 @@ export function nodeFields(props: FieldProps) {
       </>
     );
   }
-  return { spec, outputs, inputs, connected, issue, ink, parked, edit, control, inlet };
+  /** Group fields under an optional header divider / accordion by their
+   * declared `section`. Returns a flat visible list when no sections exist. */
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  function sectioned<T>(items: T[], keyOf: (x: T) => string, sectionOf: (x: T) => string | undefined, render: (x: T) => ReactNode) {
+    const out: ReactNode[] = [];
+    let current: string | undefined;
+    items.forEach((item, i) => {
+      const sec = sectionOf(item);
+      if (sec !== current) {
+        current = sec;
+        if (sec)
+          out.push(
+            <button
+              key={'sec:' + sec}
+              type="button"
+              className={s.sectionHead}
+              aria-expanded={!collapsed[sec]}
+              onClick={() => setCollapsed((c) => ({ ...c, [sec]: !c[sec] }))}
+            >
+              <Icon name={collapsed[sec] ? 'ChevronRight' : 'ChevronDown'} size={12} />
+              {sec}
+            </button>
+          );
+      }
+      const isCollapsed = sec ? collapsed[sec] : false;
+      if (!isCollapsed) out.push(<span key={keyOf(item) + i} className={s.sectionItem}>{render(item)}</span>);
+    });
+    return out;
+  }
+  return { spec, outputs, inputs, connected, issue, ink, parked, edit, control, inlet, sectioned };
 }

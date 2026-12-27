@@ -414,6 +414,44 @@ function Details({ tools, side, p, members, index }: SlotProps) {
           ))}
         </select>
       </label>
+      <label>
+        <span>Section header</span>
+        <input
+          type="text"
+          value={p.section ?? ''}
+          placeholder="Optional divider / accordion title"
+          aria-label={name + ' section'}
+          onChange={(e) => update((q) => { q.section = e.target.value || undefined; })}
+        />
+      </label>
+      {(p.type === 'enum' || p.type === 'menu') && (
+        <label>
+          <span>Options (comma separated)</span>
+          <input
+            type="text"
+            value={(p.options ?? []).join(', ')}
+            placeholder="Option A, Option B"
+            aria-label={name + ' options'}
+            onChange={(e) =>
+              update((q) => {
+                q.options = e.target.value.split(',').map((s) => s.trim()).filter(Boolean);
+              })
+            }
+          />
+        </label>
+      )}
+      {p.type === 'value' && (
+        <label>
+          <span>Unit</span>
+          <input
+            type="text"
+            value={p.unit ?? ''}
+            placeholder="%, °, mm, custom…"
+            aria-label={name + ' unit'}
+            onChange={(e) => update((q) => { q.unit = e.target.value || undefined; })}
+          />
+        </label>
+      )}
       {input && ['value', 'boolean', 'color', 'field', 'layer', 'text'].includes(p.type) && (
         <label>
           <span>Default</span>

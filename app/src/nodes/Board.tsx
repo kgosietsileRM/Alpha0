@@ -134,6 +134,18 @@ export function boardCommands({
       );
     }, false);
   }
+  /** Alt+J: take the selected nodes out of their frames (frames stay). */
+  function releaseSelected() {
+    if (block() || !selected.length) return;
+    edit(
+      (next) =>
+        release(
+          next,
+          selected.map((n) => n.id)
+        ),
+      false
+    );
+  }
   function toggle(id: string) {
     if (!block())
       edit((graph) => {
@@ -223,6 +235,9 @@ export function boardCommands({
             ['XY', 'X + Y · bookmark'],
             ['X', 'X · top edge'],
             ['Y', 'Y · left edge'],
+            ['FX', 'FX · field X line'],
+            ['FY', 'FY · field Y line'],
+            ['FXY', 'FX + FY · field bookmark'],
           ]),
           colorField('Marker color', 'color', old?.color ?? color((g.guides?.length ?? 0) + 2))
         )}
@@ -299,6 +314,9 @@ export function boardCommands({
         action('Add X/Y marker…', 'BookmarkPlus', () => marker(), 'Shift M', locked),
         action('Add X marker…', 'SeparatorVertical', () => marker('X'), '', locked),
         action('Add Y marker…', 'SeparatorHorizontal', () => marker('Y'), '', locked),
+        action('Add FX field marker…', 'SeparatorVertical', () => marker('FX'), '', locked),
+        action('Add FY field marker…', 'SeparatorHorizontal', () => marker('FY'), '', locked),
+        action('Add FX/FY field marker…', 'BookmarkPlus', () => marker('FXY'), '', locked),
         !!selected.length &&
           action(
             'Mark selection…',
@@ -449,6 +467,7 @@ export function boardCommands({
     group,
     groups,
     ungroup,
+    releaseSelected,
     groupMenu,
     toggle,
     marker,
@@ -572,6 +591,7 @@ export function Markers({
       {g.guides?.flatMap((m) =>
         (['X', 'Y'] as const).flatMap((axis) => {
           if (!m.axis.includes(axis)) return [];
+          const field = m.axis.startsWith('F');
           const horizontal = axis === 'X',
             key = horizontal ? 'x' : 'y',
             extent = horizontal ? size.width : size.height;
@@ -589,7 +609,7 @@ export function Markers({
             <div key={m.id + axis} style={styleVars({ '--tint': m.color })}>
               {show && (
                 <span
-                  className={horizontal ? s.vertical : s.horizontal}
+                  className={cx(horizontal ? s.vertical : s.horizontal, field && s.fieldLine)}
                   style={horizontal ? { left: at } : { top: at }}
                 />
               )}
@@ -597,7 +617,7 @@ export function Markers({
                 type="button"
                 data-edge-marker={axis}
                 data-board-control=""
-                className={cx(s.pin, !horizontal && s.side)}
+                className={cx(s.pin, !horizontal && s.side, field && s.fieldPin)}
                 style={horizontal ? { left: loc, top: inset } : { top: loc, left: inset }}
                 {...tip(
                   `${m.title} · ${axis} ${Math.round(value)} · Click to center, drag to move, right-click to edit`
@@ -611,7 +631,7 @@ export function Markers({
                   if (!e.detail) jump(m);
                 }}
               >
-                <b>{near ? '‹' : far ? '›' : axis}</b>
+                <b>{near ? '‹' : far ? '›' : field ? 'F' + axis : axis}</b>
                 <span>{show ? Math.round(value) : m.title}</span>
               </button>
             </div>,

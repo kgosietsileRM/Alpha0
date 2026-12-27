@@ -278,8 +278,10 @@ describe('inspecting rigs through sockets', () => {
     expect(routeFor(graph, at(1), root, 'rig')?.blocked).toBeUndefined();
     next.muted = true;
     clearNodeCache();
-    expect(problemSource(graph, at(2), sink)).toBe(next);
-    expect(routeFor(graph, at(2), root, 'rig')?.blocked).toBe(next);
+    // Bypassed rig link: the rig signal skips it and still reaches the sink.
+    expect(problemSource(graph, at(2), sink)).toBeUndefined();
+    expect(routeFor(graph, at(2), root, 'rig')?.end).toBe(sink);
+    expect(at(2).values.get(next.id)?.rig).toBe(at(2).values.get(root.id)?.rig);
     const two = node('rigDraw2'),
       other = node('geometryOut');
     wire(root, 'rig', two, 'rig');

@@ -432,4 +432,8 @@ export {
   Table,
   MessageSquare,
   Upload,
+  Sigma,
+  Percent,
+  ALargeSmall,
+  LoaderPinwheel,
 } from 'lucide-react';

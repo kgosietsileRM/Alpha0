@@ -27,7 +27,8 @@ type FieldRow =
   | { part: 'pages'; choices: PropertyPage[]; active: PropertyPage }
   | { part: 'inherited' }
   | { part: 'pins' }
-  | { part: 'action' };
+  | { part: 'action' }
+  | { part: 'section'; title: string };
 export const finishPages: PropertyPage[] = [
   { name: 'Finish', keys: ['shading', 'color', 'roughness', 'metallic', 'opacity', 'radiance', 'glow'] },
   { name: 'Maps', keys: ['base', 'alpha', 'normal', 'height', 'rough', 'metal', 'ao', 'emit'] },
@@ -42,17 +43,38 @@ export const cardWidth = (n: GraphNode) => (junction(n) ? relayWidth : WIDTH);
 export function cardRows(n: GraphNode, pages?: PageMap): FieldRow[] {
   if (n.collapsed) return [];
   const spec = specFor(n);
-  const inputs = spec.inputs.map((port) => ({ part: 'input' as const, port }));
-  const controls = spec.controls.map((field) => ({ part: 'field' as const, field }));
+  const withSections = <T extends object>(rows: T[], sectionOf: (r: T) => string | undefined): (T | { part: 'section'; title: string })[] => {
+    const out: (T | { part: 'section'; title: string })[] = [];
+    let current: string | undefined;
+    for (const row of rows) {
+      const sec = sectionOf(row);
+      if (sec && sec !== current) {
+        current = sec;
+        out.push({ part: 'section', title: sec });
+      } else if (!sec) current = undefined;
+      out.push(row);
+    }
+    return out;
+  };
+  const inputs = withSections(
+    spec.inputs.map((port) => ({ part: 'input' as const, port })),
+    (r) => r.port.section
+  );
+  const controls = withSections(
+    spec.controls.map((field) => ({ part: 'field' as const, field })),
+    (r) => r.field.section
+  );
   const outputs = spec.outputs.map((port) => ({ part: 'output' as const, port }));
-  if (isBoundary(n) || n.component) return [...inputs, ...outputs];
+  if (isBoundary(n) || n.component) return [...inputs, ...outputs] as FieldRow[];
   const drawing = drawingSpec(n.kind);
   if (drawing || n.kind === 'pbrSurface') {
     const choices = drawing?.pages ?? finishPages;
     const active = choices.find((p) => p.name === pages?.get(n.id)) ?? choices[0];
     const rows: FieldRow[] = choices.length > 1 ? [{ part: 'pages', choices, active }] : [];
     for (const id of active.keys) {
-      const row = inputs.find((r) => r.port.id === id) ?? controls.find((r) => r.field.id === id);
+      const row =
+        inputs.find((r) => r.part === 'input' && r.port.id === id) ??
+        controls.find((r) => r.part === 'field' && r.field.id === id);
       if (row) rows.push(row);
     }
     return [...rows, ...outputs];
@@ -60,22 +82,27 @@ export function cardRows(n: GraphNode, pages?: PageMap): FieldRow[] {
   if (hasPaint(n)) {
     const choices = propertyPages(n);
     const active = choices.find((p) => p.name === pages?.get(n.id)) ?? choices[0];
-    const rows: FieldRow[] = [inputs[0], controls[0]];
+    const rows: FieldRow[] = [
+      ...(inputs[0] ? [inputs[0]] : []),
+      ...(controls[0] ? [controls[0]] : []),
+    ] as FieldRow[];
     if (active) {
       rows.push({ part: 'pages', choices, active });
       for (const id of active.keys) {
-        const row = inputs.find((r) => r.port.id === id) ?? controls.find((r) => r.field.id === id);
+        const row =
+          inputs.find((r) => r.part === 'input' && r.port.id === id) ??
+          controls.find((r) => r.part === 'field' && r.field.id === id);
         if (row) rows.push(row);
       }
     } else rows.push({ part: 'inherited' });
     return [...rows, ...outputs];
   }
-  const rows: FieldRow[] = [
-    ...inputs.filter((r) => r.port.type === 'layer'),
+  const rows = [
+    ...inputs.filter((r) => r.part === 'section' || (r.part === 'input' && r.port.type === 'layer')),
     ...controls,
-    ...inputs.filter((r) => r.port.type !== 'layer'),
+    ...inputs.filter((r) => r.part === 'input' && r.port.type !== 'layer'),
     ...outputs,
-  ];
+  ] as FieldRow[];
   if (n.kind === 'cloth') rows.splice(2, 0, { part: 'pins' });
   if (['data', 'media', 'file'].includes(n.kind)) rows.push({ part: 'action' });
   return rows;

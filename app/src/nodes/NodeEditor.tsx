@@ -31,7 +31,7 @@ import { NetworkToolbar, wrangler, type Preview } from './Wrangler';
 import { SignalProof } from './SignalProof';
 import { Trail, useDirectory, customCommands, type Directory, CustomControls } from './Subgraph';
 import { instance, innerSignals, nodeName } from './modules';
-import { shownIn, modes, modeIcons, shiftNotes, chain, bounds } from './network';
+import { shownIn, modes, modeIcons, shiftNotes, chain, bounds, release } from './network';
 import type { GraphMode, GuideMark, NodeType } from './types';
 import { settings, useConfig } from '@/studio/settings';
 import { NodeDock } from '@/studio/Workbench';
@@ -100,6 +100,7 @@ import {
   type View,
   type XY,
 } from './layout';
+import { mainRank } from './schema';
 import { recipe, recipes, type Recipe } from './recipes';
 import { sceneFrame } from './runtime';
 import type { GraphNode, NodeGraph, PortType, Wire } from './types';
@@ -139,6 +140,21 @@ function Workspace({ group, ...props }: BarProps & { group: GraphLayer; sc: Scen
 function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) {
   const { root, group, scope } = dir;
   const pluginEdit = useRef(new ParameterEdit());
+  const [showHiddenTypes] = useState(false);
+  const [pending, setPending] = useState<{ choice: Choice; x: number; y: number } | null>(null);
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  const ghostRef = useRef<HTMLDivElement>(null);
+  const [, setPaletteTick] = useState(0);
+  const showHidden = showHiddenTypes;
+  function toggleTypeHidden(type: NodeType) {
+    const project = workingProject();
+    const target = (project.nodeTypes ?? []).find((d) => d.id === type.id);
+    if (!target) return;
+    target.hidden = !target.hidden;
+    // Re-open the menu so the palette reflects the change immediately.
+    setPaletteTick((v) => v + 1);
+  }
   useEffect(() => () => pluginEdit.current.finish(), []);
   const installedPlugins = useCreativePlugins((st) => st.items);
   const lensState = useEditor((st) => st.ui.graphLens),
@@ -611,7 +627,10 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     const match = from && findPort(byId.get(from.id)!, from).type;
     nodeLibrary(
       at,
-      (k) => add(k, position, undefined, from),
+      (k) =>
+        position || from
+          ? add(k, position, undefined, from)
+          : setPending({ choice: k, x: center().x, y: center().y }),
       from && match
         ? (k) =>
             (from.side === 'out' ? describeChoice(k).inputs : describeChoice(k).outputs).some((p) =>
@@ -622,7 +641,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                   : compatible(p.type, match)
             )
         : undefined,
-      { lens, definitions: dir.possible, openLibrary: custom.library }
+      { lens, definitions: dir.possible, openLibrary: custom.library, onToggleHidden: toggleTypeHidden, showHidden }
     );
   }
   function remove(ids: string[]) {
@@ -1148,6 +1167,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       return { x: Math.round(dx / view.zoom / grid) * grid, y: Math.round(dy / view.zoom / grid) * grid };
     };
     const start = { x: e.clientX, y: e.clientY };
+    const altDetach = e.altKey && !frame;
     gesture(
       e.nativeEvent,
       (dx, dy, ev) => {
@@ -1163,6 +1183,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
             !!settings().nodeSnap || ev.ctrlKey
           );
           edit((next) => {
+            const moved = new Map<string, { x: number; y: number }>();
             for (const item of next.nodes)
               if (ids.includes(item.id)) {
                 // A displayed card may be below its saved coordinate to leave
@@ -1171,6 +1192,111 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                 shiftNotes(next, item.id, delta.x, delta.y);
                 item.x = from.x + delta.x;
                 item.y = from.y + delta.y;
+                moved.set(item.id, { x: item.x, y: item.y });
+              }
+            const nodeOf = (id: string) => next.nodes.find((q) => q.id === id);
+            const portType = (id: string, port: string, side: 'in' | 'out') => {
+              const target = nodeOf(id);
+              if (!target) return undefined;
+              const list = side === 'in' ? specFor(target).inputs : specFor(target).outputs;
+              return list.find((p) => p.id === port)?.type;
+            };
+            const mainTypeOf = (id: string) => {
+              const target = nodeOf(id);
+              if (!target) return undefined;
+              const types = [...specFor(target).inputs, ...specFor(target).outputs].map((p) => p.type);
+              return types.sort((a, b) => mainRank(a) - mainRank(b))[0];
+            };
+            if (altDetach) {
+              // Alt+drag: detach the node(s). The main-type wire is repaired
+              // straight through to the next node when types line up.
+              for (const id of moved.keys()) {
+                const main = mainTypeOf(id);
+                const incident = next.links.filter((w) => w.from === id || w.to === id);
+                next.links = next.links.filter((w) => w.from !== id && w.to !== id);
+                if (!main) continue;
+                for (const wi of incident.filter((w) => w.to === id && portType(id, w.input, 'in') === main))
+                  for (const wo of incident.filter((w) => w.from === id && portType(id, w.output, 'out') === main)) {
+                    if (wi.from === wo.to || wi.from === id || wo.to === id) continue;
+                    const a = portType(wi.from, wi.output, 'out'),
+                      b = portType(wo.to, wo.input, 'in');
+                    if (a && b && compatible(a, b) && !next.links.some((w) => w.from === wi.from && w.output === wi.output && w.to === wo.to && w.input === wo.input))
+                      next.links.push({ from: wi.from, output: wi.output, to: wo.to, input: wo.input });
+                  }
+              }
+            } else if (!frame) {
+              // Drop-on-wire: dropping a node over a wire splices it in when
+              // it has a compatible input and output for that wire's types.
+              const distToWire = (wire: (typeof next.links)[number], px: number, py: number) => {
+                const A = nodeOf(wire.from),
+                  B = nodeOf(wire.to);
+                if (!A || !B) return Infinity;
+                const a = portAt(A, { id: A.id, port: wire.output, side: 'out' }, pages),
+                  b = portAt(B, { id: B.id, port: wire.input, side: 'in' }, pages);
+                const d = Math.min(230, Math.max(32, Math.abs(b.x - a.x) * 0.5 + (a.x > b.x ? 60 : 0)));
+                const c1 = { x: a.x + d, y: a.y },
+                  c2 = { x: b.x - d, y: b.y };
+                let best = Infinity;
+                for (let i = 0; i <= 10; i++) {
+                  const u = i / 10,
+                    v = 1 - u,
+                    x = v ** 3 * a.x + 3 * v * v * u * c1.x + 3 * v * u * u * c2.x + u ** 3 * b.x,
+                    y = v ** 3 * a.y + 3 * v * v * u * c1.y + 3 * v * u * u * c2.y + u ** 3 * b.y;
+                  best = Math.min(best, Math.hypot(px - x, py - y));
+                }
+                return best;
+              };
+              for (const [id, pos] of moved) {
+                const target = nodeOf(id);
+                if (!target) continue;
+                const spec = specFor(target);
+                const cx = pos.x + WIDTH / 2,
+                  cy = pos.y + 44;
+                let bestWire: (typeof next.links)[number] | undefined,
+                  bestDist = 30;
+                for (const wire of next.links) {
+                  if (wire.from === id || wire.to === id || moved.has(wire.from) || moved.has(wire.to)) continue;
+                  const dd = distToWire(wire, cx, cy);
+                  if (dd < bestDist) {
+                    bestDist = dd;
+                    bestWire = wire;
+                  }
+                }
+                if (!bestWire) continue;
+                const outT = portType(bestWire.from, bestWire.output, 'out'),
+                  inT = portType(bestWire.to, bestWire.input, 'in');
+                if (!outT || !inT) continue;
+                const pickIn = [...spec.inputs]
+                  .filter((p) => compatible(outT, p.type))
+                  .sort((a, b) => Number(a.type !== outT) - Number(b.type !== outT) || mainRank(a.type) - mainRank(b.type))[0];
+                const pickOut = [...spec.outputs]
+                  .filter((p) => compatible(p.type, inT))
+                  .sort((a, b) => Number(a.type !== inT) - Number(b.type !== inT) || mainRank(a.type) - mainRank(b.type))[0];
+                if (!pickIn || !pickOut) continue;
+                next.links = next.links.filter((w) => w !== bestWire);
+                next.links.push({ from: bestWire.from, output: bestWire.output, to: id, input: pickIn.id });
+                next.links.push({ from: id, output: pickOut.id, to: bestWire.to, input: bestWire.input });
+              }
+            }
+            // A node dropped onto a frame becomes part of that frame.
+            if (next.frames?.length)
+              for (const [id, pos] of moved) {
+                const cx = pos.x + WIDTH / 2,
+                  cy = pos.y + 30;
+                for (const f of next.frames) {
+                  if (f.folded || f.members.includes(id)) continue;
+                  const kids = f.members.flatMap((m) => nodeOf(m) ?? []);
+                  if (!kids.length) continue;
+                  const x0 = Math.min(...kids.map((k) => k.x)) - 23,
+                    y0 = Math.min(...kids.map((k) => k.y)) - 58,
+                    x1 = Math.max(...kids.map((k) => k.x + WIDTH)) + 23,
+                    y1 = Math.max(...kids.map((k) => k.y + cardHeight(k, pages))) + 23;
+                  if (cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1) {
+                    release(next, [id]);
+                    next.frames.find((q) => q.id === f.id)?.members.push(id);
+                    break;
+                  }
+                }
               }
           }, false);
         } else if (!frame && e.shiftKey && selection.includes(n.id))
@@ -1336,7 +1462,8 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       const shortcut =
         useTools &&
         wrangle.shortcut(e, { x: canvasBox.left + canvasBox.width * 0.5 - 125, y: canvasBox.top + 16 });
-      if (k === 'escape' && tool !== 'Navigate') action = () => setTool('Navigate');
+      if (k === 'escape' && pending) action = () => setPending(null);
+      else if (k === 'escape' && tool !== 'Navigate') action = () => setTool('Navigate');
       else if (k === 'escape' && watch) action = () => setWatch(undefined);
       else if (k === 'escape' && drag) action = () => setDrag(undefined);
       else if (k === 'escape' && properties && innerWidth < 1000) action = () => toggleProperties(false);
@@ -1344,6 +1471,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       else if (k === 'enter' && selected.length === 1 && selected[0].component && e.target === canvas.current)
         action = () => dir.enter(selected[0]);
       else if (useTools && mod && k === 'g') action = () => custom.create();
+      else if (!mod && e.altKey && k === 'j' && selected.length) action = () => board.releaseSelected();
       else if (useTools && mod && k === 'j') action = e.altKey ? () => board.ungroup() : () => board.group();
       else if (!mod && e.shiftKey && k === 'm') action = () => board.marker();
       else if (!mod && e.shiftKey && k === 'n') action = () => board.note();
@@ -1735,12 +1863,23 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
           )}
         <div
           id="node-canvas"
-          className={cx(s.canvas, dropping && s.dropping, tool !== 'Navigate' && s.using)}
+          className={cx(s.canvas, dropping && s.dropping, tool !== 'Navigate' && s.using, pending && s.placing)}
           data-board-tool={tool}
           data-select-button={gestures.buttons.select}
           aria-description={`${gestures.buttons.select}-drag on the grid to select nodes. ${gestures.buttons.pan}-drag or middle-drag to pan.`}
           onContextMenuCapture={gestures.context}
-          onPointerDownCapture={gestures.start}
+          onPointerDownCapture={(e) => {
+            if (pendingRef.current && e.button === 0) {
+              e.preventDefault();
+              e.stopPropagation();
+              const p = point(e.clientX, e.clientY),
+                choice = pendingRef.current.choice;
+              setPending(null);
+              add(choice, p);
+              return;
+            }
+            gestures.start(e);
+          }}
           tabIndex={0}
           ref={canvas}
           aria-label="Node canvas"
@@ -1764,8 +1903,83 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
           onDrop={onDrop}
           onPointerMove={(e) => {
             if (drag && !e.buttons) setDrag({ ...drag, end: point(e.clientX, e.clientY) });
+            if (pendingRef.current && !e.buttons) {
+              const p = point(e.clientX, e.clientY),
+                ghost = ghostRef.current;
+              pendingRef.current = { ...pendingRef.current, x: p.x, y: p.y };
+              if (ghost) {
+                ghost.style.left = `${p.x - WIDTH / 2}px`;
+                ghost.style.top = `${p.y - 40}px`;
+              }
+            }
           }}
         >
+          <div
+            className={s.rail}
+            data-board-control=""
+            onPointerDown={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              data-node-add-rail=""
+              {...tip('Add node — then click the canvas to place|Shift A')}              aria-label="Add node"
+              disabled={group.lock}
+              onClick={(e) => addMenu(e.currentTarget)}
+            >
+              <Icon name="Plus" size={16} />
+            </button>
+            <span className={s.railSep} />
+            <button
+              type="button"
+              {...tip('Group selection in a frame|Ctrl J')}              aria-label="Frame selection"
+              disabled={group.lock || !selected.length}
+              onClick={() => selected.length && board.group()}
+            >
+              <Icon name="Group" size={15} />
+            </button>
+            <button
+              type="button"
+              {...tip('Release selected from frames|Alt J')}              aria-label="Release selection from frames"
+              disabled={group.lock || !selected.length}
+              onClick={() => board.releaseSelected()}
+            >
+              <Icon name="Ungroup" size={15} />
+            </button>
+            <span className={s.railSep} />
+            <button
+              type="button"
+              {...tip('Graph markers & field markers|Shift M')}              aria-label="Markers"
+              disabled={group.lock}
+              onClick={(e) => board.markers({ x: e.clientX, y: e.clientY })}
+            >
+              <Icon name="BookmarkPlus" size={15} />
+            </button>
+            <button
+              type="button"
+              {...tip('Add annotation|Shift N')}              aria-label="Add annotation"
+              disabled={group.lock}
+              onClick={() => board.note()}
+            >
+              <Icon name="StickyNote" size={15} />
+            </button>
+            <span className={s.railSep} />
+            <button
+              type="button"
+              {...tip('Node Wrangler quick operations|Shift W')}              aria-label="Node Wrangler"
+              disabled={group.lock}
+              onClick={(e) => wrangle.menu({ x: e.clientX, y: e.clientY })}
+            >
+              <Icon name="WandSparkles" size={15} />
+            </button>
+            <button
+              type="button"
+              {...tip('Fit graph|F')}              aria-label="Fit graph"
+              onClick={() => fitAll()}
+            >
+              <Icon name="Scan" size={15} />
+            </button>
+          </div>
           {!nodes.length && (
             <div className={s.zero}>
               <Icon name="Workflow" size={26} />
@@ -1845,6 +2059,18 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                 />
               )}
             </svg>
+            {pending && (
+              <div
+                ref={ghostRef}
+                className={s.pendingGhost}
+                style={{ left: pending.x - WIDTH / 2, top: pending.y - 40, width: WIDTH }}
+                aria-hidden="true"
+              >
+                <Icon name={describeChoice(pending.choice).icon} size={15} />
+                <span>{describeChoice(pending.choice).title}</span>
+                <small>Click to place · Esc cancels</small>
+              </div>
+            )}
             {visibleNodes
               .filter((n) => !frames.folded.has(n.id))
               .map((n) => (

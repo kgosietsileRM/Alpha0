@@ -332,6 +332,12 @@ export function NodeCard(props: CardProps) {
                 </div>
               );
             }
+            if (row.part === 'section')
+              return (
+                <div key={'sec' + row.title} className={cx(s.row, s.sectionDivider)}>
+                  <span>{row.title}</span>
+                </div>
+              );
             const p = row.port;
             if (boundary) {
               const value = (entry ? outputs : inputs)?.[p.id];

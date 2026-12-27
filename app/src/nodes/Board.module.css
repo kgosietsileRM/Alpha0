@@ -175,3 +175,16 @@
   background: var(--tint);
   color: #191b21;
 }
+
+/* Field markers (FX / FY / FXY): dashed full-span guides */
+.fieldLine {
+  background: repeating-linear-gradient(to bottom, var(--tint) 0 6px, transparent 6px 12px) !important;
+  opacity: 0.55;
+}
+.horizontal.fieldLine {
+  background: repeating-linear-gradient(to right, var(--tint) 0 6px, transparent 6px 12px) !important;
+}
+.fieldPin {
+  border-style: dashed !important;
+  border-color: var(--tint) !important;
+}
