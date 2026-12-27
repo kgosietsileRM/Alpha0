@@ -268,6 +268,22 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
     setQuery('');
     if (list.current) list.current.scrollTop = 0;
   }
+  // Cascading-menu hover: moving over a category or subcategory column
+  // immediately re-scopes the node list (browse mode only; search results
+  // span all categories until a column is clicked).
+  function hoverCategory(name: string) {
+    if (term || name === category) return;
+    setGroup(name);
+    setSub('');
+    setActive(0);
+    if (list.current) list.current.scrollTop = 0;
+  }
+  function hoverSub(name: string) {
+    if (term || name === subcategory) return;
+    setSub(name);
+    setActive(0);
+    if (list.current) list.current.scrollTop = 0;
+  }
   useLayoutEffect(() => {
     // Hovering a type switch opens its choices, not a text editing session.
     if (!search.current?.closest('[data-menu-level]:not([data-menu-level="0"])'))
@@ -356,43 +372,49 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
         )}
       </div>
       <div className={s.body}>
-        <div className={s.selects}>
-          <label>
-            <span>Category</span>
-            <select
-              aria-label="Node category"
-              value={category}
-              disabled={!!term}
-              onChange={(e) => {
-                pickCategory(e.target.value);
-                e.currentTarget.blur();
+        <div className={s.groups} role="menu" aria-label="Node categories">
+          {names.map((name) => {
+            const [icon, bg] = tag(name);
+            return (
+              <button
+                key={name}
+                type="button"
+                role="menuitem"
+                aria-label={name}
+                aria-pressed={!term && name === category}
+                className={cx(!term && name === category && s.current)}
+                onClick={() => pickCategory(name)}
+                onPointerMove={(e) => {
+                  if (e.pointerType === 'mouse' && !e.buttons) hoverCategory(name);
+                }}
+              >
+                <span style={{ background: bg }}>
+                  <Icon name={icon} size={13} />
+                </span>
+                {name}
+                <small aria-hidden="true">{counts.get(name)}</small>
+              </button>
+            );
+          })}
+        </div>
+        <div className={s.subs} role="menu" aria-label="Node subcategories">
+          {subs.map((name) => (
+            <button
+              key={name}
+              type="button"
+              role="menuitem"
+              aria-label={name}
+              aria-pressed={!term && name === subcategory}
+              className={cx(!term && name === subcategory && s.current)}
+              onClick={() => pickSub(name)}
+              onPointerMove={(e) => {
+                if (e.pointerType === 'mouse' && !e.buttons) hoverSub(name);
               }}
             >
-              {names.map((name) => (
-                <option key={name} value={name}>
-                  {name} · {counts.get(name)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>Subcategory</span>
-            <select
-              aria-label="Node subcategory"
-              value={subcategory}
-              disabled={!!term || subs.length < 2}
-              onChange={(e) => {
-                pickSub(e.target.value);
-                e.currentTarget.blur();
-              }}
-            >
-              {subs.map((name) => (
-                <option key={name} value={name}>
-                  {name} · {subCounts.get(name)}
-                </option>
-              ))}
-            </select>
-          </label>
+              {name}
+              <small aria-hidden="true">{subCounts.get(name)}</small>
+            </button>
+          ))}
         </div>
         <div className={s.stack}>
           {browse && (
