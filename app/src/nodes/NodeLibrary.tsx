@@ -393,10 +393,14 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
                 </span>
                 {name}
                 <small aria-hidden="true">{counts.get(name)}</small>
+                <i className={s.chev} aria-hidden="true">
+                  <Icon name="ChevronRight" size={12} />
+                </i>
               </button>
             );
           })}
         </div>
+        {subs.length > 1 && (
         <div className={s.subs} role="menu" aria-label="Node subcategories">
           {subs.map((name) => (
             <button
@@ -413,9 +417,13 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
             >
               {name}
               <small aria-hidden="true">{subCounts.get(name)}</small>
+              <i className={s.chev} aria-hidden="true">
+                <Icon name="ChevronRight" size={12} />
+              </i>
             </button>
           ))}
         </div>
+        )}
         <div className={s.stack}>
           {browse && (
             <div className={s.filters}>
@@ -524,7 +532,7 @@ export function nodeLibrary(
   filter?: Props['filter'],
   more: Omit<Props, 'onAdd' | 'filter'> = {}
 ) {
-  pop(at, <NodeLibrary {...more} key={Date.now()} onAdd={onAdd} filter={filter} />, 396, 'add-nodes', s.menu);
+  pop(at, <NodeLibrary {...more} key={Date.now()} onAdd={onAdd} filter={filter} />, 640, 'add-nodes', s.menu);
 }
 export function nodeGuide() {
   const mouse = nodeButtons();

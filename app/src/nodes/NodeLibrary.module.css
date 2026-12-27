@@ -30,6 +30,9 @@
   flex: 1;
   min-height: 0;
   display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
   border-top: 1px solid #393a42;
 }
 .groups,
@@ -39,21 +42,27 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.groups,
+.subs {
+  border: 1px solid #454650;
+  border-radius: 8px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  max-height: 100%;
+}
 .groups {
-  width: 30%;
+  width: 176px;
   flex: none;
-  border-right: 1px solid #393a42;
   background: #1e1f24;
 }
 .subs {
-  width: 30%;
+  width: 176px;
   flex: none;
-  border-right: 1px solid #393a42;
   background: #212228;
 }
 .choices {
   flex: 1;
   min-width: 0;
+  min-height: 0;
 }
 .library button,
 .actions button {
@@ -92,6 +101,12 @@
 .groups button.current small,
 .subs button.current small {
   color: #dedfea;
+}
+.chev {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: #82879a;
 }
 .groups button {
   gap: 7px;
@@ -163,7 +178,10 @@
   }
   .groups,
   .subs {
-    width: 33%;
+    width: 134px;
+  }
+  .stack {
+    min-width: 186px;
   }
   .groups button small,
   .subs button small {
@@ -171,10 +189,15 @@
   }
 }
 .stack {
-  min-width: 0;
+  min-width: 232px;
   display: flex;
   flex: 1;
   flex-direction: column;
+  max-height: 100%;
+  border: 1px solid #454650;
+  border-radius: 8px;
+  background: #1e1f24;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
 }
 .filters {
   flex: none;
