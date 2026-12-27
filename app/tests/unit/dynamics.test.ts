@@ -30,13 +30,12 @@ describe('field nodes, sockets and document data', () => {
   it('registers distinct nodes with complete icons, controls, socket colors and bindings', () => {
     const count = (name: string) => nodeKinds.filter((k) => catalog[k].category === name).length;
     expect(nodeKinds.length).toBe(528);
-    expect(count('Fields')).toBe(31);
-    expect(count('Materials')).toBe(28);
-    expect([count('Audio FX'), count('Video FX')]).toEqual([25, 24]);
-    expect(count('2D Rig')).toBe(22);
-    expect(count('Drawing')).toBe(130);
-    expect(Object.keys(categories)).toHaveLength(26);
-    expect([count('Physics'), count('Fluids'), count('Volume'), count('Audio')]).toEqual([19, 16, 17, 8]);
+    expect(count('Material')).toBe(59);
+    expect([count('Audio'), count('Video & Image')]).toEqual([33, 32]);
+    expect(count('Rig')).toBe(32);
+    expect(count('Create')).toBe(155);
+    expect(Object.keys(categories)).toHaveLength(13);
+    expect([count('Simulate'), count('Vector FX'), count('Math'), count('Flow & Time')]).toEqual([52, 34, 58, 23]);
     for (const k of nodeKinds) {
       const spec = catalog[k];
       expect(icons, spec.title).toHaveProperty(spec.icon);

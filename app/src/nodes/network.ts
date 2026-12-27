@@ -1,5 +1,5 @@
 import { uid } from '@/model/math';
-import { isBoundary, specFor, type NodeKind } from './catalog';
+import { isBoundary, specFor, subcategoryFor, type NodeKind } from './catalog';
 import { connect, compatible, createNode, removeNodes, validateGraph, MAX_NODES } from './graph';
 import { cardHeight, cardWidth, relayWidth, WIDTH, placeNode, type XY } from './layout';
 import type { PageMap } from './appearance';
@@ -7,44 +7,36 @@ import type { FrameGroup, GraphMode, NodeGraph, GraphNode, NodeSpec, PortType, W
 
 export const modes: GraphMode[] = ['Complete', 'Geometry', 'Compositing', 'Material', 'Audio'];
 export const modeIcons = ['Workflow', 'Shapes', 'Layers', 'SwatchBook', 'AudioLines'];
-export function belongs(spec: NodeSpec, mode: GraphMode) {
+export function belongs(spec: NodeSpec, mode: GraphMode, kind?: string) {
   if (
     mode === 'Complete' ||
-    ['Time', 'Logic', 'Math', 'Flow Control', 'Import / Export', 'Input', 'Custom'].includes(spec.category)
+    ['Flow & Time', 'Math', 'Input', 'Custom'].includes(spec.category)
   )
     return true;
   const ports = [...spec.inputs, ...spec.outputs].map((p) => p.type);
   if (spec.category === 'Output' && (spec.title === 'Set Property' || spec.title === 'Viewer')) return true;
-  if (mode === 'Audio') return ports.includes('audio') || spec.category.startsWith('Audio');
+  if (mode === 'Audio') return ports.includes('audio') || spec.category === 'Audio';
   if (mode === 'Compositing')
-    return ['Color', 'Video', 'Video FX', 'Drawing'].includes(spec.category) || ports.includes('image');
+    return (
+      spec.category === 'Video & Image' ||
+      (kind !== undefined && subcategoryFor(kind) === 'Drawing Tools') ||
+      ports.includes('image')
+    );
   if (mode === 'Material')
     return (
-      ['Color', 'Materials', 'Video', 'Video FX', 'Fields'].includes(spec.category) ||
+      spec.category === 'Material' ||
+      spec.category === 'Video & Image' ||
       ports.some((p) => p === 'surface' || p === 'image')
     );
   return (
-    [
-      'Fields',
-      'Drawing',
-      'Geometry',
-      'Vector FX',
-      '2D Rig',
-      'Physics',
-      'Fluids',
-      'Volume',
-      '3D Scene',
-      '3D Rig',
-      'Instances',
-      'Color',
-    ].includes(spec.category) ||
+    ['Material', 'Create', 'Vector FX', 'Rig', 'Simulate', '3D Scene', 'Video & Image'].includes(spec.category) ||
     ports.some(
       (p) => p === 'geometry' || p === 'space' || p === 'rig' || (p === 'image' && spec.category === 'Output')
     )
   );
 }
 export const shownIn = (n: GraphNode, m: GraphMode) =>
-  m === 'Complete' || (n.lane ? n.lane === m : belongs(specFor(n), m));
+  m === 'Complete' || (n.lane ? n.lane === m : belongs(specFor(n), m, n.kind));
 export const frameColor = ['#51c9ae', '#889bef', '#f6aa58', '#d190e6', '#f07882', '#65bdda'];
 export type Region = XY & { width: number; height: number };
 export function insideBox(nodes: GraphNode[], rect: Region, contained: boolean, pages?: PageMap) {

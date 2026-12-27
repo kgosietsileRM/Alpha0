@@ -9,7 +9,7 @@ import type { Anchor } from '@/commands/registry';
 import { Icon, cx, styleVars } from '@/components/controls';
 import formStyles from '@/components/Fields.module.css';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { catalog, categories, nodeKinds, nodeSubcategory, type NodeKind } from './catalog';
+import { catalog, categories, nodeKinds, subcategoryFor, type NodeKind } from './catalog';
 import s from './NodeLibrary.module.css';
 import { recipes, type Recipe } from './recipes';
 import type { CreativePackage } from '@/alpha/creativePlugins';
@@ -65,9 +65,10 @@ export function presetMenu(
       '3D Scene & rigs',
       ['orrery', 'blocks3', 'cables3', 'rig3', 'woods3', 'globe3', 'pulse3', 'rail3', 'rise3', 'relay3'],
     ],
-    ['Physics', ['sparks', 'bounce', 'fabric', 'contour', 'fireflies']],
-    ['Fluids', ['vortex', 'sea', 'lens']],
-    ['Volume', ['clouds', 'plume', 'smoke']],
+    [
+      'Simulate',
+      ['sparks', 'bounce', 'fabric', 'contour', 'fireflies', 'vortex', 'sea', 'lens', 'clouds', 'plume', 'smoke'],
+    ],
     ['Audio', ['reactive', 'mix', 'fade']],
   ];
   pop(
@@ -153,13 +154,16 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
   const [query, setQuery] = useState(''),
     [group, setGroup] = useState(
       lens === 'Material'
-        ? 'Materials'
+        ? 'Material'
         : lens === 'Compositing'
-          ? 'Video'
-          : lens === 'Complete'
-            ? 'Input'
-            : lens
+          ? 'Video & Image'
+          : lens === 'Geometry'
+            ? 'Create'
+            : lens === 'Audio'
+              ? 'Audio'
+              : 'Input'
     ),
+    [sub, setSub] = useState(''),
     [mode, setMode] = useState('All'),
     [family, setFamily] = useState(''),
     [active, setActive] = useState(0);
@@ -173,7 +177,7 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
   ];
   const options = palette.filter(
     (k) =>
-      (!filter || filter(k)) && (all || query.trim() || typeof k !== 'string' || belongs(catalog[k], lens))
+      (!filter || filter(k)) && (all || query.trim() || typeof k !== 'string' || belongs(catalog[k], lens, k))
   );
   const counts = new Map<string, number>();
   for (const n of options) {
@@ -181,8 +185,16 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   const names = [...new Set([...Object.keys(categories), ...counts.keys()])].filter((s) => counts.has(s));
-  const groups = names.map((s) => [s, tag(s)] as const);
-  const category = groups.some(([name]) => name === group) ? group : groups[0]?.[0];
+  const category = names.includes(group) ? group : names[0];
+  const choiceSub = (k: Choice) => (typeof k === 'string' ? subcategoryFor(k) : 'Custom');
+  const subCounts = new Map<string, number>();
+  for (const n of options) {
+    if (describeChoice(n).category !== category) continue;
+    const sname = choiceSub(n);
+    subCounts.set(sname, (subCounts.get(sname) ?? 0) + 1);
+  }
+  const subs = [...subCounts.keys()];
+  const subcategory = subs.includes(sub) ? sub : subs[0];
   const normalize = (value: string) =>
     value
       .trim()
@@ -190,7 +202,7 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
       .replace(/[-–—/]+/g, ' ')
       .replace(/\s+/g, ' ');
   const term = normalize(query);
-  const browse = category === 'Drawing' && !term;
+  const browse = subcategory === 'Drawing Tools' && !term;
   const tools = options.flatMap((k) => tool(k) ?? []);
   const included = (n: Choice) => {
     const d = tool(n);
@@ -206,6 +218,7 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
     if (!term)
       return (
         c === category &&
+        choiceSub(n) === subcategory &&
         (!browse || typeof n !== 'string' || (included(n) && (!family || familyName(n) === family)))
       );
     const text = normalize(
@@ -224,7 +237,7 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
     const rank = (kind: Choice) => {
       const title = normalize(describeChoice(kind).title);
       const drawing = tool(kind);
-      if (drawing && category === 'Drawing' && term === title) return -1;
+      if (drawing && subcategory === 'Drawing Tools' && term === title) return -1;
       if (drawing && (title + ' tool' === term || 'draw ' + title === term || 'drawing ' + title === term))
         return -1;
       if (
@@ -242,9 +255,15 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
     closePop();
     onAdd(k);
   };
-  function selectGroup(name: string) {
-    if (name === category && !term) return;
+  function pickCategory(name: string) {
     setGroup(name);
+    setSub('');
+    setActive(0);
+    setQuery('');
+    if (list.current) list.current.scrollTop = 0;
+  }
+  function pickSub(name: string) {
+    setSub(name);
     setActive(0);
     setQuery('');
     if (list.current) list.current.scrollTop = 0;
@@ -337,26 +356,43 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
         )}
       </div>
       <div className={s.body}>
-        <div className={s.groups}>
-          {groups.map(([name, [icon, bg]]) => (
-            <button
-              key={name}
-              type="button"
-              aria-label={name}
-              aria-pressed={!term && name === category}
-              className={cx(!term && name === category && s.current)}
-              onClick={() => selectGroup(name)}
-              onPointerMove={(e) => {
-                if (e.pointerType === 'mouse' && !e.buttons && !term && name !== category) selectGroup(name);
+        <div className={s.selects}>
+          <label>
+            <span>Category</span>
+            <select
+              aria-label="Node category"
+              value={category}
+              disabled={!!term}
+              onChange={(e) => {
+                pickCategory(e.target.value);
+                e.currentTarget.blur();
               }}
             >
-              <span style={{ background: bg }}>
-                <Icon name={icon} size={13} />
-              </span>
-              {name}
-              <small aria-hidden="true">{counts.get(name)}</small>
-            </button>
-          ))}
+              {names.map((name) => (
+                <option key={name} value={name}>
+                  {name} · {counts.get(name)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Subcategory</span>
+            <select
+              aria-label="Node subcategory"
+              value={subcategory}
+              disabled={!!term || subs.length < 2}
+              onChange={(e) => {
+                pickSub(e.target.value);
+                e.currentTarget.blur();
+              }}
+            >
+              {subs.map((name) => (
+                <option key={name} value={name}>
+                  {name} · {subCounts.get(name)}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <div className={s.stack}>
           {browse && (
@@ -402,24 +438,6 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
           )}
           <div ref={list} className={s.choices}>
             {results.map((k, i) => {
-                const sub =
-                  typeof k === 'string' ? nodeSubcategory[k] : 'Custom';
-                const prev = results[i - 1];
-                const prevSub =
-                  typeof prev === 'string'
-                    ? nodeSubcategory[prev]
-                    : prev
-                      ? 'Custom'
-                      : undefined;
-                return (
-                  <>
-                    {sub && sub !== prevSub && (
-                      <div key={'sub:' + sub + ':' + i} className={s.subhead}>
-                        {sub}
-                      </div>
-                    )}
-                    <span key={typeof k === 'string' ? k : k.id} style={{ display: 'contents' }}>
-                    {(() => {
               const spec = describeChoice(k),
                 drawing = tool(k);
               return (
@@ -463,11 +481,7 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
                   )}
                 </button>
               );
-                    })()}
-                    </span>
-                  </>
-                );
-              })}
+            })}
             {!results.length && <p>No matching nodes</p>}
           </div>
         </div>

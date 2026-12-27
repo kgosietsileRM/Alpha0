@@ -13,7 +13,8 @@ import { FileControls, display, nodeFields, type FieldProps } from './NodeFields
 import { actionMenu, type MenuAction } from './NodeLibrary';
 import { SourcePaint } from './PaintFields';
 import { activePaintPort, propertyPages } from './appearance';
-import { isBoundary, specFor, categories, portColors } from './catalog';
+import { isBoundary, specFor, categories, portColors, subcategoryFor } from './catalog';
+import { spaceNodes } from './spaceCatalog';
 import { atPin } from './clothMesh';
 import { objectSignal } from './fields';
 import { asRef } from './evaluate';
@@ -408,10 +409,10 @@ function Inspector(props: Props & { n: GraphNode }) {
             <Icon name="ArrowUpRight" size={14} />
           </button>
         )}
-        {['Fields', 'Materials', 'Custom'].includes(spec.category) && (
+        {['Material', 'Custom'].includes(spec.category) && (
           <SignalProof key={n.id} n={n} group={group} result={graph} index={0} inline />
         )}
-        {spec.category === '2D Rig' && (
+        {subcategoryFor(n.kind) === '2D Rig' && (
           <RigProbe
             key={n.id}
             n={n}
@@ -424,7 +425,7 @@ function Inspector(props: Props & { n: GraphNode }) {
             edit={edit}
           />
         )}
-        {['3D Scene', '3D Rig', 'Instances'].includes(spec.category) && (
+        {Object.hasOwn(spaceNodes, n.kind) && (
           <SpaceProbe
             key={n.id}
             n={n}

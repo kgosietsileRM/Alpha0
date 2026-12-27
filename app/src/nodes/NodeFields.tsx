@@ -26,7 +26,7 @@ import { activePaintPort, hasPaint, paintNumber } from './appearance';
 import { meshSide, passes } from './clothMesh';
 import { canSupplyShape } from './simulationInputs';
 import { actionMenu } from './NodeLibrary';
-import { specFor } from './catalog';
+import { specFor, subcategoryFor } from './catalog';
 import { KNOWN_UNITS, convertUnit, unitSuffix } from './units';
 import { channelsFor, defaultChannel, optionLabels } from './channels';
 import { asRef } from './evaluate';
@@ -526,7 +526,7 @@ export function nodeFields(props: FieldProps) {
   function inlet(p: Port, labeled = false) {
     const index = Number(inputs?.[p.id]);
     const name =
-      spec.category === '2D Rig' && ['joint', 'parent', 'follow'].includes(p.id)
+      subcategoryFor(n.kind) === '2D Rig' && ['joint', 'parent', 'follow'].includes(p.id)
         ? asRig(inputs?.rig)?.skeleton.bones[Math.round(index)]?.name
         : undefined;
     if (n.kind === 'component' && p.type === 'layer') {
@@ -581,7 +581,7 @@ export function nodeFields(props: FieldProps) {
         </>
       );
     if (p.type === 'layer') return layerChoice(p, labeled);
-    if (labeled && spec.category === '2D Rig') {
+    if (labeled && subcategoryFor(n.kind) === '2D Rig') {
       const inputRig = asRig(inputs?.rig),
         r = inputRig?.skeleton;
       const role = probeRoles(n).find((t) => t === p.id),
@@ -633,7 +633,7 @@ export function nodeFields(props: FieldProps) {
           </>
         );
     }
-    if (labeled && spec.category.startsWith('3D')) {
+    if (labeled && (spec.category.startsWith('3D') || subcategoryFor(n.kind) === '3D Rig')) {
       const named = indexChoices(n, p.id, inputs, layer);
       if (named)
         return (
@@ -672,8 +672,7 @@ export function nodeFields(props: FieldProps) {
     if (
       (ink ||
         isDrawing(kind) ||
-        spec.category === 'Materials' ||
-        spec.category === 'Fields' ||
+        spec.category === 'Material' ||
         n.component) &&
       p.type === 'color' &&
       p.initial !== undefined

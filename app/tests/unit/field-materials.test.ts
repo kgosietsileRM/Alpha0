@@ -2,7 +2,7 @@ import { exposeSlot } from '@/nodes/groupSlots';
 import { directoryAt, encapsulate, innerSignals, suggestType } from '@/nodes/modules';
 import { insertRelay } from '@/nodes/network';
 import { recipe } from '@/nodes/recipes';
-import { nodeKinds, catalog } from '@/nodes/catalog';
+import { nodeKinds, catalog, subcategoryFor } from '@/nodes/catalog';
 import { describe, it, expect } from 'vitest';
 import { copy } from '@/model/math';
 import { fixture } from './nodeFixture';
@@ -340,8 +340,8 @@ describe('Live studies and advanced texture setups', () => {
   });
   it('has animated examples that drive a path with audio and light a procedural surface', () => {
     const { sc, group } = fixture();
-    expect(nodeKinds.filter((k) => catalog[k].category === 'Fields')).toHaveLength(31);
-    expect(nodeKinds.filter((k) => catalog[k].category === 'Materials')).toHaveLength(28);
+    expect(nodeKinds.filter((k) => catalog[k].category === 'Material')).toHaveLength(59);
+    expect(nodeKinds.filter((k) => subcategoryFor(k) === 'Fields')).toHaveLength(26);
     for (const name of ['petals', 'opal'] as const) {
       const g = recipe(name, [], '', sc);
       validateGraph(g);

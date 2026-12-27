@@ -129,7 +129,7 @@ export const mathExtNodes = {
 /** Converters between the wire families: units, colors, vectors, text and lists. */
 export const convertNodes = {
   toBoolean: spec(
-    'Convert',
+    'Math',
     'Value to Boolean',
     'Threshold a number into a Boolean result.',
     [num('value', 'Value'), num('threshold', 'Threshold')],
@@ -138,7 +138,7 @@ export const convertNodes = {
     'Binary'
   ),
   toValue: spec(
-    'Convert',
+    'Math',
     'Boolean to Value',
     'Boolean as 1 or 0, with custom true/false levels.',
     [socket('value', 'Value', 'boolean'), num('true', 'True', 1), num('false', 'False')],
@@ -147,7 +147,7 @@ export const convertNodes = {
     'ToggleLeft'
   ),
   angleUnit: spec(
-    'Convert',
+    'Math',
     'Angle Unit',
     'Convert an angle between degrees, radians, turns and gradians.',
     [deg('value', 'Value °')],
@@ -156,7 +156,7 @@ export const convertNodes = {
     'RotateCw'
   ),
   lengthUnit: spec(
-    'Convert',
+    'Math',
     'Distance Unit',
     'Convert a length between px, mm, cm, m, inches, feet and points (display is in the To unit).',
     [num('value', 'Value', 96, 'px')],
@@ -168,7 +168,7 @@ export const convertNodes = {
     'Ruler'
   ),
   percentRatio: spec(
-    'Convert',
+    'Math',
     'Percent / Ratio',
     'Convert between percent (0–100) and ratio (0–1).',
     [num('value', 'Value', 50, '%')],
@@ -177,7 +177,7 @@ export const convertNodes = {
     'Percent'
   ),
   frameSeconds: spec(
-    'Convert',
+    'Math',
     'Frames / Seconds',
     'Convert between frames and seconds. FPS 0 uses the scene frame rate.',
     [num('value', 'Value'), num('fps', 'FPS', 0), num('offset', 'Offset')],
@@ -186,7 +186,7 @@ export const convertNodes = {
     'Timer'
   ),
   colorGray: spec(
-    'Convert',
+    'Math',
     'Color to Luminance',
     'Luminance (0–255), a grayscale color and the strongest channel of a color.',
     [color('color', 'Color')],
@@ -195,7 +195,7 @@ export const convertNodes = {
     'Palette'
   ),
   grayColor: spec(
-    'Convert',
+    'Math',
     'Value to Color',
     'Turn a 0–255 value into a grayscale color, optionally tinted.',
     [num('value', 'Value', 128), color('tint', 'Tint', '#ffffff')],
@@ -204,7 +204,7 @@ export const convertNodes = {
     'Palette'
   ),
   hsvSplit: spec(
-    'Convert',
+    'Math',
     'Separate HSV',
     'Color channels as Hue (degrees), Saturation and Value (0–1).',
     [color('color', 'Color')],
@@ -213,7 +213,7 @@ export const convertNodes = {
     'Split'
   ),
   hsvCombine: spec(
-    'Convert',
+    'Math',
     'Combine HSV',
     'Build a color from Hue (degrees), Saturation and Value (0–1).',
     [deg('h', 'Hue °', 20), num('s', 'Saturation', 0.8), num('v', 'Value', 0.9)],
@@ -222,7 +222,7 @@ export const convertNodes = {
     'Blend'
   ),
   gradientColor: spec(
-    'Convert',
+    'Math',
     'Gradient Color',
     'Two-stop gradient sampled by a 0–1 value.',
     [num('value', 'Value', 0.5), color('a', 'From', '#ff784b'), color('b', 'To', '#54d8cc')],
@@ -231,7 +231,7 @@ export const convertNodes = {
     'Blend'
   ),
   vec2Split: spec(
-    'Convert',
+    'Math',
     'Separate XY',
     'Vector XY as X and Y values.',
     [vec2('value', 'Vector')],
@@ -240,7 +240,7 @@ export const convertNodes = {
     'Split'
   ),
   vec2Combine: spec(
-    'Convert',
+    'Math',
     'Combine XY',
     'X and Y values as a Vector XY.',
     [num('x', 'X'), num('y', 'Y')],
@@ -249,7 +249,7 @@ export const convertNodes = {
     'Combine'
   ),
   vec3Split: spec(
-    'Convert',
+    'Math',
     'Separate XYZ',
     'Vector XYZ as X, Y and Z values.',
     [vec3('value', 'Vector')],
@@ -258,7 +258,7 @@ export const convertNodes = {
     'Split'
   ),
   vec3Combine: spec(
-    'Convert',
+    'Math',
     'Combine XYZ',
     'X, Y and Z values as a Vector XYZ.',
     [num('x', 'X'), num('y', 'Y'), num('z', 'Z')],
@@ -267,7 +267,7 @@ export const convertNodes = {
     'Combine'
   ),
   textNumber: spec(
-    'Convert',
+    'Math',
     'Text to Number',
     'Parse a number from text, with a fallback when parsing fails.',
     [socket('text', 'Text', 'text'), num('fallback', 'Fallback')],
@@ -276,7 +276,7 @@ export const convertNodes = {
     'ALargeSmall'
   ),
   textJoin: spec(
-    'Convert',
+    'Math',
     'Join Text',
     'Concatenate two texts with a separator.',
     [socket('a', 'A', 'text'), socket('b', 'B', 'text')],
@@ -285,7 +285,7 @@ export const convertNodes = {
     'Combine'
   ),
   listText: spec(
-    'Convert',
+    'Math',
     'List to Text',
     'Join a list slot into one text with a separator.',
     [socket('list', 'List', 'list')],
@@ -294,7 +294,7 @@ export const convertNodes = {
     'ListOrdered'
   ),
   textList: spec(
-    'Convert',
+    'Math',
     'Text to List',
     'Split text into a list slot on a separator.',
     [socket('text', 'Text', 'text')],
@@ -303,7 +303,7 @@ export const convertNodes = {
     'ListOrdered'
   ),
   collectLayers: spec(
-    'Convert',
+    'Math',
     'Layer to Collection',
     'Wrap a linked layer (group included) as a one-item Collection of its leaves.',
     [{ ...socket('layer', 'Layer', 'layer'), initial: '' }],
@@ -312,7 +312,7 @@ export const convertNodes = {
     'Layers2'
   ),
   firstLayer: spec(
-    'Convert',
+    'Math',
     'Collection to Layer',
     'First member of a Collection as a layer link; Index chooses another.',
     [socket('collection', 'Collection', 'collection'), int('index', 'Index')],
@@ -321,7 +321,7 @@ export const convertNodes = {
     'Layers'
   ),
   enumText: spec(
-    'Convert',
+    'Math',
     'Enum to Index',
     'Index and text of an enum/menu value among its choices.',
     [enumPort('value', 'Choice', ['Low', 'Medium', 'High'])],
@@ -471,7 +471,7 @@ export const vectorFxNodes = {
 /** Array and instance placement for vector geometry. */
 export const arrayNodes = {
   arrayPolar: spec(
-    'Geometry',
+    'Create',
     'Polar Array',
     'Copies rotated around a centre at a radius, spanning an angle.',
     [
@@ -492,7 +492,7 @@ export const arrayNodes = {
     'LoaderPinwheel'
   ),
   arrayGrid: spec(
-    'Geometry',
+    'Create',
     'Rectangular Array',
     'Copies in a rows × columns grid with fixed steps.',
     [
@@ -507,7 +507,7 @@ export const arrayNodes = {
     'Grid2x2'
   ),
   arrayPath: spec(
-    'Geometry',
+    'Create',
     'Array on Path',
     'Copies along a guide path Geometry, aligned to its tangent when asked.',
     [
@@ -519,7 +519,7 @@ export const arrayNodes = {
     'Route'
   ),
   instancesOnPoints: spec(
-    'Geometry',
+    'Create',
     'Instances on Points',
     'Place the source geometry at the points of another geometry stream.',
     [
@@ -531,7 +531,7 @@ export const arrayNodes = {
     'Boxes'
   ),
   instancesOnFaces: spec(
-    'Geometry',
+    'Create',
     'Instances on Faces',
     'Place instances at the midpoint of every edge (face) of a geometry stream.',
     [
@@ -543,7 +543,7 @@ export const arrayNodes = {
     'Boxes'
   ),
   geometryToMesh: spec(
-    'Geometry',
+    'Create',
     'Geometry to Vector Mesh',
     'Fan-triangulate closed outlines into a triangle-soup vector mesh. Open paths pass through as edges.',
     [geo],
@@ -552,7 +552,7 @@ export const arrayNodes = {
     'Triangle'
   ),
   pointsOfGeometry: spec(
-    'Geometry',
+    'Create',
     'Geometry Points',
     'Read the vertices of a geometry stream as XY positions with headings.',
     sectioned([geo], 'Source'),

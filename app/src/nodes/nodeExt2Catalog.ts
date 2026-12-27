@@ -194,7 +194,7 @@ export const arrayGenNodes = {
     'Dices'
   ),
   arcGeo: spec(
-    'Geometry',
+    'Create',
     'Arc',
     'Open arc path from a centre, radius and angular sweep.',
     sectioned(
@@ -206,7 +206,7 @@ export const arrayGenNodes = {
     'Rainbow'
   ),
   ringGeo: spec(
-    'Geometry',
+    'Create',
     'Ring',
     'Donut outline: outer and inner circles as two closed paths.',
     sectioned([num('x', 'Centre X'), num('y', 'Centre Y'), num('inner', 'Inner radius px', 40), num('outer', 'Outer radius px', 80)], 'Ring'),
@@ -215,7 +215,7 @@ export const arrayGenNodes = {
     'Donut'
   ),
   blobGeo: spec(
-    'Geometry',
+    'Create',
     'Blob',
     'Organic closed blob from a seeded radius wobble, smoothed over neighbouring vertices.',
     sectioned(
@@ -227,7 +227,7 @@ export const arrayGenNodes = {
     'Cloud'
   ),
   gridGeo: spec(
-    'Geometry',
+    'Create',
     'Grid Lines',
     'Rectangular line grid spanning width × height with the given columns and rows.',
     sectioned(
@@ -243,7 +243,7 @@ export const arrayGenNodes = {
 /** Geometry measurement. */
 export const measureNodes = {
   areaOf: spec(
-    'Geometry',
+    'Create',
     'Area & Centroid',
     'Signed-area magnitude, total perimeter and area-weighted centroid of the geometry.',
     [geoIn],
@@ -257,7 +257,7 @@ export const measureNodes = {
     'Square'
   ),
   boundsOf: spec(
-    'Geometry',
+    'Create',
     'Bounds',
     'Bounding box of the geometry: minimum corner, size and centre.',
     [geoIn],
@@ -277,7 +277,7 @@ export const measureNodes = {
 /** Second-wave converters: text, color, vectors, timecode and lists. */
 export const convert2Nodes = {
   textCase: spec(
-    'Convert',
+    'Math',
     'Change Case',
     'Uppercase, lowercase or title-case a text value.',
     [socket('text', 'Text', 'text')],
@@ -286,7 +286,7 @@ export const convert2Nodes = {
     'CaseUpper'
   ),
   numberText: spec(
-    'Convert',
+    'Math',
     'Number to Text',
     'Format a number as text with decimals, optional thousands grouping, and prefix/suffix.',
     [num('value', 'Value'), int('decimals', 'Decimals', 2)],
@@ -299,7 +299,7 @@ export const convert2Nodes = {
     'ListOrdered'
   ),
   boolText: spec(
-    'Convert',
+    'Math',
     'Boolean to Text',
     'Text form of a boolean using your own true/false words.',
     [socket('value', 'Value', 'boolean')],
@@ -308,7 +308,7 @@ export const convert2Nodes = {
     'ToggleLeft'
   ),
   colorText: spec(
-    'Convert',
+    'Math',
     'Color to Text',
     'Hex text of a color, plus its red, green and blue channels.',
     [color('color', 'Color', '#ff784b')],
@@ -317,7 +317,7 @@ export const convert2Nodes = {
     'Palette'
   ),
   textColor: spec(
-    'Convert',
+    'Math',
     'Text to Color',
     'Parse #rrggbb or #rgb text into a color. Unparsable text uses the fallback color and reports invalid.',
     [socket('text', 'Text', 'text'), color('fallback', 'Fallback', '#ff784b')],
@@ -326,7 +326,7 @@ export const convert2Nodes = {
     'PaintBucket'
   ),
   vecText: spec(
-    'Convert',
+    'Math',
     'Vector to Text',
     'Format an XY vector as “(x, y)” text at the chosen precision.',
     [vec2('value', 'Vector'), int('decimals', 'Decimals', 2)],
@@ -335,7 +335,7 @@ export const convert2Nodes = {
     'Braces'
   ),
   textVec: spec(
-    'Convert',
+    'Math',
     'Text to Vector',
     'Parse “x, y” (or “x;y”) text into an XY vector. Unparsable text reads 0,0 and reports invalid.',
     [socket('text', 'Text', 'text')],
@@ -344,7 +344,7 @@ export const convert2Nodes = {
     'Brackets'
   ),
   polarCombine: spec(
-    'Convert',
+    'Math',
     'Polar to Vector',
     'Length + angle (degrees) combined into an XY vector, with X/Y scalar outputs.',
     [num('length', 'Length', 100), deg('angle', 'Angle °', 45)],
@@ -353,7 +353,7 @@ export const convert2Nodes = {
     'Compass'
   ),
   timecodeText: spec(
-    'Convert',
+    'Math',
     'Timecode Text',
     'Seconds formatted as HH:MM:SS:FF at the given frame rate.',
     [num('value', 'Seconds (s)', 0, 's'), num('fps', 'Frames per second', 24)],
@@ -362,7 +362,7 @@ export const convert2Nodes = {
     'Clapperboard'
   ),
   listItem: spec(
-    'Convert',
+    'Math',
     'List Item',
     'Pick one line out of a list by index (clamped to the list).',
     [socket('list', 'List', 'list'), int('index', 'Index', 0)],
@@ -380,7 +380,7 @@ const boolOut = (id: string, title: string) => socket(id, title, 'boolean');
  * backward (or jumping) resets them to their initial value. */
 export const flowNodes = {
   ifColor: spec(
-    'Flow Control',
+    'Flow & Time',
     'Switch Color',
     'Choose between two colors with a boolean condition.',
     [condition, color('a', 'False', '#20242e'), color('b', 'True', '#ff784b')],
@@ -389,7 +389,7 @@ export const flowNodes = {
     'GitBranch'
   ),
   ifText: spec(
-    'Flow Control',
+    'Flow & Time',
     'Switch Text',
     'Choose between two texts with a boolean condition.',
     [condition, socket('a', 'False', 'text'), socket('b', 'True', 'text')],
@@ -398,7 +398,7 @@ export const flowNodes = {
     'ALargeSmall'
   ),
   ifGeometry: spec(
-    'Flow Control',
+    'Flow & Time',
     'Switch Geometry',
     'Route one of two geometry streams with a boolean condition.',
     [condition, socket('a', 'False', 'geometry'), socket('b', 'True', 'geometry')],
@@ -407,7 +407,7 @@ export const flowNodes = {
     'Shapes'
   ),
   multiSwitch: spec(
-    'Flow Control',
+    'Flow & Time',
     'Multi Switch',
     'Pick one of four values by index (clamped to 0–3).',
     [int('index', 'Index', 0), num('a', 'A', 0), num('b', 'B', 1), num('c', 'C', 2), num('d', 'D', 3)],
@@ -416,7 +416,7 @@ export const flowNodes = {
     'ListOrdered'
   ),
   loopBack: spec(
-    'Flow Control',
+    'Flow & Time',
     'Feedback Loop',
     'One-frame delay: outputs last frame’s input, starting from Initial. Wire the output back through other nodes to build loops and counters. Seeking resets to Initial.',
     [num('value', 'Value'), num('initial', 'Initial', 0)],
@@ -425,7 +425,7 @@ export const flowNodes = {
     'History'
   ),
   accumulate: spec(
-    'Flow Control',
+    'Flow & Time',
     'Accumulate',
     'Running sum: adds Value every frame, starting from Initial. Resets when the playhead seeks.',
     [num('value', 'Value'), num('initial', 'Initial', 0)],
@@ -434,7 +434,7 @@ export const flowNodes = {
     'Sigma'
   ),
   gatedAccumulate: spec(
-    'Flow Control',
+    'Flow & Time',
     'While Accumulate',
     'While Accumulate: adds Value only while Condition is true (a while-loop accumulator). Resets when the playhead seeks.',
     [condition, num('value', 'Value'), num('initial', 'Initial', 0)],
@@ -443,7 +443,7 @@ export const flowNodes = {
     'Timer'
   ),
   holdValue: spec(
-    'Flow Control',
+    'Flow & Time',
     'Sample & Hold',
     'Passes Value through while Condition is true and holds the last passed value while it is false.',
     [condition, num('value', 'Value'), num('initial', 'Initial', 0)],
@@ -452,7 +452,7 @@ export const flowNodes = {
     'Pin'
   ),
   toggle: spec(
-    'Flow Control',
+    'Flow & Time',
     'Toggle',
     'Flips its boolean state on each rising edge of the trigger input.',
     [socket('value', 'Trigger', 'boolean'), socket('initial', 'Initial', 'boolean')],
@@ -461,7 +461,7 @@ export const flowNodes = {
     'ToggleLeft'
   ),
   edgeDetect: spec(
-    'Flow Control',
+    'Flow & Time',
     'Rising Edge',
     'Outputs a one-frame pulse on the rising edge of the input, plus the input’s current boolean level.',
     [socket('value', 'Value', 'boolean')],
@@ -474,7 +474,7 @@ export const flowNodes = {
 /** Analytic per-sample fields beyond the pattern texture set. */
 export const fieldExtNodes = {
   sineField: spec(
-    'Fields',
+    'Material',
     'Wave Field',
     'Directional sine bands: value = ½ + ½·sin(2π·(frequency along the angle) + phase). Animate Phase for travelling waves.',
     [
@@ -489,7 +489,7 @@ export const fieldExtNodes = {
     'Waves'
   ),
   falloffField: spec(
-    'Fields',
+    'Material',
     'Falloff Field',
     'Radial falloff from a UV centre: smooth falloff, a ring band, or radiating pulses.',
     [
@@ -505,7 +505,7 @@ export const fieldExtNodes = {
     'CircleDot'
   ),
   spiralField: spec(
-    'Fields',
+    'Material',
     'Spiral Field',
     'Spiral bands winding around the UV centre from arm count, turns and phase.',
     [
@@ -520,7 +520,7 @@ export const fieldExtNodes = {
     'Shell'
   ),
   gradientField: spec(
-    'Fields',
+    'Material',
     'Gradient Field',
     'Directional gradient across the UV plane at any angle, with softness and optional smooth curve.',
     [
@@ -534,7 +534,7 @@ export const fieldExtNodes = {
     'Blend'
   ),
   warpField: spec(
-    'Fields',
+    'Material',
     'Warped Noise Field',
     'Fractal noise whose sampling position is warped by a second noise octave — marble-style distortion as a field.',
     [

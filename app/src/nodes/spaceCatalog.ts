@@ -48,7 +48,7 @@ const rig = (
   controls: Control[] = [],
   icon = 'Bone',
   outputs: Port[] = [scene]
-) => spec('3D Rig', title, description, inputs, outputs, controls, icon);
+) => spec('Rig', title, description, inputs, outputs, controls, icon);
 const array = (
   title: string,
   description: string,
@@ -57,7 +57,7 @@ const array = (
   icon = 'Boxes'
 ) =>
   spec(
-    'Instances',
+    'Vector FX',
     title,
     description,
     [object, ...inputs],

@@ -3,7 +3,7 @@ const image = socket('image', 'Image', 'image');
 const style = option('look', 'Shading', ['Soft', 'Cel', 'Unlit']);
 export const surfaceNodes = {
   materialMaps: spec(
-    'Materials',
+    'Material',
     'Vector Material',
     'Use the member’s bound coordinates and library material. Connect any live image to replace its corresponding map. Connect the result to Image Output or Cloth.',
     [
@@ -27,7 +27,7 @@ export const surfaceNodes = {
     'SwatchBook'
   ),
   materialUV: spec(
-    'Materials',
+    'Material',
     'UV Transform',
     'Animate every map on the original vector surface. Offsets are percentages of the rest artwork.',
     [image, n('scale', 'Scale %', 100), n('angle', 'Rotation °'), n('u', 'Offset U %'), n('v', 'Offset V %')],
@@ -36,7 +36,7 @@ export const surfaceNodes = {
     'Move'
   ),
   materialStyle: spec(
-    'Materials',
+    'Material',
     'Surface Finish',
     'Control bump, normal strength, reflectance, highlights, rim and shadow colors without editing the shared swatch.',
     [
@@ -57,7 +57,7 @@ export const surfaceNodes = {
     'Palette'
   ),
   materialWarp: spec(
-    'Materials',
+    'Material',
     'UV Warp',
     'Warp the surface UVs by a percentage before shading (0 is straight, 100 is the authored warp).',
     [image, n('warp', 'UV warp %', 100)],
@@ -66,7 +66,7 @@ export const surfaceNodes = {
     'Wind'
   ),
   materialReceive: spec(
-    'Materials',
+    'Material',
     'Light Response',
     'How strongly the surface receives 2D lights, as a percentage of the authored response.',
     [image, n('response', 'Light response %', 100)],
@@ -75,7 +75,7 @@ export const surfaceNodes = {
     'Sun'
   ),
   materialMask: spec(
-    'Materials',
+    'Material',
     'Material Mask',
     'Multiply the surface alpha by a mask image. Amount blends between unmasked and masked.',
     [image, socket('mask', 'Mask', 'image'), n('amount', 'Mask %', 100)],
@@ -84,7 +84,7 @@ export const surfaceNodes = {
     'Layers'
   ),
   materialBlend: spec(
-    'Materials',
+    'Material',
     'Blend Materials',
     'Merge a second material stream’s maps over the first per map slot (base, normal, roughness…). Mix sets the surface mix amount.',
     [image, socket('over', 'Over', 'image'), n('amount', 'Mix %', 100)],
@@ -93,7 +93,7 @@ export const surfaceNodes = {
     'Blend'
   ),
   surfaceLamp: spec(
-    'Materials',
+    'Material',
     '2D Surface Light',
     'Override the lighting of a material stream, in local coordinates. Animate point position, direction, elevation and falloff with numeric sockets.',
     [

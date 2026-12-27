@@ -8,7 +8,7 @@ const size = num('resolution', 'Resolution', 384),
   channel = (id: string, title: string) => socket(id, title, 'field');
 export const shaderNodes = {
   pbrSurface: spec(
-    'Materials',
+    'Material',
     'Principled Surface',
     'A physically based 3D surface. The eight image inputs use the same map names as Vector Material. Connect a surface to Material Output or Apply Material. Use Lit or Cinematic to see lighting.',
     [
@@ -34,7 +34,7 @@ export const shaderNodes = {
     'Orbit'
   ),
   mixSurface: spec(
-    'Materials',
+    'Material',
     'Mix Surfaces',
     'Interpolate surface parameters and texture maps. Use Mix Texture with a mask for local blends.',
     [socket('a', 'Surface A', 'surface'), socket('b', 'Surface B', 'surface'), num('factor', 'Factor', 0.5)],
@@ -43,7 +43,7 @@ export const shaderNodes = {
     'Blend'
   ),
   surfaceOut: spec(
-    'Materials',
+    'Material',
     'Material Output',
     'Apply a surface directly to a member’s 3D primitive, card or model. Preserves camera, transforms, armature and animation. Original passes through without overriding the scene.',
     [layer, mat],
@@ -52,7 +52,7 @@ export const shaderNodes = {
     'ArrowRightToLine'
   ),
   libraryMap: spec(
-    'Materials',
+    'Material',
     'Material Library',
     'Sample all eight composited channels from a Material Studio swatch. Choose artwork for materials based on layer pixels.',
     [{ ...socket('layer', 'Artwork', 'layer'), optional: true }, size],
@@ -61,7 +61,7 @@ export const shaderNodes = {
     'SwatchBook'
   ),
   imageMap: spec(
-    'Materials',
+    'Material',
     'Image Texture',
     'Import or pick an image. Connect U and V fields for animated projections. Outputs the full tile plus individual channels as fields.',
     [channel('u', 'U'), channel('v', 'V'), num('scaleU', 'Scale U %', 100), num('scaleV', 'Scale V %', 100), size],
@@ -91,7 +91,7 @@ export const shaderNodes = {
     'FileImage'
   ),
   separateMap: spec(
-    'Materials',
+    'Material',
     'Separate Channels',
     'Read a live image stream into per-sample fields, including packed occlusion, roughness and metallic maps.',
     [image, channel('u', 'U'), channel('v', 'V'), size],
@@ -109,7 +109,7 @@ export const shaderNodes = {
     'Split'
   ),
   layerMap: spec(
-    'Materials',
+    'Material',
     'Mix Texture',
     'Blend two image maps with an optional mask. Factor controls blend strength, including when the mask is connected.',
     [
@@ -126,7 +126,7 @@ export const shaderNodes = {
     'Layers'
   ),
   gradeMap: spec(
-    'Materials',
+    'Material',
     'Texture Levels',
     'Remap texture intensity and alpha with shadows, highlights, gamma, contrast and invert. Useful for tuning PBR textures.',
     [
@@ -143,7 +143,7 @@ export const shaderNodes = {
     'SlidersHorizontal'
   ),
   checkerMap: spec(
-    'Materials',
+    'Material',
     'Checker Texture',
     'Procedural two-color checker. Scale is cells across the tile; softness feathers the edges.',
     [
@@ -161,7 +161,7 @@ export const shaderNodes = {
     'Grid2x2'
   ),
   gradientMap: spec(
-    'Materials',
+    'Material',
     'Gradient Texture',
     'Linear or radial two-color gradient with centre, rotation and softness.',
     [
@@ -180,7 +180,7 @@ export const shaderNodes = {
     'Blend'
   ),
   stripesMap: spec(
-    'Materials',
+    'Material',
     'Stripe Texture',
     'Procedural bands with width, rotation and feathered edges.',
     [
@@ -198,7 +198,7 @@ export const shaderNodes = {
     'Rows3'
   ),
   noiseMap: spec(
-    'Materials',
+    'Material',
     'Noise Texture',
     'Seeded fractal noise tinted between two colors, with luminance field output.',
     [
@@ -216,7 +216,7 @@ export const shaderNodes = {
     'ChartSpline'
   ),
   brickMap: spec(
-    'Materials',
+    'Material',
     'Brick Texture',
     'Stretcher-bond brickwork: tinted bricks with darker mortar lines. Colour A is brick, B is mortar.',
     [
@@ -233,7 +233,7 @@ export const shaderNodes = {
     'LayoutGrid'
   ),
   dotsMap: spec(
-    'Materials',
+    'Material',
     'Dot Texture',
     'Halftone-style seeded dots: each cell centre grows a dot sized by soft noise.',
     [
@@ -250,7 +250,7 @@ export const shaderNodes = {
     'CircleDot'
   ),
   marbleMap: spec(
-    'Materials',
+    'Material',
     'Marble Texture',
     'Sine bands warped by fractal turbulence, tinted between two colors.',
     [
@@ -268,7 +268,7 @@ export const shaderNodes = {
     'Spline'
   ),
   voronoiMap: spec(
-    'Materials',
+    'Material',
     'Voronoi Texture',
     'Seeded cellular texture. Edge width highlights cell borders; outputs luminance field.',
     [

@@ -26,7 +26,7 @@ const k = (
   outs: Port[] = [rig],
   config: Control[] = [],
   icon = 'Bone'
-) => spec('2D Rig', title, description, ins, outs, config, icon);
+) => spec('Rig', title, description, ins, outs, config, icon);
 export const rigNodes = {
   rigSource2: k(
     'Rig Input',

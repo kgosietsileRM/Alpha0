@@ -14,13 +14,13 @@ import { assets } from '@/space/assets';
 import { clamp, mix, num } from '@/model/math';
 import { isIn } from '@/model/tracks';
 import type { Layer, Point, Scene } from '@/model/types';
-import { specFor } from './catalog';
+import { specFor, subcategoryFor } from './catalog';
 import { expand } from './modules';
 import { activePaintPort, applyPaint } from './appearance';
 import { editGeometry } from './geometryProperties';
 import { closedContour, contourBounds, contourCollider, usable } from './contours';
 import { memberInputs, shapeOfBox, type MemberSpace } from './simulationInputs';
-import { physicsNodes } from './dynamicsCatalog';
+import { fluidNodes, physicsNodes, volumeNodes } from './dynamicsCatalog';
 import { objectSignal, smooth, unit, type DynamicsContext } from './fields';
 import { fluidNode } from './fluids';
 import { physicsNode } from './physics';
@@ -311,8 +311,8 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       source?.type === 'group' &&
       !['ref', 'media', 'clipInput'].includes(n.kind) &&
       !Object.hasOwn(physicsNodes, n.kind) &&
-      spec.category !== 'Fluids' &&
-      spec.category !== 'Volume'
+      !Object.hasOwn(fluidNodes, n.kind) &&
+      !Object.hasOwn(volumeNodes, n.kind)
     ) {
       const leaves = leafLayers(sc, source);
       const need = groupNeeds[n.kind];
@@ -449,7 +449,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return sounds().length ? { audio: audio(sounds().map(apply)) } : warn('Connect audio or Clip input');
       return parts().length ? { image: picture(parts().map(apply)) } : warn('Connect an image or Clip input');
     }
-    if (spec.category === '2D Rig') {
+    if (subcategoryFor(n.kind) === '2D Rig') {
       const mask = sampler.mask;
       try {
         return rigFlow(
@@ -504,7 +504,8 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     } else if (
       n.kind !== 'get3D' &&
       n.kind !== 'set3D' &&
-      ['3D Scene', '3D Rig', 'Instances'].includes(spec.category)
+      spec.category === '3D Scene' ||
+      (spec.category === 'Rig' || spec.category === 'Vector FX') && n.kind.endsWith('3D')
     ) {
       const matrix =
         source &&
@@ -527,7 +528,11 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       }
       return data;
     }
-    if (spec.category === 'Fluids' || spec.category === 'Volume' || Object.hasOwn(physicsNodes, n.kind)) {
+    if (
+      Object.hasOwn(physicsNodes, n.kind) ||
+      Object.hasOwn(fluidNodes, n.kind) ||
+      Object.hasOwn(volumeNodes, n.kind)
+    ) {
       const member = memberPort?.optional && source ? shapes.shape(source) : undefined;
       const art =
         n.kind === 'cloth'
@@ -574,12 +579,11 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         frame: x('frame', f),
         fps: sc.fps,
       };
-      const values =
-        spec.category === 'Fluids'
-          ? fluidNode(ctx)
-          : spec.category === 'Volume'
-            ? volumeNode(ctx)
-            : physicsNode(ctx);
+      const values = Object.hasOwn(fluidNodes, n.kind)
+        ? fluidNode(ctx)
+        : Object.hasOwn(volumeNodes, n.kind)
+          ? volumeNode(ctx)
+          : physicsNode(ctx);
       const volume = objectSignal(values.volume, 'volume');
       if (volume && volume.grid !== objectSignal(input.volume, 'volume')?.grid) {
         if (voxelCount + volume.size ** 3 > 1600000)

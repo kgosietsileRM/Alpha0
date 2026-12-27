@@ -173,7 +173,7 @@ function add(tool: DrawTool, description: string, pages: Page, outputs = vector)
     .join(' ');
   table.set(tool, {
     ...spec(
-      'Drawing',
+      'Create',
       info.name,
       description,
       inputs,

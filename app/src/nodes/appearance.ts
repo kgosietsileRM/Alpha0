@@ -42,7 +42,7 @@ export const geometryOutput = spec(
   'Pentagon'
 );
 export const paintGeometry = spec(
-  'Geometry',
+  'Create',
   'Fill & Stroke',
   'Paint paths with independent fill and stroke. Use Image for filters and files or Geometry to keep editing paths.',
   paintPorts,
@@ -51,7 +51,7 @@ export const paintGeometry = spec(
   'PaintBucket'
 );
 export const geometryProperties = spec(
-  'Geometry',
+  'Create',
   'Geometry Properties',
   'Set appearance, dimensions, position, pivot, rotation, corners, trim and resampling. Connect Geometry Output in As is mode.',
   [
