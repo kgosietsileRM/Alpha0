@@ -313,66 +313,67 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
         list.current?.children[i]?.scrollIntoView({ block: 'nearest' });
       }}
     >
-      <div className={cx('searchbox', s.search)}>
-        <Icon name="Search" />
-        <input
-          ref={search}
-          type="search"
-          value={query}
-          placeholder="Search nodes…"
-          aria-label="Search nodes"
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActive(0);
-            if (list.current) list.current.scrollTop = 0;
-          }}
-        />
-        {lens !== 'Complete' ? (
-          <button
-            className={s.scope}
-            type="button"
-            aria-label="Browse all node modes"
-            aria-pressed={all}
-            onClick={() => {
-              setAll(!all);
-              setQuery('');
-              setActive(0);
-            }}
-          >
-            {all || term ? 'All modes' : lens}
-          </button>
-        ) : (
-          !term && <kbd>Shift A</kbd>
-        )}
-        {hiddenCount > 0 && onToggleHidden && (
-          <button
-            className={s.browse}
-            type="button"
-            aria-label={showHiddenNow ? 'Hide hidden custom nodes' : `Show ${hiddenCount} hidden custom nodes`}
-            title={showHiddenNow ? 'Hide hidden custom nodes' : `Show hidden (${hiddenCount})`}
-            aria-pressed={showHiddenNow}
-            onClick={() => setShowHiddenNow(!showHiddenNow)}
-          >
-            <Icon name={showHiddenNow ? 'Eye' : 'EyeOff'} size={16} />
-          </button>
-        )}
-        {openLibrary && (
-          <button
-            className={s.browse}
-            type="button"
-            aria-label="Custom node library"
-            title="Custom node library"
-            onClick={() => {
-              closePop();
-              openLibrary();
-            }}
-          >
-            <Icon name="Component" size={16} />
-          </button>
-        )}
-      </div>
       <div className={s.body}>
         <div className={s.groups} role="menu" aria-label="Node categories">
+        <div className={cx('searchbox', s.search)}>
+          <Icon name="Search" />
+          <input
+            ref={search}
+            type="search"
+            value={query}
+            placeholder="Search nodes…"
+            aria-label="Search nodes"
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActive(0);
+              if (list.current) list.current.scrollTop = 0;
+            }}
+          />
+          {lens !== 'Complete' ? (
+            <button
+              className={s.scope}
+              type="button"
+              aria-label="Browse all node modes"
+              aria-pressed={all}
+              onClick={() => {
+                setAll(!all);
+                setQuery('');
+                setActive(0);
+              }}
+            >
+              {all || term ? 'All modes' : lens}
+            </button>
+          ) : (
+            !term && <kbd>Shift A</kbd>
+          )}
+          {hiddenCount > 0 && onToggleHidden && (
+            <button
+              className={s.browse}
+              type="button"
+              aria-label={showHiddenNow ? 'Hide hidden custom nodes' : `Show ${hiddenCount} hidden custom nodes`}
+              title={showHiddenNow ? 'Hide hidden custom nodes' : `Show hidden (${hiddenCount})`}
+              aria-pressed={showHiddenNow}
+              onClick={() => setShowHiddenNow(!showHiddenNow)}
+            >
+              <Icon name={showHiddenNow ? 'Eye' : 'EyeOff'} size={16} />
+            </button>
+          )}
+          {openLibrary && (
+            <button
+              className={s.browse}
+              type="button"
+              aria-label="Custom node library"
+              title="Custom node library"
+              onClick={() => {
+                closePop();
+                openLibrary();
+              }}
+            >
+              <Icon name="Component" size={16} />
+            </button>
+          )}
+        </div>
+          <div className={s.groupList}>
           {names.map((name) => {
             const [icon, bg] = tag(name);
             return (
@@ -399,6 +400,7 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
               </button>
             );
           })}
+          </div>
         </div>
         {subs.length > 1 && (
         <div className={s.subs} role="menu" aria-label="Node subcategories">
