@@ -430,6 +430,87 @@ export function scalarNode(n: GraphNode, x: NumericInput, sc: Scene, f: number):
           String(n.values.mode) === 'Seconds to frames' ? v * fps + x('offset') : (v + x('offset')) / fps,
       };
     }
+    case 'trigonometry': {
+      const toRad = (d: number) => (d * Math.PI) / 180;
+      const fn = String(n.values.op);
+      const out =
+        fn === 'Cos'
+          ? Math.cos(toRad(a))
+          : fn === 'Tan'
+            ? Math.tan(toRad(a))
+            : fn === 'Asin'
+              ? (Math.asin(clamp(a, -1, 1)) * 180) / Math.PI
+              : fn === 'Acos'
+                ? (Math.acos(clamp(a, -1, 1)) * 180) / Math.PI
+                : fn === 'Atan'
+                  ? (Math.atan(a) * 180) / Math.PI
+                  : fn === 'Atan2'
+                    ? (Math.atan2(a, b) * 180) / Math.PI
+                    : fn === 'Sinh'
+                      ? Math.sinh(a)
+                      : fn === 'Cosh'
+                        ? Math.cosh(a)
+                        : fn === 'Tanh'
+                          ? Math.tanh(a)
+                          : Math.sin(toRad(a));
+      return { value: Number.isFinite(out) ? out : 0 };
+    }
+    case 'exponential': {
+      const fn = String(n.values.op);
+      const out =
+        fn === 'Exp'
+          ? Math.exp(a)
+          : fn === 'Log'
+            ? (a > 0 ? Math.log(a) : 0)
+            : fn === 'Log2'
+              ? (a > 0 ? Math.log2(a) : 0)
+              : fn === 'Log10'
+                ? (a > 0 ? Math.log10(a) : 0)
+                : fn === 'Square root'
+                  ? Math.sqrt(Math.max(0, a))
+                  : fn === 'Cube root'
+                    ? Math.cbrt(a)
+                    : fn === 'Nth root'
+                      ? (b > 0 ? Math.sign(a) * Math.abs(a) ** (1 / b) : 0)
+                      : a ** b;
+      return { value: Number.isFinite(out) ? out : 0 };
+    }
+    case 'bitwise': {
+      const ia = Math.trunc(a),
+        ib = Math.trunc(b),
+        fn = String(n.values.op);
+      return {
+        value:
+          fn === 'OR'
+            ? ia | ib
+            : fn === 'XOR'
+              ? ia ^ ib
+              : fn === 'Shift left'
+                ? ia << (ib & 31)
+                : fn === 'Shift right'
+                  ? ia >> (ib & 31)
+                  : ia & ib,
+      };
+    }
+    case 'gaussian': {
+      const w = Math.max(0.001, Math.abs(x('width'))),
+        d = v - x('center');
+      const out = Math.exp(-(d * d) / (2 * w * w));
+      return { value: out, inside: out > 0.5 ? 1 : 0 };
+    }
+    case 'deadZone': {
+      const th = Math.abs(x('threshold'));
+      return {
+        value: Math.abs(v) <= th ? 0 : v - Math.sign(v) * th,
+        passed: Math.abs(v) > th ? 1 : 0,
+      };
+    }
+    case 'remainder': {
+      const d = x('divisor');
+      return d
+        ? { remainder: v - d * Math.trunc(v / d), quotient: Math.trunc(v / d) }
+        : { remainder: 0, quotient: 0 };
+    }
     case 'data': {
       const j = Math.floor(frame),
         count = n.samples?.length ?? 0;

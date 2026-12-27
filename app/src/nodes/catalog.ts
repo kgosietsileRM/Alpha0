@@ -11,6 +11,7 @@ import { color, field, number, option, socket, spec } from './schema';
 import { geometryOutput, geometryProperties, paintGeometry } from './appearance';
 import { physicsNodes, fluidNodes, volumeNodes, audioNodes } from './dynamicsCatalog';
 import { arrayNodes, convertNodes, mathExtNodes, vectorFxNodes } from './nodeExtCatalog';
+import { arrayGenNodes, convert2Nodes, mathExt2Nodes, measureNodes, vectorFx2Nodes } from './nodeExt2Catalog';
 export { categories, portColors } from './schema';
 
 const channel = field('key', 'Property', 'property');
@@ -361,6 +362,7 @@ export const catalog = {
     'Ruler'
   ),
   ...mathExtNodes,
+  ...mathExt2Nodes,
 
   compare: spec(
     'Logic',
@@ -608,6 +610,10 @@ export const catalog = {
   ...vectorFxNodes,
   ...arrayNodes,
   ...convertNodes,
+  ...vectorFx2Nodes,
+  ...arrayGenNodes,
+  ...measureNodes,
+  ...convert2Nodes,
 
   color: spec(
     'Color',
@@ -820,6 +826,12 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   wrapValue: 'Range & Remap',
   stepRamp: 'Range & Remap',
   hash: 'Random & Noise',
+  trigonometry: 'Angles',
+  exponential: 'Arithmetic',
+  bitwise: 'Arithmetic',
+  gaussian: 'Curves',
+  deadZone: 'Range & Remap',
+  remainder: 'Arithmetic',
   combineValues: 'Arithmetic',
   ellipse: 'Create',
   polygon: 'Create',
@@ -840,6 +852,22 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   instancesOnPoints: 'Instances',
   instancesOnFaces: 'Instances',
   geometryToMesh: 'Mesh',
+  rotatePaths: 'Transform',
+  shearPaths: 'Transform',
+  flipPaths: 'Transform',
+  offsetPaths: 'Transform',
+  roundCorners: 'Refine',
+  dashSplit: 'Refine',
+  hatchFill: 'Fill',
+  scatterInside: 'Fill',
+  arraySpiral: 'Arrays',
+  arrayScatter: 'Arrays',
+  arcGeo: 'Create',
+  ringGeo: 'Create',
+  blobGeo: 'Create',
+  gridGeo: 'Create',
+  areaOf: 'Measure',
+  boundsOf: 'Measure',
   toBoolean: 'Logic',
   toValue: 'Logic',
   angleUnit: 'Units',
@@ -860,6 +888,16 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   listText: 'Text & Lists',
   textList: 'Text & Lists',
   enumText: 'Text & Lists',
+  textCase: 'Text & Lists',
+  numberText: 'Text & Lists',
+  boolText: 'Text & Lists',
+  colorText: 'Color',
+  textColor: 'Color',
+  vecText: 'Vectors',
+  textVec: 'Vectors',
+  polarCombine: 'Vectors',
+  timecodeText: 'Text & Lists',
+  listItem: 'Text & Lists',
   collectLayers: 'Layers',
   firstLayer: 'Layers',
   pbrSurface: 'Surfaces',

@@ -1,4 +1,4 @@
-import { clamp, mix, seedRand } from '@/model/math';
+import { clamp, mix, mod, seedRand } from '@/model/math';
 import type { Point } from '@/model/types';
 import { fractal } from './fields';
 import { geometry, mapping, radians } from './geometry';
@@ -375,4 +375,326 @@ export function triangulate(src: Geometry) {
       });
   }
   return geometry(soup);
+}
+
+/** Rotate every point around a pivot by whole degrees. */
+export function rotatePaths(src: Geometry, degrees: number, cx: number, cy: number) {
+  const a = radians(degrees);
+  return geometry(src.paths.map((p) => ({ ...p, points: p.points.map((q) => rotate(q, [cx, cy], a)) })));
+}
+/** Skew: X shears x by tan(angle)·y, Y shears y by tan(angle)·x. */
+export function shearPaths(src: Geometry, degrees: number, axis: 'X' | 'Y') {
+  const k = Math.tan(radians(degrees));
+  return geometry(
+    src.paths.map((p) => ({
+      ...p,
+      points: p.points.map(([x, y]): Point => (axis === 'X' ? [x + k * y, y] : [x, y + k * x])),
+    }))
+  );
+}
+/** Mirror-scale across a vertical/horizontal line through `offset` (replace only). */
+export function flipPaths(src: Geometry, axis: 'X' | 'Y', offset: number) {
+  return geometry(
+    src.paths.map((p) => ({
+      ...p,
+      points: p.points.map(([x, y]): Point => (axis === 'X' ? [2 * offset - x, y] : [x, 2 * offset - y])),
+    }))
+  );
+}
+/** Inflate/deflate by moving each vertex along its averaged edge normal.
+ * Positive grows open paths to their left and clockwise loops outward. */
+export function offsetPaths(src: Geometry, amount: number) {
+  return geometry(
+    src.paths.map((path) => {
+      const pts = path.points,
+        n = pts.length;
+      if (n < 2) return path;
+      const out = pts.map((p, i) => {
+        const prev = pts[(i - 1 + n) % n],
+          next = pts[path.closed ? (i + 1) % n : Math.min(n - 1, i + 1)],
+          back = path.closed ? prev : pts[Math.max(0, i - 1)];
+        const nrm = (a: Point, b: Point): Point => {
+          const dx = b[0] - a[0],
+            dy = b[1] - a[1],
+            l = Math.hypot(dx, dy) || 1;
+          return [-dy / l, dx / l];
+        };
+        const n1 = nrm(back, p),
+          n2 = nrm(p, next);
+        let mx = n1[0] + n2[0],
+          my = n1[1] + n2[1];
+        const l = Math.hypot(mx, my);
+        if (l < 1e-6) {
+          mx = n1[0];
+          my = n1[1];
+        } else {
+          mx /= l;
+          my /= l;
+        }
+        return [p[0] + mx * amount, p[1] + my * amount] as Point;
+      });
+      return { ...path, points: out };
+    })
+  );
+}
+/** Replace sharp corners with quadratic arcs of the given radius. */
+export function roundCorners(src: Geometry, radius: number, segments: number) {
+  const r = Math.max(0, radius),
+    segs = Math.max(1, Math.round(segments));
+  if (!r) return src;
+  return geometry(
+    src.paths.map((path) => {
+      const pts = path.points,
+        n = pts.length;
+      if (n < 3) return path;
+      const idx = path.closed ? pts.map((_, i) => i) : pts.map((_, i) => i).filter((i) => i > 0 && i < n - 1);
+      const replaced = new Map<number, Point[]>();
+      for (const i of idx) {
+        const prev = pts[(i - 1 + n) % n],
+          p = pts[i],
+          next = pts[(i + 1) % n];
+        const d1 = Math.hypot(p[0] - prev[0], p[1] - prev[1]),
+          d2 = Math.hypot(next[0] - p[0], next[1] - p[1]),
+          cut = Math.min(r, d1 / 2, d2 / 2);
+        if (cut <= 0) continue;
+        const a: Point = [p[0] + ((prev[0] - p[0]) / d1) * cut, p[1] + ((prev[1] - p[1]) / d1) * cut],
+          b: Point = [p[0] + ((next[0] - p[0]) / d2) * cut, p[1] + ((next[1] - p[1]) / d2) * cut];
+        const arc: Point[] = [];
+        for (let s = 0; s <= segs; s++) {
+          const t = s / segs,
+            mt = 1 - t;
+          arc.push([
+            mt * mt * a[0] + 2 * mt * t * p[0] + t * t * b[0],
+            mt * mt * a[1] + 2 * mt * t * p[1] + t * t * b[1],
+          ]);
+        }
+        replaced.set(i, arc);
+      }
+      if (!replaced.size) return path;
+      const out: Point[] = [];
+      for (let i = 0; i < n; i++) {
+        const arc = replaced.get(i);
+        if (arc) out.push(...arc);
+        else out.push(pts[i]);
+      }
+      return { ...path, points: out };
+    })
+  );
+}
+/** Cut paths into dash subpaths following a dash/gap pattern along arc length. */
+export function dashSplit(src: Geometry, dash: number, gap: number, offset: number) {
+  const d = Math.max(0.01, dash),
+    g = Math.max(0, gap),
+    period = d + g;
+  const out: Polyline[] = [];
+  for (const path of src.paths) {
+    const pts = path.points;
+    if (pts.length < 2) continue;
+    const segs: [Point, Point][] = [];
+    for (let i = 0; i < pts.length - 1; i++) segs.push([pts[i], pts[i + 1]]);
+    if (path.closed && pts.length > 2) segs.push([pts[pts.length - 1], pts[0]]);
+    let travelled = mod(offset, period),
+      current: Point[] = [];
+    const flush = () => {
+      if (current.length > 1)
+        out.push({ closed: false, points: current, ...(path.paint ? { paint: path.paint } : {}) });
+      current = [];
+    };
+    for (const [a, b] of segs) {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (!len) continue;
+      let done = 0;
+      while (done < len) {
+        const inDash = travelled < d,
+          room = inDash ? d - travelled : period - travelled,
+          step = Math.min(room, len - done);
+        const p0: Point = [a[0] + ((b[0] - a[0]) * done) / len, a[1] + ((b[1] - a[1]) * done) / len],
+          p1: Point = [a[0] + ((b[0] - a[0]) * (done + step)) / len, a[1] + ((b[1] - a[1]) * (done + step)) / len];
+        if (inDash) {
+          if (!current.length) current.push(p0);
+          current.push(p1);
+        } else if (current.length) flush();
+        travelled = mod(travelled + step, period);
+        done += step;
+        if (travelled === 0 && current.length && !inDash) flush();
+      }
+    }
+    flush();
+  }
+  return geometry(out);
+}
+const pointInPolygon = (pt: Point, poly: Point[]) => {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i],
+      [xj, yj] = poly[j];
+    if (yi > pt[1] !== yj > pt[1] && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+};
+/** Parallel hatch lines clipped inside the closed paths (even-odd per path). */
+export function hatchFill(src: Geometry, spacing: number, degrees: number) {
+  const closed = src.paths.filter((p) => p.closed && p.points.length > 2);
+  if (!closed.length) return geometry([]);
+  const a = radians(-degrees),
+    rot = (p: Point): Point => rotate(p, [0, 0], a),
+    back = (p: Point): Point => rotate(p, [0, 0], -a);
+  const rotated = closed.map((p) => ({ ...p, points: p.points.map(rot) }));
+  let yMin = Infinity,
+    yMax = -Infinity;
+  for (const p of rotated) for (const q of p.points) {
+    yMin = Math.min(yMin, q[1]);
+    yMax = Math.max(yMax, q[1]);
+  }
+  const step = Math.max(0.5, spacing),
+    lines = Math.min(1024, Math.floor((yMax - yMin) / step) + 1);
+  const out: Polyline[] = [];
+  for (let li = 0; li < lines; li++) {
+    const y = yMin + li * step + step / 2;
+    if (y > yMax) break;
+    for (const path of rotated) {
+      const pts = path.points,
+        xs: number[] = [];
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [x1, y1] = pts[i],
+          [x2, y2] = pts[j];
+        if (y1 > y !== y2 > y && y2 !== y1) xs.push(x1 + ((y - y1) * (x2 - x1)) / (y2 - y1));
+      }
+      xs.sort((p, q) => p - q);
+      for (let i = 0; i + 1 < xs.length; i += 2)
+        out.push({
+          closed: false,
+          points: [back([xs[i], y]), back([xs[i + 1], y])],
+          ...(path.paint ? { paint: path.paint } : {}),
+        });
+    }
+  }
+  return geometry(out);
+}
+/** Scatter plus marks inside the closed paths (seeded rejection sampling). */
+export function scatterInside(src: Geometry, count: number, seed: number, size: number) {
+  const closed = src.paths.filter((p) => p.closed && p.points.length > 2);
+  if (!closed.length || count <= 0) return geometry([]);
+  const b = geoBounds({ type: 'geometry', paths: closed });
+  const rng = seedRand(Math.round(seed));
+  const half = Math.max(0.5, size) / 2,
+    out: Polyline[] = [];
+  let placed = 0,
+    tries = 0;
+  const wanted = Math.min(4096, Math.round(count));
+  while (placed < wanted && tries < wanted * 40 + 100) {
+    tries++;
+    const pt: Point = [b.x + rng() * b.width, b.y + rng() * b.height];
+    if (!closed.some((p) => pointInPolygon(pt, p.points))) continue;
+    placed++;
+    out.push(
+      { closed: false, points: [[pt[0] - half, pt[1]], [pt[0] + half, pt[1]]] },
+      { closed: false, points: [[pt[0], pt[1] - half], [pt[0], pt[1] + half]] }
+    );
+  }
+  return geometry(out);
+}
+/** Signed area (shoelace), perimeter and area-weighted centroid over all paths. */
+export function geometryMeasure(src: Geometry) {
+  let area = 0,
+    perimeter = 0,
+    cx = 0,
+    cy = 0,
+    vx = 0,
+    vy = 0,
+    vn = 0;
+  for (const path of src.paths) {
+    const pts = path.points,
+      n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const p = pts[i],
+        q = pts[(i + 1) % n];
+      vx += p[0];
+      vy += p[1];
+      vn++;
+      if (path.closed || i < n - 1) perimeter += Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (path.closed && n > 2) {
+        const cross = p[0] * q[1] - q[0] * p[1];
+        area += cross;
+        cx += (p[0] + q[0]) * cross;
+        cy += (p[1] + q[1]) * cross;
+      }
+    }
+  }
+  area /= 2;
+  const centroidPt: Point =
+    Math.abs(area) > 1e-9 ? [cx / (6 * area), cy / (6 * area)] : vn ? [vx / vn, vy / vn] : [0, 0];
+  return { area: Math.abs(area), perimeter, centroid: centroidPt };
+}
+const circlePoints = (cx: number, cy: number, r: number, steps: number): Point[] =>
+  Array.from({ length: steps }, (_, i) => {
+    const a = (i / steps) * Math.PI * 2;
+    return [cx + Math.cos(a) * r, cy + Math.sin(a) * r] as Point;
+  });
+/** Spiral array: each copy steps outward while rotating by a fixed angle. */
+export function arraySpiral(src: Geometry, count: number, growth: number, angleStepDegrees: number, cx: number, cy: number) {
+  const n = Math.max(0, Math.round(count)),
+    step = radians(angleStepDegrees);
+  const spots = Array.from({ length: n }, (_, i) => {
+    const a = i * step,
+      r = i * growth;
+    return { at: [cx + Math.cos(a) * r, cy + Math.sin(a) * r] as Point, angle: a };
+  });
+  return place(src, spots);
+}
+/** Scatter copies randomly inside a width × height box (seeded). */
+export function arrayScatter(src: Geometry, count: number, width: number, height: number, seed: number, randomRotation: boolean) {
+  const rng = seedRand(Math.round(seed)),
+    n = Math.max(0, Math.round(count));
+  const spots = Array.from({ length: n }, () => ({
+    at: [(rng() - 0.5) * width, (rng() - 0.5) * height] as Point,
+    angle: randomRotation ? rng() * Math.PI * 2 : 0,
+  }));
+  return place(src, spots);
+}
+/** Open arc path from centre/radius angles. */
+export function arcGeometry(cx: number, cy: number, radius: number, startDegrees: number, sweepDegrees: number) {
+  const steps = Math.max(2, Math.min(256, Math.round(Math.abs(sweepDegrees) / 3))),
+    start = radians(startDegrees);
+  const pts = Array.from({ length: steps + 1 }, (_, i) => {
+    const a = start + radians((sweepDegrees * i) / steps);
+    return [cx + Math.cos(a) * radius, cy + Math.sin(a) * radius] as Point;
+  });
+  return geometry([{ closed: false, points: pts }]);
+}
+/** Donut outline: outer and inner circles as closed paths. */
+export function ringGeometry(cx: number, cy: number, inner: number, outer: number) {
+  return geometry([
+    { closed: true, points: circlePoints(cx, cy, Math.max(0.1, outer), 64) },
+    { closed: true, points: circlePoints(cx, cy, Math.max(0.1, inner), 64) },
+  ]);
+}
+/** Organic closed blob: seeded radius wobble smoothed over neighbouring vertices. */
+export function blobGeometry(cx: number, cy: number, radius: number, irregularity: number, seed: number, points: number) {
+  const n = Math.max(5, Math.min(256, Math.round(points))),
+    rng = seedRand(Math.round(seed)),
+    amt = clamp(irregularity, 0, 1);
+  let radii = Array.from({ length: n }, () => radius * (1 + amt * (rng() * 2 - 1)));
+  for (let pass = 0; pass < 2; pass++)
+    radii = radii.map((r, i) => (radii[(i - 1 + n) % n] + r * 2 + radii[(i + 1) % n]) / 4);
+  const pts = radii.map((r, i) => {
+    const a = (i / n) * Math.PI * 2;
+    return [cx + Math.cos(a) * Math.max(0.1, r), cy + Math.sin(a) * Math.max(0.1, r)] as Point;
+  });
+  return geometry([{ closed: true, points: pts }]);
+}
+/** Rectangular line grid. */
+export function gridGeometry(x: number, y: number, width: number, height: number, cols: number, rows: number) {
+  const c = Math.max(1, Math.min(256, Math.round(cols))),
+    r = Math.max(1, Math.min(256, Math.round(rows))),
+    out: Polyline[] = [];
+  for (let i = 0; i <= c; i++) {
+    const px = x + (width * i) / c;
+    out.push({ closed: false, points: [[px, y], [px, y + height]] });
+  }
+  for (let i = 0; i <= r; i++) {
+    const py = y + (height * i) / r;
+    out.push({ closed: false, points: [[x, py], [x + width, py]] });
+  }
+  return geometry(out);
 }

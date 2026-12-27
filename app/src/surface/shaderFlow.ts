@@ -281,7 +281,10 @@ export function shaderFlow(
     case 'gradientMap':
     case 'stripesMap':
     case 'noiseMap':
-    case 'voronoiMap': {
+    case 'voronoiMap':
+    case 'brickMap':
+    case 'dotsMap':
+    case 'marbleMap': {
       const wrapMode = String(c.wrap ?? 'Repeat');
       const wrapUV = (u: number, v: number) => {
         const axis = (q: number) =>
@@ -381,6 +384,40 @@ export function shaderFlow(
               const gap = Math.sqrt(d2) - Math.sqrt(d1);
               gt = mix(1, id, clampNum(gap / Math.max(0.001, edgeW * 0.35), 0, 1));
             }
+            return mixc(gt);
+          }
+          case 'brickMap': {
+            const rows = Math.max(1, Math.round(x('rows'))),
+              mortar = unit(x('mortar') / 100);
+            const rowIdx = Math.floor(v * rows),
+              offset = rowIdx % 2 ? 0.5 : 0;
+            const bu = u * rows * 0.5 + offset,
+              bv = v * rows;
+            const fu = Math.abs((bu % 1) - 0.5),
+              fv = Math.abs((bv % 1) - 0.5),
+              edge = Math.min(fu, fv * 0.5);
+            const tint = cellRand(Math.floor(bu), rowIdx, 7);
+            const onMortar = mortar > 0 && edge > 0.5 - mortar * 0.5;
+            return mixc(onMortar ? 1 : tint * 0.35);
+          }
+          case 'dotsMap': {
+            const cells = Math.max(1, Math.round(x('cells'))),
+              seed = x('seed');
+            const gu = u * cells,
+              gv = v * cells,
+              ci = Math.floor(gu),
+              cj = Math.floor(gv);
+            const r = 0.42 * fractal(ci * 0.35, cj * 0.35, seed, seed + 1) + 0.06;
+            const dist = Math.hypot(gu - ci - 0.5, gv - cj - 0.5);
+            return mixc(clampNum((r - dist) / Math.max(0.02, r * 0.4), 0, 1));
+          }
+          case 'marbleMap': {
+            const scale = Math.max(0.05, x('scale')),
+              turb = x('turbulence'),
+              seed = x('seed');
+            const warp = fractal(u * scale, v * scale, seed, seed);
+            let gt = Math.sin((u * scale + warp * turb) * Math.PI) * 0.5 + 0.5;
+            gt = gt * gt * (3 - 2 * gt);
             return mixc(gt);
           }
           default: {

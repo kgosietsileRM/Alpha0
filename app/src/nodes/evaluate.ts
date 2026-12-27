@@ -51,6 +51,22 @@ import {
   twistGeometry,
   waveGeometry,
   centroid,
+  rotatePaths,
+  shearPaths,
+  flipPaths,
+  offsetPaths,
+  roundCorners,
+  dashSplit,
+  hatchFill,
+  scatterInside,
+  arraySpiral,
+  arrayScatter,
+  arcGeometry,
+  ringGeometry,
+  blobGeometry,
+  gridGeometry,
+  geometryMeasure,
+  geoBounds,
 } from './vectorFx';
 import { scalarNode } from './signals';
 import type {
@@ -1152,6 +1168,144 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           y: spot?.at[1] ?? 0,
           angle: spot ? (spot.angle * 180) / Math.PI : 0,
         };
+      }
+      case 'rotatePaths':
+        return { geometry: rotatePaths(path(), x('angle'), x('x'), x('y')) };
+      case 'shearPaths':
+        return { geometry: shearPaths(path(), x('angle'), config.axis === 'Y' ? 'Y' : 'X') };
+      case 'flipPaths':
+        return { geometry: flipPaths(path(), config.axis === 'Y' ? 'Y' : 'X', x('offset')) };
+      case 'offsetPaths':
+        return { geometry: offsetPaths(path(), x('amount')) };
+      case 'roundCorners':
+        return { geometry: roundCorners(path(), x('radius'), x('segments')) };
+      case 'dashSplit':
+        return { geometry: dashSplit(path(), x('dash'), x('gap'), x('offset')) };
+      case 'hatchFill':
+        return { geometry: hatchFill(path(), x('spacing'), x('angle')) };
+      case 'scatterInside':
+        return { geometry: scatterInside(path(), x('count'), x('seed'), x('size')) };
+      case 'arraySpiral':
+        return { geometry: arraySpiral(path(), x('count'), x('growth'), x('angleStep'), x('x'), x('y')) };
+      case 'arrayScatter':
+        return {
+          geometry: arrayScatter(path(), x('count'), x('width'), x('height'), x('seed'), config.align !== 'Upright'),
+        };
+      case 'arcGeo':
+        return { geometry: arcGeometry(x('x'), x('y'), x('radius'), x('start'), x('sweep')) };
+      case 'ringGeo':
+        return { geometry: ringGeometry(x('x'), x('y'), x('inner'), x('outer')) };
+      case 'blobGeo':
+        return {
+          geometry: blobGeometry(x('x'), x('y'), x('radius'), x('irregularity') / 100, x('seed'), x('points')),
+        };
+      case 'gridGeo':
+        return { geometry: gridGeometry(x('x'), x('y'), x('width'), x('height'), x('cols'), x('rows')) };
+      case 'areaOf': {
+        const m = geometryMeasure(path());
+        return { area: m.area, perimeter: m.perimeter, centroidX: m.centroid[0], centroidY: m.centroid[1] };
+      }
+      case 'boundsOf': {
+        const b = geoBounds(path());
+        return {
+          minX: b.x,
+          minY: b.y,
+          width: b.width,
+          height: b.height,
+          centerX: b.x + b.width / 2,
+          centerY: b.y + b.height / 2,
+        };
+      }
+      case 'textCase': {
+        const txt = typeof input.text === 'string' ? input.text : String(config.text ?? '');
+        const mode = String(n.values.mode ?? config.mode ?? 'Uppercase');
+        return {
+          text:
+            mode === 'Lowercase'
+              ? txt.toLowerCase()
+              : mode === 'Title case'
+                ? txt.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
+                : txt.toUpperCase(),
+        };
+      }
+      case 'numberText': {
+        const v = x('value');
+        const dec = Math.min(6, Math.max(0, Math.round(x('decimals'))));
+        const grouped = (s: string) => {
+          const [int, frac] = s.split('.');
+          const sign = int.startsWith('-') ? '-' : '';
+          const digits = sign ? int.slice(1) : int;
+          const groupedInt = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+          return sign + groupedInt + (frac !== undefined ? '.' + frac : '');
+        };
+        const mode = String(n.values.mode ?? config.mode ?? 'Plain');
+        const body = grouped(v.toFixed(dec));
+        return {
+          text:
+            String(config.prefix ?? '') +
+            (mode === 'Percent' ? `${(v * 100).toFixed(dec)}%` : mode === 'Grouped' ? body : v.toFixed(dec)) +
+            String(config.suffix ?? ''),
+        };
+      }
+      case 'boolText': {
+        const raw = input.value;
+        const truthy = (typeof raw === 'number' && raw !== 0) || raw === 'true';
+        return {
+          text: truthy
+            ? String(n.values.trueText ?? config.trueText ?? 'true')
+            : String(n.values.falseText ?? config.falseText ?? 'false'),
+        };
+      }
+      case 'colorText': {
+        const [r, g, b] = rgb(color('color'));
+        return { text: hex([r, g, b]), r, g, b };
+      }
+      case 'textColor': {
+        const txt = typeof input.text === 'string' ? input.text : String(config.text ?? '');
+        const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(txt.trim());
+        if (!m) return { color: color('fallback'), valid: 0 };
+        const rawHex = m[1].length === 3 ? m[1].split('').map((c) => c + c).join('') : m[1];
+        return { color: '#' + rawHex.toLowerCase(), valid: 1 };
+      }
+      case 'vecText': {
+        const dec = Math.min(6, Math.max(0, Math.round(x('decimals'))));
+        const vv = vec2Of('value');
+        return { text: `(${vv.x.toFixed(dec)}, ${vv.y.toFixed(dec)})` };
+      }
+      case 'textVec': {
+        const txt = typeof input.text === 'string' ? input.text : String(config.text ?? '');
+        const m = /(-?\d*\.?\d+)\s*[,;]\s*(-?\d*\.?\d+)/.exec(txt);
+        if (!m) return { result: { type: 'vec2' as const, x: 0, y: 0 }, valid: 0 };
+        return {
+          result: { type: 'vec2' as const, x: parseFloat(m[1]), y: parseFloat(m[2]) },
+          valid: 1,
+        };
+      }
+      case 'polarCombine': {
+        const len = x('length'),
+          ang = (x('angle') * Math.PI) / 180,
+          px = len * Math.cos(ang),
+          py = len * Math.sin(ang);
+        return { result: { type: 'vec2' as const, x: px, y: py }, x: px, y: py };
+      }
+      case 'timecodeText': {
+        const v = x('value'),
+          fps = Math.max(1, Math.round(x('fps'))),
+          total = Math.max(0, Math.round(v * fps)),
+          frames = total % fps,
+          secs = Math.floor(total / fps),
+          s = secs % 60,
+          mins = Math.floor(secs / 60) % 60,
+          hrs = Math.floor(secs / 3600);
+        const pad = (q: number) => String(q).padStart(2, '0');
+        return { text: `${pad(hrs)}:${pad(mins)}:${pad(s)}:${pad(frames)}` };
+      }
+      case 'listItem': {
+        const raw = typeof input.list === 'string' ? input.list : '';
+        const items = raw ? raw.split('\n') : [];
+        if (!items.length) return { text: '', exists: 0 };
+        const idx = Math.min(items.length - 1, Math.max(0, Math.round(x('index'))));
+        return { text: items[idx], exists: 1 };
       }
       case 'file':
         return {};

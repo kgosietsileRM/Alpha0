@@ -215,6 +215,58 @@ export const shaderNodes = {
     [option('wrap', 'Wrap', ['Repeat', 'Clamp', 'Mirror'])],
     'ChartSpline'
   ),
+  brickMap: spec(
+    'Materials',
+    'Brick Texture',
+    'Stretcher-bond brickwork: tinted bricks with darker mortar lines. Colour A is brick, B is mortar.',
+    [
+      channel('u', 'U'),
+      channel('v', 'V'),
+      color('a', 'Brick', '#b5563c'),
+      color('b', 'Mortar', '#d8cfc4'),
+      num('rows', 'Rows', 6),
+      num('mortar', 'Mortar %', 8),
+      size,
+    ],
+    [image, channel('gray', 'Luminance')],
+    [option('wrap', 'Wrap', ['Repeat', 'Clamp', 'Mirror'])],
+    'LayoutGrid'
+  ),
+  dotsMap: spec(
+    'Materials',
+    'Dot Texture',
+    'Halftone-style seeded dots: each cell centre grows a dot sized by soft noise.',
+    [
+      channel('u', 'U'),
+      channel('v', 'V'),
+      color('a', 'Field', '#20242e'),
+      color('b', 'Dots', '#54d8cc'),
+      num('cells', 'Cells', 10),
+      num('seed', 'Seed', 3),
+      size,
+    ],
+    [image, channel('gray', 'Luminance')],
+    [option('wrap', 'Wrap', ['Repeat', 'Clamp', 'Mirror'])],
+    'CircleDot'
+  ),
+  marbleMap: spec(
+    'Materials',
+    'Marble Texture',
+    'Sine bands warped by fractal turbulence, tinted between two colors.',
+    [
+      channel('u', 'U'),
+      channel('v', 'V'),
+      color('a', 'Color A', '#e8e4da'),
+      color('b', 'Color B', '#8fa3b8'),
+      num('scale', 'Scale', 3),
+      num('turbulence', 'Turbulence', 6),
+      num('seed', 'Seed', 5),
+      size,
+    ],
+    [image, channel('gray', 'Luminance')],
+    [option('wrap', 'Wrap', ['Repeat', 'Clamp', 'Mirror'])],
+    'Spline'
+  ),
   voronoiMap: spec(
     'Materials',
     'Voronoi Texture',

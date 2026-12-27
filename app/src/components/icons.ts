@@ -436,4 +436,11 @@ export {
   Percent,
   ALargeSmall,
   LoaderPinwheel,
+  Bell,
+  Divide,
+  Squircle,
+  Shell,
+  Rainbow,
+  Donut,
+  Ban,
 } from 'lucide-react';
