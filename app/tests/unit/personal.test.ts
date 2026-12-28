@@ -204,13 +204,21 @@ describe('Personal settings, menus and workspaces', () => {
       customAccent: '#bc49a0',
       baseColor: '#101114',
       blurDialog: 16,
-      scale: 100,
+      scale: 85,
       mic: '',
       midi: 'Off',
     });
     expect(fields.length).toEqual(new Set(fields.map((f) => f.id)).size);
     expect(ratio('#000000', '#ffffff')).toBeCloseTo(21);
-    expect(normalize({ accent: 'unset', glyph: 0.05 })).toMatchObject({ accent: 'Ember', glyph: 1 });
+    expect(normalize({ accent: 'unset', glyph: 0.05 })).toMatchObject({ accent: 'Mint', glyph: 1 });
+    expect(normalize({}).accent).toBe('Mint');
+    expect(normalize({})).toMatchObject({ scale: 85, density: 'Compact', iconSize: 14, toolGap: 0, railSize: 34, topAdjust: -20, windowSpacing: 6 });
+    expect(normalize({ scale: 110, density: 'Roomy', iconSize: 20, railSize: 0 })).toMatchObject({ scale: 110, density: 'Roomy', iconSize: 20, railSize: 0 });
+    expect(normalize({ accent: 'Ember' }).accent).toBe('Ember');
+    expect(normalize({ accent: 'Custom', customAccent: '#123456' })).toMatchObject({
+      accent: 'Custom',
+      customAccent: '#123456',
+    });
   });
   it('keeps stored dialog rectangles usable when moved from a large display to a phone', () => {
     expect(fitWindow({ x: 1800, y: 910, w: 970, h: 670 }, { w: 340, h: 600 })).toEqual({
