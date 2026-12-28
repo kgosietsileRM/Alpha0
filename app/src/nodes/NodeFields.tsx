@@ -9,7 +9,7 @@ import { indexChoices } from './spatialChoices';
 import { gesture } from '@/app/gesture';
 import { graphEdit } from '@/commands/nodes';
 import { Icon, tip } from '@/components/controls';
-import { LiveColor, LiveNumber, useParameter } from '@/components/LiveFields';
+import { LiveColor, LiveNumber, LiveRange, useParameter } from '@/components/LiveFields';
 import { Checkbox, Select } from '@/components/FormControls';
 import { L, setValue } from '@/state/access';
 import { val } from '@/model/interpolate';
@@ -617,16 +617,15 @@ export function nodeFields(props: FieldProps) {
           {pad(pose)}
           <label className={s.vecAxis}>
             <b>Z</b>
-            <input
-              type="range"
+            <LiveRange
               min={-100}
               max={100}
               step={0.5}
               value={eff('z')}
               disabled={locked}
-              aria-label={spec.title + ' · Z'}
+              ariaLabel={spec.title + ' · Z'}
               data-setting="z"
-              onChange={(e) => change('z', Number(e.target.value))}
+              set={(v) => change('z', v)}
             />
           </label>
           {keyRow([
@@ -642,16 +641,15 @@ export function nodeFields(props: FieldProps) {
           {pad(pose)}
           <label className={s.vecAxis}>
             <b>Scale</b>
-            <input
-              type="range"
+            <LiveRange
               min={0.05}
               max={3}
               step={0.01}
               value={eff('scale', 1)}
               disabled={locked}
-              aria-label={spec.title + ' · Scale'}
+              ariaLabel={spec.title + ' · Scale'}
               data-setting="scale"
-              onChange={(e) => change('scale', Number(e.target.value))}
+              set={(v) => change('scale', v)}
             />
           </label>
           {keyRow([

@@ -34,7 +34,8 @@
 .box button:disabled {
   opacity: 0.35;
 }
-.box :is(input, select, textarea):not(:where([type='checkbox'])) {
+.box :is(input, select, textarea):not(:where([type='checkbox'])),
+.box .fieldSelect > button {
   height: 26px;
   padding: 3px 7px;
   margin: 0;
@@ -49,13 +50,13 @@
 .box input[type='checkbox'] {
   justify-self: start;
 }
-.box :is(input, select, textarea):focus {
+.box :is(input, select, textarea):focus,
+.box .fieldSelect > button:focus-visible {
   border-color: #a18acf;
   outline: none;
 }
-.box select {
+.box .fieldSelect > button {
   padding-right: 22px;
-  text-overflow: ellipsis;
 }
 .box textarea {
   height: 39px;

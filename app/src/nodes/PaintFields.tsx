@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { pathPaint, type PaintPage, type PropertyPage } from './appearance';
 import type { Geometry } from './types';
 import s from './NodeCard.module.css';
+import { TextInput } from '@/components/FormControls';
 
 export const paintTips: Record<string, string> = {
   sizeX: '0 keeps the input width',
@@ -48,10 +49,9 @@ export function PaintColor({
           disabled={locked}
           set={(hex) => onChange(hex)}
         />
-        <input
-          type="text"
+        <TextInput
           value={draft ?? value.toUpperCase()}
-          aria-label={title + ' hex'}
+          ariaLabel={title + ' hex'}
           data-hex={id}
           disabled={locked}
           maxLength={7}
@@ -59,8 +59,7 @@ export function PaintColor({
           autoComplete="off"
           onFocus={(e) => e.currentTarget.select()}
           data-live-field=""
-          onChange={(e) => {
-            const v = e.target.value;
+          onChange={(v) => {
             setDraft(v);
             if (/^#?[a-f0-9]{6}$/i.test(v))
               edit.preview(() => onChange('#' + v.replace('#', '').toLowerCase()));

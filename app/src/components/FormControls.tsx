@@ -392,6 +392,8 @@ export function TextInput({
   autoComplete,
   spellCheck,
   inputRef,
+  onFocus,
+  ...rest
 }: {
   name?: string;
   value?: string;
@@ -401,6 +403,8 @@ export function TextInput({
   autoComplete?: string;
   spellCheck?: boolean;
   inputRef?: Ref<HTMLInputElement>;
+  onFocus?: (e: FocusEvent<HTMLInputElement>) => void;
+  [key: string]: unknown;
   type?: string;
   disabled?: boolean;
   required?: boolean;
@@ -419,6 +423,7 @@ export function TextInput({
   const controlled = value !== undefined;
   return (
     <input
+      {...rest}
       ref={inputRef}
       className={`${s.textInput} ${className || ''}`}
       name={name}
@@ -442,6 +447,7 @@ export function TextInput({
       spellCheck={spellCheck}
       onBlur={onBlur}
       onKeyDown={onKeyDown}
+      onFocus={onFocus}
       onChange={onChange ? (e) => onChange(e.target.value) : undefined}
     />
   );

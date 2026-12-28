@@ -72,8 +72,9 @@
   align-items: center;
   gap: 5px;
 }
-.mini input[type='range'] {
+.mini .fieldRange {
   width: 72px;
+  flex: none;
 }
 .bar {
   position: absolute;

@@ -15,6 +15,7 @@ import { presetMenu } from './NodeLibrary';
 import type { CreativePackage } from '@/alpha/creativePlugins';
 import type { Recipe } from './recipes';
 import s from './NodeEditor.module.css';
+import { Select } from '@/components/FormControls';
 
 export interface BarProps {
   tabs: ReactNode;
@@ -221,22 +222,15 @@ export function MemberPanel({ group, sc, list, onSelect, addRef, onClose }: Memb
       <div className={s.panelHead}>
         <div className={s.picker}>
           <Icon name="Workflow" size={16} />
-          <select
-            aria-label="Active node graph"
+          <Select
+            className={s.fieldSelect}
+            ariaLabel="Active node graph"
             value={group.id}
-            onChange={(e) => {
-              run('open-nodes', e.target.value);
-              e.currentTarget.blur();
-            }}
-          >
-            {sc.layers
+            onChange={(v) => run('open-nodes', v)}
+            options={sc.layers
               .filter((l) => l.nodeGraph)
-              .map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-          </select>
+              .map((l) => ({ value: l.id, label: l.name }))}
+          />
         </div>
         <button className={cx('btn', s.panelClose)} onClick={onClose} {...tip('Close layer panel')}>
           <Icon name="X" size={15} />

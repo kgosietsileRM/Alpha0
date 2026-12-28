@@ -11,6 +11,7 @@ import type { NodeType } from './types';
 import { ends } from './groupSlots';
 import { bindTypes, bundled, cloneTypes, typeLimit, uses } from './modules';
 import s from './CustomNodes.module.css';
+import { TextInput } from '@/components/FormControls';
 
 const storageKey = 'kinetic.node-library.1';
 const byteLimit = 5_000_000;
@@ -213,12 +214,11 @@ function Library({ add, locked, jump }: LibraryProps) {
           }}
         />
       </div>
-      <input
-        type="search"
+      <TextInput
         placeholder="Filter by category, name or description"
         value={q}
-        onChange={(e) => filter(e.target.value)}
-        aria-label="Search custom nodes"
+        onChange={filter}
+        ariaLabel="Search custom nodes"
       />
       <div className={s.library}>
         {filtered.map((d) => {
