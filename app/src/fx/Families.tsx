@@ -48,6 +48,14 @@ export const tint: Record<string, string> = {
   Texture: '#d59cf6',
 };
 
+export function processorOptions(domain: Domain, label?: (k: Kind) => string) {
+  const list = kinds.filter((k) => processors[k].type === domain);
+  return [...new Set(list.map((k) => tags[k]))].flatMap((name) =>
+    list
+      .filter((k) => tags[k] === name)
+      .map((k) => ({ value: k, label: label ? label(k) : processors[k].title }))
+  );
+}
 export function ProcessorOptions({ domain, label }: { domain: Domain; label?: (k: Kind) => string }) {
   const list = kinds.filter((k) => processors[k].type === domain);
   return [...new Set(list.map((k) => tags[k]))].map((name) => (

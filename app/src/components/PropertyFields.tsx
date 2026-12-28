@@ -71,14 +71,20 @@ function useDriven({ layer, channel }: Channel) {
   return useEditor((state) => !!driven(layer, channel, state.ui.frame, selectScene(state)));
 }
 
-export function NumberField({ layer, channel, unit, axis }: Channel & { unit?: string; axis?: string }) {
+export function NumberField({
+  layer,
+  channel,
+  unit,
+  axis,
+  disabled,
+}: Channel & { unit?: string; axis?: string; disabled?: boolean }) {
   const title = trackLabel(layer, channel, true);
   const value = useChannel({ layer, channel });
   const controlled = useDriven({ layer, channel });
   return (
     <div
       className={cx(s.numberField, !!axis && s.paired)}
-      data-dragvalue={controlled ? undefined : channel}
+      data-dragvalue={controlled || disabled ? undefined : channel}
       data-driven={controlled || undefined}
       {...tip(
         controlled
@@ -97,7 +103,7 @@ export function NumberField({ layer, channel, unit, axis }: Channel & { unit?: s
         absolute={!layer.unlink && (channel === 'sx' || channel === 'sy')}
         value={value}
         inputMode="decimal"
-        disabled={layer.lock}
+        disabled={layer.lock || disabled}
         parse={(s) => {
           const v = s.replace(/[°%]|(?:px|hz|db|deg|ms|s)\s*$/gi, '').trim();
           return v ? Number(v) : NaN;
@@ -109,7 +115,13 @@ export function NumberField({ layer, channel, unit, axis }: Channel & { unit?: s
   );
 }
 
-export function Slider({ layer, channel, min, max }: Channel & { min: number; max: number }) {
+export function Slider({
+  layer,
+  channel,
+  min,
+  max,
+  disabled,
+}: Channel & { min: number; max: number; disabled?: boolean }) {
   const value = useChannel({ layer, channel });
   const controlled = useDriven({ layer, channel });
   const step = layer.props[channel]?.control
@@ -126,7 +138,7 @@ export function Slider({ layer, channel, min, max }: Channel & { min: number; ma
       max={max}
       value={value}
       set={(v) => editLayer((l) => applyField(channel, v, l))}
-      disabled={layer.lock || controlled}
+      disabled={layer.lock || controlled || disabled}
       style={styleVars({ '--pct': clamp(((value - min) * 100) / (max - min), 0, 100) + '%' })}
       ariaLabel={trackLabel(layer, channel)}
     />

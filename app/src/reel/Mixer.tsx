@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { cx, Icon, styleVars, tip } from '@/components/controls';
-import { useParameter, useRange } from '@/components/LiveFields';
+import { useParameter } from '@/components/LiveFields';
 import { gesture } from '@/app/gesture';
 import { selectScene, selectCurrent, useEditor } from '@/state/editor';
 import { scene } from '@/state/access';
@@ -38,19 +38,48 @@ const level = (v: number) => clamp((log(v) + 60) / 66, 0, 1) * 100;
  * drag like an audio-console pot. Monitor every move, save one undo point. */
 function Pan({ t }: { t: Strip }) {
   const edit = useParameter(),
-    val = t.pan;
+    val = t.pan,
+    holding = useRef(false);
   const change = (n: number) => stripEdit(t.id, (r) => (r.pan = n));
-  const keys = useRange(val, change);
+  const settle = () => {
+    if (!holding.current) return;
+    holding.current = false;
+    edit.finish();
+  };
   return (
     <div className={m.pan} style={styleVars({ '--angle': val * 1.4 + 'deg' })}>
       <div className={m.knob}>
         <i />
-        <input
-          type="range"
-          min={-100}
-          max={100}
-          {...keys}
-          {...tip('Pan ' + t.name + '|Drag up or down · Shift for fine adjustments · Double-click to center')}
+        <div
+          role="slider"
+          tabIndex={0}
+          aria-label={'Pan ' + t.name}
+          aria-valuemin={-100}
+          aria-valuemax={100}
+          aria-valuenow={val}
+          aria-valuetext={val === 0 ? 'Center' : (val < 0 ? 'Left ' : 'Right ') + Math.abs(val)}
+          data-tip={'Pan ' + t.name + '|Drag up or down · Shift for fine adjustments · Double-click to center'}
+          onKeyDown={(e) => {
+            const dir =
+              e.key === 'ArrowRight' || e.key === 'ArrowUp'
+                ? 1
+                : e.key === 'ArrowLeft' || e.key === 'ArrowDown'
+                  ? -1
+                  : 0;
+            if (e.key === 'Home' || e.key === 'End') {
+              holding.current = true;
+              edit.preview(() => change(e.key === 'Home' ? -100 : 100));
+            } else if (dir) {
+              holding.current = true;
+              edit.preview(() => change(clamp(val + dir * (e.shiftKey ? 1 : 5), -100, 100)));
+            } else return;
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          onKeyUp={(e) => {
+            if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') settle();
+          }}
+          onBlur={settle}
           onPointerDown={(e) => {
             if (e.button) return;
             e.preventDefault();

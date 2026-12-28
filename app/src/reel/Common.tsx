@@ -1,7 +1,8 @@
 import { Icon, cx, tip } from '@/components/controls';
-import { LiveNumber, useRange } from '@/components/LiveFields';
+import { LiveNumber, LiveRange } from '@/components/LiveFields';
+import { Select, TextInput } from '@/components/FormControls';
 import { rnd } from '@/model/math';
-import { type ReactNode, type ButtonHTMLAttributes } from 'react';
+import { Children, Fragment, isValidElement, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import s from './Desk.module.css';
 export function Action({
   icon,
@@ -98,11 +99,10 @@ export function Name({
   placeholder?: string;
 }) {
   return (
-    <input
+    <TextInput
       className={s.name}
       key={value}
-      type="text"
-      aria-label={label}
+      ariaLabel={label}
       placeholder={placeholder}
       defaultValue={value}
       maxLength={100}
@@ -132,17 +132,30 @@ export function List({
   return (
     <label className={cx(s.list, compact && s.inline)}>
       {!compact && <span>{label}</span>}
-      <select
-        aria-label={label}
+      <Select
+        className={s.fieldSelect}
+        ariaLabel={label}
         value={value}
         disabled={disabled}
-        onChange={(e) => {
-          onSet(e.target.value);
-          e.currentTarget.blur();
-        }}
-      >
-        {children}
-      </select>
+        onChange={onSet}
+        options={(() => {
+          const out: { value: string; label: string; disabled?: boolean }[] = [];
+          const walk = (node: ReactNode): void => {
+            Children.forEach(node, (c) => {
+              if (!isValidElement<{ value?: unknown; children?: ReactNode; disabled?: boolean }>(c)) return;
+              if (c.type === 'optgroup' || c.type === Fragment) walk(c.props.children);
+              else
+                out.push({
+                  value: String(c.props.value ?? ''),
+                  label: String(c.props.children ?? c.props.value ?? ''),
+                  disabled: !!c.props.disabled,
+                });
+            });
+          };
+          walk(children);
+          return out;
+        })()}
+      />
     </label>
   );
 }
@@ -158,17 +171,19 @@ export interface SliderProps {
 }
 /** Publish one undo entry per gesture, including when a drag leaves the strip. */
 export function Slider({ label, min, max, step = 1, value, onSet, vertical, disabled }: SliderProps) {
-  const control = useRange(value, onSet);
   return (
-    <input
-      type="range"
+    <LiveRange
       className={cx(s.slide, vertical && s.vertical)}
-      {...tip(label)}
+      data-tip={label}
+      ariaLabel={label.split('|')[0]}
       min={min}
       max={max}
       step={step}
+      value={value}
+      set={onSet}
       disabled={disabled}
-      {...control}
+      vertical={vertical}
+      style={vertical ? undefined : { height: 20 }}
     />
   );
 }

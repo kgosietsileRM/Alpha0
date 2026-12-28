@@ -36,12 +36,14 @@
   color: #abaebb;
   font-size: 11px;
 }
-.head select,
+.head .fieldSelect,
 .line input,
-.line select {
-  height: 30px;
+.line .fieldSelect {
   width: 100%;
-  padding: 0 7px;
+}
+.head .fieldSelect > button,
+.line .fieldSelect > button {
+  height: 30px;
   color: #ececf1;
 }
 .head input[hidden],
@@ -98,7 +100,7 @@
   grid-template-columns: 1fr 1fr;
   gap: 6px;
 }
-.modes label {
+.modes > div {
   background: #202126;
   border: 1px solid #404148;
   border-radius: 6px;
@@ -107,14 +109,14 @@
   position: relative;
   display: block;
 }
-.modes label:hover {
+.modes > div:hover {
   border-color: #717483;
 }
-.modes label[data-on='true'] {
+.modes > div[data-on='true'] {
   border-color: var(--accent);
   background: #ff885013;
 }
-.modes label[data-on='true'] span {
+.modes > div[data-on='true'] span {
   color: var(--accent);
 }
 .modes span,
@@ -129,14 +131,6 @@
   color: #afb1bc;
   font-size: 11px;
   margin-top: 5px;
-}
-.modes input {
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  width: 12px;
-  height: 12px;
-  accent-color: var(--accent);
 }
 .check {
   font-weight: 400;
@@ -156,7 +150,7 @@
   color: var(--accent);
 }
 @media (max-width: 460px) {
-  .modes label {
+  .modes > div {
     padding: 7px;
   }
   .modes small {

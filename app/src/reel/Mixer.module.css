@@ -238,7 +238,7 @@
   background: var(--color);
   border-radius: 4px;
 }
-.knob input[type='range'] {
+.knob > div {
   position: absolute;
   inset: -3px;
   width: calc(100% + 6px);
@@ -330,11 +330,8 @@
   inset-inline: 1px;
   background: var(--color);
 }
-.throw input[type='range'] {
+.throw > div {
   position: absolute;
-  appearance: auto;
-  writing-mode: vertical-lr;
-  direction: rtl;
   cursor: var(--cur-ns-resize, ns-resize);
   inset: 0;
   width: 100%;

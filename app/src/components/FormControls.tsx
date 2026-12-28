@@ -267,6 +267,9 @@ export function Range({
   ariaLabel,
   className,
   style,
+  vertical,
+  valueText,
+  onKeyDown,
   ...rest
 }: {
   name?: string;
@@ -279,6 +282,9 @@ export function Range({
   ariaLabel?: string;
   className?: string;
   style?: CSSProperties;
+  vertical?: boolean;
+  valueText?: string;
+  onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => boolean | void;
   [key: string]: unknown;
 }) {
   const span = max - min || 1;
@@ -291,7 +297,19 @@ export function Range({
   const fromPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     if (!rect.width) return;
-    onChange(snap(min + clamp((e.clientX - rect.left) / rect.width, 0, 1) * span));
+    onChange(
+      snap(
+        min +
+          clamp(
+            vertical
+              ? 1 - (e.clientY - rect.top) / rect.height
+              : (e.clientX - rect.left) / rect.width,
+            0,
+            1
+          ) *
+            span
+      )
+    );
   };
   const move = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.buttons !== 1) return;
@@ -299,6 +317,7 @@ export function Range({
   };
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return;
+    if (onKeyDown?.(e)) return;
     const big = (e.shiftKey ? 10 : 1) * (step || span / 100);
     if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -313,7 +332,7 @@ export function Range({
     <>
       {name && <input type="hidden" name={name} value={String(value)} />}
       <div
-        className={`${s.range} ${className || ''}`}
+        className={`${s.range} ${vertical ? s.rangeVertical : ''} ${className || ''}`}
         style={style}
         {...(rest as Record<string, unknown>)}
         role="slider"
@@ -322,7 +341,7 @@ export function Range({
         aria-valuemin={min}
         aria-valuemax={max}
         aria-valuenow={Math.round(value * 1000) / 1000}
-        aria-valuetext={String(Math.round(value * 1000) / 1000)}
+        aria-valuetext={valueText ?? String(Math.round(value * 1000) / 1000)}
         aria-disabled={disabled || undefined}
         onPointerDown={(e) => {
           if (disabled) return;
@@ -333,8 +352,14 @@ export function Range({
         onKeyDown={keys}
       >
         <div className={s.rangeTrack}>
-          <div className={s.rangeFill} style={{ width: `${ratio * 100}%` }} />
-          <div className={s.rangeThumb} style={{ left: `${ratio * 100}%` }} />
+          <div
+            className={s.rangeFill}
+            style={vertical ? { height: `${ratio * 100}%` } : { width: `${ratio * 100}%` }}
+          />
+          <div
+            className={s.rangeThumb}
+            style={vertical ? { top: `${(1 - ratio) * 100}%`, left: '50%' } : { left: `${ratio * 100}%` }}
+          />
         </div>
       </div>
     </>
@@ -349,6 +374,7 @@ export function TextInput({
   type = 'text',
   disabled,
   required,
+  readOnly,
   maxLength,
   min,
   max,
@@ -358,14 +384,18 @@ export function TextInput({
   autoFocus,
   className,
   onBlur,
+  onKeyDown,
+  dataSetting,
 }: {
   name?: string;
   value?: string;
   defaultValue?: string;
   onChange?: (v: string) => void;
+  onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
   type?: string;
   disabled?: boolean;
   required?: boolean;
+  readOnly?: boolean;
   maxLength?: number;
   min?: number | string;
   max?: number | string;
@@ -375,6 +405,7 @@ export function TextInput({
   autoFocus?: boolean;
   className?: string;
   onBlur?: (e: FocusEvent<HTMLInputElement>) => void;
+  dataSetting?: string;
 }) {
   const controlled = value !== undefined;
   return (
@@ -387,6 +418,7 @@ export function TextInput({
       defaultValue={controlled ? undefined : defaultValue}
       disabled={disabled}
       required={required}
+      readOnly={readOnly}
       maxLength={maxLength}
       min={min}
       max={max}
@@ -395,7 +427,9 @@ export function TextInput({
       aria-label={ariaLabel}
       autoFocus={autoFocus}
       data-focus={autoFocus || undefined}
+      data-setting={dataSetting}
       onBlur={onBlur}
+      onKeyDown={onKeyDown}
       onChange={onChange ? (e) => onChange(e.target.value) : undefined}
     />
   );
@@ -413,6 +447,7 @@ export function TextArea({
   placeholder,
   ariaLabel,
   spellCheck,
+  dataSetting,
 }: {
   name?: string;
   value?: string;
@@ -425,6 +460,7 @@ export function TextArea({
   placeholder?: string;
   ariaLabel?: string;
   spellCheck?: boolean;
+  dataSetting?: string;
 }) {
   const controlled = value !== undefined;
   return (
@@ -438,6 +474,7 @@ export function TextArea({
       required={required}
       maxLength={maxLength}
       placeholder={placeholder}
+      data-setting={dataSetting}
       aria-label={ariaLabel}
       spellCheck={spellCheck}
       onChange={onChange ? (e) => onChange(e.target.value) : undefined}

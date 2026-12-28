@@ -88,8 +88,9 @@
 .action.small:has(svg:only-child) {
   padding: 0 4px;
 }
-.desk :is(input:not([type='range'], [type='checkbox'], [type='file']), select),
-.inlineBox select {
+.desk :is(input:not([type='range'], [type='checkbox'], [type='file'])),
+.desk .fieldSelect > button,
+.inlineBox .fieldSelect > button {
   height: 26px;
   max-width: 100%;
   min-width: 0;
@@ -102,8 +103,8 @@
   font-size: 11.5px;
   font-weight: 400;
 }
-.desk select,
-.inlineBox select {
+.desk .fieldSelect > button,
+.inlineBox .fieldSelect > button {
   padding-right: 20px;
   cursor: var(--cur-pointer, pointer);
   text-overflow: ellipsis;
@@ -124,7 +125,7 @@
   cursor: var(--cur-pointer, pointer);
 }
 .desk input:not([type='range']):focus,
-.desk select:focus {
+.desk .fieldSelect > button:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
@@ -146,7 +147,7 @@
   position: relative;
 }
 .field input,
-.list select {
+.list .fieldSelect {
   width: 100%;
 }
 .field i {

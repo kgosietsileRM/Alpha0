@@ -1,4 +1,5 @@
-import { LiveColor, LiveNumber, LiveHex, useRange } from '@/components/LiveFields';
+import { LiveColor, LiveNumber, LiveHex, LiveRange } from '@/components/LiveFields';
+import { Checkbox } from '@/components/FormControls';
 import { useContext, createContext } from 'react';
 import { clamp, rnd } from '@/model/math';
 import { patchUI, readUI, useEditor } from '@/state/editor';
@@ -66,48 +67,42 @@ export function NumberBox({
   const scale = max >= 300 && min >= 0 && max - min >= 300;
   const progress = clamp((value - min) / (max - min), 0, 1);
   const fraction = scale ? Math.pow(progress, 1 / (max >= 1000 ? 3 : 2)) : progress;
-  const slider = useRange(value, onSet, {
-    slider: Math.round(fraction * 1000),
-    convert: (raw) => {
-      const delta = raw / 1000;
-      const n = min + (max - min) * (scale ? delta ** (max >= 1000 ? 3 : 2) : delta);
-      return clamp(rnd(min + Math.round((n - min) / step) * step, 4), min, max);
-    },
-  });
+  const convert = (raw: number) => {
+    const delta = raw / 1000;
+    const n = min + (max - min) * (scale ? delta ** (max >= 1000 ? 3 : 2) : delta);
+    return clamp(rnd(min + Math.round((n - min) / step) * step, 4), min, max);
+  };
   return (
     <div className={cx(s.field, tight && s.tight, live && s.live)}>
       {!tight && <span>{label}</span>}
       {live && (
-        <input
-          aria-label={label + ' slider'}
-          aria-valuetext={value + unit}
+        <LiveRange
+          ariaLabel={label + ' slider'}
+          valueText={value + unit}
           min={0}
           max={1000}
           step={1}
-          type="range"
-          {...slider}
-          style={{
-            backgroundImage: `linear-gradient(90deg,var(--accent) ${fraction * 100}%,#424651 ${fraction * 100}%)`,
-          }}
+          value={Math.round(fraction * 1000)}
+          set={convert}
+          className={s.liveSlider}
           onKeyDown={(e) => {
-            if (!e.key.startsWith('Arrow')) slider.onKeyDown?.(e);
-            else {
-              e.preventDefault();
-              e.stopPropagation();
-              onSet(
-                clamp(
-                  rnd(
-                    value +
-                      step *
-                        (e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 1) *
-                        (e.shiftKey ? 10 : 1),
-                    4
-                  ),
-                  min,
-                  max
-                )
-              );
-            }
+            if (!e.key.startsWith('Arrow')) return;
+            e.preventDefault();
+            e.stopPropagation();
+            onSet(
+              clamp(
+                rnd(
+                  value +
+                    step *
+                      (e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 1) *
+                      (e.shiftKey ? 10 : 1),
+                  4
+                ),
+                min,
+                max
+              )
+            );
+            return true;
           }}
         />
       )}
@@ -136,10 +131,11 @@ export function ToggleBox({
   change: (v: boolean) => void;
 }) {
   return (
-    <label className={s.toggle}>
-      <input type="checkbox" checked={value} aria-label={label} onChange={(e) => change(e.target.checked)} />
-      {label}
-    </label>
+    <span className={s.toggle}>
+      <Checkbox checked={value} ariaLabel={label} onChange={change}>
+        {label}
+      </Checkbox>
+    </span>
   );
 }
 export function ColorField({

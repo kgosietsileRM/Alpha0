@@ -6,6 +6,7 @@ import { gesture } from '@/app/gesture';
 import { say } from '@/app/overlays';
 import { useState, useEffect, useRef } from 'react';
 import { cx, Icon } from '@/components/controls';
+import { Checkbox } from '@/components/FormControls';
 import { clock, L } from '@/state/access';
 import { selectCurrent, selectScene, useEditor, selectLayer } from '@/state/editor';
 import { mutate } from '@/state/history';
@@ -212,15 +213,16 @@ export function RecordRoom() {
                   </option>
                 ))}
               </List>
-              <label className={v.check}>
-                <input
-                  type="checkbox"
+              <span className={v.check}>
+                <Checkbox
+                  ariaLabel="Request noise & echo reduction"
                   checked={clean}
-                  onChange={(e) => toggle(e.target.checked)}
+                  onChange={(x) => toggle(x)}
                   disabled={live}
-                />
-                Request noise & echo reduction
-              </label>
+                >
+                  Request noise & echo reduction
+                </Checkbox>
+              </span>
             </section>
             <section className={s.box}>
               <Heading icon="Timer">Timing</Heading>
@@ -312,15 +314,16 @@ export function RecordRoom() {
                   />
                 )}
               </Line>
-              <label className={v.check}>
-                <input
-                  type="checkbox"
+              <span className={v.check}>
+                <Checkbox
+                  ariaLabel="Play scene audio"
                   checked={monitor}
                   disabled={live}
-                  onChange={(e) => listen(e.target.checked)}
-                />
-                Play scene audio
-              </label>
+                  onChange={(x) => listen(x)}
+                >
+                  Play scene audio
+                </Checkbox>
+              </span>
               <Hint>
                 Use headphones. The microphone is never sent to the speakers. Takes are saved locally with
                 your project.

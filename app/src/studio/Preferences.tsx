@@ -172,28 +172,26 @@ function Control({
   if (f.color) return swatch(f.id, f.title, String(value), set);
   if (f.id === 'mic')
     return (
-      <span data-setting={f.id}>
-        <Select
-          ariaLabel={f.title}
-          value={String(value)}
-          options={[
-            { value: '', label: 'System microphone' },
-            ...devices.map((d, i) => ({ value: d.deviceId, label: d.label || 'Input ' + (i + 1) })),
-          ]}
-          onChange={(v) => set(v)}
-        />
-      </span>
+      <Select
+        dataSetting={f.id}
+        ariaLabel={f.title}
+        value={String(value)}
+        options={[
+          { value: '', label: 'System microphone' },
+          ...devices.map((d, i) => ({ value: d.deviceId, label: d.label || 'Input ' + (i + 1) })),
+        ]}
+        onChange={(v) => set(v)}
+      />
     );
   if (f.options)
     return (
-      <span data-setting={f.id}>
-        <Select
-          ariaLabel={f.title}
-          value={String(value)}
-          options={f.options.map((v) => ({ value: String(v), label: String(v) }))}
-          onChange={(v) => set(typeof f.init === 'number' ? +v : v)}
-        />
-      </span>
+      <Select
+        dataSetting={f.id}
+        ariaLabel={f.title}
+        value={String(value)}
+        options={f.options.map((v) => ({ value: String(v), label: String(v) }))}
+        onChange={(v) => set(typeof f.init === 'number' ? +v : v)}
+      />
     );
   if (typeof f.init === 'boolean')
     return (
@@ -220,8 +218,9 @@ function Control({
           onChange={(v) => set(v)}
         />
       )}
-      <span data-setting={f.id}>
+      <span>
         <TextInput
+          dataSetting={f.id}
           type="number"
           ariaLabel={f.title}
           min={f.min}

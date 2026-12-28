@@ -161,10 +161,10 @@
   flex: 1;
 }
 .field input:not([type='checkbox']),
-.field select,
-.row select,
-.section > select,
-.panel > select {
+.field .fieldSelect,
+.row .fieldSelect,
+.section > .fieldSelect,
+.panel > .fieldSelect {
   width: 100%;
   flex: 1;
   min-width: 0;
@@ -180,10 +180,9 @@
 .field input::-webkit-inner-spin-button {
   display: none;
 }
-.field input[type='range'],
-.section input[type='range'] {
-  accent-color: var(--accent);
-  min-height: 20px;
+.field .sliderRange,
+.section .sliderRange {
+  flex: 1;
   min-width: 0;
 }
 .field output {
@@ -355,8 +354,8 @@
   .btn,
   .seg button,
   .field input:not([type='checkbox']),
-  .field select,
-  .row select {
+  .field .fieldSelect,
+  .row .fieldSelect {
     min-height: 32px;
   }
 }

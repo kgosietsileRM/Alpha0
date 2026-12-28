@@ -243,6 +243,7 @@ export function LiveRange({
   study,
   className,
   style,
+  onKeyDown,
   ...rest
 }: {
   value: number;
@@ -255,6 +256,7 @@ export function LiveRange({
   study?: Study<number>;
   className?: string;
   style?: React.CSSProperties;
+  onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => boolean | void;
   [key: string]: unknown;
 }) {
   const change = useAdjustment(value, set, false, study);
@@ -268,6 +270,7 @@ export function LiveRange({
       ariaLabel={ariaLabel}
       className={className}
       style={style}
+      onKeyDown={onKeyDown}
       onChange={(v) => change.update(v)}
       onPointerUp={() => change.settle(true)}
       onPointerCancel={() => change.settle(false)}
