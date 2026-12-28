@@ -971,6 +971,13 @@ main {
 
 /* Responsive ------------------------------------------------------- */
 
+@media (forced-colors: active) {
+  .hero-mark span {
+    color: CanvasText;
+    -webkit-text-stroke: 0;
+  }
+}
+
 @media (max-width: 960px) {
   .nav {
     top: 72px;
