@@ -115,6 +115,69 @@ function amount(value: unknown): number {
   if (!Number.isFinite(result) || result < 0 || result > 1) throw Error('SVG has an unsupported opacity');
   return result;
 }
+type Mat = [number, number, number, number, number, number];
+const mulMat = (m: Mat, n: Mat): Mat => [
+  m[0] * n[0] + m[2] * n[1],
+  m[1] * n[0] + m[3] * n[1],
+  m[0] * n[2] + m[2] * n[3],
+  m[1] * n[2] + m[3] * n[3],
+  m[0] * n[4] + m[2] * n[5] + m[4],
+  m[1] * n[4] + m[3] * n[5] + m[5],
+];
+const rotateMat = (deg: number, cx: number, cy: number): Mat => {
+  const a = (deg * Math.PI) / 180,
+    c = Math.cos(a),
+    s = Math.sin(a);
+  return mulMat(
+    [1, 0, 0, 1, cx, cy],
+    mulMat([c, s, -s, c, 0, 0], [1, 0, 0, 1, -cx, -cy])
+  );
+};
+function parseTransformList(text: string): Mat | undefined {
+  let m: Mat = [1, 0, 0, 1, 0, 0];
+  let rest = text.trim();
+  const call = /^([a-zA-Z]+)\(([^)]*)\)/;
+  while (rest) {
+    const hit = call.exec(rest);
+    if (!hit) return undefined;
+    const nums = hit[2].trim() ? hit[2].trim().split(/[\s,]+/).map(Number) : [];
+    if (nums.some((n) => !Number.isFinite(n))) return undefined;
+    const one: Mat | undefined =
+      hit[1] === 'matrix' && nums.length === 6
+        ? (nums as Mat)
+        : hit[1] === 'translate' && nums.length >= 1
+          ? [1, 0, 0, 1, nums[0], nums[1] ?? 0]
+          : hit[1] === 'scale' && nums.length >= 1
+            ? [nums[0], 0, 0, nums[1] ?? nums[0], 0, 0]
+            : hit[1] === 'rotate' && nums.length >= 1
+              ? rotateMat(nums[0], nums[1] ?? 0, nums[2] ?? 0)
+              : hit[1] === 'skewX' && nums.length === 1
+                ? [1, 0, Math.tan((nums[0] * Math.PI) / 180), 1, 0, 0]
+                : hit[1] === 'skewY' && nums.length === 1
+                  ? [1, Math.tan((nums[0] * Math.PI) / 180), 0, 1, 0, 0]
+                  : undefined;
+    if (!one) return undefined;
+    m = mulMat(m, one);
+    rest = rest.slice(hit[0].length).trim();
+  }
+  return m;
+}
+/** Uniform scale of composed transforms (outermost first), or undefined when
+ * a stroke would distort (non-uniform scale or skew). Undefined also covers
+ * unparseable transform text. */
+export function transformStrokeScale(transforms: string[]): number | undefined {
+  let m: Mat = [1, 0, 0, 1, 0, 0];
+  for (const t of transforms) {
+    const p = parseTransformList(t);
+    if (!p) return undefined;
+    m = mulMat(m, p);
+  }
+  const sx = Math.hypot(m[0], m[1]),
+    sy = Math.hypot(m[2], m[3]);
+  if (!sx || Math.abs(sx - sy) > 1e-6 * Math.max(1, sx)) return undefined;
+  if (Math.abs(m[0] * m[2] + m[1] * m[3]) > 1e-6 * sx * sy) return undefined;
+  return sx;
+}
 export function parseEditableSvg(text: string): { strokes: Stroke[]; approximated: boolean } {
   if (text.length > 2_000_000 || /<!DOCTYPE|<!ENTITY/i.test(text))
     throw Error('SVG is too large or contains a document type');
@@ -180,8 +243,22 @@ export function parseEditableSvg(text: string): { strokes: Stroke[]; approximate
     const style = shape.userData?.style ?? {};
     const fill = paint(style.fill),
       color = paint(style.stroke);
-    if (color && (shape.userData?.node as Element).closest('[transform]'))
-      throw Error('Transformed strokes are not yet supported');
+    let widthScale = 1;
+    if (color && Number(style.strokeWidth) > 0) {
+      const transforms: string[] = [];
+      for (
+        let el: Element | null = (shape.userData?.node as Element | undefined) ?? null;
+        el && el.localName !== 'svg';
+        el = el.parentElement
+      ) {
+        const t = el.getAttribute('transform');
+        if (t) transforms.unshift(t);
+      }
+      const scale = transformStrokeScale(transforms);
+      if (scale === undefined)
+        throw Error('SVG strokes under non-uniform transforms are not supported');
+      widthScale = scale;
+    }
     const paths = shape.subPaths
       .map((p) => {
         if (
@@ -217,7 +294,7 @@ export function parseEditableSvg(text: string): { strokes: Stroke[]; approximate
     }
     if (color && Number(style.strokeWidth) > 0 && paths.length)
       strokes.push({
-        w: Number(style.strokeWidth),
+        w: Number(style.strokeWidth) * widthScale,
         color,
         alpha: opacity * amount(style.strokeOpacity),
         pts: [],

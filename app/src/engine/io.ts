@@ -50,7 +50,7 @@ import type { Effect, Layer, PropertyTrack } from '@/model/types';
 import { newProject } from '@/model/factory';
 import { uid } from '@/model/math';
 import { type LayerType, type MediaItem, type Project, type ProjectFile } from '@/model/types';
-import { media, scene } from '@/state/access';
+import { L, media, scene } from '@/state/access';
 import { editor, patchUI, readUI, useEditor, workingProject } from '@/state/editor';
 import { mutate } from '@/state/history';
 import { getRecentSnapshot, rememberExistingProject, rememberRecentProject } from '@/state/recentProjects';
@@ -1033,40 +1033,84 @@ function typedMedia(file: File) {
     ? new File([file], file.name, { type: mediaTypes[ext], lastModified: file.lastModified })
     : file;
 }
+const isSvgFile = (file: File) => /\.svg$/i.test(file.name) || file.type === 'image/svg+xml';
+/** SVG media (stock art, library imports) places as editable vectors, not a picture. */
+export function isSvgMedia(item: MediaItem) {
+  return /\.svg$/i.test(item.name) || !!fileData[item.id]?.startsWith('data:image/svg+xml');
+}
+async function svgTextForMedia(id: string): Promise<string | undefined> {
+  const url = fileData[id];
+  if (!url) return;
+  if (url.startsWith('data:')) {
+    const comma = url.indexOf(',');
+    if (comma < 0) return;
+    const payload = url.slice(comma + 1);
+    if (/;base64/i.test(url.slice(0, comma))) {
+      const bin = atob(payload);
+      return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    }
+    return decodeURIComponent(payload);
+  }
+  const res = await fetch(url);
+  return res.ok ? res.text() : undefined;
+}
+/** Turn SVG text into editable vector strokes on the canvas. */
+async function placeSvgText(text: string, name: string, frame: number, at?: string) {
+  const { parseEditableSvg } = await import('@/ink/svgImport');
+  const { makeDrawGroup, addArt } = await import('@/flat/draw');
+  const result = parseEditableSvg(text);
+  mutate(
+    () => {
+      const sc = scene();
+      const target = at ? L(at) : undefined;
+      const group = makeDrawGroup(sc, 'vector', frame, target, target?.type === 'group' ? target : undefined);
+      group.name = name.replace(/\.svg$/i, '') || 'SVG';
+      for (const stroke of result.strokes) {
+        const layer = addArt(sc, group, 'vector', frame);
+        layer.name = 'SVG ' + (stroke.art?.fill ? 'fill' : 'stroke');
+        layer.drawings![1].strokes.push(stroke);
+      }
+      editor().selectLayer(group.id);
+    },
+    result.approximated
+      ? 'SVG imported · arcs approximated as editable points'
+      : 'SVG imported as editable vectors'
+  );
+}
+/** Vectorize a placed SVG media item; false means fall back to a picture layer. */
+export async function placeSvgMedia(item: MediaItem, frame: number, at?: string): Promise<boolean> {
+  const original = workingProject();
+  try {
+    const text = await svgTextForMedia(item.id);
+    if (!text || original !== workingProject()) return false;
+    await placeSvgText(text, item.name, frame, at);
+    return true;
+  } catch {
+    return false;
+  }
+}
 export async function importFiles(files: File[], attach?: (items: MediaItem[]) => void) {
-  if (files.some((file) => /\.svg$/i.test(file.name) || file.type === 'image/svg+xml')) {
-    if (attach || relinkID || files.length !== 1) {
-      say('Import one SVG at a time into the canvas, not as a media source.', 'Info');
+  const svgFiles = files.filter(isSvgFile);
+  if (svgFiles.length) {
+    if (relinkID) {
+      say('SVG files import as editable vectors on the canvas, not as replaceable media.', 'Info');
       return;
     }
     const original = workingProject(),
       targetScene = scene(),
       frame = readUI().frame;
-    try {
-      if (files[0].size > 2_000_000) throw Error('SVG exceeds the 2 MB editable import limit');
-      const { parseEditableSvg } = await import('@/ink/svgImport');
-      const { makeDrawGroup, addArt } = await import('@/flat/draw');
-      const result = parseEditableSvg(await files[0].text());
-      if (original !== workingProject() || targetScene !== scene()) return;
-      mutate(
-        () => {
-          const group = makeDrawGroup(targetScene, 'vector', frame);
-          group.name = files[0].name.replace(/\.svg$/i, '') || 'SVG';
-          for (const stroke of result.strokes) {
-            const layer = addArt(targetScene, group, 'vector', frame);
-            layer.name = 'SVG ' + (stroke.art?.fill ? 'fill' : 'stroke');
-            layer.drawings![1].strokes.push(stroke);
-          }
-          editor().selectLayer(group.id);
-        },
-        result.approximated
-          ? 'SVG imported · arcs approximated as editable points'
-          : 'SVG imported as editable vectors'
-      );
-    } catch (error) {
-      say(error instanceof Error ? error.message : 'Could not import SVG', 'CircleAlert');
+    for (const file of svgFiles) {
+      try {
+        if (file.size > 2_000_000) throw Error('SVG exceeds the 2 MB editable import limit');
+        const text = await file.text();
+        if (original !== workingProject() || targetScene !== scene()) return;
+        await placeSvgText(text, file.name, frame);
+      } catch (error) {
+        say(error instanceof Error ? error.message : 'Could not import SVG', 'CircleAlert');
+      }
     }
-    return;
+    files = files.filter((file) => !svgFiles.includes(file));
+    if (!files.length) return;
   }
   if (files.some((file) => /\.aa0$/i.test(file.name))) {
     if (attach || files.length !== 1) {
