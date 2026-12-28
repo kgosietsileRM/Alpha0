@@ -65,6 +65,8 @@ export interface GraphNode {
   component?: NodeFace;
   /** Internal mirror of the definition's slots. Refreshed by bindTypes, never trusted on load. */
   slots?: Port[];
+  /** Extra generated inputs for dynamic-input nodes (see dynamicInputs in catalog). Count only; specFor generates the ports. */
+  dyn?: number;
   pipe?: PortType;
   lane?: Exclude<GraphMode, 'Complete'>;
   av?: import('@/reel/routes').PathTag;

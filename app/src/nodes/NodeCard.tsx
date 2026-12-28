@@ -79,7 +79,23 @@ export function NodeCard(props: CardProps) {
   const { n, group, active, selected } = props;
   const { kind, muted } = n,
     links = group.nodeGraph.links;
-  const { spec, outputs, inputs, connected, issue, ink, parked, edit, control, inlet } = nodeFields(props);
+  const {
+    spec,
+    outputs,
+    inputs,
+    connected,
+    issue,
+    ink,
+    parked,
+    edit,
+    control,
+    inlet,
+    dynCount,
+    dynMax,
+    isDynamicExtra,
+    addDynamicInput,
+    removeDynamicInput,
+  } = nodeFields(props);
   const drawing = isDrawing(kind);
   const boundary = isBoundary(n);
   const completing = useRef(false);
@@ -338,6 +354,20 @@ export function NodeCard(props: CardProps) {
                   <span>{row.title}</span>
                 </div>
               );
+            if (row.part === 'dynamic')
+              return (
+                <div key="dyn-add" className={cx(s.row, s.append)}>
+                  <button
+                    type="button"
+                    disabled={group.lock || dynCount >= dynMax}
+                    onClick={() => addDynamicInput()}
+                    {...tip('Add another input')}
+                  >
+                    <Icon name="Plus" size={14} />
+                    Add input
+                  </button>
+                </div>
+              );
             const p = row.port;
             if (boundary) {
               const value = (entry ? outputs : inputs)?.[p.id];
@@ -380,6 +410,18 @@ export function NodeCard(props: CardProps) {
               <div key={'i' + p.id} className={s.row}>
                 {socket(p, 'in')}
                 {inlet(p)}
+                {isDynamicExtra(p) && (
+                  <button
+                    type="button"
+                    className={s.dynRemove}
+                    disabled={group.lock}
+                    onClick={() => removeDynamicInput(p.id)}
+                    {...tip(`Remove ${p.title}`)}
+                    aria-label={`Remove ${p.title}`}
+                  >
+                    <Icon name="X" size={12} />
+                  </button>
+                )}
               </div>
             ) : (
               <div key={'o' + p.id} className={cx(s.row, s.out)} data-result={p.id}>

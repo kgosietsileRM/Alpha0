@@ -26,7 +26,7 @@ import { activePaintPort, hasPaint, paintNumber } from './appearance';
 import { meshSide, passes } from './clothMesh';
 import { canSupplyShape } from './simulationInputs';
 import { actionMenu } from './NodeLibrary';
-import { specFor, subcategoryFor } from './catalog';
+import { dynamicExtraId, dynamicInputs, MAX_DYNAMIC_INPUTS, specFor, subcategoryFor } from './catalog';
 import { KNOWN_UNITS, convertUnit, unitSuffix } from './units';
 import { channelsFor, defaultChannel, optionLabels } from './channels';
 import { asRef } from './evaluate';
@@ -362,6 +362,46 @@ export function nodeFields(props: FieldProps) {
       }
     });
   }
+  const dynMeta = dynamicInputs[n.kind];
+  const dynCount = dynMeta
+    ? Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Math.floor(n.dyn ?? 0) || 0))
+    : 0;
+  const dynIds = dynMeta ? Array.from({ length: dynCount }, (_, i) => dynamicExtraId(dynMeta, i)) : [];
+  const isDynamicExtra = (p: Port) => !!dynMeta && dynIds.includes(p.id);
+  function addDynamicInput() {
+    if (!dynMeta || group.lock || dynCount >= MAX_DYNAMIC_INPUTS) return;
+    edit((t) => {
+      t.dyn = dynCount + 1;
+    });
+  }
+  /** Removing an extra renumbers the later extras down into its place, so
+   * their cables and stored values follow the shift. */
+  function removeDynamicInput(id: string) {
+    if (!dynMeta || group.lock) return;
+    const at = dynIds.indexOf(id);
+    if (at < 0) return;
+    graphEdit(group.id, (g) => {
+      const t = g.nodes.find((x) => x.id === n.id);
+      if (!t) return;
+      for (let i = at + 1; i < dynIds.length; i++) {
+        const from = dynIds[i]!,
+          to = dynIds[i - 1]!;
+        if (from in t.values) t.values[to] = t.values[from];
+        else delete t.values[to];
+        delete t.values[from];
+      }
+      if (at === dynIds.length - 1) delete t.values[id];
+      t.dyn = dynCount - 1;
+      if (!t.dyn) delete t.dyn;
+      g.links = g.links
+        .filter((w) => !(w.to === t.id && w.input === id))
+        .map((w) =>
+          w.to === t.id && dynIds.includes(w.input) && dynIds.indexOf(w.input) > at
+            ? { ...w, input: dynIds[dynIds.indexOf(w.input) - 1]! }
+            : w
+        );
+    });
+  }
   function layerChoice(port?: Port, labeled = false) {
     const optional = port?.optional;
     const available =
@@ -445,7 +485,7 @@ export function nodeFields(props: FieldProps) {
         data-setting={c.id}
         {...drag((nx, ny) => setXY(nx * 100, ny * 100))}
       >
-        <i style={{ left: `${50 + num('x') / 2}%`, top: `${50 - num('y') / 2}%` }} />
+        <i style={{ left: `${clamp(50 + num('x') / 2, 0, 100)}%`, top: `${clamp(50 - num('y') / 2, 0, 100)}%` }} />
       </div>
     );
     const pose = (x: number, y: number) => {
@@ -994,5 +1034,23 @@ export function nodeFields(props: FieldProps) {
     });
     return out;
   }
-  return { spec, outputs, inputs, connected, issue, ink, parked, edit, control, inlet, sectioned };
+  return {
+    spec,
+    outputs,
+    inputs,
+    connected,
+    issue,
+    ink,
+    parked,
+    edit,
+    control,
+    inlet,
+    sectioned,
+    dynMeta,
+    dynCount,
+    dynMax: MAX_DYNAMIC_INPUTS,
+    isDynamicExtra,
+    addDynamicInput,
+    removeDynamicInput,
+  };
 }

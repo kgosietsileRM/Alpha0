@@ -833,3 +833,18 @@
 .gizmo input[type='range'] {
   flex: 1;
 }
+
+.dynRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 4px;
+  color: var(--muted, #8a93a6);
+}
+.dynRemove:hover:not(:disabled) {
+  color: #fff;
+  background: #ffffff14;
+}

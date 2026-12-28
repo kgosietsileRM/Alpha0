@@ -1,6 +1,14 @@
 import { clamp, uid } from '@/model/math';
 import type { Layer, Scene } from '@/model/types';
-import { portColors, catalog, specFor, isBoundary, type NodeKind } from './catalog';
+import {
+  portColors,
+  catalog,
+  specFor,
+  isBoundary,
+  dynamicInputs,
+  MAX_DYNAMIC_INPUTS,
+  type NodeKind,
+} from './catalog';
 import type { GraphNode, NodeGraph, PortType, Wire } from './types';
 
 export const MAX_NODES = 768;
@@ -237,6 +245,11 @@ export function validateGraph(g: NodeGraph) {
         fail();
       sides.add(n.kind);
     } else if (n.slots !== undefined) fail();
+    if (
+      n.dyn !== undefined &&
+      (!dynamicInputs[n.kind] || !Number.isInteger(n.dyn) || n.dyn < 0 || n.dyn > MAX_DYNAMIC_INPUTS)
+    )
+      fail();
     if (n.lane !== undefined && !['Geometry', 'Compositing', 'Material', 'Audio'].includes(n.lane)) fail();
     if (
       n.pipe !== undefined &&

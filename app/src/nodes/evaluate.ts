@@ -874,7 +874,11 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           ),
         };
       case 'join':
-        return { geometry: geometry([...path('a').paths, ...path('b').paths]) };
+        return {
+          geometry: geometry(
+            spec.inputs.filter((p) => p.type === 'geometry').flatMap((p) => path(p.id).paths)
+          ),
+        };
       case 'sample':
         return samplePath(path(), x('factor'));
       case 'geometryProperties':
@@ -902,11 +906,16 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           ),
         };
       case 'composite': {
-        const t = clamp(x('factor'), 0, 1);
+        const t = clamp(x('factor'), 0, 1),
+          images = spec.inputs.filter((p) => p.type === 'image');
         return {
           image: picture([
-            ...parts('a'),
-            ...parts('b').map((p) => ({ ...p, blend: String(config.blend), opacity: (p.opacity ?? 1) * t })),
+            ...parts(images[0]?.id ?? 'a'),
+            ...images
+              .slice(1)
+              .flatMap((p) =>
+                parts(p.id).map((q) => ({ ...q, blend: String(config.blend), opacity: (q.opacity ?? 1) * t }))
+              ),
           ]),
         };
       }
@@ -971,12 +980,16 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       }
       case 'mixer': {
         const t = clamp(x('factor'), 0, 1),
-          sum = config.mode === 'Sum';
+          sum = config.mode === 'Sum',
+          buses = spec.inputs.filter((p) => p.type === 'audio');
+        // Crossfade sweeps a triangular weight across the inputs, so two
+        // inputs keep the classic (1 - t, t) behaviour.
+        const weight = (i: number) =>
+          sum || buses.length < 2 ? 1 : Math.max(0, 1 - Math.abs(t * (buses.length - 1) - i));
         return {
-          audio: audio([
-            ...sounds('a').map((p) => ({ ...p, gain: p.gain * (sum ? 1 : 1 - t) })),
-            ...sounds('b').map((p) => ({ ...p, gain: p.gain * (sum ? 1 : t) })),
-          ]),
+          audio: audio(
+            buses.flatMap((p, i) => sounds(p.id).map((q) => ({ ...q, gain: q.gain * weight(i) })))
+          ),
         };
       }
       case 'envelope': {
@@ -1127,13 +1140,15 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           ? { value: parsed, valid: 1 }
           : { value: x('fallback'), valid: 0 };
       }
-      case 'textJoin':
-        return {
-          text:
-            (typeof input.a === 'string' ? input.a : String(config.a ?? '')) +
-            String(config.separator ?? '') +
-            (typeof input.b === 'string' ? input.b : String(config.b ?? '')),
-        };
+      case 'textJoin': {
+        const texts = spec.inputs.filter((p) => p.type === 'text');
+        // The first two ports always take part (the original pair); added
+        // inputs join only when wired, so empty slots add no separators.
+        const parts = texts
+          .filter((p, i) => i < 2 || Object.hasOwn(input, p.id))
+          .map((p) => (typeof input[p.id] === 'string' ? input[p.id] : String(config[p.id] ?? '')));
+        return { text: parts.join(String(config.separator ?? '')) };
+      }
       case 'listText': {
         const raw = typeof input.list === 'string' ? input.list : '';
         const items = raw ? raw.split('\n') : [];
@@ -1457,9 +1472,9 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return {};
       case 'data':
         if (!n.samples?.length) return warn('Load JSON or CSV samples');
-        return scalarNode(n, x, sc, f);
+        return scalarNode(n, x, sc, f, has);
       default:
-        return scalarNode(n, x, sc, f);
+        return scalarNode(n, x, sc, f, has);
     }
   }
   for (const n of order) {

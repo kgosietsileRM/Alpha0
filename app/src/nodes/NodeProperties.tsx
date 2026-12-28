@@ -111,7 +111,22 @@ export function NodeProperties(props: Props) {
 }
 function Inspector(props: Props & { n: GraphNode }) {
   const { n, group, members, graph, picking } = props;
-  const { spec, control, inlet, outputs, inputs, issue, edit, ink } = nodeFields(props);
+  const {
+    spec,
+    control,
+    inlet,
+    outputs,
+    inputs,
+    issue,
+    edit,
+    ink,
+    dynMeta,
+    dynCount,
+    dynMax,
+    isDynamicExtra,
+    addDynamicInput,
+    removeDynamicInput,
+  } = nodeFields(props);
   const { nodes, links } = group.nodeGraph;
   const drawing = drawingSpec(n.kind);
   const mesh = graph.cloth.get(n.id);
@@ -223,6 +238,18 @@ function Inspector(props: Props & { n: GraphNode }) {
           </>
         ) : (
           inlet(p, true)
+        )}
+        {isDynamicExtra(p) && (
+          <button
+            type="button"
+            className={s.unlink}
+            disabled={group.lock}
+            {...tip(`Remove ${p.title}`)}
+            aria-label={`Remove ${p.title}`}
+            onClick={() => removeDynamicInput(p.id)}
+          >
+            <Icon name="X" size={12} />
+          </button>
         )}
         {wire && (
           <button
@@ -463,7 +490,24 @@ function Inspector(props: Props & { n: GraphNode }) {
         ) : (
           <>
             {section('Settings', spec.controls.map(property))}
-            {section('Inputs', spec.inputs.map(input))}
+            {section('Inputs', [
+              ...spec.inputs.map(input),
+              ...(dynMeta
+                ? [
+                    <button
+                      key="dyn-add"
+                      type="button"
+                      className={s.pick}
+                      disabled={group.lock || dynCount >= dynMax}
+                      onClick={() => addDynamicInput()}
+                      {...tip('Add another input')}
+                    >
+                      <Icon name="Plus" size={13} />
+                      Add input
+                    </button>,
+                  ]
+                : []),
+            ])}
           </>
         )}
         {['data', 'media', 'file'].includes(n.kind) && (

@@ -2,7 +2,7 @@ import { settings } from '@/studio/settings';
 import { drawingSpec, isDrawing } from './draw/catalog';
 import { clamp } from '@/model/math';
 import { activePaintPort, hasPaint, propertyPages, type PageMap, type PropertyPage } from './appearance';
-import { isBoundary, specFor } from './catalog';
+import { dynamicInputs, isBoundary, specFor } from './catalog';
 import type { Control, GraphNode, NodeGraph, Port } from './types';
 
 export interface XY {
@@ -28,6 +28,7 @@ type FieldRow =
   | { part: 'inherited' }
   | { part: 'pins' }
   | { part: 'action' }
+  | { part: 'dynamic' }
   | { part: 'section'; title: string };
 export const finishPages: PropertyPage[] = [
   { name: 'Finish', keys: ['shading', 'color', 'roughness', 'metallic', 'opacity', 'radiance', 'glow'] },
@@ -101,6 +102,7 @@ export function cardRows(n: GraphNode, pages?: PageMap): FieldRow[] {
     ...inputs.filter((r) => r.part === 'section' || (r.part === 'input' && r.port.type === 'layer')),
     ...controls,
     ...inputs.filter((r) => r.part === 'input' && r.port.type !== 'layer'),
+    ...(dynamicInputs[n.kind] ? [{ part: 'dynamic' as const }] : []),
     ...outputs,
   ] as FieldRow[];
   if (n.kind === 'cloth') rows.splice(2, 0, { part: 'pins' });

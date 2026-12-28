@@ -72,7 +72,13 @@ function math(op: string, a: number, b: number) {
 export type NumericInput = (key: string, otherwise?: number) => number;
 /** Time-dependent functions are analytic or seeded. There is no hidden simulation
  * step, so seeking, reverse playback and out-of-order frame renders agree. */
-export function scalarNode(n: GraphNode, x: NumericInput, sc: Scene, f: number): Signals {
+export function scalarNode(
+  n: GraphNode,
+  x: NumericInput,
+  sc: Scene,
+  f: number,
+  wired: (key: string) => boolean = () => false
+): Signals {
   const a = x('a'),
     b = x('b'),
     v = x('value'),
@@ -373,6 +379,12 @@ export function scalarNode(n: GraphNode, x: NumericInput, sc: Scene, f: number):
       };
     case 'combineValues': {
       const xs = [a, b, x('c'), x('d')];
+      // Added inputs (in5, in6, … per the catalog) count only when wired,
+      // so an unwired extra never changes the four base values.
+      for (let i = 1; i <= (n.dyn ?? 0); i++) {
+        const id = `in${4 + i}`;
+        if (wired(id)) xs.push(x(id));
+      }
       return {
         value:
           op === 'Multiply'

@@ -1,6 +1,6 @@
 import { shaderNodes } from '@/surface/shaderNodes';
 import { fieldNodes } from './fieldCatalog';
-import type { GraphNode, NodeSpec } from './types';
+import type { GraphNode, NodeSpec, PortType } from './types';
 import { surfaceNodes } from '@/surface/nodes';
 import { mediaNodes } from '@/reel/nodes';
 import { rigNodes } from './rigCatalog';
@@ -915,7 +915,7 @@ export const catalog = {
   gizmoXY: spec(
     'Input',
     'XY Gizmo',
-    'Drag on the pad to set X and Y by hand.',
+    'Drag on the stage canvas to set X and Y by hand.',
     [number('x', 'X'), number('y', 'Y')],
     [socket('result', 'Vector XY', 'vec2'), socket('x', 'X'), socket('y', 'Y')],
     [field('pose', 'Pad', 'text', '')],
@@ -924,7 +924,7 @@ export const catalog = {
   gizmoXYZ: spec(
     'Input',
     'XYZ Gizmo',
-    'Drag on the pad for X and Y, slide Z, to pose a 3D point by hand.',
+    'Drag on the stage canvas for X and Y, slide Z, to pose a 3D point by hand.',
     [number('x', 'X'), number('y', 'Y'), number('z', 'Z')],
     [
       socket('result', 'Vector XYZ', 'vec3'),
@@ -938,7 +938,7 @@ export const catalog = {
   gizmoDial: spec(
     'Input',
     'Dial Gizmo',
-    'Turn the dial to set a value between Min and Max.',
+    'Turn the dial on the stage canvas to set a value between Min and Max.',
     [number('value', 'Value', 50), number('min', 'Min', 0), number('max', 'Max', 100)],
     [socket('value', 'Value')],
     [field('pose', 'Dial', 'text', '')],
@@ -947,7 +947,7 @@ export const catalog = {
   gizmoTransform: spec(
     'Input',
     'Transform Gizmo',
-    'Drag on the pad for position, then set angle and scale by hand.',
+    'Drag on the stage canvas for position, then set angle and scale by hand.',
     [
       number('x', 'X'),
       number('y', 'Y'),
@@ -965,7 +965,7 @@ export const catalog = {
   gizmoLinear: spec(
     'Input',
     'Linear Gizmo',
-    'Slide the handle to set a value between Min and Max.',
+    'Slide the handle on the stage canvas to set a value between Min and Max.',
     [number('value', 'Value', 50), number('min', 'Min', 0), number('max', 'Max', 100)],
     [socket('value', 'Value')],
     [field('pose', 'Slide', 'text', '')],
@@ -1293,6 +1293,24 @@ export const isBoundary = (n: GraphNode) => n.kind === 'groupInput' || n.kind ==
 export const nodeKinds: NodeKind[] = (Object.keys(catalog) as NodeKind[]).filter(
   (k) => k !== 'component' && k !== 'groupInput' && k !== 'groupOutput'
 );
+export const MAX_DYNAMIC_INPUTS = 12;
+/** Nodes whose repeated inputs can grow at runtime. `at` is how many base
+ * copy-ports precede the generated extras, so trailing parameters (Factor)
+ * stay last. Extras are generated as in5/'Input 5', in6/'Input 6', … from the
+ * node's `dyn` count, keeping links and validation declarative. */
+export interface DynamicInputs {
+  type: PortType;
+  at: number;
+}
+export const dynamicInputs: Partial<Record<NodeKind, DynamicInputs>> = {
+  join: { type: 'geometry', at: 2 },
+  merge3D: { type: 'space', at: 4 },
+  mixer: { type: 'audio', at: 2 },
+  composite: { type: 'image', at: 2 },
+  textJoin: { type: 'text', at: 2 },
+  combineValues: { type: 'value', at: 4 },
+};
+export const dynamicExtraId = (meta: DynamicInputs, i: number) => `in${meta.at + i + 1}`;
 export function specFor(n: GraphNode): NodeSpec {
   if (n.kind === 'component' && n.component) return { ...catalog.component, ...n.component };
   if (n.kind === 'groupInput') return { ...catalog.groupInput, outputs: n.slots ?? [] };
@@ -1303,5 +1321,17 @@ export function specFor(n: GraphNode): NodeSpec {
       inputs: [socket('in', 'In', n.pipe)],
       outputs: [socket('out', 'Out', n.pipe)],
     };
+  const dyn = dynamicInputs[n.kind];
+  if (dyn) {
+    const extra = Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Math.floor(n.dyn ?? 0) || 0));
+    const ports = Array.from({ length: extra }, (_, i) =>
+      socket(dynamicExtraId(dyn, i), `Input ${dyn.at + i + 1}`, dyn.type)
+    );
+    const base = catalog[n.kind];
+    return {
+      ...base,
+      inputs: [...base.inputs.slice(0, dyn.at), ...ports, ...base.inputs.slice(dyn.at)],
+    };
+  }
   return catalog[n.kind];
 }

@@ -7,7 +7,7 @@ import { baseValue, val } from '@/model/interpolate';
 import { copy } from '@/model/math';
 import { insertKey, syncUnbaked } from '@/model/tracks';
 import { bakeRange, bakeTargets, restoreChannel } from '@/nodes/bake';
-import { catalog, categories, nodeKinds } from '@/nodes/catalog';
+import { catalog, categories, nodeKinds, specFor } from '@/nodes/catalog';
 import { channelsFor } from '@/nodes/channels';
 import { compileGraph, evaluateGraph } from '@/nodes/evaluate';
 import { cloneSubgraph, parseSamples } from '@/nodes/files';
@@ -200,6 +200,74 @@ describe('input constants and gizmos', () => {
     const set = node('set', { layer: l.id, key: 'x' });
     wire(xy, 'x', set, 'value');
     expect(at(36).values.get(xy.id)?.x).toBe(12);
+  });
+});
+
+describe('dynamic inputs', () => {
+  it('grows join-family inputs and evaluates every wired port', () => {
+    const { l, node, wire, at, graph } = fixture();
+    const join = node('join');
+    join.dyn = 2;
+    wire(node('rectangle'), 'geometry', join, 'a');
+    wire(node('ellipse'), 'geometry', join, 'b');
+    wire(node('line'), 'geometry', join, 'in3');
+    wire(node('rectangle'), 'geometry', join, 'in4');
+    expect(specFor(join).inputs.map((p) => p.id)).toEqual(['a', 'b', 'in3', 'in4']);
+    validateGraph(graph);
+
+    const add = node('combineValues', { op: 'Add' });
+    add.dyn = 1;
+    wire(node('value', { number: 10 }), 'value', add, 'in5');
+    const plain = node('combineValues', { op: 'Add' });
+    plain.dyn = 1;
+
+    const text = node('textJoin', { separator: '-' });
+    text.dyn = 1;
+    wire(node('constString', { text: 'A' }), 'text', text, 'a');
+    wire(node('constString', { text: 'B' }), 'text', text, 'b');
+    wire(node('constString', { text: 'C' }), 'text', text, 'in3');
+
+    const mix = node('mixer', { mode: 'Sum' });
+    mix.dyn = 1;
+    wire(node('tone'), 'audio', mix, 'a');
+    wire(node('tone'), 'audio', mix, 'b');
+    wire(node('tone'), 'audio', mix, 'in3');
+
+    const comp = node('composite');
+    comp.dyn = 1;
+    wire(node('ref', { layer: l.id }), 'image', comp, 'a');
+    wire(node('ref', { layer: l.id }), 'image', comp, 'b');
+    wire(node('ref', { layer: l.id }), 'image', comp, 'in3');
+
+    const merge = node('merge3D');
+    merge.dyn = 1;
+    wire(node('object3D'), 'space', merge, 'a');
+    wire(node('object3D'), 'space', merge, 'b');
+    wire(node('object3D'), 'space', merge, 'in5');
+
+    const r = at(36);
+    expect(r.issues.get(join.id)).toBeUndefined();
+    const geo = r.values.get(join.id)?.geometry as { paths?: unknown[] } | undefined;
+    expect(geo?.paths).toHaveLength(4);
+    expect(r.values.get(add.id)?.value).toBe(16);
+    expect(r.values.get(plain.id)?.value).toBe(6);
+    expect(r.values.get(text.id)?.text).toBe('A-B-C');
+    const bus = r.values.get(mix.id)?.audio as { parts?: { gain: number }[] } | undefined;
+    expect(bus?.parts).toHaveLength(3);
+    expect(bus!.parts![0]!.gain).toBeCloseTo(bus!.parts![2]!.gain);
+    const img = r.values.get(comp.id)?.image as
+      | { parts?: { opacity?: number; blend?: string }[] }
+      | undefined;
+    expect(img?.parts).toHaveLength(3);
+    expect(img!.parts![1]!.opacity).toBe(0.5);
+    expect(img!.parts![2]!.blend).toBe(img!.parts![1]!.blend);
+    expect(r.values.get(merge.id)).toMatchObject({ count: 3 });
+
+    const bad = node('join');
+    bad.dyn = 99;
+    expect(() => validateGraph(graph)).toThrow('Invalid node graph');
+    delete bad.dyn;
+    validateGraph(graph);
   });
 });
 
