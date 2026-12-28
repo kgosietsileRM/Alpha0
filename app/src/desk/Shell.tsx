@@ -18,14 +18,14 @@ import {
   type CSSProperties,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Icon, Btn, cx, tip } from '@/components/controls';
+import { Btn, Icon, cx, tip } from '@/components/controls';
 import { desk, useDesk, rooms, type Room } from '@/reel/desk';
 import { gesture } from '@/app/gesture';
 import { editor, patchUI, readUI, useEditor } from '@/state/editor';
 import { paintPreview, sceneSize } from '@/engine/compositor';
+import { clock } from '@/state/access';
 import { say, overlays } from '@/app/overlays';
 import { clamp } from '@/model/math';
-import { clock } from '@/state/access';
 import { useLayout, editLayout, loadLayout, saveLayout, resetPanels, raise, pref } from './prefs';
 import {
   panels,
@@ -112,8 +112,8 @@ function restore() {
   if (readUI().uiMode === 'time') patchUI({ uiMode: 'studio' });
 }
 function Playing() {
-  const time = useEditor((st) => clock(st.ui.frame, st.project.scenes[st.ui.scene])),
-    playing = useEditor((st) => st.playing);
+  const time = useEditor((st) => clock(st.ui.frame, st.project.scenes[st.ui.scene]));
+  const playing = useEditor((st) => st.playing);
   return (
     <div className={a.playing}>
       <Btn act="goto" label="Edit timecode">
@@ -219,7 +219,7 @@ function Layouts({ close }: { close: () => void }) {
             label={'Load layout ' + p.label}
             onClick={() => {
               loadLayout(p);
-              desk({ tab: p.tab });
+              desk({ tab: Object.hasOwn(rooms, p.tab) ? p.tab : 'Cut' });
               restore();
               close();
             }}
@@ -311,10 +311,60 @@ function Layouts({ close }: { close: () => void }) {
     </div>
   );
 }
+function changeRoom(name: Room) {
+  restore();
+  pref({ phone: undefined });
+  desk({ tab: name });
+}
+function RoomTabs({ tab, roomOrder }: { tab: Room; roomOrder: string[] }) {
+  const names = roomOrder as Room[];
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  return (
+    <nav className={a.roomTabs} aria-label="Edit workspace" data-edit-room-tabs="">
+      <div className={a.roomTabList} role="tablist" aria-label="Edit room">
+        {names.map((name, index) => (
+          <button
+            key={name}
+            ref={(element) => {
+              tabRefs.current[index] = element;
+            }}
+            type="button"
+            role="tab"
+            className={a.roomTab}
+            data-room={name}
+            data-room-tab=""
+            {...tip(name)}
+            aria-selected={tab === name}
+            tabIndex={tab === name ? 0 : -1}
+            onClick={() => changeRoom(name)}
+            onKeyDown={(event) => {
+              const key = event.key;
+              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return;
+              event.preventDefault();
+              event.stopPropagation();
+              const next =
+                key === 'Home'
+                  ? 0
+                  : key === 'End'
+                    ? names.length - 1
+                    : (index + (key === 'ArrowRight' ? 1 : -1) + names.length) % names.length;
+              const nextRoom = names[next];
+              if (nextRoom) {
+                changeRoom(nextRoom);
+                tabRefs.current[next]?.focus();
+              }
+            }}
+          >
+            <Icon name={name === 'Mixer' ? 'SlidersVertical' : rooms[name]} size={16} />
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
+}
 function Bar({ tabs }: { tabs: ReactNode }) {
   const { tab, l, frame, configure, show, hideMobile } = useWork();
   const { mobile, focus } = frame;
-  const roomOrder = useKit().rooms;
   const [header, place] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     place(document.getElementById('dock-switcher'));
@@ -322,6 +372,7 @@ function Bar({ tabs }: { tabs: ReactNode }) {
   const [open, toggle] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const name = useLayout((s) => s.name);
+  const roomOrder = useKit().rooms;
   useEffect(() => {
     if (!open) return;
     const click = (e: globalThis.PointerEvent) => {
@@ -349,30 +400,42 @@ function Bar({ tabs }: { tabs: ReactNode }) {
       data-above={frame.navY > frame.area * 0.48}
       style={{ top: frame.navY }}
     >
-      <div className={a.views}>{tabs}</div>
-      <nav className={a.rooms} aria-label="Edit workspace">
-        {(roomOrder as Room[]).map((name) => (
-          <button
-            key={name}
-            type="button"
-            data-room={name}
-            {...tip(name)}
-            aria-pressed={tab === name}
-            onClick={() => {
-              restore();
-              pref({ phone: undefined });
-              desk({ tab: name });
-            }}
-          >
-            <Icon name={name === 'Mixer' ? 'SlidersVertical' : rooms[name]} size={16} />
-            <span>{name}</span>
-          </button>
-        ))}
-      </nav>
-      {focus && (
+      <div className={a.views}>
+        {tabs}
+        {mobile && <RoomTabs tab={tab} roomOrder={roomOrder} />}
+      </div>
+      {!mobile && (
+        <nav className={a.rooms} aria-label="Edit workspace">
+          {(roomOrder as Room[]).map((name) => (
+            <button
+              key={name}
+              type="button"
+              data-room={name}
+              {...tip(name)}
+              aria-pressed={tab === name}
+              onClick={() => changeRoom(name)}
+            >
+              <Icon name={name === 'Mixer' ? 'SlidersVertical' : rooms[name]} size={16} />
+              <span>{name}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+      {(focus || (mobile && tab === 'Cut')) && (
         <div className={a.controls}>
-          <Playing />
-          <Q icon="Minimize2" label="Restore workspace" onClick={restore} />
+          {focus && !mobile && <Playing />}
+          {focus && <Q icon="Minimize2" label="Restore workspace" onClick={restore} />}
+          {mobile && tab === 'Cut' && (
+            <Btn
+              act="timeline-options"
+              icon="Settings2"
+              label="Timeline options"
+              size={17}
+              className={a.headerTimelineOptions}
+              aria-haspopup="menu"
+              data-cut-timeline-options=""
+            />
+          )}
         </div>
       )}
       {header &&
@@ -459,16 +522,19 @@ export function Pane({
   children,
   tools,
   tag,
+  hideMobileHeader,
 }: {
   id: Panel;
   children: ReactNode;
   tools?: ReactNode;
   tag?: string;
+  hideMobileHeader?: boolean;
 }) {
   const { l, tab, frame, maximize, beginDrag, move, menu, menuOpen, dragging } = useWork();
   const b = frame.get(id),
     zone = l.pos[id]!,
     free = zone === 'float' && !frame.mobile && !frame.focus;
+  const showHeader = !(hideMobileHeader && frame.mobile);
   const layer = useLayout((st) => st.top.indexOf(id));
   const list = frame.focus
     ? [id]
@@ -494,53 +560,57 @@ export function Pane({
       }}
       aria-label={panels[id][0] + ' panel'}
     >
-      <header className={a.head}>
-        <div className={a.tabs} role="group" aria-label="Panel tabs">
-          {list.map((p) => (
-            <Tab key={p} p={p} current={id} />
-          ))}
-        </div>
-        {!frame.mobile && tag && <small>{tag}</small>}
-        <div
-          className={a.grab}
-          data-drag-panel={id}
-          onDoubleClick={() => maximize(id)}
-          onPointerDown={(e) => beginDrag(e, id)}
-        >
-          {!frame.mobile && !frame.focus && id !== 'timeline' && <i />}
-        </div>
-        <div className={a.panelBtns}>
-          {tools}
-          {!frame.mobile && !frame.focus && (
-            <>
-              <button
-                className={a.tool}
-                type="button"
-                {...tip('Dock options · ' + panels[id][0])}
-                data-dock-menu={id}
-                aria-expanded={menuOpen === id}
-                aria-haspopup="dialog"
-                onClick={(e) => menu(e.currentTarget, id)}
-              >
-                <Icon name="Ellipsis" size={15} />
-              </button>
-              {free && (
-                <Q
-                  icon="PanelBottomClose"
-                  label={'Dock ' + panels[id][0]}
-                  onClick={() => move(id, docks.find((d) => profiles[tab][d].includes(id)) ?? 'lower')}
-                />
-              )}
-            </>
-          )}
-          <Q
-            icon={frame.focus ? 'Minimize2' : 'Maximize2'}
-            size={14}
-            label={frame.focus ? 'Restore ' + panels[id][0] : 'Maximize ' + panels[id][0]}
-            onClick={() => maximize(id)}
-          />
-        </div>
-      </header>
+      {showHeader && (
+        <header className={a.head}>
+          <div className={a.tabs} role="group" aria-label="Panel tabs">
+            {list.map((p) => (
+              <Tab key={p} p={p} current={id} />
+            ))}
+          </div>
+          {!frame.mobile && tag && <small>{tag}</small>}
+          <div
+            className={a.grab}
+            data-drag-panel={id}
+            onDoubleClick={() => maximize(id)}
+            onPointerDown={(e) => beginDrag(e, id)}
+          >
+            {!frame.mobile && !frame.focus && id !== 'timeline' && <i />}
+          </div>
+          <div className={a.panelBtns}>
+            {tools}
+            {!frame.mobile && !frame.focus && (
+              <>
+                <button
+                  className={a.tool}
+                  type="button"
+                  {...tip('Dock options · ' + panels[id][0])}
+                  data-dock-menu={id}
+                  aria-expanded={menuOpen === id}
+                  aria-haspopup="dialog"
+                  onClick={(e) => menu(e.currentTarget, id)}
+                >
+                  <Icon name="Ellipsis" size={15} />
+                </button>
+                {free && (
+                  <Q
+                    icon="PanelBottomClose"
+                    label={'Dock ' + panels[id][0]}
+                    onClick={() => move(id, docks.find((d) => profiles[tab][d].includes(id)) ?? 'lower')}
+                  />
+                )}
+              </>
+            )}
+            {id !== 'timeline' && (
+              <Q
+                icon={frame.focus ? 'Minimize2' : 'Maximize2'}
+                size={14}
+                label={frame.focus ? 'Restore ' + panels[id][0] : 'Maximize ' + panels[id][0]}
+                onClick={() => maximize(id)}
+              />
+            )}
+          </div>
+        </header>
+      )}
       <div className={a.body} data-pane-content={id}>
         {children}
       </div>
@@ -561,20 +631,34 @@ export function Pane({
 function Divider({ d }: { d: Dock | 'rail' }) {
   const { size, frame, l, configure, tab } = useWork();
   const side = d === 'left' || d === 'right';
+  const mobileLower = d === 'lower' && frame.mobile;
+  const verticalLower = mobileLower && frame.sideBySide;
+  const vertical = side || verticalLower;
   const b = frame.boxes;
   const box =
     d === 'rail'
       ? { x: 0, y: frame.strip.y - 3, w: size.w, h: 6 }
       : d === 'lower'
-        ? { x: 0, y: frame.navY - 5, w: b.lower.w, h: 6 }
+        ? verticalLower
+          ? { x: b.lower.x - 5, y: 0, w: 10, h: b.lower.h }
+          : mobileLower
+            ? { x: b.lower.x, y: frame.navY - 5, w: b.lower.w, h: 10 }
+            : { x: 0, y: frame.navY - 5, w: b.lower.w, h: 6 }
         : { x: d === 'left' ? frame.left - 5 : size.w - frame.right - 1, y: 0, w: 6, h: b[d].h };
-  const reset = () =>
-    d === 'lower'
-      ? patchUI({ split: 0.48 })
-      : configure(side ? { [d]: 0 } : d === 'rail' ? { rail: 232 } : { split: profiles[tab].split });
+  const reset = () => {
+    if (d === 'lower' && mobileLower) configure({ split: profiles[tab].split });
+    else if (d === 'lower') patchUI({ split: 0.48 });
+    else configure(side ? { [d]: 0 } : d === 'rail' ? { rail: 232 } : { split: profiles[tab].split });
+  };
   const adjust = (n: number) => {
     if (d === 'lower') {
-      patchUI({ split: clamp((frame.navY + n) / size.h, 0.23, 0.72) });
+      if (mobileLower) {
+        configure({
+          split: verticalLower
+            ? clamp((frame.viewer.w + n) / size.w, 264 / size.w, Math.min(0.72, (size.w - 291) / size.w))
+            : clamp((frame.navY + n) / frame.area, 0.23, 0.72),
+        });
+      } else patchUI({ split: clamp((frame.navY + n) / size.h, 0.23, 0.72) });
       return;
     }
     const delta = d === 'left' ? n : -n;
@@ -584,14 +668,23 @@ function Divider({ d }: { d: Dock | 'rail' }) {
         : { [d]: clamp(frame[d] + delta, d === 'left' ? 212 : 243, Math.min(950, size.w * 0.43)) }
     );
   };
+  const amount =
+    d === 'rail'
+      ? frame.strip.h
+      : d === 'lower' && verticalLower
+        ? frame.viewer.w
+        : d === 'lower' && mobileLower
+          ? frame.navY
+          : frame[d];
+  const span = vertical ? size.w : d === 'lower' && mobileLower ? frame.area : size.h;
   return (
     <div
       data-split={d}
       role="separator"
-      aria-label={'Resize ' + d + ' dock'}
-      aria-valuenow={Math.round((100 * (d === 'rail' ? frame.strip.h : frame[d])) / (side ? size.w : size.h))}
-      aria-valuetext={Math.round(d === 'rail' ? frame.strip.h : frame[d]) + ' pixels'}
-      aria-orientation={side ? 'vertical' : 'horizontal'}
+      aria-label={d === 'lower' ? 'Resize edit timeline' : 'Resize ' + d + ' dock'}
+      aria-valuenow={Math.round((100 * amount) / span)}
+      aria-valuetext={Math.round(amount) + ' pixels'}
+      aria-orientation={vertical ? 'vertical' : 'horizontal'}
       tabIndex={0}
       className={a.split}
       style={asPosition(box)}
@@ -601,7 +694,19 @@ function Divider({ d }: { d: Dock | 'rail' }) {
         if (n.startsWith('Arrow')) {
           e.preventDefault();
           e.stopPropagation();
-          adjust(['ArrowLeft', 'ArrowUp'].includes(n) ? -12 : 12);
+          adjust(
+            vertical
+              ? n === 'ArrowLeft'
+                ? -12
+                : n === 'ArrowRight'
+                  ? 12
+                  : 0
+              : n === 'ArrowUp'
+                ? -12
+                : n === 'ArrowDown'
+                  ? 12
+                  : 0
+          );
         }
         if (n === 'Home') {
           e.stopPropagation();
@@ -613,9 +718,9 @@ function Divider({ d }: { d: Dock | 'rail' }) {
         e.preventDefault();
         gesture(
           e.nativeEvent,
-          (dx, dy) => adjust(side ? dx : dy),
+          (dx, dy) => adjust(vertical ? dx : dy),
           undefined,
-          side ? 'ew-resize' : 'ns-resize',
+          vertical ? 'ew-resize' : 'ns-resize',
           1,
           () => configure(l)
         );
@@ -931,7 +1036,7 @@ export function Shell({
         ref={area}
       >
         {children}
-        {!frame.focus && !mobile && docks.map((d) => (frame[d] > 0 ? <Divider key={d} d={d} /> : null))}
+        {!frame.focus && docks.map((d) => (frame[d] > 0 ? <Divider key={d} d={d} /> : null))}
         {strip.h > 0 && (
           <>
             <section

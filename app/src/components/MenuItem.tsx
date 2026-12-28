@@ -10,7 +10,7 @@ const builders = new Set(
   layer-switches space-actions space-guides layer-menu label-color trim-menu arrange-menu
   add-effect add-mask ease-menu key-tools view-options workspaces key-menu cel-menu play-menu
   loop speed markers columns property-list timeline-options node-members node-new-member
-  save-status transform-menu layer-filter profile viewzoom fps graph-menu space-views rig-more layer-pick effect-menu`.split(
+  save-status transform-menu layer-filter profile viewzoom fps graph-menu space-views rig-more layer-pick effect-menu timeline-views mobile-timeline-options`.split(
     /\s+/
   )
 );

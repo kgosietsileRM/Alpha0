@@ -45,9 +45,10 @@ export function useDirectory(root: GraphLayer) {
   const enter = (n: GraphNode, inspect = false) => {
     if (n.component) set({ stack: [...path, { id: n.id, type: n.component.id }], inspect });
   };
-  const possible = scope
+  const possible = (scope
     ? definitions.filter((t) => !bundled(definitions, [t.id]).some((t) => t.id === scope.id))
-    : definitions;
+    : definitions
+  ).filter((t) => !t.hidden);
   return { group, root, scope, line, prefix, enter, back, definitions, possible, returning, inspect };
 }
 export type Directory = ReturnType<typeof useDirectory>;

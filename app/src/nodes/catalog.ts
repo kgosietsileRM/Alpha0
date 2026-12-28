@@ -1,7 +1,7 @@
 import { shaderNodes } from '@/surface/shaderNodes';
 import { classicEffectNames } from './layerEffects';
 import { fieldNodes } from './fieldCatalog';
-import type { GraphNode, NodeSpec } from './types';
+import type { GraphNode, NodeSpec, PortType } from './types';
 import { surfaceNodes } from '@/surface/nodes';
 import { mediaNodes } from '@/reel/nodes';
 import { rigNodes } from './rigCatalog';
@@ -11,6 +11,16 @@ import { blends } from '@/model/constants';
 import { color, field, number, option, socket, spec } from './schema';
 import { geometryOutput, geometryProperties, paintGeometry } from './appearance';
 import { physicsNodes, fluidNodes, volumeNodes, audioNodes } from './dynamicsCatalog';
+import { arrayNodes, convertNodes, mathExtNodes, vectorFxNodes } from './nodeExtCatalog';
+import {
+  arrayGenNodes,
+  convert2Nodes,
+  fieldExtNodes,
+  flowNodes,
+  mathExt2Nodes,
+  measureNodes,
+  vectorFx2Nodes,
+} from './nodeExt2Catalog';
 export { categories, portColors } from './schema';
 
 const channel = field('key', 'Property', 'property');
@@ -46,6 +56,36 @@ const layer = socket('layer', 'Layer', 'layer'),
   routing = option('route', 'Routing', ['Replace sources', 'Add to scene']),
   blend = option('blend', 'Blend', Object.keys(blends));
 /** The same typed catalog drives the add menu, editor fields, connection checks and file validation. */
+const drawingKinds = new Set(Object.keys(drawingNodes));
+const convertKinds = new Set([...Object.keys(convertNodes), ...Object.keys(convert2Nodes)]);
+const fieldKinds = new Set([...Object.keys(fieldNodes), ...Object.keys(fieldExtNodes)]);
+const physicsKinds = new Set(Object.keys(physicsNodes));
+const fluidKinds = new Set(Object.keys(fluidNodes));
+const volumeKinds = new Set(Object.keys(volumeNodes));
+const audioFxKinds = new Set(Object.keys(audioNodes));
+const rig2Kinds = new Set(Object.keys(rigNodes));
+/** Second dropdown level in Add Node: the fine-grained family inside a
+ * category. Explicit map first, then former-category kind sets, then General. */
+export const subcategoryFor = (kind: string): string =>
+  nodeSubcategory[kind as NodeKind] ??
+  (drawingKinds.has(kind)
+    ? 'Drawing Tools'
+    : convertKinds.has(kind)
+      ? 'Convert'
+      : fieldKinds.has(kind)
+        ? 'Fields'
+        : physicsKinds.has(kind)
+          ? 'Physics'
+          : fluidKinds.has(kind)
+            ? 'Fluids'
+            : volumeKinds.has(kind)
+              ? 'Volume'
+              : audioFxKinds.has(kind)
+                ? 'Audio FX'
+                : rig2Kinds.has(kind)
+                  ? '2D Rig'
+                  : 'General');
+
 export const catalog = {
   ref: spec(
     'Input',
@@ -207,7 +247,7 @@ export const catalog = {
   ),
 
   time: spec(
-    'Time',
+    'Flow & Time',
     'Scene Time',
     'The shared timeline clock. Progress runs from 0 to 1.',
     [],
@@ -216,7 +256,7 @@ export const catalog = {
     'Timer'
   ),
   work: spec(
-    'Time',
+    'Flow & Time',
     'Work Area',
     'The work range, normalized progress and active state.',
     [],
@@ -230,7 +270,7 @@ export const catalog = {
     'StretchHorizontal'
   ),
   wave: spec(
-    'Time',
+    'Flow & Time',
     'Oscillator',
     'Periodic motion. An empty Time socket follows the playhead.',
     [time, hz, amp, phase, base],
@@ -239,7 +279,7 @@ export const catalog = {
     'Waves'
   ),
   remap: spec(
-    'Time',
+    'Flow & Time',
     'Time Remap',
     'Scale, offset, reverse or loop a frame signal.',
     [frame, number('speed', 'Speed', 1), base, number('length', 'Length', 48)],
@@ -248,7 +288,7 @@ export const catalog = {
     'TimerReset'
   ),
   beat: spec(
-    'Time',
+    'Flow & Time',
     'Beat Clock',
     'Count beats and create a rhythmic ramp or trigger.',
     [time, number('bpm', 'BPM', 120), phase],
@@ -257,7 +297,7 @@ export const catalog = {
     'Activity'
   ),
   marker: spec(
-    'Time',
+    'Flow & Time',
     'Marker',
     'Trigger at scene markers and measure time since the last one.',
     [frame, number('duration', 'Hold frames', 1)],
@@ -360,9 +400,11 @@ export const catalog = {
     [],
     'Ruler'
   ),
+  ...mathExtNodes,
+  ...mathExt2Nodes,
 
   compare: spec(
-    'Logic',
+    'Math',
     'Compare',
     'Evaluate a comparison as a Boolean.',
     [A, B, number('epsilon', 'Tolerance', 0.001)],
@@ -371,7 +413,7 @@ export const catalog = {
     'Scale'
   ),
   boolean: spec(
-    'Logic',
+    'Math',
     'Boolean Math',
     'Combine conditions. Zero is false.',
     [socket('a', 'A', 'boolean'), socket('b', 'B', 'boolean')],
@@ -379,7 +421,7 @@ export const catalog = {
     [option('op', 'Operation', ['AND', 'OR', 'NOT', 'XOR', 'NAND', 'NOR'])]
   ),
   between: spec(
-    'Logic',
+    'Math',
     'In Range',
     'Test whether a value is inside the inclusive range.',
     [number('value', 'Value'), min, max],
@@ -389,14 +431,14 @@ export const catalog = {
   ),
 
   switch: spec(
-    'Flow Control',
+    'Flow & Time',
     'Switch',
     'Choose one of two values with a condition.',
     [condition, number('a', 'False'), number('b', 'True', 1)],
     [value]
   ),
   gate: spec(
-    'Flow Control',
+    'Flow & Time',
     'Gate',
     'Route a value to one of two branches.',
     [condition, number('value', 'Value', 1)],
@@ -405,7 +447,7 @@ export const catalog = {
     'Split'
   ),
   sequence: spec(
-    'Flow Control',
+    'Flow & Time',
     'Sequence',
     'Cycle through a four-step value sequence.',
     [
@@ -421,7 +463,7 @@ export const catalog = {
     'Repeat'
   ),
   repeat: spec(
-    'Flow Control',
+    'Flow & Time',
     'Repeat',
     'Produce a loop index, local frame and normalized progress.',
     [frame, number('length', 'Loop length', 24), count],
@@ -430,7 +472,7 @@ export const catalog = {
     'Repeat2'
   ),
   hold: spec(
-    'Flow Control',
+    'Flow & Time',
     'Step & Hold',
     'Quantize time or a signal to discrete steps.',
     [frame, number('step', 'Step', 4), base],
@@ -439,7 +481,7 @@ export const catalog = {
     'ChartGantt'
   ),
   imageSwitch: spec(
-    'Flow Control',
+    'Flow & Time',
     'Switch Image',
     'Choose one of two image streams.',
     [condition, socket('a', 'False', 'image'), socket('b', 'True', 'image')],
@@ -447,7 +489,7 @@ export const catalog = {
   ),
 
   spring: spec(
-    'Physics',
+    'Simulate',
     'Spring',
     'Analytic damped spring. Deterministic even when seeking backward.',
     [
@@ -462,7 +504,7 @@ export const catalog = {
     'Activity'
   ),
   gravity: spec(
-    'Physics',
+    'Simulate',
     'Gravity',
     'Constant acceleration with an initial speed and offset.',
     [time, number('start', 'Start'), number('speed', 'Velocity'), number('gravity', 'Acceleration', 98.1)],
@@ -471,7 +513,7 @@ export const catalog = {
     'ArrowDown'
   ),
   bounce: spec(
-    'Physics',
+    'Simulate',
     'Bounce',
     'Ballistic motion with an energy loss at each bounce.',
     [
@@ -485,14 +527,14 @@ export const catalog = {
     'CircleDot'
   ),
   orbit: spec(
-    'Physics',
+    'Simulate',
     'Orbit',
     'Circular motion around a pivot, in pixels.',
     [time, number('radius', 'Radius', 120), number('frequency', 'Cycles / s', 0.5), phase, X, Y],
     [socket('x', 'X'), socket('y', 'Y'), socket('angle', 'Angle °')]
   ),
   pendulum: spec(
-    'Physics',
+    'Simulate',
     'Pendulum',
     'Oscillating arm with damping and gravity.',
     [
@@ -513,7 +555,7 @@ export const catalog = {
   ...volumeNodes,
 
   ellipse: spec(
-    'Geometry',
+    'Create',
     'Ellipse',
     'Make a circle or an elliptical path around the origin.',
     [number('rx', 'Radius X', 90), number('ry', 'Radius Y', 90), number('segments', 'Segments', 64)],
@@ -522,7 +564,7 @@ export const catalog = {
     'Circle'
   ),
   polygon: spec(
-    'Geometry',
+    'Create',
     'Polygon / Star',
     'Generate a polygon or star from two radii.',
     [number('sides', 'Sides', 5), number('radius', 'Radius', 100), number('inner', 'Inner %', 45), rot],
@@ -531,7 +573,7 @@ export const catalog = {
     'Star'
   ),
   rectangle: spec(
-    'Geometry',
+    'Create',
     'Rectangle',
     'Generate a rectangular path.',
     [number('width', 'Width', 240), number('height', 'Height', 120)],
@@ -540,7 +582,7 @@ export const catalog = {
     'Square'
   ),
   spiral: spec(
-    'Geometry',
+    'Create',
     'Spiral',
     'Generate a spiral path in local coordinates.',
     [number('turns', 'Turns', 3), number('radius', 'Radius', 150), number('segments', 'Segments', 150), rot],
@@ -549,7 +591,7 @@ export const catalog = {
     'Orbit'
   ),
   line: spec(
-    'Geometry',
+    'Create',
     'Line',
     'Connect two points with an open path.',
     [X, Y, number('endX', 'End X', 200), number('endY', 'End Y')],
@@ -558,7 +600,7 @@ export const catalog = {
     'MoveUpRight'
   ),
   layerPath: spec(
-    'Geometry',
+    'Create',
     'Layer Path',
     'Read a member’s motion path, shape, mask or drawing strokes. As is preserves shape and brush colors, widths and opacity.',
     [layer],
@@ -567,7 +609,7 @@ export const catalog = {
     'PenTool'
   ),
   transform: spec(
-    'Geometry',
+    'Create',
     'Transform Geometry',
     'Move, rotate and scale paths.',
     [path, X, Y, rot, scale],
@@ -576,7 +618,7 @@ export const catalog = {
     'Move'
   ),
   array: spec(
-    'Geometry',
+    'Create',
     'Array',
     'Instance a shape with incremental translation, rotation and scale.',
     [path, count, number('x', 'Step X', 60), number('y', 'Step Y'), rot, scale],
@@ -585,7 +627,7 @@ export const catalog = {
     'Copy'
   ),
   join: spec(
-    'Geometry',
+    'Create',
     'Join Geometry',
     'Combine paths into one geometry stream.',
     [socket('a', 'A', 'geometry'), socket('b', 'B', 'geometry')],
@@ -594,7 +636,7 @@ export const catalog = {
     'Combine'
   ),
   sample: spec(
-    'Geometry',
+    'Create',
     'Sample Path',
     'Get a position and tangent at a fraction of the first path.',
     [path, t],
@@ -604,9 +646,18 @@ export const catalog = {
   ),
   geometryProperties,
   paint: paintGeometry,
+  ...vectorFxNodes,
+  ...arrayNodes,
+  ...convertNodes,
+  ...vectorFx2Nodes,
+  ...arrayGenNodes,
+  ...measureNodes,
+  ...convert2Nodes,
+  ...flowNodes,
+  ...fieldExtNodes,
 
   color: spec(
-    'Color',
+    'Video & Image',
     'Color',
     'Choose a color.',
     [],
@@ -614,7 +665,7 @@ export const catalog = {
     [field('color', 'Color', 'color', '#ff784b')]
   ),
   combine: spec(
-    'Color',
+    'Video & Image',
     'Combine RGB',
     'Create a color from red, green and blue (0–255).',
     [number('r', 'Red', 255), number('g', 'Green', 132), number('b', 'Blue', 92)],
@@ -623,7 +674,7 @@ export const catalog = {
     'SlidersHorizontal'
   ),
   split: spec(
-    'Color',
+    'Video & Image',
     'Separate RGB',
     'Split a color into three 8-bit values.',
     [col],
@@ -632,7 +683,7 @@ export const catalog = {
     'Split'
   ),
   mixColor: spec(
-    'Color',
+    'Video & Image',
     'Mix Color',
     'Interpolate two colors.',
     [color('a', 'A'), color('b', 'B', '#54d8cc'), t],
@@ -680,7 +731,7 @@ export const catalog = {
   ),
 
   composite: spec(
-    'Video',
+    'Video & Image',
     'Mix Images',
     'Blend image or video layers A and B in stack order.',
     [socket('a', 'Background', 'image'), socket('b', 'Foreground', 'image'), t],
@@ -689,7 +740,7 @@ export const catalog = {
     'Blend'
   ),
   layerEffect: spec(
-    'Video FX',
+    'Video & Image',
     'Layer Effect',
     'Apply an older Artist layer effect to an image. Controls not used by the selected effect are ignored.',
     [
@@ -715,7 +766,7 @@ export const catalog = {
     'Sparkles'
   ),
   filter: spec(
-    'Video',
+    'Video & Image',
     'Image Filter',
     'Filter a frame using an animatable amount.',
     [image, number('amount', 'Amount', 8)],
@@ -735,7 +786,7 @@ export const catalog = {
     'Filter'
   ),
   moveImage: spec(
-    'Video',
+    'Video & Image',
     'Transform Image',
     'Transform film or generated images around the frame center.',
     [image, X, Y, rot, scale, opacity],
@@ -744,7 +795,7 @@ export const catalog = {
     'Move'
   ),
   videoTime: spec(
-    'Video',
+    'Video & Image',
     'Video Time',
     'Convert seconds to a source frame for a Set Property time remap.',
     [time, number('speed', 'Speed', 1), base],
@@ -754,7 +805,7 @@ export const catalog = {
   ),
 
   media: spec(
-    'Import / Export',
+    'Input',
     'Import Media',
     'Choose a local file or library item and add it to this graph group.',
     [{ ...layer, initial: '' }],
@@ -763,7 +814,7 @@ export const catalog = {
     'FileInput'
   ),
   data: spec(
-    'Import / Export',
+    'Input',
     'Import Data',
     'Load a CSV column or a JSON array of numbers, one sample per frame.',
     [frame],
@@ -772,13 +823,180 @@ export const catalog = {
     'TableProperties'
   ),
   file: spec(
-    'Import / Export',
+    'Input',
     'File Output',
     'Manually export the connected frame, audio or data. Scene export opens the full render dialog.',
     [image, sound, value],
     [],
     [option('format', 'Format', ['PNG frame', 'WAV work area', 'CSV values', 'Scene export…'])],
     'FileOutput'
+  ),
+  constBool: spec(
+    'Input',
+    'Boolean',
+    'A true / false constant switch.',
+    [],
+    [socket('value', 'Value', 'boolean')],
+    [option('value', 'Value', ['True', 'False'])],
+    'ToggleLeft'
+  ),
+  constCollection: spec(
+    'Input',
+    'Collection',
+    'A comma-separated list constant. Items flow out as a collection with a count.',
+    [],
+    [socket('collection', 'Collection', 'collection'), socket('count', 'Items')],
+    [field('collection', 'Items', 'text', '1, 2, 3')],
+    'ListOrdered'
+  ),
+  constLayer: spec(
+    'Input',
+    'Layer',
+    'Reference a member layer’s original animation, image and sound.',
+    [{ ...layer, initial: '' }],
+    [layer, value, image, sound],
+    [channel],
+    'Layers2'
+  ),
+  constColor: spec(
+    'Input',
+    'Color',
+    'Choose a color constant.',
+    [],
+    [paint],
+    [field('color', 'Color', 'color', '#ff784b')],
+    'SwatchBook'
+  ),
+  constImage: spec(
+    'Input',
+    'Image',
+    'A member layer’s artwork as an image constant.',
+    [{ ...layer, initial: '' }],
+    [image, layer],
+    [],
+    'Image'
+  ),
+  constVector: spec(
+    'Input',
+    'Vector',
+    'X, Y and Z numbers as Vector XY and Vector XYZ constants.',
+    [number('x', 'X'), number('y', 'Y'), number('z', 'Z')],
+    [
+      socket('xy', 'Vector XY', 'vec2'),
+      socket('xyz', 'Vector XYZ', 'vec3'),
+      socket('length', 'Length'),
+    ],
+    [],
+    'Spline'
+  ),
+  constMaterial: spec(
+    'Input',
+    'Material',
+    'A surface material constant: color, roughness, metal, glow and opacity.',
+    [
+      number('rough', 'Roughness', 0.8),
+      number('metal', 'Metal', 0),
+      number('glow', 'Glow', 0),
+      number('opacity', 'Opacity', 1),
+    ],
+    [socket('surface', 'Surface', 'surface')],
+    [field('color', 'Color', 'color', '#cccccc')],
+    'SwatchBook'
+  ),
+  constObject: spec(
+    'Input',
+    'Object',
+    'A member layer as a 3D object constant.',
+    [{ ...layer, initial: '' }],
+    [socket('space', 'Object', 'space')],
+    [],
+    'Box'
+  ),
+  constRotation: spec(
+    'Input',
+    'Rotation',
+    'Euler rotation angles in degrees as a Vector XYZ plus pitch, yaw and roll.',
+    [
+      number('x', 'Pitch X', 0, 'deg'),
+      number('y', 'Yaw Y', 0, 'deg'),
+      number('z', 'Roll Z', 0, 'deg'),
+    ],
+    [
+      socket('rotation', 'Rotation', 'vec3'),
+      socket('x', 'Pitch'),
+      socket('y', 'Yaw'),
+      socket('z', 'Roll'),
+    ],
+    [],
+    'Rotate3d'
+  ),
+  constString: spec(
+    'Input',
+    'String',
+    'Enter text as a string constant.',
+    [],
+    [socket('text', 'Text', 'text')],
+    [field('text', 'Text', 'text', 'Alpha0')],
+    'Type'
+  ),
+  gizmoXY: spec(
+    'Input',
+    'XY Gizmo',
+    'Drag on the stage canvas to set X and Y by hand.',
+    [number('x', 'X'), number('y', 'Y')],
+    [socket('result', 'Vector XY', 'vec2'), socket('x', 'X'), socket('y', 'Y')],
+    [field('pose', 'Pad', 'text', '')],
+    'Move'
+  ),
+  gizmoXYZ: spec(
+    'Input',
+    'XYZ Gizmo',
+    'Drag on the stage canvas for X and Y, slide Z, to pose a 3D point by hand.',
+    [number('x', 'X'), number('y', 'Y'), number('z', 'Z')],
+    [
+      socket('result', 'Vector XYZ', 'vec3'),
+      socket('x', 'X'),
+      socket('y', 'Y'),
+      socket('z', 'Z'),
+    ],
+    [field('pose', 'Pad', 'text', '')],
+    'Axis3d'
+  ),
+  gizmoDial: spec(
+    'Input',
+    'Dial Gizmo',
+    'Turn the dial on the stage canvas to set a value between Min and Max.',
+    [number('value', 'Value', 50), number('min', 'Min', 0), number('max', 'Max', 100)],
+    [socket('value', 'Value')],
+    [field('pose', 'Dial', 'text', '')],
+    'Gauge'
+  ),
+  gizmoTransform: spec(
+    'Input',
+    'Transform Gizmo',
+    'Drag on the stage canvas for position, then set angle and scale by hand.',
+    [
+      number('x', 'X'),
+      number('y', 'Y'),
+      number('angle', 'Angle', 0, 'deg'),
+      number('scale', 'Scale', 1),
+    ],
+    [
+      socket('position', 'Position', 'vec2'),
+      socket('angle', 'Angle'),
+      socket('scale', 'Scale'),
+    ],
+    [field('pose', 'Pad', 'text', '')],
+    'Move3d'
+  ),
+  gizmoLinear: spec(
+    'Input',
+    'Linear Gizmo',
+    'Slide the handle on the stage canvas to set a value between Min and Max.',
+    [number('value', 'Value', 50), number('min', 'Min', 0), number('max', 'Max', 100)],
+    [socket('value', 'Value')],
+    [field('pose', 'Slide', 'text', '')],
+    'MoveHorizontal'
   ),
   ...surfaceNodes,
   ...shaderNodes,
@@ -813,8 +1031,30 @@ export const catalog = {
     [],
     'Component'
   ),
+  assetInput: spec(
+    'Input',
+    'Node Asset Properties',
+    'Every property of this node asset, as one socket per property. Values come from each linked instance.',
+    [],
+    [],
+    [],
+    'PackageOpen'
+  ),
+  assetOutput: spec(
+    'Output',
+    'Node Asset Output',
+    'Publish the processed layer, image or audio. Wire the result onward, or leave it terminal to render it.',
+    [
+      { ...socket('image', 'Image', 'image'), optional: true },
+      { ...socket('audio', 'Audio', 'audio'), optional: true },
+      { ...socket('layer', 'Layer', 'layer'), optional: true },
+    ],
+    [socket('image', 'Image', 'image'), socket('audio', 'Audio', 'audio'), socket('layer', 'Layer', 'layer')],
+    [],
+    'SquareArrowOutUpRight'
+  ),
   relay: spec(
-    'Flow Control',
+    'Flow & Time',
     'Reroute',
     'Pass the incoming socket through unchanged. Insert from a cable to inherit its type.',
     [socket('in', 'In')],
@@ -824,12 +1064,319 @@ export const catalog = {
   ),
 };
 export type NodeKind = keyof typeof catalog;
+/** Second hierarchy level inside Add Node categories (rendered as subheads). */
+export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
+  constBool: 'Constants',
+  constCollection: 'Constants',
+  constLayer: 'Constants',
+  constColor: 'Constants',
+  constImage: 'Constants',
+  constVector: 'Constants',
+  constMaterial: 'Constants',
+  constObject: 'Constants',
+  constRotation: 'Constants',
+  constString: 'Constants',
+  gizmoXY: 'Gizmo',
+  gizmoXYZ: 'Gizmo',
+  gizmoDial: 'Gizmo',
+  gizmoTransform: 'Gizmo',
+  gizmoLinear: 'Gizmo',
+  math: 'Arithmetic',
+  map: 'Range & Remap',
+  mix: 'Blend & Range',
+  clamp: 'Range & Remap',
+  random: 'Random & Noise',
+  noise: 'Random & Noise',
+  distance: 'Angles & Vectors',
+  vecMath: 'Vectors',
+  vec3Math: 'Vectors',
+  angleMath: 'Angles',
+  ease: 'Curves',
+  sCurve: 'Curves',
+  quantize: 'Range & Remap',
+  wrapValue: 'Range & Remap',
+  stepRamp: 'Range & Remap',
+  hash: 'Random & Noise',
+  trigonometry: 'Angles',
+  exponential: 'Arithmetic',
+  bitwise: 'Arithmetic',
+  gaussian: 'Curves',
+  deadZone: 'Range & Remap',
+  remainder: 'Arithmetic',
+  combineValues: 'Arithmetic',
+  ellipse: 'Create',
+  polygon: 'Create',
+  rectangle: 'Create',
+  spiral: 'Create',
+  line: 'Create',
+  layerPath: 'Read',
+  transform: 'Transform & Combine',
+  array: 'Arrays',
+  arrayPolar: 'Arrays',
+  arrayGrid: 'Arrays',
+  arrayPath: 'Arrays',
+  join: 'Transform & Combine',
+  sample: 'Measure',
+  pointsOfGeometry: 'Measure',
+  geometryProperties: 'Style',
+  paint: 'Style',
+  instancesOnPoints: 'Instances',
+  instancesOnFaces: 'Instances',
+  geometryToMesh: 'Mesh',
+  rotatePaths: 'Transform',
+  shearPaths: 'Transform',
+  flipPaths: 'Transform',
+  offsetPaths: 'Transform',
+  roundCorners: 'Refine',
+  dashSplit: 'Refine',
+  hatchFill: 'Fill',
+  scatterInside: 'Fill',
+  arraySpiral: 'Arrays',
+  arrayScatter: 'Arrays',
+  arcGeo: 'Create',
+  ringGeo: 'Create',
+  blobGeo: 'Create',
+  gridGeo: 'Create',
+  areaOf: 'Measure',
+  boundsOf: 'Measure',
+  toBoolean: 'Logic',
+  toValue: 'Logic',
+  angleUnit: 'Units',
+  lengthUnit: 'Units',
+  percentRatio: 'Units',
+  frameSeconds: 'Units',
+  colorGray: 'Color',
+  grayColor: 'Color',
+  hsvSplit: 'Color',
+  hsvCombine: 'Color',
+  gradientColor: 'Color',
+  vec2Split: 'Vectors',
+  vec2Combine: 'Vectors',
+  vec3Split: 'Vectors',
+  vec3Combine: 'Vectors',
+  textNumber: 'Text & Lists',
+  textJoin: 'Text & Lists',
+  listText: 'Text & Lists',
+  textList: 'Text & Lists',
+  enumText: 'Text & Lists',
+  textCase: 'Text & Lists',
+  numberText: 'Text & Lists',
+  boolText: 'Text & Lists',
+  colorText: 'Color',
+  textColor: 'Color',
+  vecText: 'Vectors',
+  textVec: 'Vectors',
+  polarCombine: 'Vectors',
+  timecodeText: 'Text & Lists',
+  listItem: 'Text & Lists',
+  ifColor: 'Switches',
+  ifText: 'Switches',
+  ifGeometry: 'Switches',
+  multiSwitch: 'Switches',
+  loopBack: 'Loops & State',
+  accumulate: 'Loops & State',
+  gatedAccumulate: 'Loops & State',
+  holdValue: 'Loops & State',
+  toggle: 'Loops & State',
+  edgeDetect: 'Loops & State',
+  sineField: 'Generators',
+  falloffField: 'Generators',
+  spiralField: 'Generators',
+  gradientField: 'Generators',
+  warpField: 'Generators',
+  collectLayers: 'Layers',
+  firstLayer: 'Layers',
+  pbrSurface: 'Surfaces',
+  mixSurface: 'Surfaces',
+  surfaceOut: 'Surfaces',
+  materialMaps: 'Vector Material',
+  materialUV: 'Vector Material',
+  materialStyle: 'Vector Material',
+  surfaceLamp: 'Lighting',
+  libraryMap: 'Textures',
+  imageMap: 'Textures',
+  separateMap: 'Textures',
+  layerMap: 'Textures',
+  gradeMap: 'Textures',
+  checkerMap: 'Textures',
+  gradientMap: 'Textures',
+  stripesMap: 'Textures',
+  noiseMap: 'Textures',
+  voronoiMap: 'Textures',
+  brickMap: 'Textures',
+  rampMap: 'Textures',
+  packMap: 'Textures',
+  monoMap: 'Textures',
+  normalMap: 'Textures',
+  dotsMap: 'Textures',
+  marbleMap: 'Textures',
+  materialWarp: 'Vector Material',
+  materialReceive: 'Vector Material',
+  materialMask: 'Vector Material',
+  materialBlend: 'Vector Material',
+  // Former Logic / Time kinds inside the merged Math and Flow & Time categories.
+  compare: 'Logic',
+  boolean: 'Logic',
+  between: 'Logic',
+  time: 'Time',
+  work: 'Time',
+  wave: 'Time',
+  remap: 'Time',
+  beat: 'Time',
+  marker: 'Time',
+  switch: 'Switches',
+  gate: 'Switches',
+  imageSwitch: 'Switches',
+  sequence: 'Loops & State',
+  repeat: 'Loops & State',
+  hold: 'Loops & State',
+  relay: 'Loops & State',
+  // Former Physics kinds defined inline in the master catalog.
+  spring: 'Physics',
+  gravity: 'Physics',
+  bounce: 'Physics',
+  orbit: 'Physics',
+  pendulum: 'Physics',
+  // First-wave vector FX and 3D instance generators.
+  twist: 'Effects',
+  bend: 'Effects',
+  taper: 'Effects',
+  waveFx: 'Effects',
+  noiseDisplace: 'Effects',
+  jitter: 'Effects',
+  mirror: 'Effects',
+  scalePaths: 'Effects',
+  smoothPath: 'Effects',
+  simplifyPath: 'Effects',
+  resamplePath: 'Effects',
+  slicePathFx: 'Effects',
+  reversePath: 'Effects',
+  outlineScale: 'Effects',
+  instance3D: 'Instances',
+  grid3D: 'Instances',
+  radial3D: 'Instances',
+  scatter3D: 'Instances',
+  path3D: 'Instances',
+  sphere3D: 'Instances',
+  gradient3D: 'Instances',
+  effector3D: 'Instances',
+  reveal3D: 'Instances',
+  animate3D: 'Instances',
+  // Former Color / Video kinds inside Video & Image.
+  color: 'Color',
+  combine: 'Color',
+  split: 'Color',
+  mixColor: 'Color',
+  composite: 'Video',
+  filter: 'Video',
+  moveImage: 'Video',
+  videoTime: 'Video',
+  // Former Audio kinds defined inline.
+  volume: 'Audio',
+  mixer: 'Audio',
+  envelope: 'Audio',
+  tone: 'Audio',
+  // 3D rig kinds inside the merged Rig category.
+  control3D: '3D Rig',
+  parent3D: '3D Rig',
+  constrain3D: '3D Rig',
+  chain3D: '3D Rig',
+  ik3D: '3D Rig',
+  fk3D: '3D Rig',
+  pose3D: '3D Rig',
+  clip3D: '3D Rig',
+  readBone: '3D Rig',
+  writeBone: '3D Rig',
+  // Reel media kinds (former Video FX / Audio FX categories).
+  clipInput: 'Video FX',
+  avKey: 'Video FX',
+  avGrade: 'Video FX',
+  avTone: 'Video FX',
+  avGrain: 'Video FX',
+  avSplit: 'Video FX',
+  avPoster: 'Video FX',
+  avCrop: 'Video FX',
+  avTint: 'Video FX',
+  avInvert: 'Video FX',
+  avSepia: 'Video FX',
+  avHueShift: 'Video FX',
+  avThreshold: 'Video FX',
+  avPixelate: 'Video FX',
+  avVignette: 'Video FX',
+  avEmboss: 'Video FX',
+  avSoften: 'Video FX',
+  avChromaSplit: 'Video FX',
+  avMirror: 'Video FX',
+  avSketch: 'Video FX',
+  avFade: 'Video FX',
+  avSolarize: 'Video FX',
+  avDirectionalBlur: 'Video FX',
+  avZoomBlur: 'Video FX',
+  avSharpen: 'Video FX',
+  avRays: 'Video FX',
+  avFlare: 'Video FX',
+  avOutline: 'Video FX',
+  avInnerShadow: 'Video FX',
+  avBevel: 'Video FX',
+  avHalftone: 'Video FX',
+  avInk: 'Video FX',
+  avTwirl: 'Video FX',
+  avBulge: 'Video FX',
+  avKaleidoscope: 'Video FX',
+  avScanlines: 'Video FX',
+  avGlitch: 'Video FX',
+  clipBands: 'Audio FX',
+  avEQ: 'Audio FX',
+  avHigh: 'Audio FX',
+  avLow: 'Audio FX',
+  avCompressor: 'Audio FX',
+  avGate: 'Audio FX',
+  avDelay: 'Audio FX',
+  avEcho: 'Audio FX',
+  avReverb: 'Audio FX',
+  avDrive: 'Audio FX',
+  avWidth: 'Audio FX',
+  avLimit: 'Audio FX',
+  avDeEsser: 'Audio FX',
+  avHum: 'Audio FX',
+  avDenoise: 'Audio FX',
+  avPresence: 'Audio FX',
+  avChorus: 'Audio FX',
+  avFlanger: 'Audio FX',
+  avPhaser: 'Audio FX',
+  avTremolo: 'Audio FX',
+  avPan: 'Audio FX',
+  avPitch: 'Audio FX',
+  avCrush: 'Audio FX',
+  avRing: 'Audio FX',
+  avOverdrive: 'Audio FX',
+};
 export const isBoundary = (n: GraphNode) => n.kind === 'groupInput' || n.kind === 'groupOutput';
 export const nodeKinds: NodeKind[] = (Object.keys(catalog) as NodeKind[]).filter(
-  (k) => k !== 'component' && k !== 'groupInput' && k !== 'groupOutput'
+  (k) =>
+    k !== 'component' && k !== 'groupInput' && k !== 'groupOutput' && k !== 'assetInput' && k !== 'assetOutput'
 );
+export const MAX_DYNAMIC_INPUTS = 12;
+/** Nodes whose repeated inputs can grow at runtime. `at` is how many base
+ * copy-ports precede the generated extras, so trailing parameters (Factor)
+ * stay last. Extras are generated as in5/'Input 5', in6/'Input 6', … from the
+ * node's `dyn` count, keeping links and validation declarative. */
+export interface DynamicInputs {
+  type: PortType;
+  at: number;
+}
+export const dynamicInputs: Partial<Record<NodeKind, DynamicInputs>> = {
+  join: { type: 'geometry', at: 2 },
+  merge3D: { type: 'space', at: 4 },
+  mixer: { type: 'audio', at: 2 },
+  composite: { type: 'image', at: 2 },
+  textJoin: { type: 'text', at: 2 },
+  combineValues: { type: 'value', at: 4 },
+};
+export const dynamicExtraId = (meta: DynamicInputs, i: number) => `in${meta.at + i + 1}`;
 export function specFor(n: GraphNode): NodeSpec {
   if (n.kind === 'component' && n.component) return { ...catalog.component, ...n.component };
+  if (n.kind === 'assetInput') return { ...catalog.assetInput, outputs: n.slots ?? [] };
   if (n.kind === 'groupInput') return { ...catalog.groupInput, outputs: n.slots ?? [] };
   if (n.kind === 'groupOutput') return { ...catalog.groupOutput, inputs: n.slots ?? [] };
   if (n.kind === 'relay' && n.pipe)
@@ -838,5 +1385,17 @@ export function specFor(n: GraphNode): NodeSpec {
       inputs: [socket('in', 'In', n.pipe)],
       outputs: [socket('out', 'Out', n.pipe)],
     };
+  const dyn = dynamicInputs[n.kind];
+  if (dyn) {
+    const extra = Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Math.floor(n.dyn ?? 0) || 0));
+    const ports = Array.from({ length: extra }, (_, i) =>
+      socket(dynamicExtraId(dyn, i), `Input ${dyn.at + i + 1}`, dyn.type)
+    );
+    const base = catalog[n.kind];
+    return {
+      ...base,
+      inputs: [...base.inputs.slice(0, dyn.at), ...ports, ...base.inputs.slice(dyn.at)],
+    };
+  }
   return catalog[n.kind];
 }

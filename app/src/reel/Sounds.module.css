@@ -171,7 +171,8 @@
   color: #a1a7b6;
 }
 .trace {
-  min-width: 0;
+  /* Keep a visible strip: in narrow panels the fixed columns shrink first. */
+  min-width: 40px;
   flex: 1;
 }
 .trace > .peaks {
@@ -322,4 +323,160 @@
   .tiles .identity {
     width: auto;
   }
+}
+
+/* Asset Browser embedding: establish the named panel container the tile
+   container-queries above expect (previously provided by the desk Pane). */
+.browser {
+  container-type: inline-size;
+  container-name: panel;
+  flex-shrink: 0;
+}
+.floatBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  container-name: panel;
+}
+.designScroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.filter select.collection {
+  width: 150px;
+}
+@container panel (max-width: 530px) {
+  .filter select.collection {
+    width: 118px;
+  }
+}
+
+/* Folder-tree groups for the sound library (mirrors the asset tree). */
+.sgroup > summary,
+.ssub > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: var(--cur-pointer, pointer);
+  list-style: none;
+  color: #d6d7de;
+}
+.sgroup > summary::-webkit-details-marker,
+.ssub > summary::-webkit-details-marker {
+  display: none;
+}
+.sgroup[open] > summary > svg:first-child,
+.ssub[open] > summary > svg:first-child {
+  transform: rotate(90deg);
+}
+.sgroup > summary {
+  padding: 9px 5px;
+  font-weight: 600;
+  font-size: var(--sm);
+}
+.ssub > summary {
+  padding: 6px 5px 6px 22px;
+  font-size: var(--sm);
+  color: #c3c4cf;
+}
+.sgroup > summary small,
+.ssub > summary small {
+  margin-left: auto;
+  color: #8c8f9c;
+  font-weight: 500;
+}
+.sgroup > summary:hover,
+.ssub > summary:hover {
+  background: #ffffff08;
+}
+
+/* Grid-card variant of the sound row (Library Project grid view): waveform
+   panel on top like other cards' thumbnails, actions below. */
+.sound-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: var(--cur-grab, grab);
+}
+.sound-card:hover {
+  background: #ffffff08;
+}
+.sound-card.selected {
+  background: #35363d;
+  border-color: #41434a;
+}
+.card-wave .peaks {
+  height: 64px;
+}
+.card-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.card-info b,
+.card-info small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+  min-width: 0;
+}
+.card-info b {
+  font-size: var(--font);
+  font-weight: 515;
+  color: #e0e1e7;
+  line-height: 1.35;
+}
+.card-info small {
+  color: #8c8f9c;
+  font-weight: 445;
+  font-size: var(--xs);
+  line-height: 1.2;
+}
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: -5px;
+  color: #71737f;
+}
+.sound-card button {
+  width: 26px;
+  height: 26px;
+  color: #9298a9;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+.sound-card button:hover {
+  color: var(--white);
+  background: #ffffff0e;
+}
+.sound-card button[aria-pressed='true'] {
+  color: #ffcb74;
+}
+.sound-card button[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.sound-card .card-actions > button:first-child {
+  border-radius: 50%;
+  background: #323540;
+  color: #ccd1dc;
+}
+.sound-card.selected .card-actions > button:first-child,
+.sound-card .card-actions > button:first-child:hover {
+  background: var(--teal);
+  color: #142321;
+}
+.sound-card .card-actions > button:first-child svg {
+  fill: currentColor;
 }

@@ -70,6 +70,7 @@ export interface EditorUI extends Selection {
   fitScale: number;
   lib: 'assets' | 'fx' | 'scene' | 'tools';
   layout: 'grid' | 'list';
+  assetTab: 'project' | 'drawing' | '3d' | 'audio' | 'items' | 'leftover' | 'files';
   asset?: string;
   assetQ: string;
   favOnly?: boolean;
@@ -197,6 +198,7 @@ export const defaults: EditorUI = {
   canvasZoom: 1,
   lib: 'assets',
   layout: 'list',
+  assetTab: 'project',
   assetQ: '',
   layerQ: '',
   layerFilter: 'all',

@@ -3,7 +3,14 @@
   color: var(--white);
 }
 .library-head {
+  /* Tight action cluster: the tabs need the width. */
+  gap: 2px;
   padding-right: calc(var(--side-pad) - 5px);
+}
+.library-head > :global(.btn) {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
 }
 .shelf-plus {
   color: #cbccd5;
@@ -251,6 +258,14 @@
     display: flex;
   }
 }
+/* Establishes the named panel container the shared sound-row responsive
+   rules (@container panel in Sounds.module.css) query, so folder audio rows
+   hide tags/duration in narrow panels the same way library rows do —
+   otherwise the waveform flexes to zero width. */
+.panel-container {
+  container-type: inline-size;
+  container-name: panel;
+}
 .library {
   position: relative;
 }
@@ -271,4 +286,349 @@
 }
 .asset[data-character] .meta {
   color: #bcaff4;
+}
+.asset-tabs {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 1;
+  min-width: 0;
+}
+.asset-tabs::-webkit-scrollbar {
+  display: none;
+}
+.asset-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 6px;
+  border-radius: 6px;
+  color: #9a9dab;
+  background: transparent;
+  flex-shrink: 0;
+}
+.asset-tab:hover {
+  background: #ffffff08;
+  color: #fff;
+}
+/* Active tab: icon only, highlighted in the global accent color.
+   The `picked` class is global (set from JSX), so it must be :global —
+   a plain `.picked` here compiles to a hashed class that never matches. */
+.asset-tab:global(.picked) {
+  background: transparent;
+  color: var(--accent);
+}
+.asset-tab:global(.picked) svg {
+  color: var(--accent);
+}
+@media (max-width: 740px) {
+  .asset-tabs {
+    gap: 3px;
+  }
+  .asset-tab {
+    gap: 5px;
+    min-height: 38px;
+    padding: 5px 8px;
+    border-radius: 9px;
+  }
+}
+.group > summary,
+.folder-group > summary {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  cursor: var(--cur-pointer, pointer);
+  list-style: none;
+  padding: 9px 5px;
+  font-weight: 600;
+  font-size: var(--sm);
+  color: #d6d7de;
+}
+.group[open] > summary :global(svg:first-child),
+.folder-group[open] > summary :global(svg:first-child),
+.tree-folder[open] > summary :global(svg:first-child) {
+  transform: rotate(90deg);
+}
+.group > summary > small,
+.folder-group > summary > small {
+  margin-left: auto;
+  color: #8c8f9c;
+  font-weight: 500;
+}
+.folder-titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.folder-titles b,
+.folder-titles small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder-titles small {
+  color: #8c8f9c;
+  font-weight: 400;
+  font-size: 10px;
+}
+.group-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 5px 2px;
+  font-weight: 600;
+  font-size: var(--sm);
+  color: #d6d7de;
+}
+.group-head small {
+  margin-left: auto;
+  color: #8c8f9c;
+  font-weight: 500;
+}
+.unused {
+  opacity: 0.72;
+}
+@media (max-width: 740px) {
+  .library-head {
+    gap: 3px;
+  }
+  .library-head > :global(.btn) {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+    border-radius: 8px;
+  }
+  .library-head > :global(.btn) > :global(.ic) {
+    width: 20px;
+    height: 20px;
+  }
+  .asset-tabs {
+    gap: 2px;
+  }
+  .asset-tab {
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    padding: 4px;
+  }
+  .asset-tab > :global(.ic) {
+    width: 19px;
+    height: 19px;
+  }
+}
+.unused .thumb {
+  filter: saturate(0.55);
+}
+.tree-folder > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: var(--cur-pointer, pointer);
+  list-style: none;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  padding-right: 6px;
+  font-size: var(--sm);
+  color: #c3c4cf;
+  border-radius: 4px;
+}
+.tree-folder > summary:hover {
+  background: #ffffff08;
+}
+.tree-folder > summary span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-folder > summary small {
+  margin-left: auto;
+  color: #8c8f9c;
+  font-weight: 500;
+}
+.ext-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  padding-right: 6px;
+  border-radius: 6px;
+  min-width: 0;
+}
+.ext-row:hover {
+  background: #ffffff08;
+}
+.ext-row-live {
+  cursor: var(--cur-grab, grab);
+}
+.ext-row .btn,
+.item-row .btn {
+  color: #7e818d;
+  width: 25px;
+  height: 25px;
+  flex-shrink: 0;
+}
+.ext-row .btn:hover,
+.item-row .btn:hover {
+  color: #fff;
+}
+.ext-thumb {
+  width: 46px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: 4px;
+  flex-shrink: 0;
+  background: #ffffff0d;
+  box-shadow: inset 0 0 0 1px #ffffff0c;
+}
+.ext-icon {
+  width: 46px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: #ffffff0d;
+  color: #8f929d;
+  flex-shrink: 0;
+}
+.ext-thumb-box {
+  width: 46px;
+  height: 28px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff0d;
+  box-shadow: inset 0 0 0 1px #ffffff0c;
+}
+.ext-thumb-fill {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ext-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ext-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font);
+  font-weight: 515;
+  color: #e0e1e7;
+  line-height: 1.35;
+}
+.ext-row .meta,
+.item-row .meta {
+  color: #8c8f9c;
+  font-weight: 445;
+  font-size: var(--xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+.item-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  min-width: 0;
+}
+.item-row:hover {
+  background: #ffffff08;
+}
+.item-icon {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: #ffffff0d;
+  color: #a8abba;
+  flex-shrink: 0;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 2px;
+  padding: 8px 10px;
+  border: 1px dashed #4a4d5a;
+  border-radius: 8px;
+  font-size: var(--xs);
+  color: #c9cbd4;
+  background: #ffffff06;
+}
+.notice span {
+  flex: 1;
+  min-width: 0;
+}
+.notice[data-folder-status='scanning'] :global(svg) {
+  animation: folder-scan-spin 1s linear infinite;
+}
+@keyframes folder-scan-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.trunc-note {
+  padding: 2px 6px 8px;
+  font-size: 10px;
+  color: var(--dim);
+}
+.empty-hint {
+  max-width: 235px;
+  text-align: center;
+  line-height: 1.45;
+}
+.file-row {
+  cursor: var(--cur-grab, grab);
+}
+.file-row:global(.picked) {
+  background: #35363d;
+}
+.file-ext {
+  min-width: 40px;
+  text-align: center;
+  padding: 4px 5px;
+  border-radius: 5px;
+  background: #ffffff0d;
+  color: #a8abba;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+.used-pill,
+.unused-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.used-pill {
+  background: #ffffff14;
+  color: #e8e9ef;
+}
+.unused-pill {
+  border: 1px solid #ffffff1f;
+  color: #8c8f9c;
 }

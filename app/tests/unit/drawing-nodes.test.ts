@@ -43,7 +43,7 @@ describe('Drawing is an independent, procedural Add Node family', () => {
         spec = drawingSpec(kind)!;
       expect(spec).toBe(catalog[kind]);
       expect(spec.title).toBe(isInk(tool) ? tools[tool].name : extended[tool].name);
-      expect(spec.category).toBe('Drawing');
+      expect(spec.category).toBe('Create');
       expect(spec.inputs.length).toBeGreaterThan(0);
       expect(spec.pages.flatMap((p) => p.keys).sort()).toEqual(
         [...spec.inputs, ...spec.controls].map((p) => p.id).sort()
@@ -149,7 +149,10 @@ describe('Drawing is an independent, procedural Add Node family', () => {
     expect(result().images).toHaveLength(0);
     delete out.muted;
     eraser.muted = true;
-    expect(result().issues.get(out.id)).toContain('Upstream');
+    // Bypassed eraser: its image input passes straight through to the
+    // output instead of failing the chain with an upstream error.
+    expect(result().issues.get(out.id)).toBeUndefined();
+    expect(result().images.length).toBe(1);
     graph.links.pop();
     expect(result().images).toHaveLength(0);
   });

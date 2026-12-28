@@ -10,6 +10,7 @@ import { L, cur, scene } from '@/state/access';
 import { editor, patchUI, readUI, resetSelection, selectLayer, workingProject } from '@/state/editor';
 import { timelineVisible } from '@/state/view';
 import { quickSelection } from '@/timeline/gestures';
+import { useDesk } from '@/reel/desk';
 
 /* Commands are shared by toolbars, context menus, search and shortcuts. */
 export const at = (e: Anchor = null) =>
@@ -62,6 +63,8 @@ const layerItems = () => [
   canRig(cur()) && [cur()?.skeleton ? 'Toggle bone rig' : 'Add bone rig', 'rig-toggle', 'Bone'],
   !scene().character &&
     !!drawingOwner(scene(), cur()) && ['Convert draw group to asset…', 'asset-create', 'PackageOpen'],
+  !scene().character &&
+    !!cur()?.nodeGraph && ['Convert node graph to asset…', 'node-asset-create', 'Workflow'],
   scene().character && ['New asset property…', 'source-control', 'SlidersHorizontal'],
   workingProject().scenes[cur()?.child || '']?.character && [
     'Asset controls',
@@ -301,13 +304,29 @@ export function mainMenu(kind: string): MenuEntries {
 
 export function showLayerMenu(id: string, src: Anchor) {
   let l = L(id) || cur();
+  const ui = readUI();
   const nested = src instanceof HTMLElement && src.closest('#popover');
-  if (!nested && readUI().focus !== 'layers') resetSelection();
-  if (!nested && l && !readUI().sel.includes(l.id)) {
+  if (!nested && ui.focus !== 'layers') resetSelection();
+  if (!nested && l && !ui.sel.includes(l.id)) {
     selectLayer(l.id);
     quickSelection();
   }
-  pop(src, [l?.name || 'Layers', ...(l ? layerItems() : newItems())], 240);
+  const mobileTimelineMenu = src instanceof HTMLElement && src.hasAttribute('data-main-layer-menu');
+  const cutClip =
+    mobileTimelineMenu &&
+    ui.mode === 'edit' &&
+    timelineVisible(ui) &&
+    useDesk.getState().tab === 'Cut' &&
+    (l?.type === 'audio' || l?.type === 'video');
+  pop(
+    src,
+    [
+      l?.name || 'Layers',
+      ...(cutClip ? [['Open clip settings', 'cut-clip-settings', 'PanelRight'], '-'] : []),
+      ...(l ? layerItems() : newItems()),
+    ],
+    240
+  );
 }
 
 export function showPropertyMenu(k: string, where: Anchor) {

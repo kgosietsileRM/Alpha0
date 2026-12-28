@@ -10,11 +10,12 @@ import { drawn, isCel } from '@/model/tracks';
 import { toolset } from '@/model/constants';
 import type { Layer, Tool } from '@/model/types';
 import { drawingOwner, canRig } from '@/flat/context';
-import { Btn, cx } from './controls';
+import { Btn, Icon, cx } from './controls';
+import { run } from '@/commands/registry';
 import s from './Rails.module.css';
 
 export const CurrentPanel = createContext('transform');
-const items: Record<string, [string, string]> = {
+export const panelItems: Record<string, [string, string]> = {
   transform: ['Move', 'Transform'],
   transform3: ['Move3d', '3D transform'],
   spatial: ['SquareStack', '2.5D'],
@@ -138,7 +139,7 @@ export function InspectorRail() {
         const [icon, title] =
           id === 'spatial' && !canCard(l!)
             ? ['Box', l?.space ? '3D ' + l.space.role : 'Convert to 3D']
-            : items[id];
+            : panelItems[id];
         return (
           <Btn
             key={id}
@@ -162,6 +163,37 @@ export function InspectorRail() {
     </nav>
   );
 }
+export function MobileInspectorTabs() {
+  const { layer, section, list } = usePanels();
+  const rig = useEditor((state) => state.ui.rigLayer);
+  return (
+    <nav className={s.mobilePanelTabs} aria-label="Inspector sections">
+      {list.map((id) => {
+        const [icon, title] =
+          id === 'spatial' && !canCard(layer!)
+            ? ['Box', layer?.space ? '3D ' + layer.space.role : 'Convert to 3D']
+            : panelItems[id];
+        return (
+          <button
+            key={id}
+            type="button"
+            className={cx('btn', s.mobilePanelTab, section === id && 'active')}
+            aria-label={title}
+            aria-pressed={section === id}
+            data-panel-tab={id}
+            onClick={() => {
+              if (id === 'bone2' && layer?.skeleton && rig !== layer.id) run('rig-toggle');
+              run('panel', id);
+            }}
+          >
+            <Icon name={icon} size={17} />
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
 function InkButton() {
   const open = useDock('library'),
     tools = useEditor((s) => s.ui.lib === 'tools');

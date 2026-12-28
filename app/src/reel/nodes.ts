@@ -15,7 +15,7 @@ const units = Object.fromEntries(
     return [
       kind,
       spec(
-        type === 'image' ? 'Video FX' : 'Audio FX',
+        type === 'image' ? 'Video & Image' : 'Audio',
         title,
         about,
         [stream(type), ...ports],
@@ -28,7 +28,7 @@ const units = Object.fromEntries(
 ) as Record<Kind, NodeSpec>;
 export const mediaNodes = {
   clipInput: spec(
-    'Video FX',
+    'Video & Image',
     'Clip input',
     'Read a member before its clip inserts. The source keeps its timing, transforms, masks, layer effects and fades.',
     [{ ...layer, title: 'Member', initial: '' }],
@@ -37,7 +37,7 @@ export const mediaNodes = {
     'Clapperboard'
   ),
   clipBands: spec(
-    'Audio FX',
+    'Audio',
     'Audio bands',
     'Measure the original clip before mixing. Drive animation with the full signal, bass, midrange or treble.',
     [layer],

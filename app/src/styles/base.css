@@ -685,7 +685,7 @@ body.is-dragging #app * {
   --xs: calc(clamp(10px, 0.76vw, 12.5px) * var(--kn));
   --tool: calc(clamp(42px, 5.15vh, 50px) * var(--kn));
   --head: calc(clamp(39px, 4.75vh, 46px) * var(--kn));
-  --top: max(39px, calc(clamp(48px, 6.05vh, 56px) * var(--kn) + var(--top-offset, 0px)));
+  --top: max(32px, calc(clamp(48px, 6.05vh, 56px) * var(--kn) + var(--top-offset, 0px)));
 }
 :root[data-density='Compact'] {
   --side-pad: 8px;

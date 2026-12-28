@@ -1,9 +1,17 @@
 import { clamp, uid } from '@/model/math';
 import type { Layer, Scene } from '@/model/types';
-import { portColors, catalog, specFor, isBoundary, type NodeKind } from './catalog';
+import {
+  portColors,
+  catalog,
+  specFor,
+  isBoundary,
+  dynamicInputs,
+  MAX_DYNAMIC_INPUTS,
+  type NodeKind,
+} from './catalog';
 import type { GraphNode, NodeGraph, PortType, Wire } from './types';
 
-export const MAX_NODES = 512;
+export const MAX_NODES = 768;
 const maxInputs = Math.max(32, ...Object.values(catalog).map((spec) => spec.inputs.length));
 /** instancePath exists only on editor views into a shared definition, never on saved layers. */
 export type GraphLayer = Layer & { nodeGraph: NodeGraph; instancePath?: string };
@@ -119,9 +127,19 @@ export function bindFirstMember(sc: Scene, owner: GraphLayer) {
 export function createNode(kind: NodeKind, x = 0, y = 0): GraphNode {
   const spec = catalog[kind];
   const values: GraphNode['values'] = {};
-  for (const field of [...spec.controls, ...spec.inputs])
+  for (const field of [...spec.controls, ...spec.inputs]) {
     if (field.initial !== undefined) values[field.id] = field.initial;
+    if ('type' in field && (field.type === 'vec2' || field.type === 'vec3'))
+      for (const [i, axis] of ['X', 'Y', 'Z'].entries())
+        values[field.id + axis] = field.axes?.[i] ?? 0;
+  }
   return { id: uid(), kind, x: Math.round(x), y: Math.round(y), values };
+}
+/** Expand a linked layer to the leaves it works on: a group (even nested)
+ * contributes its contained members, anything else is itself. */
+export function leafLayers(sc: Scene, layer: Layer): Layer[] {
+  if (layer.type !== 'group') return [layer];
+  return members(sc, layer.id).filter((l) => l.type !== 'group');
 }
 export const blankGraph = (): NodeGraph => ({ version: 1, nodes: [], links: [] });
 export function starterGraph(layer = ''): NodeGraph {
@@ -142,8 +160,10 @@ export function starterGraph(layer = ''): NodeGraph {
 // A collider is an inlet, not a new output signal. A Physics Collider chain
 // carries restitution/friction; direct paths and member refs use defaults.
 const barriers = ['geometry', 'layer', 'force'];
+const textFamily = (t: PortType) => t === 'text' || t === 'enum' || t === 'menu';
 export const compatible = (a: PortType, b: PortType) =>
   a === b ||
+  (textFamily(a) && textFamily(b)) ||
   (b === 'field' && (a === 'boolean' || a === 'value')) ||
   (a === 'collider' && barriers.includes(b)) ||
   (b === 'collider' && barriers.includes(a)) ||
@@ -224,7 +244,35 @@ export function validateGraph(g: NodeGraph) {
       )
         fail();
       sides.add(n.kind);
+    } else if (n.kind === 'assetInput') {
+      // Asset property sockets mirror the owning asset's definitions; their
+      // ids are property keys and titles/values stay user data.
+      if (
+        !Array.isArray(n.slots) ||
+        n.slots.length > 48 ||
+        new Set(n.slots.map((p) => p?.id)).size !== n.slots.length ||
+        n.slots.some(
+          (p) =>
+            !p ||
+            !safeKey(p.id) ||
+            typeof p.title !== 'string' ||
+            !p.title ||
+            p.title.length > 64 ||
+            !Object.hasOwn(portColors, p.type) ||
+            (p.initial !== undefined && typeof p.initial !== 'number' && typeof p.initial !== 'string') ||
+            (typeof p.initial === 'number' && !Number.isFinite(p.initial)) ||
+            (p.range !== undefined &&
+              (!Array.isArray(p.range) || p.range.length !== 3 || !Number.isFinite(p.range[0]) || !Number.isFinite(p.range[1])))
+        ) ||
+        Object.keys(n.values).some((k) => !(n.slots ?? []).some((p) => p.id === k))
+      )
+        fail();
     } else if (n.slots !== undefined) fail();
+    if (
+      n.dyn !== undefined &&
+      (!dynamicInputs[n.kind] || !Number.isInteger(n.dyn) || n.dyn < 0 || n.dyn > MAX_DYNAMIC_INPUTS)
+    )
+      fail();
     if (n.lane !== undefined && !['Geometry', 'Compositing', 'Material', 'Audio'].includes(n.lane)) fail();
     if (
       n.pipe !== undefined &&
@@ -260,7 +308,10 @@ export function validateGraph(g: NodeGraph) {
     )
       fail();
     const spec = specFor(n);
-    const allowed = new Set([...spec.controls, ...spec.inputs].map((c) => c.id));
+    const allowed = new Set<string>([...spec.controls, ...spec.inputs].map((c) => c.id));
+    for (const p of spec.inputs)
+      if (p.type === 'vec2' || p.type === 'vec3')
+        for (const axis of ['X', 'Y', 'Z']) allowed.add(p.id + axis);
     for (const [key, v] of Object.entries(n.values)) {
       if (!allowed.has(key) || (typeof v === 'string' ? v.length > 4096 : !Number.isFinite(v))) fail();
       if (typeof v === 'string' && ['constructor', 'prototype', '__proto__'].includes(v)) fail();
@@ -269,11 +320,56 @@ export function validateGraph(g: NodeGraph) {
       const v = n.values[c.id];
       if (v !== undefined && (typeof v !== 'string' || (c.options && !c.options.includes(v)))) fail();
     }
+    if (n.keys !== undefined) {
+      if (!n.keys || typeof n.keys !== 'object' || Array.isArray(n.keys)) fail();
+      for (const [k, list] of Object.entries(n.keys)) {
+        const port = spec.inputs.find((p) => p.id === k);
+        if (
+          !port ||
+          !['value', 'boolean', 'field'].includes(port.type) ||
+          !Array.isArray(list) ||
+          !list.length ||
+          list.length > 512 ||
+          list.some(
+            (q, i) =>
+              !q ||
+              !Number.isInteger(q.f) ||
+              q.f < 0 ||
+              q.f > 1e6 ||
+              !Number.isFinite(q.v) ||
+              (i > 0 && q.f <= list[i - 1]!.f)
+          )
+        )
+          fail();
+      }
+    }
     for (const input of spec.inputs) {
       const v = n.values[input.id];
+      if (input.type === 'vec2' || input.type === 'vec3') {
+        for (const axis of input.type === 'vec2' ? ['X', 'Y'] : ['X', 'Y', 'Z']) {
+          const av = n.values[input.id + axis];
+          if (av !== undefined && !Number.isFinite(av)) fail();
+        }
+        continue;
+      }
       if (v === undefined) continue;
-      if (input.type === 'color' || input.type === 'layer' || input.type === 'text') {
+      if (
+        input.type === 'color' ||
+        input.type === 'layer' ||
+        input.type === 'text' ||
+        input.type === 'enum' ||
+        input.type === 'menu' ||
+        input.type === 'collection' ||
+        input.type === 'list'
+      ) {
         if (typeof v !== 'string' || (input.type === 'color' && !/^#[a-f0-9]{6}$/i.test(v))) fail();
+        if (
+          (input.type === 'enum' || input.type === 'menu') &&
+          input.options?.length &&
+          !(input.initial !== undefined && input.options.includes(String(input.initial))) &&
+          !input.options.includes(String(v))
+        )
+          fail();
       } else if (!Number.isFinite(v) || !['boolean', 'value', 'field'].includes(input.type)) fail();
     }
     if (
@@ -407,7 +503,9 @@ function validateBoard(g: NodeGraph, ids: Set<string>) {
       g.guides.length > maxMarks ||
       g.guides.some(
         (m) =>
-          !item(m) || !named(m.title) || !['X', 'Y', 'XY'].includes(m.axis) || !finite(m.x) || !finite(m.y)
+          !item(m) || !named(m.title) || !['X', 'Y', 'XY', 'FX', 'FY', 'FXY'].includes(m.axis) || !finite(m.x) || !finite(m.y)
+          || (m.x2 !== undefined && !finite(m.x2))
+          || (m.y2 !== undefined && !finite(m.y2))
       ))
   )
     fail();

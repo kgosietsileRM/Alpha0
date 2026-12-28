@@ -4,23 +4,31 @@ import { readFile } from 'node:fs/promises';
 const startUrl = process.env.KINETIC_URL || process.env.KINETIC_PORTABLE || '/';
 
 async function createFromWizard(page: Page, name: string, preset: RegExp) {
-  await page.getByRole('button', { name: 'New project', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'New project' });
+  const dialog = page.getByRole('region', { name: 'New project' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: preset }).click();
-  await dialog.getByRole('button', { name: 'Next', exact: true }).click();
+  const format = dialog.locator('#np-home-format');
+  const options = await format.locator('option').evaluateAll((els) =>
+    els.map((el) => ({
+      value: (el as HTMLOptionElement).value,
+      label: (el as HTMLOptionElement).label,
+    }))
+  );
+  const match = options.find((option) => preset.test(option.label));
+  if (!match) throw new Error(`No format matching ${preset}`);
+  await format.selectOption(match.value);
   await dialog.getByLabel('Project name', { exact: true }).fill(name);
   await dialog.getByRole('button', { name: 'Create project', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('#studio')).toBeVisible();
 }
 
-test('Start screen: primary actions, profile and recent projects without the hero or workspace cards', async ({
-  page,
-}) => {
+test('Start screen: hero, setup panel, profile and recent projects', async ({ page }) => {
   await page.goto(startUrl);
-  await expect(page.locator('h1')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'New project', exact: true })).toBeVisible();
+  await expect(page.locator('h1')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'New project', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open project', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'New project' })).toBeVisible();
+  await expect(page.getByText(/Alpha0 v\d+\.\d+\.\d+/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open project', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Continue / })).toHaveCount(0);
   await expect(page.getByText(/Projects: \.a0|Templates: \.a0t/)).toHaveCount(0);
@@ -38,16 +46,98 @@ test('Start screen: primary actions, profile and recent projects without the her
 
   await expect(page.getByRole('heading', { name: 'Recent projects' })).toBeVisible();
   await expect(page.getByText('No recent projects yet')).toBeVisible();
+  await expect(
+    page.getByText('Projects you create, open or save will appear here on this device.')
+  ).toBeVisible();
+});
+
+test('Mobile start screen prioritizes creating and reopening projects', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(startUrl);
+
+  await expect(page.getByRole('heading', { name: 'What will you create today?' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New project', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open project', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'New project' })).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Recent projects' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Project templates' })).toHaveCSS('white-space', 'nowrap');
+  await expect(page.getByText('Projects you open or create will appear here.')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Library view' })).toBeHidden();
+
+  const resources = page.getByRole('button', { name: 'More options' });
+  await expect(resources).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: 'Explore the guide' })).toBeHidden();
+  await resources.click();
+  await expect(resources).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: 'Explore the guide' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Switch profile', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Change start screen image' })).toBeVisible();
+  const expandedDocumentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(expandedDocumentWidth).toBeLessThanOrEqual(391);
+  await resources.click();
+  await expect(page.getByRole('button', { name: 'Explore the guide' })).toBeHidden();
+
+  const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(documentWidth).toBeLessThanOrEqual(391);
+
+  await page.getByRole('button', { name: 'New project', exact: true }).click();
+  const wizard = page.getByRole('dialog', { name: 'New project' });
+  await expect(wizard).toBeVisible();
+  await expect(wizard.getByLabel('Project name', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(wizard).toBeHidden();
+});
+
+test('Mobile start header hides command search and keyboard shortcut controls', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 844 });
+  await page.goto(startUrl);
+
+  await expect(page.locator('#topbar [data-act="palette"]')).toBeHidden();
+  await expect(page.locator('#topbar [data-act="shortcuts"]')).toBeHidden();
+
+  await page.locator('#topbar [data-act="brand"]').click();
+  await page.getByRole('menuitem', { name: 'Help' }).click();
+  const shortcuts = page.locator('#popover [data-act="shortcuts"]');
+  await expect(shortcuts).toHaveCount(1);
+  await expect(shortcuts).toBeHidden();
+});
+
+test('Mobile workspace headers use the Alpha0 logo for Home navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(startUrl);
+  await page
+    .getByRole('navigation', { name: 'Workspaces' })
+    .getByRole('button', { name: /Shape the story/ })
+    .click();
+
+  const home = page.locator('#projectbar').getByRole('button', { name: 'Home', exact: true });
+  await expect(home).toBeVisible();
+  await expect(home.locator('svg[class*="logo"]')).toBeVisible();
+  await expect(home.locator('svg[class*="projectHomeIcon"]')).toBeHidden();
+});
+
+test('Start screen: workspace names remain visible in the phone header', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(startUrl);
+  const workspaces = page.getByRole('navigation', { name: 'Workspaces' });
+  for (const name of ['Artist', 'Writer', 'Marketplace', 'Developer']) {
+    const button = workspaces.getByRole('button', { name: new RegExp(name) });
+    await expect(button).toBeVisible();
+    await expect(button.locator('span')).toBeVisible();
+  }
+  const dimensions = await workspaces.evaluate((el) => ({
+    width: el.clientWidth,
+    content: el.scrollWidth,
+  }));
+  expect(dimensions.content).toBeLessThanOrEqual(dimensions.width + 1);
 });
 
 test('New project wizard validates details and creates the configured project', async ({ page }) => {
   await page.goto(startUrl);
-  await page.getByRole('button', { name: 'New project', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'New project' });
+  const dialog = page.getByRole('region', { name: 'New project' });
   await expect(dialog).toBeVisible();
 
-  await dialog.getByRole('button', { name: /^Full HD/ }).click();
-  await dialog.getByRole('button', { name: 'Next', exact: true }).click();
+  await dialog.locator('#np-home-format').selectOption({ label: 'Full HD · 1920 × 1080 · 16:9' });
   await expect(dialog.getByLabel('Project name', { exact: true })).toHaveValue('Untitled');
   await expect(dialog.getByLabel(/^Width/)).toHaveValue('1920');
   await expect(dialog.getByLabel(/^Height/)).toHaveValue('1080');

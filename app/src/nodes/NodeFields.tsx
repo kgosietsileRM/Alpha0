@@ -18,6 +18,7 @@ import { clamp, rnd } from '@/model/math';
 import { types } from '@/model/constants';
 
 import { workingProject, readUI, editFrame, editor, selectScene } from '@/state/editor';
+import type { ReactNode } from 'react';
 import { mutate } from '@/state/history';
 import { useRef, useState, type PointerEvent } from 'react';
 import { PaintColor, paintTips } from './PaintFields';
@@ -25,7 +26,8 @@ import { activePaintPort, hasPaint, paintNumber } from './appearance';
 import { meshSide, passes } from './clothMesh';
 import { canSupplyShape } from './simulationInputs';
 import { actionMenu } from './NodeLibrary';
-import { specFor } from './catalog';
+import { dynamicExtraId, dynamicInputs, MAX_DYNAMIC_INPUTS, specFor, subcategoryFor } from './catalog';
+import { KNOWN_UNITS, convertUnit, unitSuffix } from './units';
 import { channelsFor, defaultChannel, optionLabels } from './channels';
 import { asRef } from './evaluate';
 import { objectSignal } from './fields';
@@ -70,6 +72,8 @@ export function display(v: Signal | undefined) {
   if (v.type === 'volume') return `${v.size}³ voxels`;
   if (v.type === 'force') return `${v.fields.length} field${v.fields.length === 1 ? '' : 's'}`;
   if (v.type === 'geometry') return `${v.paths.reduce((count, p) => count + p.points.length, 0)} pts`;
+  if (v.type === 'vec2') return `(${displayNumber(v.x)}, ${displayNumber(v.y)})`;
+  if (v.type === 'vec3') return `(${displayNumber(v.x)}, ${displayNumber(v.y)}, ${displayNumber(v.z)})`;
   if (v.type === 'space') return v.items.length + ' in 3D';
   if (v.type === 'surface') return v.color;
   if (!v.parts.length) return '—';
@@ -185,6 +189,23 @@ function ValueField({
         arrows={changeStep}
         set={write}
       />
+      {p.unit && <small className={s.unitTag} aria-label={`unit ${p.unit}`}>{unitSuffix(p.unit)}</small>}
+      {p.unit && (
+        <select
+          className={s.unitMenu}
+          aria-label={`${title} · unit`}
+          data-setting={p.id + 'Unit'}
+          value={p.unit}
+          disabled={locked}
+          onChange={(e) => change(p.id + 'Unit', e.target.value)}
+        >
+          {KNOWN_UNITS.map((u) => (
+            <option key={u} value={u}>
+              {u}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
   );
 }
@@ -319,7 +340,32 @@ export function nodeFields(props: FieldProps) {
       redraw
     );
   function change(key: string, v: Setting) {
+    if (key.endsWith('Unit') && typeof v === 'string') {
+      const base = key.slice(0, -4);
+      const port = spec.inputs.find((p) => p.id === base);
+      if (port?.unit && typeof n.values[base] === 'number') {
+        edit((t) => {
+          t.values[base] = convertUnit(Number(t.values[base]), port.unit as string, String(v));
+          t.values[key] = v;
+        });
+        return;
+      }
+    }
     if (typeof v === 'number') v = fieldNumber(n, key, v);
+    // A keyframed channel edits its key at the current frame instead of the
+    // static value, so gizmo drags and numeric fields animate in place.
+    if (typeof v === 'number' && n.keys?.[key]?.length && !connected(key)) {
+      const f = readUI().frame;
+      edit((t) => {
+        const keys = { ...(t.keys ?? {}) },
+          cur = (keys[key] ?? []).filter((q) => q.f !== f);
+        cur.push({ f, v: v as number, e: 'Ease In Out' });
+        cur.sort((a, b) => a.f - b.f);
+        keys[key] = cur;
+        t.keys = keys;
+      });
+      return;
+    }
     if (v === graphDocument(group.id)?.nodeGraph.nodes.find((t) => t.id === n.id)?.values[key]) return;
     if (ink && key === 'style') props.onPage(v === 'As is' ? 'Transform' : 'Quick');
     edit((t) => {
@@ -328,6 +374,46 @@ export function nodeFields(props: FieldProps) {
         if ('key' in t.values) t.values.key = '';
         if ('target' in t.values) t.values.target = 'fill';
       }
+    });
+  }
+  const dynMeta = dynamicInputs[n.kind];
+  const dynCount = dynMeta
+    ? Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Math.floor(n.dyn ?? 0) || 0))
+    : 0;
+  const dynIds = dynMeta ? Array.from({ length: dynCount }, (_, i) => dynamicExtraId(dynMeta, i)) : [];
+  const isDynamicExtra = (p: Port) => !!dynMeta && dynIds.includes(p.id);
+  function addDynamicInput() {
+    if (!dynMeta || group.lock || dynCount >= MAX_DYNAMIC_INPUTS) return;
+    edit((t) => {
+      t.dyn = dynCount + 1;
+    });
+  }
+  /** Removing an extra renumbers the later extras down into its place, so
+   * their cables and stored values follow the shift. */
+  function removeDynamicInput(id: string) {
+    if (!dynMeta || group.lock) return;
+    const at = dynIds.indexOf(id);
+    if (at < 0) return;
+    graphEdit(group.id, (g) => {
+      const t = g.nodes.find((x) => x.id === n.id);
+      if (!t) return;
+      for (let i = at + 1; i < dynIds.length; i++) {
+        const from = dynIds[i]!,
+          to = dynIds[i - 1]!;
+        if (from in t.values) t.values[to] = t.values[from];
+        else delete t.values[to];
+        delete t.values[from];
+      }
+      if (at === dynIds.length - 1) delete t.values[id];
+      t.dyn = dynCount - 1;
+      if (!t.dyn) delete t.dyn;
+      g.links = g.links
+        .filter((w) => !(w.to === t.id && w.input === id))
+        .map((w) =>
+          w.to === t.id && dynIds.includes(w.input) && dynIds.indexOf(w.input) > at
+            ? { ...w, input: dynIds[dynIds.indexOf(w.input) - 1]! }
+            : w
+        );
     });
   }
   function layerChoice(port?: Port, labeled = false) {
@@ -369,6 +455,215 @@ export function nodeFields(props: FieldProps) {
             </option>
           ))}
         </select>
+      </div>
+    );
+  }
+  /** Hand-operated XY pads, dials and sliders for the Gizmo input nodes.
+   * Pointer drags write the same numeric ports the node evaluates, so a
+   * gizmo pose can also be wired from another node. */
+  function gizmo(c: Control) {
+    const locked = group.lock;
+    const num = (key: string, fallback = 0) => {
+      const v = Number(values[key] ?? spec.inputs.find((p) => p.id === key)?.initial ?? fallback);
+      return Number.isFinite(v) ? v : fallback;
+    };
+    const round1 = (v: number) => Math.round(v * 10) / 10;
+    const frame = readUI().frame;
+    /** Effective value at the current frame: evaluated input signal (wired,
+     * keyframed or static) when present, else the stored value. */
+    const eff = (key: string, fallback = 0) => {
+      const v = inputs?.[key];
+      return typeof v === 'number' && Number.isFinite(v) ? v : num(key, fallback);
+    };
+    const toggleKey = (key: string) => {
+      if (group.lock || connected(key)) return;
+      edit((t) => {
+        const keys = { ...(t.keys ?? {}) },
+          cur = [...(keys[key] ?? [])],
+          at = cur.find((q) => q.f === frame);
+        if (at) {
+          const rest = cur.filter((q) => q.f !== frame);
+          if (rest.length) keys[key] = rest;
+          else {
+            delete keys[key];
+            t.values[key] = at.v;
+          }
+        } else {
+          cur.push({ f: frame, v: round1(eff(key)), e: 'Ease In Out' });
+          cur.sort((a, b) => a.f - b.f);
+          keys[key] = cur;
+        }
+        if (Object.keys(keys).length) t.keys = keys;
+        else delete t.keys;
+      });
+    };
+    const keyRow = (channels: [string, string][]) => (
+      <div className={s.gizmoKeys}>
+        {channels.map(([key, label]) => {
+          const list = n.keys?.[key],
+            at = !!list?.some((q) => q.f === frame);
+          return (
+            <span key={key}>
+              <button
+                type="button"
+                className={s.gizmoKey + (list?.length ? ' ' + s.keyed : '') + (at ? ' ' + s.keyAt : '')}
+                disabled={group.lock || connected(key)}
+                aria-pressed={!!list?.length}
+                {...tip(
+                  connected(key)
+                    ? `${label} is wired`
+                    : at
+                      ? `Remove ${label} key at frame ${frame}`
+                      : `Set ${label} key at frame ${frame}`
+                )}
+                onClick={() => toggleKey(key)}
+              >
+                <Icon name="Diamond" size={11} />
+              </button>
+              {label} {round1(eff(key))}
+            </span>
+          );
+        })}
+      </div>
+    );
+    const drag = (set: (nx: number, ny: number) => void) => {
+      const at = (e: PointerEvent<HTMLDivElement>): [number, number] => {
+        const r = e.currentTarget.getBoundingClientRect();
+        return [
+          Math.max(-1, Math.min(1, ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1)),
+          Math.max(-1, Math.min(1, (1 - (e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1)),
+        ];
+      };
+      return {
+        onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
+          if (locked) return;
+          e.stopPropagation();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          set(...at(e));
+        },
+        onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
+          if (!locked && e.buttons) set(...at(e));
+        },
+      };
+    };
+    const pad = (setXY: (x: number, y: number) => void) => (
+      <div
+        className={s.gizmoPad}
+        role="slider"
+        aria-label={spec.title + ' · ' + c.title}
+        aria-valuemin={-100}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(eff('x'))}
+        data-setting={c.id}
+        {...drag((nx, ny) => setXY(nx * 100, ny * 100))}
+      >
+        <i style={{ left: `${clamp(50 + eff('x') / 2, 0, 100)}%`, top: `${clamp(50 - eff('y') / 2, 0, 100)}%` }} />
+      </div>
+    );
+    const pose = (x: number, y: number) => {
+      change('x', round1(x));
+      change('y', round1(y));
+    };
+    if (n.kind === 'gizmoDial' || n.kind === 'gizmoLinear') {
+      const lo = Math.min(num('min'), num('max')),
+        hi = Math.max(num('min'), num('max')),
+        frac = hi > lo ? Math.max(0, Math.min(1, (eff('value') - lo) / (hi - lo))) : 0;
+      if (n.kind === 'gizmoLinear')
+        return (
+          <div className={s.gizmo}>
+            <div
+              className={s.gizmoTrack}
+              role="slider"
+              aria-label={spec.title + ' · ' + c.title}
+              aria-valuemin={lo}
+              aria-valuemax={hi}
+              aria-valuenow={round1(eff('value'))}
+              data-setting={c.id}
+              {...drag((nx) => change('value', round1(lo + ((nx + 1) / 2) * (hi - lo))))}
+            >
+              <i style={{ left: `${frac * 100}%` }} />
+            </div>
+            {keyRow([['value', 'Value']])}
+          </div>
+        );
+      return (
+        <div className={s.gizmo}>
+          <div
+            className={s.gizmoDial}
+            role="slider"
+            aria-label={spec.title + ' · ' + c.title}
+            aria-valuemin={lo}
+            aria-valuemax={hi}
+            aria-valuenow={round1(eff('value'))}
+            data-setting={c.id}
+            {...drag((nx, ny) => {
+              const a = Math.max(-135, Math.min(135, (Math.atan2(nx, ny) * 180) / Math.PI));
+              change('value', round1(lo + ((a + 135) / 270) * (hi - lo)));
+            })}
+          >
+            <i style={{ transform: `rotate(${-135 + frac * 270}deg)` }} />
+          </div>
+          <small className={s.gizmoRead}>{round1(eff('value'))}</small>
+        </div>
+      );
+    }
+    if (n.kind === 'gizmoXYZ')
+      return (
+        <div className={s.gizmo}>
+          {pad(pose)}
+          <label className={s.vecAxis}>
+            <b>Z</b>
+            <input
+              type="range"
+              min={-100}
+              max={100}
+              step={0.5}
+              value={eff('z')}
+              disabled={locked}
+              aria-label={spec.title + ' · Z'}
+              data-setting="z"
+              onChange={(e) => change('z', Number(e.target.value))}
+            />
+          </label>
+          {keyRow([
+            ['x', 'X'],
+            ['y', 'Y'],
+            ['z', 'Z'],
+          ])}
+        </div>
+      );
+    if (n.kind === 'gizmoTransform')
+      return (
+        <div className={s.gizmo}>
+          {pad(pose)}
+          <label className={s.vecAxis}>
+            <b>Scale</b>
+            <input
+              type="range"
+              min={0.05}
+              max={3}
+              step={0.01}
+              value={eff('scale', 1)}
+              disabled={locked}
+              aria-label={spec.title + ' · Scale'}
+              data-setting="scale"
+              onChange={(e) => change('scale', Number(e.target.value))}
+            />
+          </label>
+          {keyRow([
+            ['x', 'X'],
+            ['y', 'Y'],
+            ['angle', 'Angle'],
+          ])}
+        </div>
+      );
+    return (
+      <div className={s.gizmo}>
+        {pad(pose)}
+        {keyRow([
+          ['x', 'X'],
+          ['y', 'Y'],
+        ])}
       </div>
     );
   }
@@ -425,6 +720,7 @@ export function nodeFields(props: FieldProps) {
       );
     }
     if (c.type === 'layer') return layerChoice();
+    if (c.id === 'pose') return gizmo(c);
     const title = `${spec.title} · ${c.title}`;
     let v = String(values[c.id] ?? c.initial);
     if (c.id === 'collision' && objectSignal(inputs?.collider, 'force'))
@@ -494,7 +790,7 @@ export function nodeFields(props: FieldProps) {
   function inlet(p: Port, labeled = false) {
     const index = Number(inputs?.[p.id]);
     const name =
-      spec.category === '2D Rig' && ['joint', 'parent', 'follow'].includes(p.id)
+      subcategoryFor(n.kind) === '2D Rig' && ['joint', 'parent', 'follow'].includes(p.id)
         ? asRig(inputs?.rig)?.skeleton.bones[Math.round(index)]?.name
         : undefined;
     if (n.kind === 'component' && p.type === 'layer') {
@@ -549,7 +845,7 @@ export function nodeFields(props: FieldProps) {
         </>
       );
     if (p.type === 'layer') return layerChoice(p, labeled);
-    if (labeled && spec.category === '2D Rig') {
+    if (labeled && subcategoryFor(n.kind) === '2D Rig') {
       const inputRig = asRig(inputs?.rig),
         r = inputRig?.skeleton;
       const role = probeRoles(n).find((t) => t === p.id),
@@ -601,7 +897,7 @@ export function nodeFields(props: FieldProps) {
           </>
         );
     }
-    if (labeled && spec.category.startsWith('3D')) {
+    if (labeled && (spec.category.startsWith('3D') || subcategoryFor(n.kind) === '3D Rig')) {
       const named = indexChoices(n, p.id, inputs, layer);
       if (named)
         return (
@@ -640,8 +936,7 @@ export function nodeFields(props: FieldProps) {
     if (
       (ink ||
         isDrawing(kind) ||
-        spec.category === 'Materials' ||
-        spec.category === 'Fields' ||
+        spec.category === 'Material' ||
         n.component) &&
       p.type === 'color' &&
       p.initial !== undefined
@@ -683,6 +978,82 @@ export function nodeFields(props: FieldProps) {
           {p.title}
         </label>
       );
+    if ((p.type === 'vec2' || p.type === 'vec3') && p.axes) {
+      const axes = p.type === 'vec2' ? ['X', 'Y'] : ['X', 'Y', 'Z'];
+      return (
+        <div className={s.vecField}>
+          <span>{p.title}</span>
+          {axes.map((axis, i) => (
+            <label key={axis} className={s.vecAxis}>
+              <b>{axis}</b>
+              <input
+                type="text"
+                inputMode="decimal"
+                data-setting={p.id + axis}
+                aria-label={`${spec.title} · ${p.title} ${axis}`}
+                disabled={group.lock}
+                value={String(values[p.id + axis] ?? p.axes?.[i] ?? 0)}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  change(p.id + axis, Number.isFinite(next) ? next : 0);
+                  e.currentTarget.blur();
+                }}
+              />
+            </label>
+          ))}
+        </div>
+      );
+    }
+    if ((p.type === 'enum' || p.type === 'menu') && p.options?.length)
+      return (
+        <>
+          <span>{p.title}</span>
+          <select
+            className={s.indexChoice}
+            data-setting={p.id}
+            disabled={group.lock}
+            value={String(values[p.id] ?? p.initial ?? p.options[0])}
+            aria-label={`${spec.title} · ${p.title}`}
+            onChange={(e) => {
+              change(p.id, e.target.value);
+              e.currentTarget.blur();
+            }}
+          >
+            {p.options.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        </>
+      );
+    if (p.type === 'collection' && !connected(p.id)) {
+      const ids = String(values[p.id] ?? '').split(',').filter(Boolean);
+      const leaves = layer && layer.type === 'group' ? members.filter((m) => ids.includes(m.id)) : [];
+      return (
+        <>
+          <span>{p.title}</span>
+          <small>
+            <Icon name={layer?.icon || 'Layers'} size={11} /> {ids.length} layer{ids.length === 1 ? '' : 's'} linked
+            {leaves.length ? ` · ${leaves.map((l) => l.name).join(', ')}` : ''}
+          </small>
+        </>
+      );
+    }
+    if (p.type === 'list')
+      return (
+        <div className={s.drawingText}>
+          <span>{p.title}</span>
+          <textarea
+            data-setting={p.id}
+            aria-label={`${spec.title} · ${p.title}`}
+            disabled={group.lock}
+            rows={3}
+            value={String(values[p.id] ?? p.initial ?? '')}
+            onChange={(e) => change(p.id, e.target.value)}
+          />
+        </div>
+      );
     if (p.initial !== undefined) return <ValueField port={p} n={n} group={group} change={change} />;
     if (n.kind === 'set' && p.id === 'value')
       return (
@@ -711,5 +1082,61 @@ export function nodeFields(props: FieldProps) {
       </>
     );
   }
-  return { spec, outputs, inputs, connected, issue, ink, parked, edit, control, inlet };
+  /** Group fields under an optional header divider / accordion by their
+   * declared `section`. Returns a flat visible list when no sections exist. */
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  function sectioned<T>(items: T[], keyOf: (x: T) => string, sectionOf: (x: T) => string | undefined, render: (x: T) => ReactNode) {
+    const out: ReactNode[] = [];
+    let current: string | undefined;
+    items.forEach((item, i) => {
+      const sec = sectionOf(item);
+      if (sec !== current) {
+        current = sec;
+        if (sec)
+          out.push(
+            <button
+              key={'sec:' + sec}
+              type="button"
+              className={s.sectionHead}
+              aria-expanded={!collapsed[sec]}
+              onClick={() => setCollapsed((c) => ({ ...c, [sec]: !c[sec] }))}
+            >
+              <Icon name={collapsed[sec] ? 'ChevronRight' : 'ChevronDown'} size={12} />
+              {sec}
+            </button>
+          );
+      }
+      const isCollapsed = sec ? collapsed[sec] : false;
+      if (!isCollapsed) out.push(<span key={keyOf(item) + i} className={s.sectionItem}>{render(item)}</span>);
+    });
+    return out;
+  }
+  return {
+    spec,
+    outputs,
+    inputs,
+    connected,
+    issue,
+    ink,
+    parked,
+    edit,
+    control,
+    inlet,
+    sectioned,
+    dynMeta,
+    dynCount,
+    dynMax: MAX_DYNAMIC_INPUTS,
+    isDynamicExtra,
+    addDynamicInput,
+    removeDynamicInput,
+  };
+}
+
+/** Standalone gizmo widget (pad/dial with keyframe diamonds) for embedding a
+ * gizmo node's controls outside its own card — the inspector's Gizmos
+ * section and the graph-level gizmo list. */
+export function GizmoControl(props: FieldProps) {
+  const { control, spec } = nodeFields(props);
+  const pose = spec.controls.find((c) => c.id === 'pose');
+  return pose ? <>{control(pose)}</> : null;
 }

@@ -45,7 +45,8 @@ test('a connected Smart Smear node processes a moving source', async ({ page }) 
   await addNode(page, 'Image Output', 'imageOut');
   const ref = page.locator('[data-node-kind=ref]').last();
   await ref.locator('select').first().selectOption('r');
-  await connectSockets(page, 'ref', 'image', 'avSmartSmear', 'image');
+  await ref.locator('[data-socket=out][data-port=image]').click();
+  await page.locator('[data-node-kind=avSmartSmear] [data-socket=in][data-port=image]').click();
   await connectSockets(page, 'avSmartSmear', 'image', 'imageOut', 'image');
   await expect(page.locator('[data-node-kind=imageOut] [data-socket=in][data-port=image]')).toHaveAttribute(
     'data-wired',

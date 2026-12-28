@@ -76,9 +76,12 @@ test('group blend mode affects the flattened children even with no group effect'
   await inspect(page, 'composite');
   const preview = page.locator('#preview');
   const normal = await canvasState(preview);
-  await page.locator('#controls [data-section=composite]').getByLabel('Blend mode').selectOption('Multiply');
+  await page.locator('#controls [data-section=composite]').getByLabel('Blend mode').click();
+  await page.getByRole('option', { name: 'Multiply', exact: true }).click();
   await expect.poll(() => canvasState(preview)).not.toEqual(normal);
-  await page.locator('#controls [data-section=composite]').getByLabel('Blend mode').selectOption('Normal');
+  if (!(await page.getByRole('option', { name: 'Normal', exact: true }).isVisible()))
+    await page.getByRole('button', { name: 'Blend mode' }).click();
+  await page.getByRole('option', { name: 'Normal', exact: true }).click();
   await expect.poll(() => canvasState(preview)).toEqual(normal);
 });
 

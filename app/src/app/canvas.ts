@@ -49,6 +49,7 @@ import {
   setParent,
 } from '@/engine/compositor';
 import { importFiles } from '@/engine/io';
+import { findExternalAsset, insertExternalAsset } from '@/studio/assetFolders';
 import { setMorph } from '@/engine/shapes';
 import { pause } from '@/engine/transport';
 import { FX } from '@/model/constants';
@@ -602,6 +603,11 @@ function dropFile(x: DataTransfer, el: HTMLElement, e: DragEvent) {
     src = x.getData('kinetic/layer');
   if (id && media(id)) {
     insertAsset(id, f, target?.id);
+  }
+  const external = x.getData('kinetic/external-asset');
+  if (external) {
+    const found = findExternalAsset(external);
+    if (found) void insertExternalAsset(found, { frame: f, at: target?.id });
   }
   if (fx && FX[fx]) {
     if (target) selectLayer(target.id);

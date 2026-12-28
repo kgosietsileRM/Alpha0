@@ -334,6 +334,23 @@ pub fn read_container(input: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
         .collect())
 }
 
+/// Encode entries as the IPC response consumed by the TypeScript reader:
+/// u32 count, then per entry u32 name length, u32 data length, name bytes,
+/// data bytes (all little-endian).
+pub fn encode_entries(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let push = |out: &mut Vec<u8>, v: usize| out.extend_from_slice(&(v as u32).to_le_bytes());
+    push(&mut out, entries.len());
+    for (name, data) in entries {
+        let name = name.as_bytes();
+        push(&mut out, name.len());
+        push(&mut out, data.len());
+        out.extend_from_slice(name);
+        out.extend_from_slice(data);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,6 +433,33 @@ mod tests {
         let mut trailing = valid;
         trailing.push(0);
         assert!(read_container(&trailing).is_err());
+    }
+    #[test]
+    fn encode_entries_round_trips_through_the_read_response_format() {
+        let entries = vec![
+            ("manifest.json".to_string(), b"{\"a\":1}".to_vec()),
+            ("media/0".to_string(), vec![0, 1, 2, 255]),
+            ("empty".to_string(), Vec::new()),
+        ];
+        let encoded = encode_entries(&entries);
+        // Parse the response layout back out and compare.
+        let mut at = 0;
+        let u32 = |out: &mut usize| {
+            let v = u32::from_le_bytes(encoded[*out..*out + 4].try_into().unwrap());
+            *out += 4;
+            v
+        };
+        let count = u32(&mut at) as usize;
+        assert_eq!(count, entries.len());
+        for (expected_name, expected_data) in &entries {
+            let name_len = u32(&mut at) as usize;
+            let data_len = u32(&mut at) as usize;
+            assert_eq!(&encoded[at..at + name_len], expected_name.as_bytes());
+            at += name_len;
+            assert_eq!(&encoded[at..at + data_len], expected_data.as_slice());
+            at += data_len;
+        }
+        assert_eq!(at, encoded.len());
     }
     #[test]
     fn reader_rejects_duplicate_central_names_and_multi_disk() {

@@ -15,7 +15,7 @@ import { noise, pattern } from '@/surface/patterns';
 import { mapUV, mapping, maskWeight, localOffset } from '@/surface/texture';
 import { fitWindow, windowId } from '@/studio/windows';
 import { fields, normalize, nodeButtons } from '@/studio/settings';
-import { cleanKit, headerFor, menuFor, menuList, reorder, views } from '@/studio/personal';
+import { cleanKit, headerFor, menuFor, menuList, reorder, roomList, views } from '@/studio/personal';
 import { cleanProfile } from '@/studio/profiles';
 import { validBook, initial } from '@/studio/arrangement';
 import { ratio } from '@/studio/theme';
@@ -154,7 +154,7 @@ describe('Personal settings, menus and workspaces', () => {
     expect(t.shelf).toEqual(['open']);
     expect(t.views[0]).toBe('graph');
     expect(new Set(t.views)).toEqual(new Set(views));
-    expect(t.rooms).toHaveLength(6);
+    expect(new Set(t.rooms)).toEqual(new Set(roomList));
     expect(headerFor(t, 'Animation')).toEqual(['save']);
     expect(headerFor(t, 'Drawing')).toEqual(['draw']);
     expect(reorder(['play', 'maps', 'open'], 'play', 2)).toEqual(['maps', 'open', 'play']);

@@ -20,9 +20,11 @@ import { selectLayer, patchUI, workingProject, readUI, resetSelection } from '@/
 import { mutate, assertEditable } from '@/state/history';
 import { scrollToLayer } from '@/timeline/viewport';
 import { drawingOwner } from './context';
+import { isGraph, ownerOf } from '@/nodes/graph';
 import { ControlDesigner } from './ControlDesigner';
 import {
   convertGroup,
+  convertNodeGroup,
   conversionProblem,
   linked,
   sourceLayers,
@@ -40,7 +42,7 @@ function controlDialog(source: Scene, key: string) {
   const count = linked(workingProject(), source).length;
   modal(
     previous ? 'Edit asset property' : 'New asset property',
-    <ControlDesigner source={source} count={count} previous={previous} />,
+    <ControlDesigner source={source} count={count} previous={previous} others={defs.filter((t) => t.key !== key)} />,
     {
       width: 488,
       icon: 'SlidersHorizontal',
@@ -52,6 +54,16 @@ function controlDialog(source: Scene, key: string) {
           state.label = state.label.trim();
           state.ids = state.ids.filter((id) => !!L(id, source));
         }
+        if (d.when && !defs.some((t) => t.key === d.when!.property)) delete d.when;
+        d.actions = (d.actions ?? [])
+          .filter((a) => defs.some((t) => t.key === a.property))
+          .map((a) => ({
+            ...a,
+            show: (a.show ?? []).filter((id) => !!L(id, source)),
+            hide: (a.hide ?? []).filter((id) => !!L(id, source)),
+            ...(a.target && !L(a.target.id, source) ? { target: undefined as never } : {}),
+          }))
+          .filter((a) => a.show?.length || a.hide?.length || a.target);
         const warn = (text: string) => {
           say(text, 'Info');
           return false;
@@ -165,7 +177,13 @@ register({
   'asset-create': (v) => {
     const sc = scene(),
       group = drawingOwner(sc, L(v) || cur());
-    if (!group) return say('Select a draw group', 'Info');
+    if (!group) {
+      // A Node Graph layer group converts as a node asset instead.
+      const picked = L(v) || cur(),
+        nodeGroup = isGraph(picked) ? picked : ownerOf(sc, picked?.id);
+      if (nodeGroup?.nodeGraph) return run('node-asset-create', v);
+      return say('Select a draw group', 'Info');
+    }
     const issue = conversionProblem(sc, group);
     if (issue) return say(issue, 'Info');
     modal(
@@ -197,6 +215,48 @@ register({
               spaceOpen: false,
             });
           }, 'Linked asset created');
+          scrollToLayer(cur()!.id);
+          closeDrawer();
+        },
+      }
+    );
+  },
+  'node-asset-create': (v) => {
+    const sc = scene(),
+      picked = L(v) || cur(),
+      group = isGraph(picked) ? picked : ownerOf(sc, picked?.id);
+    if (!group) return say('Select a Node Graph layer first', 'Info');
+    const issue = conversionProblem(sc, group);
+    if (issue) return say(issue, 'Info');
+    modal(
+      'Convert node graph to asset',
+      <>
+        {field('Asset name', 'name', group.name, 'text', { focus: true, required: true, maxLength: 64 })}
+        {help(
+          'The graph and its member layers become an editable source. This layer stays as a linked instance; add properties on it and wire them inside the graph from Node Asset Properties. The processed result leaves through Node Asset Output.'
+        )}
+      </>,
+      {
+        icon: 'Workflow',
+        ok: 'Create node asset',
+        submit: ({ name }) => {
+          if (!name.trim()) return false;
+          mutate(() => {
+            const { instance, asset } = convertNodeGroup(workingProject(), sc, group, name.trim(), shiftLayer);
+            registerArtwork(instance, sc, readUI().frame);
+            selectLayer(instance.id);
+            patchUI({
+              lib: 'assets',
+              assetQ: '',
+              asset: asset.id,
+              section: 'character',
+              leftOpen: true,
+              rightOpen: true,
+              tool: 'select',
+              rigLayer: undefined,
+              spaceOpen: false,
+            });
+          }, 'Node asset created');
           scrollToLayer(cur()!.id);
           closeDrawer();
         },

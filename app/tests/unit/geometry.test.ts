@@ -7,8 +7,75 @@ import { catalog } from '@/nodes/catalog';
 import { objectSignal } from '@/nodes/fields';
 import { geometry, line, pointLimit, rectangle, samplePath } from '@/nodes/geometry';
 import { editGeometry } from '@/nodes/geometryProperties';
+import {
+  chamferGeometry,
+  contourGeometry,
+  dropShadowGeometry,
+  echoGeometry,
+  explodeGeometry,
+  glassGeometry,
+  glowGeometry,
+  gradientScaleGeometry,
+  pixelateGeometry,
+  pointsToPath,
+  softenGeometry,
+  sortGeometry,
+  splitCornersGeometry,
+  variableStrokeGeometry,
+  weldGeometry,
+  bevelGeometry,
+  bulgeGeometry,
+  convexHullGeometry,
+  gradientStrokeGeometry,
+  gradientTrailGeometry,
+  halftoneGeometry,
+  longShadowGeometry,
+  motionBlurGeometry,
+  rippleGeometry,
+  strokeToFillGeometry,
+  zoomBurstGeometry,
+  surfaceFillGeometry,
+  gradientBandsGeometry,
+  delaunayMesh,
+  meshEdgesGeometry,
+  meshOutlineGeometry,
+  subdivideMeshGeometry,
+  smoothMeshGeometry,
+  displaceMeshGeometry,
+  meshGradientGeometry,
+  instanceFillGeometry,
+  instancesInShapeGeometry,
+  instanceMirrorGridGeometry,
+  joinPathsGeometry,
+  breakPathsGeometry,
+  splineThroughGeometry,
+  closePathsGeometry,
+  sineGeometry,
+  zigzagGeometry,
+  bezierGeometry,
+  roundedRectGeometry,
+  ringsGeometry,
+  crosshatchGeometry,
+  layeredFillGeometry,
+  voronoiGeometry,
+  gridMeshGeometry,
+  meshDualGeometry,
+  polygonTriangulateGeometry,
+  meshCentroidsGeometry,
+  instancesAlternatingGeometry,
+  mirroredRingGeometry,
+  instanceExtrudeGeometry,
+  bridgePathsGeometry,
+  extendPathsGeometry,
+  clipBoxGeometry,
+  boundsPathGeometry,
+  lissajousGeometry,
+  roseGeometry,
+  randomWalkGeometry,
+  hatchFill,
+} from '@/nodes/vectorFx';
 import { createNode, validateGraph } from '@/nodes/graph';
-import { cardHeight, cardRows, HEADER, PAD, portAt, ROW, spacePaintCards } from '@/nodes/layout';
+import { cardHeight, cardRows, cardWidth, HEADER, PAD, portAt, ROW, rowHeights, spacePaintCards, WIDTH } from '@/nodes/layout';
 import { clearNodeCache, layerAt, liveNumber } from '@/nodes/runtime';
 import type { Geometry, GraphNode, GraphResult } from '@/nodes/types';
 import { fixture } from './nodeFixture';
@@ -212,7 +279,10 @@ describe('geometry paint streams', () => {
     expect(at(23).images[0].parts[0].geometry!.paths[0].paint?.fillOpacity).toBe(0.23);
     out.values.style = 'Fill & stroke';
     clearNodeCache();
-    expect(at(23).issues.get(out.id)).toMatch(/Upstream/);
+    // Bypassed color node: the stroke socket falls back to its default
+    // paint instead of failing the whole geometryOut chain.
+    expect(at(23).issues.size).toBe(0);
+    expect(at(23).images[0].parts[0].geometry!.paths[0].paint?.stroke).toBe('#ffffff');
     color.muted = false;
     clearNodeCache();
     for (const f of [23, 41, 7])
@@ -490,5 +560,511 @@ describe('geometry controls and interchange', () => {
     n.values.stroke = '#327650';
     n.values.closure = 'invalid';
     expect(() => validateGraph(graph)).toThrow();
+  });
+});
+
+describe('vector fx additions', () => {
+  const squares = () =>
+    geometry([
+      { points: [[0, 0], [10, 0], [10, 10], [0, 10]], closed: true },
+      { points: [[100, 0], [110, 0], [110, 10], [100, 10]], closed: true },
+    ]);
+  it('chamfers every corner flat', () => {
+    const out = chamferGeometry(squares(), 3);
+    expect(out.paths).toHaveLength(2);
+    expect(out.paths[0].points).toHaveLength(8);
+    expect(out.paths[0].points.some(([x, y]) => x === 10 && y === 10)).toBe(false);
+  });
+  it('explodes paths away from the stream centre', () => {
+    const out = explodeGeometry(squares(), 10);
+    expect(out.paths[0].points[0]).toEqual([-10, 0]);
+    expect(out.paths[1].points[0]).toEqual([110, 0]);
+  });
+  it('sorts paths by centre, descending', () => {
+    const out = sortGeometry(squares(), 'cx', true);
+    expect(out.paths[0].points[0]).toEqual([100, 0]);
+  });
+  it('welds nearby points onto shared positions', () => {
+    const src = geometry([
+      { points: [[0, 0], [10, 0]], closed: false },
+      { points: [[1, 1], [11, 1]], closed: false },
+    ]);
+    const out = weldGeometry(src, 4);
+    expect(out.paths[1].points).toEqual([[0, 0], [10, 0]]);
+  });
+  it('splits paths at sharp corners only', () => {
+    const src = geometry([{ points: [[0, 0], [10, 0], [10, 10]], closed: false }]);
+    const out = splitCornersGeometry(src, 60);
+    expect(out.paths).toHaveLength(2);
+    expect(out.paths[0].points).toEqual([[0, 0], [10, 0]]);
+    expect(out.paths[1].points).toEqual([[10, 0], [10, 10]]);
+    expect(splitCornersGeometry(src, 120).paths).toHaveLength(1);
+  });
+  it('joins every point into one open path', () => {
+    const out = pointsToPath(squares());
+    expect(out.paths).toHaveLength(1);
+    expect(out.paths[0].closed).toBe(false);
+    expect(out.paths[0].points).toHaveLength(8);
+  });
+  it('honours horizontal width overrides with clamps', () => {
+    const n = createNode('twist');
+    expect(cardWidth(n)).toBe(WIDTH);
+    n.w = 300;
+    expect(cardWidth(n)).toBe(300);
+    n.w = 40;
+    expect(cardWidth(n)).toBe(150);
+  });
+});
+
+describe('vector fx blur/shadow/glass batch', () => {
+  const square = (x = 0, y = 0, s = 100) =>
+    geometry([
+      {
+        points: [
+          [x, y],
+          [x + s, y],
+          [x + s, y + s],
+          [x, y + s],
+        ],
+        closed: true,
+      },
+    ]);
+  it('soften pulls jitter toward the straight line', () => {
+    const src = geometry([{ points: [[0, 0], [5, 3], [10, 0], [15, 3], [20, 0]], closed: false }]);
+    const out = softenGeometry(src, 12);
+    expect(out.paths[0].points[1][1]).toBeLessThan(3);
+    expect(out.paths[0].points[0]).toEqual([0, 0]);
+  });
+  it('drop shadow adds a black offset copy behind', () => {
+    const out = dropShadowGeometry(square(), 10, 12, 0, 40);
+    expect(out.paths).toHaveLength(2);
+    expect(out.paths[0].paint?.fill).toBe('#000000');
+    expect(out.paths[0].paint?.opacity).toBeCloseTo(0.4);
+    expect(out.paths[0].points[0]).toEqual([10, 12]);
+    expect(out.paths[1].points[0]).toEqual([0, 0]);
+  });
+  it('glass adds pale and dark backing layers', () => {
+    const out = glassGeometry(square(), 26, 6);
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths[0].paint?.fill).toBe('#ffffff');
+    expect(out.paths[1].paint?.fill).toBe('#000000');
+    expect(out.paths[2].points[0]).toEqual([0, 0]);
+  });
+  it('glow layers translucent expansions behind the original', () => {
+    const out = glowGeometry(square(), 18, 80);
+    expect(out.paths).toHaveLength(4);
+    expect(out.paths[0].paint?.opacity ?? 1).toBeLessThan(0.5);
+    expect(out.paths[3].points[0]).toEqual([0, 0]);
+  });
+  it('contour adds inset rings', () => {
+    const out = contourGeometry(square(), 3, 10);
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths[0].points[0][0]).toBeGreaterThan(0);
+  });
+  it('pixelate snaps points to the grid', () => {
+    const src = geometry([{ points: [[3, 7], [12, 9]], closed: false }]);
+    expect(pixelateGeometry(src, 8).paths[0].points).toEqual([[0, 8], [16, 8]]);
+  });
+  it('gradient scale grades across the extent', () => {
+    const src = geometry([{ points: [[0, 0], [100, 0]], closed: false }]);
+    const out = gradientScaleGeometry(src, 0, 50, 150, 0, 0);
+    expect(out.paths[0].points[1]).toEqual([150, 0]);
+  });
+  it('variable stroke grades segment widths', () => {
+    const src = geometry([{ points: [[0, 0], [100, 0]], closed: false }]);
+    const out = variableStrokeGeometry(src, 1, 9, 4);
+    expect(out.paths).toHaveLength(4);
+    const widths = out.paths.map((p) => p.paint?.width ?? 0);
+    expect(widths[0]).toBe(1);
+    expect(widths[3]).toBe(9);
+    expect(widths[1]).toBeGreaterThan(widths[0]);
+    expect(widths[2]).toBeLessThan(widths[3]);
+  });
+  it('echo trails fading copies behind', () => {
+    const out = echoGeometry(square(), 3, 10, 0, 70);
+    expect(out.paths).toHaveLength(4);
+    expect(out.paths[3].points[0]).toEqual([0, 0]);
+    expect(out.paths[0].points[0][0]).toBe(30);
+  });
+  it('accounts tall gizmo pose rows in card height', () => {
+    const xyz = createNode('gizmoXYZ');
+    expect(rowHeights(xyz)).toContain(110);
+    const dial = createNode('gizmoDial');
+    expect(rowHeights(dial)).toContain(74);
+    const heights = rowHeights(xyz);
+    expect(cardHeight(xyz)).toBe(HEADER + PAD * 2 + heights.reduce((a, b) => a + b, 0) + (cardRows(xyz).length ? 0 : 0) * ROW);
+  });
+});
+
+describe('vector fx blur/gradient/glass batch two', () => {
+  const square = (x = 0, y = 0, s = 100) =>
+    geometry([
+      {
+        points: [
+          [x, y],
+          [x + s, y],
+          [x + s, y + s],
+          [x, y + s],
+        ],
+        closed: true,
+      },
+    ]);
+  it('bevel adds light and shade side copies', () => {
+    const out = bevelGeometry(square(), 2, 80);
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths[0].paint?.fill).toBe('#ffffff');
+    expect(out.paths[0].points[0]).toEqual([-2, -2]);
+    expect(out.paths[1].paint?.fill).toBe('#000000');
+    expect(out.paths[2].points[0]).toEqual([0, 0]);
+  });
+  it('gradient trail grades copy colours', () => {
+    const out = gradientTrailGeometry(square(), 2, 10, 0, '#000000', '#ffffff');
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths[0].paint?.stroke).toBe('#ffffff');
+    expect(out.paths[1].paint?.stroke).toBe('#808080');
+  });
+  it('motion blur smears copies along the direction', () => {
+    const out = motionBlurGeometry(square(), 0, 60, 2, 0);
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths[0].points[0]).toEqual([60, 0]);
+    expect(out.paths[2].points[0]).toEqual([0, 0]);
+  });
+  it('zoom burst scales copies about the centre', () => {
+    const out = zoomBurstGeometry(square(), 2, 50, 70, 0, 0);
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths[0].points[1]).toEqual([200, 0]);
+  });
+  it('stroke to fill makes a filled band', () => {
+    const src = geometry([
+      { points: [[0, 0], [100, 0], [100, 100], [0, 100]], closed: true, paint: { stroke: '#ff0000', width: 6 } },
+    ]);
+    const out = strokeToFillGeometry(src, 6);
+    expect(out.paths).toHaveLength(1);
+    expect(out.paths[0].closed).toBe(true);
+    expect(out.paths[0].paint?.fill).toBe('#ff0000');
+    expect(out.paths[0].paint?.stroke).toBeUndefined();
+    expect(out.paths[0].points).toHaveLength(8);
+  });
+  it('bulge magnifies near the centre', () => {
+    const src = geometry([{ points: [[10, 0], [100, 0]], closed: false }]);
+    const out = bulgeGeometry(src, 100, 100, 0, 0);
+    expect(out.paths[0].points[0][0]).toBeGreaterThan(15);
+  });
+  it('ripple offsets by a radial sine', () => {
+    const src = geometry([{ points: [[25, 0], [26, 0]], closed: false }]);
+    const out = rippleGeometry(src, 10, 100, 0, 0, 0);
+    expect(out.paths[0].points[0][0]).toBeCloseTo(35, 5);
+  });
+  it('halftone replaces outlines with dots', () => {
+    const out = halftoneGeometry(square(), 25, 5, 0);
+    expect(out.paths.length).toBeGreaterThanOrEqual(4);
+    expect(out.paths[0].closed).toBe(true);
+    expect(out.paths[0].paint?.fill).toBeDefined();
+  });
+  it('gradient stroke grades segment colours', () => {
+    const src = geometry([{ points: [[0, 0], [100, 0]], closed: false }]);
+    const out = gradientStrokeGeometry(src, '#000000', '#ffffff', 4);
+    expect(out.paths).toHaveLength(4);
+    expect(out.paths[0].paint?.stroke).toBe('#000000');
+    expect(out.paths[3].paint?.stroke).toBe('#ffffff');
+    expect(out.paths[1].paint?.stroke).toBe('#555555');
+  });
+  it('long shadow extrudes stepped copies', () => {
+    const out = longShadowGeometry(square(), 50, 0, 5, 30);
+    expect(out.paths).toHaveLength(6);
+    expect(out.paths[0].paint?.fill).toBe('#000000');
+    expect(out.paths[5].points[0]).toEqual([0, 0]);
+  });
+  it('convex hull wraps the whole stream or each path', () => {
+    const two = geometry([...square().paths, ...square(300, 0).paths]);
+    const whole = convexHullGeometry(two, false);
+    expect(whole.paths).toHaveLength(1);
+    expect(whole.paths[0].closed).toBe(true);
+    const each = convexHullGeometry(two, true);
+    expect(each.paths).toHaveLength(2);
+  });
+});
+
+describe('surface, mesh, instance and path batch', () => {
+  const square = (x = 0, y = 0, s = 100) =>
+    geometry([
+      {
+        points: [
+          [x, y],
+          [x + s, y],
+          [x + s, y + s],
+          [x, y + s],
+        ],
+        closed: true,
+      },
+    ]);
+  const twoTris = () =>
+    geometry([
+      { points: [[0, 0], [10, 0], [0, 10]], closed: true },
+      { points: [[10, 0], [10, 10], [0, 10]], closed: true },
+    ]);
+  it('surface fill overrides fill paint', () => {
+    const out = surfaceFillGeometry(square(), '#ff0000', 50);
+    expect(out.paths[0].paint?.fill).toBe('#ff0000');
+    expect(out.paths[0].paint?.fillOpacity).toBe(0.5);
+  });
+  it('gradient bands slice a surface into coloured stripes', () => {
+    const out = gradientBandsGeometry(square(), '#000000', '#ffffff', 4, 0);
+    expect(out.paths.length).toBeGreaterThanOrEqual(3);
+    expect(out.paths[0].paint?.fill).not.toBe(out.paths[out.paths.length - 1].paint?.fill);
+    expect(out.paths.every((p) => p.closed)).toBe(true);
+  });
+  it('delaunay mesh triangulates a point set', () => {
+    const src = geometry([{ points: [[0, 0], [100, 0], [100, 100], [0, 100], [50, 50]], closed: false }]);
+    const out = delaunayMesh(src);
+    expect(out.paths.length).toBeGreaterThanOrEqual(3);
+    expect(out.paths.every((p) => p.points.length === 3 && p.closed)).toBe(true);
+  });
+  it('mesh wireframe dedupes shared edges', () => {
+    expect(meshEdgesGeometry(twoTris()).paths).toHaveLength(5);
+  });
+  it('mesh outline keeps only boundary edges', () => {
+    expect(meshOutlineGeometry(twoTris()).paths).toHaveLength(4);
+  });
+  it('subdivide splits triangles by midpoints', () => {
+    const out = subdivideMeshGeometry(twoTris(), 1);
+    expect(out.paths).toHaveLength(8);
+  });
+  it('smooth mesh pulls shared vertices inward', () => {
+    const src = geometry([
+      { points: [[0, 0], [20, 0], [10, 4]], closed: true },
+      { points: [[0, 0], [10, 4], [0, 20]], closed: true },
+    ]);
+    const out = smoothMeshGeometry(src, 4);
+    expect(out.paths[0].points[2][1]).toBeGreaterThan(4);
+  });
+  it('displace mesh keeps shared vertices glued', () => {
+    const out = displaceMeshGeometry(twoTris(), 3, 7);
+    const a = out.paths[0].points[1],
+      b = out.paths[1].points[0];
+    expect(a).toEqual(b);
+    expect(a).not.toEqual([10, 0]);
+  });
+  it('mesh gradient colours triangles across the extent', () => {
+    const out = meshGradientGeometry(square(), '#000000', '#ffffff', 0, 0);
+    const fills = out.paths.map((p) => p.paint?.fill);
+    expect(new Set(fills).size).toBeGreaterThan(1);
+    expect(fills.every(Boolean)).toBe(true);
+  });
+  it('instance fill stamps a lattice inside the area', () => {
+    const motif = geometry([{ points: [[0, 0], [10, 0], [10, 10], [0, 10]], closed: true }]);
+    const out = instanceFillGeometry(motif, square(), 25, 100);
+    expect(out.paths.length).toBeGreaterThanOrEqual(8);
+  });
+  it('instances in shape scatter seeded stamps', () => {
+    const motif = geometry([{ points: [[0, 0], [10, 0], [0, 10]], closed: true }]);
+    const out = instancesInShapeGeometry(motif, square(), 5, 3, 100, false);
+    expect(out.paths).toHaveLength(5);
+  });
+  it('mirrored grid flips alternate columns', () => {
+    const src = geometry([{ points: [[0, 0], [10, 0]], closed: false }]);
+    const out = instanceMirrorGridGeometry(src, 3, 1, 50, 0);
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths[1].points).toEqual([
+      [60, 0],
+      [50, 0],
+    ]);
+  });
+  it('join paths chains matching endpoints', () => {
+    const src = geometry([
+      { points: [[0, 0], [10, 0]], closed: false },
+      { points: [[11, 0], [20, 0]], closed: false },
+      { points: [[30, 5], [40, 5]], closed: false },
+    ]);
+    const out = joinPathsGeometry(src, 2);
+    expect(out.paths).toHaveLength(2);
+    expect(out.paths[0].points).toHaveLength(3);
+  });
+  it('break paths splits into segments', () => {
+    const out = breakPathsGeometry(square());
+    expect(out.paths).toHaveLength(4);
+    expect(out.paths.every((p) => !p.closed && p.points.length === 2)).toBe(true);
+  });
+  it('spline through points interpolates its points', () => {
+    const src = geometry([{ points: [[0, 0], [10, 10], [20, 0]], closed: false }]);
+    const out = splineThroughGeometry(src, 8);
+    expect(out.paths[0].points.some(([x, y]) => x === 10 && y === 10)).toBe(true);
+  });
+  it('close paths closes open outlines', () => {
+    const src = geometry([{ points: [[0, 0], [10, 0], [10, 10]], closed: false }]);
+    expect(closePathsGeometry(src).paths[0].closed).toBe(true);
+  });
+  it('sine wave reaches its amplitude', () => {
+    const out = sineGeometry(100, 10, 100, 0, 0, 0);
+    const peak = Math.max(...out.paths[0].points.map((p) => p[1]));
+    expect(peak).toBeGreaterThan(9);
+  });
+  it('zigzag alternates around the baseline', () => {
+    const out = zigzagGeometry(100, 10, 2, 0, 5);
+    const ys = out.paths[0].points.map((p) => p[1]);
+    expect(Math.max(...ys)).toBe(15);
+    expect(Math.min(...ys)).toBe(-5);
+  });
+  it('bézier passes through its midpoint', () => {
+    const out = bezierGeometry(0, 0, 0, 50, 100, 50, 100, 0, 16);
+    expect(out.paths[0].points[0]).toEqual([0, 0]);
+    const [mx, my] = out.paths[0].points[8];
+    expect(mx).toBeCloseTo(50, 5);
+    expect(my).toBeCloseTo(37.5, 5);
+  });
+  it('rounded rectangle spans its box with arc corners', () => {
+    const out = roundedRectGeometry(0, 0, 100, 50, 20);
+    const pts = out.paths[0].points;
+    expect(out.paths[0].closed).toBe(true);
+    expect(Math.min(...pts.map((p) => p[0]))).toBeCloseTo(0, 5);
+    expect(Math.max(...pts.map((p) => p[0]))).toBeCloseTo(100, 5);
+    expect(pts.length).toBeGreaterThan(8);
+  });
+  it('concentric rings step outward', () => {
+    const out = ringsGeometry(0, 0, 3, 50, 20, 0.5);
+    expect(out.paths).toHaveLength(3);
+    const top = Math.max(...out.paths[0].points.map((p) => p[1]));
+    expect(top).toBeCloseTo(25, 5);
+  });
+});
+
+describe('surface, mesh, instance and path batch two', () => {
+  const square = (x = 0, y = 0, s = 100) =>
+    geometry([
+      {
+        points: [
+          [x, y],
+          [x + s, y],
+          [x + s, y + s],
+          [x, y + s],
+        ],
+        closed: true,
+      },
+    ]);
+  const twoTris = () =>
+    geometry([
+      { points: [[0, 0], [10, 0], [0, 10]], closed: true },
+      { points: [[10, 0], [10, 10], [0, 10]], closed: true },
+    ]);
+  it('crosshatch doubles the hatch directions', () => {
+    const single = hatchFill(square(), 12, 45);
+    const both = crosshatchGeometry(square(), 12, 45);
+    expect(both.paths.length).toBeGreaterThan(single.paths.length);
+  });
+  it('layered fill stacks inset filled surfaces', () => {
+    const out = layeredFillGeometry(square(), '#ff0000', 3, 10);
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths.every((p) => p.closed && p.paint?.fill === '#ff0000')).toBe(true);
+  });
+  it('voronoi cells partition the bounds', () => {
+    const src = geometry([{ points: [[10, 10], [90, 10], [50, 90]], closed: false }]);
+    const out = voronoiGeometry(src, 0);
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths.every((p) => p.closed)).toBe(true);
+  });
+  it('grid mesh triangulates a structured grid', () => {
+    const out = gridMeshGeometry(4, 3, 400, 300, 0, 160, 0, 0);
+    expect(out.paths).toHaveLength(24);
+    expect(out.paths.every((p) => p.points.length === 3)).toBe(true);
+  });
+  it('mesh dual joins neighbouring centroids', () => {
+    expect(meshDualGeometry(twoTris()).paths).toHaveLength(5);
+  });
+  it('polygon triangulate keeps faces inside a concave ring', () => {
+    const src = geometry([
+      {
+        points: [
+          [0, 0],
+          [100, 0],
+          [100, 50],
+          [50, 50],
+          [50, 100],
+          [0, 100],
+        ],
+        closed: true,
+      },
+    ]);
+    const out = polygonTriangulateGeometry(src);
+    expect(out.paths.length).toBeGreaterThanOrEqual(2);
+    expect(out.paths.every((p) => p.points.length === 3)).toBe(true);
+  });
+  it('mesh centroids mark every face', () => {
+    expect(meshCentroidsGeometry(twoTris(), 8).paths).toHaveLength(4);
+  });
+  it('alternating instances flip every other stamp', () => {
+    const src = geometry([{ points: [[0, 0], [10, 0]], closed: false }]);
+    const along = geometry([{ points: [[0, 0], [100, 0]], closed: false }]);
+    const out = instancesAlternatingGeometry(src, along, 3, false);
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths[1].points).toEqual([
+      [55, 0],
+      [45, 0],
+    ]);
+  });
+  it('mirrored ring orbits mirrored stamps', () => {
+    const src = geometry([{ points: [[0, 0], [10, 0]], closed: false }]);
+    const out = mirroredRingGeometry(src, 4, 100, 0, 0);
+    expect(out.paths).toHaveLength(4);
+    expect(out.paths[0].points).toEqual([
+      [95, 0],
+      [105, 0],
+    ]);
+  });
+  it('instance extrude tapers stacked copies', () => {
+    const out = instanceExtrudeGeometry(square(), 2, 10, 0, 50);
+    expect(out.paths).toHaveLength(3);
+    const width = (i: number) => {
+      const xs = out.paths[i].points.map((p) => p[0]);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    expect(width(2)).toBeLessThan(width(0));
+  });
+  it('bridge paths draws one continuous line', () => {
+    const src = geometry([
+      { points: [[0, 0], [10, 0]], closed: false },
+      { points: [[20, 5], [30, 5]], closed: false },
+    ]);
+    const out = bridgePathsGeometry(src);
+    expect(out.paths).toHaveLength(1);
+    expect(out.paths[0].points).toHaveLength(4);
+  });
+  it('extend paths grows and trims ends', () => {
+    const src = geometry([{ points: [[0, 0], [10, 0]], closed: false }]);
+    expect(extendPathsGeometry(src, 5).paths[0].points).toEqual([
+      [-5, 0],
+      [15, 0],
+    ]);
+    expect(extendPathsGeometry(src, -3).paths[0].points).toEqual([
+      [3, 0],
+      [7, 0],
+    ]);
+  });
+  it('clip box cuts paths at the rectangle', () => {
+    const src = geometry([{ points: [[-10, 0], [110, 0]], closed: false }]);
+    const out = clipBoxGeometry(src, 0, -10, 100, 20);
+    expect(out.paths[0].points).toEqual([
+      [0, 0],
+      [100, 0],
+    ]);
+  });
+  it('bounds path outlines the stream', () => {
+    const out = boundsPathGeometry(square(10, 10, 100), 5);
+    const xs = out.paths[0].points.map((p) => p[0]);
+    expect(Math.min(...xs)).toBe(5);
+    expect(Math.max(...xs)).toBe(115);
+  });
+  it('lissajous reaches its size', () => {
+    const out = lissajousGeometry(3, 2, 100, 0, 0, 0);
+    expect(Math.max(...out.paths[0].points.map((p) => Math.abs(p[0])))).toBeGreaterThan(90);
+  });
+  it('rose reaches its radius', () => {
+    const out = roseGeometry(3, 100, 0, 0);
+    expect(Math.max(...out.paths[0].points.map(([x, y]) => Math.hypot(x, y)))).toBeGreaterThan(95);
+  });
+  it('random walk is seeded and deterministic', () => {
+    const a = randomWalkGeometry(10, 10, 90, 5, 0, 0);
+    const b = randomWalkGeometry(10, 10, 90, 5, 0, 0);
+    expect(a.paths[0].points).toHaveLength(11);
+    expect(a.paths[0].points).toEqual(b.paths[0].points);
   });
 });

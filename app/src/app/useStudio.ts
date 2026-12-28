@@ -7,6 +7,7 @@ import { cancelRender } from '@/engine/export';
 import { clearSaveTimer, db, recovery, store } from '@/engine/io';
 import { pause } from '@/engine/transport';
 import { editor, patchUI, useEditor } from '@/state/editor';
+import { adoptProfileName } from '@/state/userProfiles';
 import type { EditorUI } from '@/state/view';
 import { measureTimeline } from '@/timeline/viewport';
 import { useLayoutEffect, useState } from 'react';
@@ -67,6 +68,7 @@ export function useStudio(mode: EditorUI['uiMode'], left: boolean, right: boolea
           artPicks: { ...artPicks, ...editor().ui.artPicks },
           inkPicks: { ...picks, ...editor().ui.inkPicks },
         });
+        if (profile) adoptProfileName(profile);
       })
       .catch(() => {});
     artwork ??= loadBuiltins();

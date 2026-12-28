@@ -1,0 +1,111 @@
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.add-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--white);
+  padding: 7px 12px;
+  font-weight: 600;
+}
+.add-btn:hover {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.add-btn:disabled {
+  opacity: 0.55;
+}
+.note {
+  margin: 0 !important;
+  max-width: 560px;
+}
+.empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px;
+  border: 1px dashed #43454e;
+  border-radius: 8px;
+  color: #a2a7b6;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid #34363f;
+  border-radius: 8px;
+  background: var(--well);
+}
+.row > :global(svg) {
+  color: #9499a9;
+  flex-shrink: 0;
+}
+.info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.info input {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--white);
+  font-size: 12px;
+  font-weight: 550;
+  padding: 3px 6px;
+  margin-left: -6px;
+  min-width: 0;
+}
+.info input:hover {
+  border-color: #414352;
+}
+.info input:focus {
+  border-color: var(--accent);
+  outline: none;
+  background: var(--field, #282a30);
+}
+.info small {
+  color: var(--dim);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.info .error {
+  color: #fc85ab;
+  white-space: normal;
+}
+.status {
+  color: #a2a7b6;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.row button {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #a2a7b6;
+}
+.row button:hover {
+  color: var(--white);
+  background: #ffffff0d;
+}

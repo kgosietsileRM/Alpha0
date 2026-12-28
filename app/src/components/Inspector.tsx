@@ -11,7 +11,7 @@ import { AssetPanel } from '@/flat/AssetPanel';
 import { BonePanel } from '@/flat/BonePanel';
 import { canRig } from '@/flat/context';
 import { DrawPanel, StrokePanel, BrushSettings } from '@/flat/DrawPanel';
-import { CurrentPanel, usePanels } from './Rails';
+import { CurrentPanel, MobileInspectorTabs, usePanels } from './Rails';
 import { SpatialInspector } from '@/space/SpatialInspector';
 import { canCard } from '@/space/data';
 import { ownerOf, members } from '@/nodes/graph';
@@ -744,6 +744,7 @@ export function Inspector() {
         <Spacer />
         <Btn act="dock-close" value="inspector" icon="PanelRightClose" label="Close inspector" />
       </div>
+      <MobileInspectorTabs />
       <div
         id="controls"
         ref={controls}

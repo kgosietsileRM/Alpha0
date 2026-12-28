@@ -18,7 +18,7 @@ import type { Layer, Scene, Marker } from '@/model/types';
 import { Action, Blank, Heading, Hint, Line, List, Name, Param, Field } from './Common';
 import { bands, type Band, type Reaction } from './types';
 import { isClip, pair } from './timing';
-import { showEdit } from './desk';
+import { showEdit, showSounds } from './desk';
 import { clipBand, response } from './bands';
 import { stamp, tempo, installBeats, bakeResponse, snapPose, snapStart } from './cues';
 import { analyzeBeats } from './nativeBeats';
@@ -692,7 +692,7 @@ export function Sync() {
             </>
           ) : (
             <Blank icon="Activity" title="Add a layer">
-              <Action label="Open sounds" onClick={() => showEdit('Sounds')}>
+              <Action label="Open sounds" onClick={() => showSounds()}>
                 Sounds
               </Action>
             </Blank>

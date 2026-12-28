@@ -6,9 +6,12 @@ import { restore, type Named } from './arrangement';
 import { cleanProfile, type Profile } from './profiles';
 import { Looks, swatch, ProfileEditor, profileData, deviceSnapshot, PanelEditor } from './PersonalPages';
 import { ToolBuilder } from './ToolBuilder';
+import { AssetFoldersEditor } from './AssetFolders.tsx';
+import { UsersPanel } from '@/components/UserManager';
 import { applyLook, ratio } from './theme';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon, styleVars, tip } from '@/components/controls';
+import { Range, Select, TextInput } from '@/components/FormControls';
 import { modal, say, closeDialog, overlays } from '@/app/overlays';
 import {
   settings,
@@ -169,28 +172,28 @@ function Control({
   if (f.color) return swatch(f.id, f.title, String(value), set);
   if (f.id === 'mic')
     return (
-      <select {...label} value={String(value)} onChange={(e) => set(e.target.value)}>
-        <option value="">System microphone</option>
-        {devices.map((d, i) => (
-          <option key={d.deviceId} value={d.deviceId}>
-            {d.label || 'Input ' + (i + 1)}
-          </option>
-        ))}
-      </select>
+      <span data-setting={f.id}>
+        <Select
+          ariaLabel={f.title}
+          value={String(value)}
+          options={[
+            { value: '', label: 'System microphone' },
+            ...devices.map((d, i) => ({ value: d.deviceId, label: d.label || 'Input ' + (i + 1) })),
+          ]}
+          onChange={(v) => set(v)}
+        />
+      </span>
     );
   if (f.options)
     return (
-      <select
-        {...label}
-        value={String(value)}
-        onChange={(e) => set(typeof f.init === 'number' ? +e.target.value : e.target.value)}
-      >
-        {f.options.map((v) => (
-          <option value={String(v)} key={String(v)}>
-            {String(v)}
-          </option>
-        ))}
-      </select>
+      <span data-setting={f.id}>
+        <Select
+          ariaLabel={f.title}
+          value={String(value)}
+          options={f.options.map((v) => ({ value: String(v), label: String(v) }))}
+          onChange={(v) => set(typeof f.init === 'number' ? +v : v)}
+        />
+      </span>
     );
   if (typeof f.init === 'boolean')
     return (
@@ -208,26 +211,27 @@ function Control({
   return (
     <div className={s.num}>
       {f.max! <= 520 && (
-        <input
-          type="range"
-          aria-label={f.title + ' slider'}
+        <Range
+          ariaLabel={f.title + ' slider'}
+          min={f.min!}
+          max={f.max!}
+          step={typeof f.step === 'number' ? f.step : 0}
+          value={Number(value)}
+          onChange={(v) => set(v)}
+        />
+      )}
+      <span data-setting={f.id}>
+        <TextInput
+          type="number"
+          ariaLabel={f.title}
           min={f.min}
           max={f.max}
           step={f.step}
-          value={Number(value)}
-          onChange={(e) => set(+e.target.value)}
+          value={String(value)}
+          onChange={(v) => set(v === '' ? '' : +v)}
+          onBlur={() => set(normalize({ [f.id]: value })[f.id])}
         />
-      )}
-      <input
-        type="number"
-        {...label}
-        min={f.min}
-        max={f.max}
-        step={f.step}
-        value={String(value)}
-        onChange={(e) => set(e.target.value === '' ? '' : +e.target.value)}
-        onBlur={() => set(normalize({ [f.id]: value })[f.id])}
-      />
+      </span>
     </div>
   );
 }
@@ -528,7 +532,7 @@ function SettingsPage({ page }: { page: string }) {
             <section key={g.name}>
               <div className={s.title}>
                 <h3>{g.name}</h3>
-                {g.name !== 'Profiles' && (
+                {g.name !== 'Profiles' && g.name !== 'Asset folders' && (
                   <button
                     type="button"
                     {...tip('Reset ' + g.name + ' defaults')}
@@ -557,7 +561,13 @@ function SettingsPage({ page }: { page: string }) {
                 </div>
               )}
               {!query && !modified && !pinned && g.name === 'Profiles' && (
-                <ProfileEditor current={config} use={replace} message={message} />
+                <>
+                  <UsersPanel />
+                  <ProfileEditor current={config} use={replace} message={message} />
+                </>
+              )}
+              {!query && !modified && !pinned && g.name === 'Asset folders' && (
+                <AssetFoldersEditor message={message} />
               )}
               {!query && !modified && !pinned && g.name === 'Toolbars & menus' && (
                 <>
@@ -591,12 +601,15 @@ function SettingsPage({ page }: { page: string }) {
                   Forget window positions
                 </button>
               )}
-              {query && ['Profiles', 'Toolbars & menus', 'Workspace', 'Color studio'].includes(g.name) && (
-                <button type="button" className={s.launch} onClick={() => select(g.name)}>
-                  Open {g.name}
-                  <Icon name="ArrowUpRight" size={13} />
-                </button>
-              )}
+              {query &&
+                ['Profiles', 'Asset folders', 'Toolbars & menus', 'Workspace', 'Color studio'].includes(
+                  g.name
+                ) && (
+                  <button type="button" className={s.launch} onClick={() => select(g.name)}>
+                    Open {g.name}
+                    <Icon name="ArrowUpRight" size={13} />
+                  </button>
+                )}
               {!query &&
                 !pinned &&
                 !modified &&

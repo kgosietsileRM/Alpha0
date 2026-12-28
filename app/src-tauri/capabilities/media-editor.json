@@ -12,6 +12,7 @@
     "core:window:allow-unmaximize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",
+    "core:window:allow-destroy",
     "core:window:allow-start-dragging",
     "core:window:allow-is-maximized",
     "core:window:allow-internal-toggle-maximize",
@@ -26,7 +27,8 @@
         { "path": "$PICTURE/**" },
         { "path": "$AUDIO/**" },
         { "path": "$VIDEO/**" },
-        { "path": "$APPDATA/**" }
+        { "path": "$APPDATA/**" },
+        { "path": "$HOME/**" }
       ]
     },
     {
@@ -38,7 +40,8 @@
         { "path": "$PICTURE/**" },
         { "path": "$AUDIO/**" },
         { "path": "$VIDEO/**" },
-        { "path": "$APPDATA/**" }
+        { "path": "$APPDATA/**" },
+        { "path": "$HOME/**" }
       ]
     },
     {

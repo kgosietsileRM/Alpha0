@@ -9,7 +9,7 @@ import { Glyph } from './Controls';
 import { railTool, sections, tools, type InkGroup, type InkTool } from './tools';
 import s from './Rail.module.css';
 
-type Group = InkGroup | Family;
+export type ToolGroup = InkGroup | Family;
 type Choice = InkTool | ArtTool;
 export function ChoiceGlyph({ id, size }: { id: Choice; size: number }) {
   return isArt(id) ? <Icon name={catalog[id].icon} size={size} /> : <Glyph id={id} size={size} />;
@@ -29,15 +29,23 @@ export function shortcutOf(id: Choice, keys: EditorUI['shortcutMap']) {
             : t.label;
   return resolvedKey(keys, name, t.key);
 }
-function currentOf(group: Group, ui: EditorUI): Choice {
+function currentOf(group: ToolGroup, ui: EditorUI): Choice {
   if (!('extended' in group)) return railTool(group, ui.inkPicks);
   const value = ui.artPicks[ui.artMode + ':' + group.id];
   return value && isArt(value) && group.ids.includes(value) ? value : group.ids[0];
 }
 const holdTime = 360;
-const menuId = (group: Group) => 'ink-rail:' + group.id;
+const menuId = (group: ToolGroup) => 'ink-rail:' + group.id;
 
-function Choices({ group, current, trigger }: { group: Group; current: Choice; trigger: HTMLButtonElement }) {
+function Choices({
+  group,
+  current,
+  trigger,
+}: {
+  group: ToolGroup;
+  current: Choice;
+  trigger: HTMLButtonElement;
+}) {
   const keys = useEditor((state) => state.ui.shortcutMap);
   const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -117,21 +125,24 @@ function Choices({ group, current, trigger }: { group: Group; current: Choice; t
   );
 }
 
-function showGroup(trigger: HTMLButtonElement, group: Group, current: Choice) {
+function showGroup(trigger: HTMLButtonElement, group: ToolGroup, current: Choice, toolbar = false) {
   const r = trigger.getBoundingClientRect();
-  const x = (trigger.closest('nav')?.getBoundingClientRect().right ?? r.right) + 4;
+  const width = Math.min(254, innerWidth - 12);
+  const x = toolbar
+    ? Math.min(r.left, innerWidth - width - 6)
+    : (trigger.closest('nav')?.getBoundingClientRect().right ?? r.right) + 4;
   pop(
-    { x, y: r.top - 36 },
+    { x, y: toolbar ? r.bottom : r.top - 36 },
     <Choices group={group} current={current} trigger={trigger} />,
-    Math.min(254, innerWidth - x - 6),
+    toolbar ? width : Math.min(254, innerWidth - x - 6),
     menuId(group),
     s.menu
   );
 }
 
-/** Short presses take the normal click route. A hold owns the pointer through
- * release: lift on the icon to leave the list open, or slide to a choice. */
-function GroupButton({ group }: { group: Group }) {
+/** Compact toolbars open on tap; the vertical rail selects on tap and opens on hold.
+ * A hold owns the pointer through release: lift on the icon or slide to a choice. */
+export function InkGroupButton({ group, openOnClick = false }: { group: ToolGroup; openOnClick?: boolean }) {
   const { active, current, keys } = useView((ui) => ({
     active: ui.tool,
     current: currentOf(group, ui),
@@ -161,7 +172,7 @@ function GroupButton({ group }: { group: Group }) {
       over: HTMLButtonElement | null = null;
     const timer = window.setTimeout(() => {
       open = skipClick.current = true;
-      showGroup(trigger, group, current);
+      showGroup(trigger, group, current, openOnClick);
     }, holdTime);
     function stop() {
       controller.abort();
@@ -177,8 +188,8 @@ function GroupButton({ group }: { group: Group }) {
     cancelHold.current = cancel;
     // Pointer capture keeps motion over the popover from starting a canvas edit.
     if (e.nativeEvent.isTrusted) trigger.setPointerCapture(pointerId);
-    // Until the list opens, a vertical swipe is a normal rail scroll. After a
-    // hold, keep even a steep diagonal slide in the chooser instead.
+    // Before a hold opens the menu, allow a rail or toolbar swipe to scroll.
+    // After it opens, keep even a steep diagonal slide inside the chooser.
     if (e.pointerType === 'touch')
       trigger.addEventListener(
         'touchmove',
@@ -243,6 +254,7 @@ function GroupButton({ group }: { group: Group }) {
       className={s.trigger}
       onPointerEnter={(e) => {
         if (
+          !openOnClick &&
           e.pointerType === 'mouse' &&
           !e.buttons &&
           !expanded &&
@@ -253,13 +265,23 @@ function GroupButton({ group }: { group: Group }) {
       data-ink-group={'extended' in group ? undefined : group.id}
       data-art-group={'extended' in group ? group.id : undefined}
       active={current === active}
-      data-tip={`${info.label} · Hold for ${group.name}${key ? '|' + key : ''}`}
-      aria-description={`Hold or press Down Arrow for ${group.name}`}
+      data-tip={`${info.label} · ${openOnClick ? `Open ${group.name}` : `Hold for ${group.name}`}${key ? '|' + key : ''}`}
+      aria-description={
+        openOnClick ? `Tap to choose a ${group.name} tool` : `Hold or press Down Arrow for ${group.name}`
+      }
       aria-controls="popover"
       aria-haspopup="menu"
       aria-expanded={expanded}
       onPointerDown={down}
       onClick={(e) => {
+        if (openOnClick) {
+          e.stopPropagation();
+          e.preventDefault();
+          if (skipClick.current && e.detail) return;
+          if (expanded) closePop();
+          else showGroup(e.currentTarget, group, current, true);
+          return;
+        }
         if (!e.detail) return;
         if (skipClick.current) {
           e.stopPropagation();
@@ -269,13 +291,13 @@ function GroupButton({ group }: { group: Group }) {
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (!cancelHold.current && !expanded) showGroup(e.currentTarget, group, current);
+        if (!cancelHold.current && !expanded) showGroup(e.currentTarget, group, current, openOnClick);
       }}
       onKeyDown={(e) => {
         if (['ArrowDown', 'ArrowRight', 'ContextMenu'].includes(e.key)) {
           e.preventDefault();
           e.stopPropagation();
-          showGroup(e.currentTarget, group, current);
+          showGroup(e.currentTarget, group, current, openOnClick);
         } else if (e.key === 'Enter' || e.key === ' ') {
           e.stopPropagation();
         }
@@ -288,7 +310,7 @@ function GroupButton({ group }: { group: Group }) {
 export function InkRail({ part }: { part: 'head' | 'core' | 'extra' | 'tail' }) {
   const mode = useEditor((st) => st.ui.artMode),
     groups = families(mode);
-  const list: Group[] =
+  const list: ToolGroup[] =
     part === 'head'
       ? groups.slice(0, 2)
       : part === 'core'
@@ -300,5 +322,5 @@ export function InkRail({ part }: { part: 'head' | 'core' | 'extra' | 'tail' }) 
           : mode === 'pixel'
             ? sections
             : [];
-  return list.map((group) => <GroupButton key={group.id} group={group} />);
+  return list.map((group) => <InkGroupButton key={group.id} group={group} />);
 }

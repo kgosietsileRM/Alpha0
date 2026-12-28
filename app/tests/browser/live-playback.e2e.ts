@@ -473,42 +473,37 @@ test('Live: held arrow repeats and an outside release each make one undo; invali
   await moving(p);
 });
 
-test('Live: native color input previews real pixels, commits on change, and cancels without another undo', async ({
+test('Live: custom color picker previews real pixels, commits on close, and cancels without another undo', async ({
   page: p,
 }) => {
   await p.locator('#column-head [data-act=add-menu]').click();
   await p.locator('#popover [data-act=new-layer][data-v=solid]').click();
   const color = p.locator('#controls [data-layer=fill]');
-  await expect(color).toHaveValue('#ff784a');
+  await expect(color).toContainText('#FF784A');
   const pixel = () =>
     p
       .locator('#preview')
       .evaluate((c: HTMLCanvasElement) =>
         Array.from(c.getContext('2d')!.getImageData(c.width / 2, c.height / 2, 1, 1).data).slice(0, 3)
       );
-  // Model the sequence produced by an OS color picker: many inputs, one change.
-  const input = (v: string) =>
-    color.evaluate((el: HTMLInputElement, v) => {
-      el.value = v;
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-    }, v);
   await observe(p);
   await p.keyboard.press('Space');
   await expect.poll(pixel).toEqual([255, 120, 74]);
-  await color.focus();
-  await input('#00ff00');
+  const button = color.locator('[data-color-field]'),
+    hex = () => p.getByLabel('Hex color');
+  await button.click();
+  await hex().fill('#00ff00');
   await expect.poll(pixel).toEqual([0, 255, 0]);
   await moving(p);
-  await input('#0000ff');
+  await hex().fill('#0000ff');
   await expect.poll(pixel).toEqual([0, 0, 255]);
-  await color.dispatchEvent('change');
-  await color.blur();
+  await button.click();
   await p.keyboard.press('Control+z');
   await expect.poll(pixel).toEqual([255, 120, 74]);
-  await color.focus();
-  await input('#00ffff');
+  await button.click();
+  await hex().fill('#00ffff');
   await expect.poll(pixel).toEqual([0, 255, 255]);
-  await color.press('Escape');
+  await p.keyboard.press('Escape');
   await expect.poll(pixel).toEqual([255, 120, 74]);
   await p.keyboard.press('Control+z');
   await expect(color).toHaveCount(0);
@@ -526,15 +521,17 @@ test('Live: changing text, size and colour in a dialog updates the layer before 
     text = p.locator('#controls [data-layer=text]');
   await modal.locator('[name=t]').fill('New title');
   await modal.locator('[name=size]').fill('230');
-  await modal.locator('[name=color]').fill('#9afb12');
+  await modal.locator('[data-color-field]').click();
+  await p.getByLabel('Hex color').fill('#9afb12');
+  await modal.locator('[data-color-field]').click();
   await expect(text).toHaveValue('New title');
   await expect(p.locator('#controls [data-num=size]')).toHaveValue('230');
-  await expect(p.locator('#controls [data-layer=fill]')).toHaveValue('#9afb12');
+  await expect(p.locator('#controls [data-layer=fill]')).toContainText('#9AFB12');
   await moving(p);
   await p.keyboard.press('Escape');
   await expect(modal).toBeHidden();
   await expect(text).toHaveValue('Kinetic');
-  await expect(p.locator('#controls [data-layer=fill]')).toHaveValue('#fff4de');
+  await expect(p.locator('#controls [data-layer=fill]')).toContainText('#FFF4DE');
   await p.keyboard.press('Control+z');
   await expect(text).toHaveCount(0);
   await moving(p);

@@ -1,10 +1,18 @@
-import type { Scene, Layer, Project, AssetControl, MediaItem } from '@/model/types';
+import type {
+  Scene,
+  Layer,
+  Project,
+  AssetControl,
+  AssetCondition,
+  MediaItem,
+} from '@/model/types';
 import { makeLayer, makeScene } from '@/model/factory';
 import { clamp, uid } from '@/model/math';
 import { canRig, lockedArt } from './context';
 import { trackLabel } from '@/model/tracks';
 import { rawValue } from '@/model/interpolate';
-import { withDescendants } from '@/nodes/graph';
+import { createNode, withDescendants } from '@/nodes/graph';
+import type { Port } from '@/nodes/types';
 
 export const MAX_CONTROLS = 48,
   MAX_CHOICES = 24;
@@ -69,6 +77,15 @@ export function updateControl(
     if (index >= 0) defs[index] = next;
     else defs.push(next);
   } else if (index >= 0) defs.splice(index, 1);
+  // Conditions on a removed property can never fire; drop them so the
+  // remaining definitions stay valid. (Adding a definition must not prune
+  // rules that reference properties added later.)
+  if (!next) {
+    for (const d of defs) {
+      if (d.when?.property === key) delete d.when;
+      if (d.actions) d.actions = d.actions.filter((a) => a.property !== key);
+    }
+  }
   for (const l of linked(p, source)) {
     const t = l.props[key];
     if (t && next?.kind === 'Variants' && slots) {
@@ -81,25 +98,100 @@ export function updateControl(
     }
     syncInstance(l, source, f);
   }
+  syncAssetNodeSlots(source);
 }
+/** Public slots of the "Node Asset Properties" node inside a converted node
+ * asset, rebuilt from the shared property definitions. Slot ids are the
+ * property keys, so wires survive renames and reordering. */
+export function assetPropertyPorts(source: Scene): Port[] {
+  return (source.character?.controls ?? []).map((d) => ({
+    id: d.key,
+    title: d.name,
+    type: d.kind === 'Switch' ? 'boolean' : 'value',
+    initial: d.initial,
+    ...(d.kind === 'Slider'
+      ? { range: [d.min, d.max, true] as readonly [number, number, boolean] }
+      : d.kind === 'Variants'
+        ? { range: [0, Math.max(0, d.states.length - 1), true] as readonly [number, number, boolean] }
+        : {}),
+  }));
+}
+export function syncAssetNodeSlots(source: Scene) {
+  for (const layer of source.layers) {
+    const graph = layer.nodeGraph;
+    if (!graph) continue;
+    for (const node of graph.nodes)
+      if (node.kind === 'assetInput') node.slots = assetPropertyPorts(source);
+  }
+}
+export const conditionOps = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte'] as const;
+/** Evaluate one property condition against a values-by-key map. A missing
+ * controlling property never satisfies a `when`, so dependents stay inert. */
+export function conditionMet(cond: AssetCondition | undefined, values: Record<string, number>) {
+  if (!cond) return true;
+  const actual = values[cond.property];
+  if (actual === undefined || !Number.isFinite(actual)) return false;
+  switch (cond.op) {
+    case 'eq':
+      return actual === cond.value;
+    case 'ne':
+      return actual !== cond.value;
+    case 'gt':
+      return actual > cond.value;
+    case 'gte':
+      return actual >= cond.value;
+    case 'lt':
+      return actual < cond.value;
+    case 'lte':
+      return actual <= cond.value;
+  }
+}
+/** Normalized value of every property on one instance, keyed by property key. */
+export function assetValuesFor(
+  source: Scene,
+  read: (d: AssetControl) => number
+): Record<string, number> {
+  const values: Record<string, number> = Object.create(null);
+  for (const d of source.character?.controls ?? []) values[d.key] = controlValue(d, read(d));
+  return values;
+}
+/** A property is inert while its `when` condition is false. */
+export const controlActive = (d: AssetControl, values: Record<string, number>) =>
+  conditionMet(d.when, values);
 /** Only the view of the child changes. Never modify source artwork, never
  * reuse an instance's visibility/track overrides in its sibling. */
 export function applyControls(source: Scene, read: (d: AssetControl) => number) {
   if (!source.character?.controls.length) return source;
+  const values = assetValuesFor(source, read);
   const visible = new Map<string, boolean>();
   const inputs = new Map<string, Record<string, number>>();
+  const setChannel = (id: string, channel: string, value: number) => {
+    const map = inputs.get(id) || Object.create(null);
+    map[channel] = value;
+    inputs.set(id, map);
+  };
   for (const d of source.character.controls) {
-    const value = controlValue(d, read(d));
+    if (!controlActive(d, values)) continue;
+    const value = values[d.key];
     if (d.kind === 'Slider') {
       const t = d.target;
       if (!t) continue;
-      const map = inputs.get(t.id) || Object.create(null);
-      map[t.channel] = value;
-      inputs.set(t.id, map);
+      setChannel(t.id, t.channel, value);
     } else {
       const on = new Set(d.states[value]?.ids ?? []);
       for (const state of d.states)
         for (const id of state.ids) visible.set(id, on.has(id) && visible.get(id) !== false);
+    }
+  }
+  // Conditional rules run after the plain properties, in definition order,
+  // so an explicit "when … show/hide/set" rule wins over a state's layers.
+  for (const d of source.character.controls) {
+    if (!controlActive(d, values)) continue;
+    for (const action of d.actions ?? []) {
+      if (!conditionMet(action, values)) continue;
+      for (const id of action.hide ?? []) visible.set(id, false);
+      for (const id of action.show ?? []) visible.set(id, true);
+      if (action.target) setChannel(action.target.id, action.target.channel, action.target.value);
     }
   }
   return {
@@ -120,7 +212,7 @@ export function applyControls(source: Scene, read: (d: AssetControl) => number) 
 /** Preserve relationships wholly inside the artwork. Moving only half a rig
  * across a scene boundary would silently change animation, so refuse it. */
 export function conversionProblem(sc: Scene, group: Layer) {
-  if (!group.drawGroup) return 'Choose a draw group first.';
+  if (!group.drawGroup && !group.nodeGraph) return 'Choose a draw group or Node Graph layer first.';
   const all = withDescendants(sc, [group.id]),
     included = new Set(all.map((o) => o.id));
   const linkedTime = new Set(all.map((l) => l.timeLink).filter(Boolean));
@@ -186,12 +278,96 @@ export function convertGroup(
   syncInstance(instance, source);
   return { instance, source, asset };
 }
+/** Convert a Node Graph layer to a reusable node asset. The group, its member
+ * layers and its graph move into an editable source scene; the timeline keeps
+ * one linked instance. Inside the source graph, "Node Asset Properties"
+ * exposes every asset property as a socket and "Node Asset Output" publishes
+ * the processed layer/image/audio signal. */
+export function convertNodeGroup(
+  p: Project,
+  sc: Scene,
+  group: Layer,
+  name: string,
+  shift: (l: Layer, delta: number) => void
+) {
+  const result = convertGroup(p, sc, group, name, shift);
+  const graphLayer = result.source.layers.find((l) => l.nodeGraph);
+  if (graphLayer?.nodeGraph) {
+    const g = graphLayer.nodeGraph;
+    const nodes = g.nodes.filter((n) => n.kind !== 'assetInput' && n.kind !== 'assetOutput');
+    const left = nodes.length ? Math.min(...nodes.map((n) => n.x)) : 0,
+      right = nodes.length ? Math.max(...nodes.map((n) => n.x)) : 420,
+      y = nodes.length
+        ? Math.round((Math.min(...nodes.map((n) => n.y)) + Math.max(...nodes.map((n) => n.y))) / 2)
+        : 0;
+    if (!g.nodes.some((n) => n.kind === 'assetInput')) {
+      const input = createNode('assetInput', left - 290, y);
+      input.label = 'Node Asset Properties';
+      input.slots = assetPropertyPorts(result.source);
+      g.nodes.push(input);
+    }
+    if (!g.nodes.some((n) => n.kind === 'assetOutput')) {
+      const output = createNode('assetOutput', right + 290, y);
+      output.label = 'Node Asset Output';
+      g.nodes.push(output);
+    }
+  }
+  return result;
+}
+/** Searchable, bulk-editable layer selection for asset visibility rules.
+ * With hundreds of layers the designer filters by name/type/group path and
+ * acts on every match at once instead of scrolling a checkbox list. */
+export type LayerBulkAction = 'select' | 'clear' | 'invert' | 'only';
+export function layerPath(sc: Scene, layer: Layer): string {
+  const names: string[] = [];
+  let folder = layer.folder,
+    guard = 0;
+  while (folder && guard++ < 25) {
+    const parent = sc.layers.find((l) => l.id === folder);
+    if (!parent) break;
+    names.unshift(parent.name);
+    folder = parent.folder;
+  }
+  return names.join(' / ');
+}
+export const layerSearchText = (sc: Scene, layer: Layer) =>
+  `${layer.name} ${layer.type} ${layerPath(sc, layer)}`.toLowerCase();
+export function filterLayers<T extends Layer>(sc: Scene, layers: T[], query: string): T[] {
+  const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return layers;
+  return layers.filter((layer) => {
+    const text = layerSearchText(sc, layer);
+    return tokens.every((token) => text.includes(token));
+  });
+}
+export function bulkLayers(
+  current: string[],
+  matches: Pick<Layer, 'id'>[],
+  action: LayerBulkAction
+): string[] {
+  const ids = matches.map((m) => m.id),
+    on = new Set(current);
+  if (action === 'select') for (const id of ids) on.add(id);
+  else if (action === 'clear') for (const id of ids) on.delete(id);
+  else if (action === 'invert') for (const id of ids) (on.has(id) ? on.delete(id) : on.add(id));
+  else return ids;
+  return [...on];
+}
 export function validDefinitions(list: AssetControl[]) {
   if (!Array.isArray(list) || list.length > MAX_CONTROLS) return false;
   const safe = (s: string) =>
     typeof s === 'string' &&
     /^[-a-zA-Z0-9_]{1,64}$/.test(s) &&
     !['constructor', 'prototype', '__proto__'].includes(s);
+  const keySet = new Set(list.map((c) => c?.key));
+  const validCondition = (cond: AssetCondition | undefined, owner: string) =>
+    cond === undefined ||
+    (cond &&
+      typeof cond.property === 'string' &&
+      cond.property !== owner &&
+      (list.length < 2 || keySet.has(cond.property)) &&
+      (conditionOps as readonly string[]).includes(cond.op) &&
+      Number.isFinite(cond.value));
   const names = new Set<string>();
   for (const c of list) {
     if (
@@ -230,6 +406,40 @@ export function validDefinitions(list: AssetControl[]) {
       return false;
     for (const s of c.states)
       if (!s || typeof s.label !== 'string' || !Array.isArray(s.ids) || !s.ids.every(safe)) return false;
+    if (!validCondition(c.when, c.key)) return false;
+    if (c.actions !== undefined && !Array.isArray(c.actions)) return false;
+    for (const action of c.actions ?? []) {
+      if (!action || !validCondition(action, c.key)) return false;
+      if (action.show !== undefined && (!Array.isArray(action.show) || !action.show.every(safe)))
+        return false;
+      if (action.hide !== undefined && (!Array.isArray(action.hide) || !action.hide.every(safe)))
+        return false;
+      if (
+        action.target !== undefined &&
+        (!action.target ||
+          !safe(action.target.id) ||
+          !safe(action.target.channel) ||
+          !Number.isFinite(action.target.value))
+      )
+        return false;
+    }
+  }
+  // `when` dependencies must be acyclic: A waits for B waits for A can never
+  // settle. (Single-definition checks skip reference existence above.)
+  if (list.length > 1) {
+    const visiting = new Set<string>(),
+      done = new Set<string>();
+    const visit = (key: string): boolean => {
+      if (done.has(key)) return true;
+      if (visiting.has(key)) return false;
+      visiting.add(key);
+      const def = list.find((c) => c.key === key);
+      const ok = !def?.when || visit(def.when.property);
+      visiting.delete(key);
+      done.add(key);
+      return ok;
+    };
+    for (const c of list) if (!visit(c.key)) return false;
   }
   return true;
 }

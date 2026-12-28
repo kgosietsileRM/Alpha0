@@ -32,7 +32,7 @@ import { paintFrame, planeMesh } from '@/art/plane';
 import { isInk } from '@/ink/tools';
 import { drawGuides } from '@/ink/guide';
 import { paintArt } from '@/ink/render';
-import { applyControls } from '@/flat/assets';
+import { applyControls, assetValuesFor } from '@/flat/assets';
 import { fieldFor, skinOwners, jointBasis, unionBounds } from '@/flat/skin';
 import { rigGuides, type Plane2 } from '@/flat/guide';
 import { pointBounds } from '@/nodes/contours';
@@ -77,7 +77,15 @@ import { val } from '@/model/interpolate';
 import { fxKey, stylize, matteLevels, effectBlends } from '@/model/finishing';
 import { clamp, last, mix, mod, rgb, seedRand } from '@/model/math';
 import { animated, drawn, isCel, isIn, prop } from '@/model/tracks';
-import { type Box, type Effect, type Layer, type Scene, type Stroke, type Point } from '@/model/types';
+import {
+  type AssetControl,
+  type Box,
+  type Effect,
+  type Layer,
+  type Scene,
+  type Stroke,
+  type Point,
+} from '@/model/types';
 import { L, celAt, cur, media, scene } from '@/state/access';
 import { editor, patchUI, readUI, useEditor, workingProject } from '@/state/editor';
 
@@ -651,9 +659,13 @@ export function boxFor(l: Layer, f = readUI().frame, sc = scene()): Box {
 /** Instance overrides form a frame-local scene. Two copies of the same
  * composition may feed their child's graph different inputs at the same time. */
 export function instanceScene(l: Layer, sc: Scene, f: number, child: Scene) {
-  const base = applyControls(child, (d) => (l.props[d.key] ? val(l, d.key, f, sc) : d.initial));
+  const read = (d: AssetControl) => (l.props[d.key] ? val(l, d.key, f, sc) : d.initial);
+  const base = applyControls(child, read);
   const viewed = applyLocalMotion(base, l, f, sc);
-  if (!l.overrides?.length) return viewed;
+  // Node Asset Properties sockets read this instance's values, not the
+  // defaults shared by every linked copy.
+  const assetValues = assetValuesFor(child, read);
+  if (!l.overrides?.length) return { ...viewed, assetValues };
   const layers = viewed.layers.map((layer) => {
     const overrides = l.overrides!.filter((x) => x.id === layer.id);
     if (!overrides.length) return layer;
@@ -661,7 +673,7 @@ export function instanceScene(l: Layer, sc: Scene, f: number, child: Scene) {
     for (const x of overrides) props[x.k] = { v: val(l, x.key, f, sc), keys: [] };
     return { ...layer, props };
   });
-  return { ...child, layers };
+  return { ...child, layers, assetValues };
 }
 
 /** Graph pictures can contain transformed member layers as well as generated
@@ -2192,40 +2204,45 @@ export function paintEffectInput(
   return true;
 }
 export function sceneSize() {
-  let s = scene(),
-    stage = $('stage');
-  let padding = stage.clientWidth <= 540 ? 12 : 24;
-  let fit = Math.min(
+  const stage = document.getElementById('stage');
+  const paper = document.getElementById('paper');
+  const preview = document.getElementById('preview') as HTMLCanvasElement | null;
+  const overlay = document.getElementById('overlay') as HTMLCanvasElement | null;
+  if (!stage || !paper || !preview || !overlay) return;
+  const s = scene();
+  const padding = stage.clientWidth <= 540 ? 12 : 24;
+  const fit = Math.min(
     (stage.clientWidth - padding) / s.w,
     (stage.clientHeight - (stage.clientHeight < 270 ? 16 : 24)) / s.h
   );
-  if (fit <= 0) return;
+  if (!Number.isFinite(fit) || fit <= 0) return;
   if (readUI().fitScale !== fit) patchUI({ fitScale: fit });
   const view = onDesk() ? proofState() : null;
-  let k = fit * (view?.zoom ?? readUI().canvasZoom),
-    paper = $('paper');
+  const k = fit * (view?.zoom ?? readUI().canvasZoom);
   paper.style.width = s.w * k + 'px';
   paper.style.height = s.h * k + 'px';
   paper.style.transform = view
     ? `translate(${view.x}px,${view.y}px)`
     : `translate(${readUI().panX}px,${readUI().panY}px) rotate(${readUI().viewAngle}deg)`;
 
-  let quality = readUI().prevQuality === 'full' ? 1 : readUI().prevQuality === 'half' ? 0.5 : 0.25;
-  for (let id of ['preview', 'overlay'] as const) {
-    let c = $(id),
-      r =
-        Math.min(id === 'preview' ? 1 : 1.5, k * Math.min(2, Math.max(devicePixelRatio, 1.3))) *
-        (id === 'preview' ? quality : 1);
-    let w = Math.max(1, Math.ceil(s.w * r)),
-      ht = Math.max(1, Math.ceil(s.h * r));
-    if (c.width !== w || c.height !== ht) {
-      c.width = w;
-      c.height = ht;
+  const quality = readUI().prevQuality === 'full' ? 1 : readUI().prevQuality === 'half' ? 0.5 : 0.25;
+  for (const [id, canvas] of [
+    ['preview', preview],
+    ['overlay', overlay],
+  ] as const) {
+    const r =
+      Math.min(id === 'preview' ? 1 : 1.5, k * Math.min(2, Math.max(devicePixelRatio, 1.3))) *
+      (id === 'preview' ? quality : 1);
+    const w = Math.max(1, Math.ceil(s.w * r));
+    const ht = Math.max(1, Math.ceil(s.h * r));
+    if (canvas.width !== w || canvas.height !== ht) {
+      canvas.width = w;
+      canvas.height = ht;
       invalidate();
     }
   }
   cachedMax = clamp(
-    Math.floor((+userSettings().cacheMB * 1000000) / ($('preview').width * $('preview').height * 4)),
+    Math.floor((+userSettings().cacheMB * 1000000) / (preview.width * preview.height * 4)),
     5,
     192
   );
@@ -2391,7 +2408,8 @@ export function paintPreview(skipCache = false) {
     if (target) paintDraft(() => renderScene(target, scene(), ui.frame));
     return;
   }
-  if ($('stage').clientHeight === 0) return;
+  const stage = document.getElementById('stage');
+  if (!stage || stage.clientHeight === 0) return;
   if (
     !onDesk() &&
     (ui.puppet.draft || ui.puppet.factor) &&

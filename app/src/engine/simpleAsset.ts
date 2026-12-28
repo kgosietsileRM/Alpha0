@@ -98,6 +98,74 @@ const scalarGraphKinds = new Set([
   'imageOut',
   'audioOut',
   'relay',
+  'assetOutput',
+  // Pure math/vector/time/text kinds with no project references in their fields.
+  'accumulate',
+  'angleMath',
+  'angleUnit',
+  'bitwise',
+  'boolText',
+  'combineValues',
+  'constBool',
+  'constColor',
+  'constString',
+  'constVector',
+  'deadZone',
+  'ease',
+  'enumText',
+  'exponential',
+  'falloffField',
+  'frameSeconds',
+  'gatedAccumulate',
+  'gradientColor',
+  'gradientField',
+  'hash',
+  'holdValue',
+  'hsvCombine',
+  'hsvSplit',
+  'lengthUnit',
+  'listItem',
+  'loopBack',
+  'multiSwitch',
+  'numberText',
+  'percentRatio',
+  'quantize',
+  'remainder',
+  'sCurve',
+  'sineField',
+  'spiralField',
+  'stepRamp',
+  'textCase',
+  'textJoin',
+  'textList',
+  'textNumber',
+  'textVec',
+  'timecodeText',
+  'toBoolean',
+  'toValue',
+  'toggle',
+  'trigonometry',
+  'vec2Combine',
+  'vec2Split',
+  'vec3Combine',
+  'vec3Math',
+  'vec3Split',
+  'vecMath',
+  'vecText',
+  'warpField',
+  'waveFx',
+  'wrapValue',
+  // Pure geometry producers/transforms: values carry numbers only.
+  'arcGeo',
+  'bezierGeo',
+  'blobGeo',
+  'gridGeo',
+  'ringGeo',
+  'roundedRectGeo',
+  'rotatePaths',
+  'sineGeo',
+  'smoothPath',
+  'zigzagGeo',
 ]);
 
 /** Channel IDs are scoped to a layer but refer to separately identified controls. */
@@ -164,6 +232,7 @@ function graphLayerRefs(graph: NodeGraph): string[] {
       if (ref !== undefined && typeof ref !== 'string') throw Error('Invalid graph layer reference.');
       if (ref) refs.push(ref);
     }
+    if (node.clipFx) refs.push(node.clipFx.layer);
     for (const port of node.component?.inputs ?? []) {
       refs.push(...literalLayer(port, port.initial), ...literalLayer(port, node.values[port.id]));
     }
@@ -225,10 +294,13 @@ function assertLocalGraph(graph: NodeGraph, definition = false) {
   if (
     ids.size !== graph.nodes.length ||
     graph.nodes.some((node) => {
+      if (node.av || (typeof node.values.key === 'string' && node.values.key.startsWith('j2_')))
+        return true;
+      // clipFx references a clip layer + rack unit; both are remapped and
+      // pulled into the dependency closure like any other layer reference.
       if (
-        node.av ||
-        node.clipFx ||
-        (typeof node.values.key === 'string' && node.values.key.startsWith('j2_'))
+        node.clipFx &&
+        (typeof node.clipFx.layer !== 'string' || !node.clipFx.layer || typeof node.clipFx.unit !== 'string')
       )
         return true;
       if (node.kind === 'component') {
@@ -238,6 +310,18 @@ function assertLocalGraph(graph: NodeGraph, definition = false) {
       if (node.component) return true;
       if (node.kind === 'groupInput' || node.kind === 'groupOutput')
         return !definition || (node.slots ?? []).some((port) => !safePort(port));
+      // Node Asset Properties: slots mirror the asset's own property
+      // definitions (ids are property keys, remapped with the controls).
+      if (node.kind === 'assetInput')
+        return (
+          !Array.isArray(node.slots) ||
+          node.slots.length > 48 ||
+          new Set(node.slots.map((p) => p?.id)).size !== node.slots.length ||
+          node.slots.some((port) => !safePort(port))
+        );
+      // A linked clip effect mirrors one rack unit: numeric settings only,
+      // with the clip layer and unit pulled in through the closure above.
+      if (node.clipFx && (processors as Record<string, unknown>)[node.kind] && !node.slots) return false;
       if (node.slots || (!scalarGraphKinds.has(node.kind) && !layerGraphKinds.has(node.kind))) return true;
       return false;
     })
@@ -283,6 +367,11 @@ function remapLocalGraph(
       const mapped = layerIds.get(String(node.values.layer));
       if (!mapped) throw Error('Asset graph layer is missing.');
       node.values.layer = mapped;
+    }
+    if (node.clipFx) {
+      const mapped = layerIds.get(node.clipFx.layer);
+      if (!mapped) throw Error('Asset graph clip layer is missing.');
+      node.clipFx.layer = mapped;
     }
   }
   for (const link of graph.links) {

@@ -46,7 +46,7 @@ const texture = (
   icon = 'SwatchBook'
 ) =>
   spec(
-    'Materials',
+    'Material',
     title,
     description,
     [...inputs, num('resolution', 'Resolution', 192)],
@@ -56,7 +56,7 @@ const texture = (
   );
 const at = (id: string, name: string, description: string) =>
   spec(
-    'Fields',
+    'Material',
     name,
     description,
     [],
@@ -98,7 +98,7 @@ export const fieldNodes = {
     'Read the normal at each contour point or mesh vertex. The normal of a flat UV tile is +Z.'
   ),
   uvField: spec(
-    'Fields',
+    'Material',
     'Texture Coordinate',
     'Read point bounds, mesh UV or pixel coordinates in 0–1 texture space.',
     [],
@@ -107,7 +107,7 @@ export const fieldNodes = {
     'Grid2x2'
   ),
   numberField: spec(
-    'Fields',
+    'Material',
     'Value to Field',
     'Broadcast a number, animation or audio reading to all elements.',
     [num('number', 'Value', 1)],
@@ -116,7 +116,7 @@ export const fieldNodes = {
     'Hash'
   ),
   vectorField: spec(
-    'Fields',
+    'Material',
     'Vector Math',
     'Per-element vector math. Defaults to the current position. Separate XYZ and length / dot product.',
     [...axes, pin('bx', 'B X', 1), pin('by', 'B Y', 1), pin('bz', 'B Z', 1), pin('scale', 'Scale', 1)],
@@ -137,7 +137,7 @@ export const fieldNodes = {
     'Move3D'
   ),
   calcField: spec(
-    'Fields',
+    'Material',
     'Field Math',
     'Calculate independently for every point, vertex or pixel. Trigonometry uses radians.',
     [...ab, pin('c', 'C', 0.1)],
@@ -146,7 +146,7 @@ export const fieldNodes = {
     'Calculator'
   ),
   rangeField: spec(
-    'Fields',
+    'Material',
     'Map Range · Field',
     'Remap and clamp an attribute or texture. Reversed ranges invert the result.',
     [value, ...range('From', 'from'), ...range('To', 'to')],
@@ -155,7 +155,7 @@ export const fieldNodes = {
     'ChartSpline'
   ),
   compareField: spec(
-    'Fields',
+    'Material',
     'Compare · Field',
     'Create a selection from an inequality. Equal uses the tolerance.',
     [...ab, num('tolerance', 'Tolerance', 0.001)],
@@ -164,7 +164,7 @@ export const fieldNodes = {
     'Binary'
   ),
   logicField: spec(
-    'Fields',
+    'Material',
     'Boolean Math · Field',
     'Combine selections using 0.5 as the boundary.',
     ab,
@@ -173,7 +173,7 @@ export const fieldNodes = {
     'GitBranch'
   ),
   mixField: spec(
-    'Fields',
+    'Material',
     'Mix Fields',
     'Interpolate per element, or switch A to B with a selection.',
     [...ab, pin('factor', 'Factor', 0.5)],
@@ -182,7 +182,7 @@ export const fieldNodes = {
     'Blend'
   ),
   randomField: spec(
-    'Fields',
+    'Material',
     'Random Value',
     'Stable random value for each index or integer ID. The seed and range accept ordinary animation.',
     [pin('index', 'ID'), num('min', 'Min'), num('max', 'Max', 1), num('seed', 'Seed', 42)],
@@ -191,7 +191,7 @@ export const fieldNodes = {
     'Sparkles'
   ),
   noiseField: spec(
-    'Fields',
+    'Material',
     'Noise Texture',
     'Fractal 3D noise at each XYZ position. Animate W or feed the Texture Coordinate and Mapping nodes.',
     [...axes, ...noise, num('w', 'W')],
@@ -200,7 +200,7 @@ export const fieldNodes = {
     'Waves'
   ),
   mappingField: spec(
-    'Fields',
+    'Material',
     'Mapping',
     'Scale, rotate and offset UVs before a procedural texture or an image texture.',
     [
@@ -216,7 +216,7 @@ export const fieldNodes = {
     'Move'
   ),
   tileField: spec(
-    'Fields',
+    'Material',
     'Pattern Texture',
     'Periodic patterns with UV and seed. Cells use Voronoi boundaries. Output a height or mask field.',
     [...uv, num('density', 'Density', 7), num('seed', 'Seed', 31)],
@@ -243,7 +243,7 @@ export const fieldNodes = {
     'Grid2x2'
   ),
   distanceField: spec(
-    'Fields',
+    'Material',
     'Distance Field',
     'Signed distance to a sphere, box or plane. Use Compare for selections or Map Range for falloff.',
     [...axes, num('size', 'Radius', 0.3)],
@@ -252,7 +252,7 @@ export const fieldNodes = {
     'Crosshair'
   ),
   captureField: spec(
-    'Fields',
+    'Material',
     'Capture Attribute',
     'Freeze a named numeric value per point. Read it downstream after moving or separating points.',
     [geo, value],
@@ -261,7 +261,7 @@ export const fieldNodes = {
     'BookMarked'
   ),
   attributeField: spec(
-    'Fields',
+    'Material',
     'Named Attribute',
     'Read a previously captured per-point attribute by name. Missing entries use the fallback.',
     [num('fallback', 'Fallback')],
@@ -270,7 +270,7 @@ export const fieldNodes = {
     'BookOpenText'
   ),
   setPosition: spec(
-    'Fields',
+    'Material',
     'Set Position',
     'Displace path vertices using fields. Selection is a continuous 0–1 weight. Use Normal × distance for inflation.',
     [
@@ -286,7 +286,7 @@ export const fieldNodes = {
     'Move'
   ),
   separateField: spec(
-    'Fields',
+    'Material',
     'Separate Geometry',
     'Split a path stream by a selection. Keep complete paths or selected points in their original order.',
     [geo, selection],
@@ -295,7 +295,7 @@ export const fieldNodes = {
     'Split'
   ),
   paintField: spec(
-    'Fields',
+    'Material',
     'Color by Field',
     'Tint each path by its average point value and selection. Existing strokes and shape metadata stay intact.',
     [geo, value, selection, color('a', 'Color A', '#1aaea7'), color('b', 'Color B', '#ff8f56')],
@@ -304,7 +304,7 @@ export const fieldNodes = {
     'Palette'
   ),
   sampleField: spec(
-    'Fields',
+    'Material',
     'Sample Index',
     'Read a field and point coordinates at one index as ordinary values. Use these for object properties, audio or materials.',
     [geo, value, num('index', 'Index')],
@@ -313,7 +313,7 @@ export const fieldNodes = {
     'ScanEye'
   ),
   statsField: spec(
-    'Fields',
+    'Material',
     'Attribute Statistic',
     'Reduce a field over the selected points to ordinary numbers.',
     [geo, value, selection],
@@ -329,7 +329,7 @@ export const fieldNodes = {
     'BarChart3'
   ),
   evaluateField: spec(
-    'Fields',
+    'Material',
     'Evaluate at Position',
     'Sample a field on the unit texture plane at U, V, with optional depth and index. Converts a field to a single number.',
     [value, num('u', 'U', 0.5), num('v', 'V', 0.5), num('z', 'Z'), num('index', 'Index')],
@@ -338,7 +338,7 @@ export const fieldNodes = {
     'LocateFixed'
   ),
   objectField: spec(
-    'Fields',
+    'Material',
     'Set Instance Fields',
     'Modify the position, rotation and scale of every 3D object in a scene or instance array. X/Y/Z read object origins.',
     [
@@ -355,7 +355,7 @@ export const fieldNodes = {
     'Boxes'
   ),
   vertexField: spec(
-    'Fields',
+    'Material',
     'Set Mesh Position',
     'Displace each mesh vertex along its local normal or XYZ. Position is in local geometry units, before object scale.',
     [

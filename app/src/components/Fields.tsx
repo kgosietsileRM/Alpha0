@@ -4,6 +4,7 @@ import { rnd } from '@/model/math';
 import { useRef, useState, type ReactNode } from 'react';
 import s from './Fields.module.css';
 import { LinkButton, cmd, cx } from './controls';
+import { Checkbox, ColorField, Select, TextArea, TextInput, toOptions } from './FormControls';
 
 export type Choices = (string | (string | number)[])[];
 type FieldOptions = {
@@ -28,6 +29,12 @@ export function Options({ list }: { list: Choices }) {
   });
 }
 
+/** Stateful wrapper so the custom color picker can serve uncontrolled
+ * modal forms: the hidden input named `name` mirrors the picked value. */
+function FormColorField({ name, initial }: { name: string; initial: string }) {
+  const [v, setV] = useState(initial);
+  return <ColorField name={name} value={v} onChange={setV} ariaLabel="Color" />;
+}
 export function field(
   label: string,
   name: string,
@@ -36,25 +43,50 @@ export function field(
   attrs: FieldOptions = {}
 ) {
   const { focus, ...rest } = attrs;
-  const props = { name, ...rest, 'data-focus': focus || undefined, defaultValue: String(value ?? '') };
   if (type === 'checkbox')
     return (
-      <label key={name} className={s.checkField}>
-        <input name={name} type="checkbox" defaultChecked={Boolean(value)} />
-        {label}
-      </label>
+      <span key={name} className={s.checkField}>
+        <Checkbox name={name} defaultChecked={Boolean(value)} ariaLabel={label}>
+          {label}
+        </Checkbox>
+      </span>
     );
   return (
     <label key={name} className={cx(s.formField, type === 'color' && s.colorField)}>
       <span>{label}</span>
       {Array.isArray(type) ? (
-        <select {...props}>
-          <Options list={type} />
-        </select>
+        <Select
+          name={name}
+          defaultValue={String(value ?? '')}
+          options={toOptions(type)}
+          ariaLabel={label}
+          required={rest.required}
+        />
       ) : type === 'textarea' ? (
-        <textarea {...props} />
+        <TextArea
+          name={name}
+          defaultValue={String(value ?? '')}
+          rows={rest.rows}
+          required={rest.required}
+          maxLength={rest.maxLength}
+          spellCheck={rest.spellCheck}
+          ariaLabel={label}
+        />
+      ) : type === 'color' ? (
+        <FormColorField name={name} initial={String(value ?? '#000000')} />
       ) : (
-        <input {...props} type={type} />
+        <TextInput
+          name={name}
+          type={type}
+          defaultValue={String(value ?? '')}
+          min={rest.min}
+          max={rest.max}
+          step={rest.step}
+          required={rest.required}
+          maxLength={rest.maxLength}
+          autoFocus={focus}
+          ariaLabel={label}
+        />
       )}
     </label>
   );

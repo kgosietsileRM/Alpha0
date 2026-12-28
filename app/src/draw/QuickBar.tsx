@@ -104,7 +104,7 @@ function Commit({ t, pixel }: { t: Tool; pixel: boolean }) {
     </>
   );
 }
-export function QuickBar() {
+export function QuickBar({ mobile = false }: { mobile?: boolean }) {
   const { t, pixel } = useView((u) => ({ t: u.tool, pixel: u.artMode === 'pixel' }));
   const ready = useEditor((st) => st.ready);
   const open = usePalette((st) => st.open && !st.folded);
@@ -114,7 +114,7 @@ export function QuickBar() {
   const ink = !isArt(t);
   return (
     <div
-      className={s.bar}
+      className={cx(s.bar, mobile && s.mobile)}
       role="group"
       aria-label={`${name} quick properties`}
       data-quick-tool={t}

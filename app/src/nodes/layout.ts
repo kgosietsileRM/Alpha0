@@ -2,7 +2,7 @@ import { settings } from '@/studio/settings';
 import { drawingSpec, isDrawing } from './draw/catalog';
 import { clamp } from '@/model/math';
 import { activePaintPort, hasPaint, propertyPages, type PageMap, type PropertyPage } from './appearance';
-import { isBoundary, specFor } from './catalog';
+import { dynamicInputs, isBoundary, specFor } from './catalog';
 import type { Control, GraphNode, NodeGraph, Port } from './types';
 
 export interface XY {
@@ -27,7 +27,9 @@ type FieldRow =
   | { part: 'pages'; choices: PropertyPage[]; active: PropertyPage }
   | { part: 'inherited' }
   | { part: 'pins' }
-  | { part: 'action' };
+  | { part: 'action' }
+  | { part: 'dynamic' }
+  | { part: 'section'; title: string };
 export const finishPages: PropertyPage[] = [
   { name: 'Finish', keys: ['shading', 'color', 'roughness', 'metallic', 'opacity', 'radiance', 'glow'] },
   { name: 'Maps', keys: ['base', 'alpha', 'normal', 'height', 'rough', 'metal', 'ao', 'emit'] },
@@ -38,21 +40,45 @@ export const finishPages: PropertyPage[] = [
 ];
 export const junction = (n: GraphNode) => n.kind === 'relay' && !!n.collapsed;
 export const relayWidth = 42;
-export const cardWidth = (n: GraphNode) => (junction(n) ? relayWidth : WIDTH);
+export const cardMinWidth = 150,
+  cardMaxWidth = 560;
+export const cardWidth = (n: GraphNode) =>
+  junction(n) ? relayWidth : clamp(n.w ?? WIDTH, cardMinWidth, cardMaxWidth);
 export function cardRows(n: GraphNode, pages?: PageMap): FieldRow[] {
   if (n.collapsed) return [];
   const spec = specFor(n);
-  const inputs = spec.inputs.map((port) => ({ part: 'input' as const, port }));
-  const controls = spec.controls.map((field) => ({ part: 'field' as const, field }));
+  const withSections = <T extends object>(rows: T[], sectionOf: (r: T) => string | undefined): (T | { part: 'section'; title: string })[] => {
+    const out: (T | { part: 'section'; title: string })[] = [];
+    let current: string | undefined;
+    for (const row of rows) {
+      const sec = sectionOf(row);
+      if (sec && sec !== current) {
+        current = sec;
+        out.push({ part: 'section', title: sec });
+      } else if (!sec) current = undefined;
+      out.push(row);
+    }
+    return out;
+  };
+  const inputs = withSections(
+    spec.inputs.map((port) => ({ part: 'input' as const, port })),
+    (r) => r.port.section
+  );
+  const controls = withSections(
+    spec.controls.map((field) => ({ part: 'field' as const, field })),
+    (r) => r.field.section
+  );
   const outputs = spec.outputs.map((port) => ({ part: 'output' as const, port }));
-  if (isBoundary(n) || n.component) return [...inputs, ...outputs];
+  if (isBoundary(n) || n.kind === 'assetInput' || n.component) return [...inputs, ...outputs] as FieldRow[];
   const drawing = drawingSpec(n.kind);
   if (drawing || n.kind === 'pbrSurface') {
     const choices = drawing?.pages ?? finishPages;
     const active = choices.find((p) => p.name === pages?.get(n.id)) ?? choices[0];
     const rows: FieldRow[] = choices.length > 1 ? [{ part: 'pages', choices, active }] : [];
     for (const id of active.keys) {
-      const row = inputs.find((r) => r.port.id === id) ?? controls.find((r) => r.field.id === id);
+      const row =
+        inputs.find((r) => r.part === 'input' && r.port.id === id) ??
+        controls.find((r) => r.part === 'field' && r.field.id === id);
       if (row) rows.push(row);
     }
     return [...rows, ...outputs];
@@ -60,22 +86,28 @@ export function cardRows(n: GraphNode, pages?: PageMap): FieldRow[] {
   if (hasPaint(n)) {
     const choices = propertyPages(n);
     const active = choices.find((p) => p.name === pages?.get(n.id)) ?? choices[0];
-    const rows: FieldRow[] = [inputs[0], controls[0]];
+    const rows: FieldRow[] = [
+      ...(inputs[0] ? [inputs[0]] : []),
+      ...(controls[0] ? [controls[0]] : []),
+    ] as FieldRow[];
     if (active) {
       rows.push({ part: 'pages', choices, active });
       for (const id of active.keys) {
-        const row = inputs.find((r) => r.port.id === id) ?? controls.find((r) => r.field.id === id);
+        const row =
+          inputs.find((r) => r.part === 'input' && r.port.id === id) ??
+          controls.find((r) => r.part === 'field' && r.field.id === id);
         if (row) rows.push(row);
       }
     } else rows.push({ part: 'inherited' });
     return [...rows, ...outputs];
   }
-  const rows: FieldRow[] = [
-    ...inputs.filter((r) => r.port.type === 'layer'),
+  const rows = [
+    ...inputs.filter((r) => r.part === 'section' || (r.part === 'input' && r.port.type === 'layer')),
     ...controls,
-    ...inputs.filter((r) => r.port.type !== 'layer'),
+    ...inputs.filter((r) => r.part === 'input' && r.port.type !== 'layer'),
+    ...(dynamicInputs[n.kind] ? [{ part: 'dynamic' as const }] : []),
     ...outputs,
-  ];
+  ] as FieldRow[];
   if (n.kind === 'cloth') rows.splice(2, 0, { part: 'pins' });
   if (['data', 'media', 'file'].includes(n.kind)) rows.push({ part: 'action' });
   return rows;
@@ -85,14 +117,34 @@ export const fieldPreview = (n: GraphNode) =>
   n.kind === 'fluidOut' ||
   n.kind === 'volumeOut' ||
   n.kind === 'volumeSlice';
+/** Rendered height of the gizmo pose control block per gizmo node kind:
+ * pad/dial/track plus the keyframe diamond row and axis labels, gaps
+ * included. Mirrors the fixed heights in NodeCard.module.css; the default
+ * covers the plain XY pad node. */
+const poseHeights: Partial<Record<string, number>> = {
+  gizmoDial: 74,
+  gizmoLinear: 38,
+  gizmoXYZ: 110,
+  gizmoTransform: 110,
+};
+/** Per-row rendered heights, parallel to cardRows. Every row is ROW tall
+ * except gizmo pose rows, whose pads/dials render as blocks. */
+export function rowHeights(n: GraphNode, pages?: PageMap): number[] {
+  return cardRows(n, pages).map((row) =>
+    row.part === 'field' && row.field.id === 'pose' ? (poseHeights[n.kind] ?? 86) : ROW
+  );
+}
 export function cardHeight(n: GraphNode, pages?: PageMap) {
-  return n.collapsed
-    ? HEADER
-    : HEADER +
-        PAD * 2 +
-        (cardRows(n, pages).length +
-          (isBoundary(n) ? (n.slots?.length ? 1 : 2) : fieldPreview(n) || isDrawing(n.kind) ? 3 : 0)) *
-          ROW;
+  if (n.collapsed) return HEADER;
+  const extra =
+    isBoundary(n) || n.kind === 'assetInput'
+      ? n.slots?.length
+        ? 1
+        : 2
+      : fieldPreview(n) || isDrawing(n.kind)
+        ? 3
+        : 0;
+  return HEADER + PAD * 2 + rowHeights(n, pages).reduce((sum, h) => sum + h, 0) + extra * ROW;
 }
 /** A live cable on another page docks at the page bar. An input that is
  * bypassed by the current style docks at Style and is drawn as a dashed line. */
@@ -104,9 +156,12 @@ export function portAt(n: GraphNode, s: Socket, pages?: PageMap) {
   const parked = s.side === 'in' && !activePaintPort(n, s.port);
   if (index === -1 && !n.collapsed && hasPaint(n)) index = parked ? 1 : 2;
   if (index === -1 && !n.collapsed && (isDrawing(n.kind) || n.kind === 'pbrSurface')) index = 0;
+  const heights = rowHeights(n, pages);
+  const self = heights[index] ?? ROW;
+  const before = heights.slice(0, Math.max(0, index)).reduce((sum, h) => sum + h, 0);
   return {
     x: n.x + (s.side === 'out' ? cardWidth(n) : 0),
-    y: n.y + (n.collapsed ? HEADER / 2 : HEADER + PAD + ROW * (index + 0.5)),
+    y: n.y + (n.collapsed ? HEADER / 2 : HEADER + PAD + before + self / 2),
     parked,
   };
 }

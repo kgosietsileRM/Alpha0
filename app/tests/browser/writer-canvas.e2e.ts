@@ -13,20 +13,22 @@ openStudio();
 test('Writer drafts survive tab changes and support immediate undo and redo', async ({ page }) => {
   await page.getByLabel('Application mode').selectOption('Writer');
   const script = page.locator('#alpha-script');
-  await script.fill('An immediate draft');
+  await script.click();
+  await page.keyboard.type('An immediate draft');
   await script.press('Control+z');
-  await expect(script).toHaveValue('');
+  await expect(script).toHaveText('');
   await script.press('Control+y');
-  await expect(script).toHaveValue('An immediate draft');
+  await expect(script).toContainText('An immediate draft');
   await page.getByRole('button', { name: 'Storyboard', exact: true }).click();
   await page.getByRole('button', { name: 'Script', exact: true }).click();
-  await expect(script).toHaveValue('An immediate draft');
+  await expect(script).toContainText('An immediate draft');
 });
 
 test('saving immediately includes the current Writer draft', async ({ page }) => {
   await page.getByLabel('Application mode').selectOption('Writer');
   const script = page.locator('#alpha-script');
-  await script.fill('Saved without waiting for the idle timer');
+  await script.click();
+  await page.keyboard.type('Saved without waiting for the idle timer');
   const download = page.waitForEvent('download');
   await script.press('Control+s');
   const bytes = await readFile(await (await download).path());

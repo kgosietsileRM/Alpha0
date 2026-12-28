@@ -2,7 +2,7 @@ import { settings } from '@/studio/settings';
 import { useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { gesture } from '@/app/gesture';
 import { Icon, KeyButton, tip } from '@/components/controls';
-import { run } from '@/commands/registry';
+import { register, run } from '@/commands/registry';
 import { go } from '@/engine/transport';
 import { val } from '@/model/interpolate';
 import { types } from '@/model/constants';
@@ -14,12 +14,13 @@ import { L, setValue } from '@/state/access';
 import { closePop, pop } from '@/app/overlays';
 import { Action, Heading, Param, Line, Hint } from '@/reel/Common';
 import { pair, laneId, team, isClip, during } from '@/reel/timing';
-import { desk, pickClip, useDesk, showEdit } from '@/reel/desk';
+import { desk, pickClip, useDesk, showEdit, showSounds } from '@/reel/desk';
 import { placeVideo } from '@/reel/Place';
 import { patchClip, unlink, keepOverlap, squeeze, setReference } from '@/reel/ops';
 import { pref, useLayout } from './prefs';
 import { useAuto, automate, channelsFor, setRows } from './automation';
-import { jump } from './Rail';
+import { at } from '@/commands/menus';
+import { jumpCut } from './cutNavigation';
 import s from '@/reel/Desk.module.css';
 import a from './Editing.module.css';
 function BeatOptions() {
@@ -81,24 +82,27 @@ function BeatOptions() {
   );
 }
 export function CutNav() {
-  const bpm = useAuto((s) => s.tempo),
-    guides = useLayout((s) => s.guides);
+  const bpm = useAuto((state) => state.tempo);
+  const guides = useLayout((state) => state.guides);
   return (
     <>
       <div className={s.cutline} />
-      <Action icon="ChevronLeft" label="Jump to previous edit or cue" onClick={() => jump(-1)} />
-      <Action icon="ChevronRight" label="Jump to next edit or cue" onClick={() => jump(1)} />
+      <Action icon="ChevronLeft" label="Jump to previous edit or cue" onClick={() => jumpCut(-1)} />
+      <Action icon="ChevronRight" label="Jump to next edit or cue" onClick={() => jumpCut(1)} />
       <Action
         icon="ListMusic"
         label="Beat guides"
         on={guides && !!bpm}
-        onClick={(e) => pop(e.currentTarget, <BeatOptions />, 241, 'edit-guides')}
+        onClick={(event) => pop(event.currentTarget, <BeatOptions />, 241, 'edit-guides')}
       >
         {bpm && guides ? `${bpm} BPM` : null}
       </Action>
     </>
   );
 }
+register({
+  'cut-beat-options': (_, el) => pop(at(el), <BeatOptions />, 241, 'edit-guides'),
+});
 export function clipMenu(e: MouseEvent, l: Layer, sc: Scene) {
   e.stopPropagation();
   e.preventDefault();
@@ -276,7 +280,7 @@ export function Sequence({ l, sc }: { l?: Layer; sc: Scene }) {
           <Action label="Add video clip" icon="Film" onClick={() => placeVideo()}>
             Video
           </Action>
-          <Action label="Open sounds" icon="AudioLines" onClick={() => showEdit('Sounds')}>
+          <Action label="Open sounds" icon="AudioLines" onClick={() => showSounds()}>
             Sounds
           </Action>
         </Line>

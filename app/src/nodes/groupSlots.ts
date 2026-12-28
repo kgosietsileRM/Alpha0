@@ -26,7 +26,25 @@ export const slotNames: Record<PortType, string> = {
   collider: 'Collider',
   fluid: 'Fluid',
   volume: 'Volume',
+  vec2: 'Vector XY',
+  vec3: 'Vector XYZ',
+  enum: 'Enum',
+  menu: 'Menu',
+  collection: 'Collection',
+  list: 'List',
 };
+export const slotKinds: NonNullable<Port['slot']>[] = [
+  'float',
+  'integer',
+  'string',
+  'enum',
+  'menu',
+  'collection',
+  'list',
+  'layerGroup',
+  'vec2',
+  'vec3',
+];
 const defaults: Partial<Record<PortType, Setting>> = {
   value: 0,
   boolean: 0,
@@ -34,6 +52,10 @@ const defaults: Partial<Record<PortType, Setting>> = {
   text: '',
   field: 0,
   layer: '',
+  enum: '',
+  menu: '',
+  collection: '',
+  list: '',
 };
 export const isTitle = (s: unknown, max = 64): s is string =>
   typeof s === 'string' && s.length <= max && !!s.trim();
@@ -90,6 +112,22 @@ export function bindSlots(t: NodeType) {
           typeof p.range[2] !== 'boolean')
       )
         throw Error('Invalid group range');
+      if (p.slot !== undefined && !slotKinds.includes(p.slot)) throw Error('Invalid group slot');
+      if (p.unit !== undefined && (typeof p.unit !== 'string' || p.unit.length > 24))
+        throw Error('Invalid group slot');
+      if (p.section !== undefined && (typeof p.section !== 'string' || p.section.length > 32))
+        throw Error('Invalid group slot');
+      if (
+        p.options !== undefined &&
+        (!Array.isArray(p.options) ||
+          p.options.length > 64 ||
+          p.options.some((o) => typeof o !== 'string' || !o.length || o.length > 128) ||
+          new Set(p.options).size !== p.options.length)
+      )
+        throw Error('Invalid group slot');
+      if ((p.type === 'enum' || p.type === 'menu') && !p.options?.length) throw Error('Invalid group slot');
+      if (p.axes !== undefined && (!Array.isArray(p.axes) || p.axes.length > 3 || p.axes.some((a) => !Number.isFinite(a))))
+        throw Error('Invalid group slot');
       const v = p.initial;
       if (
         v !== undefined &&
@@ -100,6 +138,7 @@ export function bindSlots(t: NodeType) {
             : typeof v !== 'string' ||
               v.length > 4096 ||
               ['constructor', 'prototype', '__proto__'].includes(v) ||
+              ((p.type === 'enum' || p.type === 'menu') && !!p.options?.length && !p.options.includes(v as string)) ||
               (p.type === 'color' && !/^#[\da-f]{6}$/i.test(v))))
       )
         throw Error(`Check the default for “${p.title}”`);
@@ -116,7 +155,16 @@ export function freshName(ports: Port[], proposed: string) {
   return title;
 }
 export function inferredPort(n: GraphNode, p: Port, side: End, list: Port[]): Port {
-  const slot: Port = { id: 'p' + uid(), title: freshName(list, p.title), type: p.type };
+  const slot: Port = {
+    id: 'p' + uid(),
+    title: freshName(list, p.title),
+    type: p.type,
+    ...(p.slot ? { slot: p.slot } : {}),
+    ...(p.unit ? { unit: p.unit } : {}),
+    ...(p.section ? { section: p.section } : {}),
+    ...(p.options ? { options: [...p.options] } : {}),
+    ...(p.axes ? { axes: [...p.axes] } : {}),
+  };
   if (side === 'inputs') {
     const initial = n.values[p.id] ?? p.initial;
     // Frame/time and other implicit sources must retain their native defaults.
@@ -132,10 +180,20 @@ export function slotWire(t: NodeType, side: End, slot: string, node: string, por
     ? { from: id, output: slot, to: node, input: port }
     : { from: node, output: port, to: id, input: slot };
 }
-export function appendSlot(t: NodeType, side: End, type: PortType) {
+export function appendSlot(t: NodeType, side: End, type: PortType, slot?: Port['slot'], options?: string[]) {
   if (t[side].length >= portLimit) throw Error(`Use up to ${portLimit} ${side} per group`);
-  const p: Port = { id: 'p' + uid(), title: freshName(t[side], slotNames[type]), type };
-  if (side === 'inputs' && defaults[type] !== undefined) p.initial = defaults[type];
+  const p: Port = {
+    id: 'p' + uid(),
+    title: freshName(t[side], slotNames[type]),
+    type,
+    ...(slot ? { slot } : {}),
+    ...((type === 'enum' || type === 'menu')
+      ? { options: options?.length ? [...options] : ['Option 1', 'Option 2'] }
+      : {}),
+    ...((type === 'vec2' || type === 'vec3') ? { axes: type === 'vec2' ? [0, 0] : [0, 0, 0] } : {}),
+  };
+  if (side === 'inputs' && defaults[type] !== undefined)
+    p.initial = (type === 'enum' || type === 'menu') ? p.options![0] : defaults[type];
   t[side].push(p);
   terminal(t.body, side).slots = t[side];
   return p;
@@ -194,7 +252,14 @@ export function retypeSlot(slot: Port, side: End, type: PortType) {
   delete slot.range;
   delete slot.optional;
   delete slot.initial;
-  if (side === 'inputs' && defaults[type] !== undefined) slot.initial = defaults[type];
+  delete slot.options;
+  delete slot.axes;
+  delete slot.slot;
+  if (type === 'enum' || type === 'menu') slot.options = ['Option 1', 'Option 2'];
+  if (type === 'vec2') slot.axes = [0, 0];
+  if (type === 'vec3') slot.axes = [0, 0, 0];
+  if (side === 'inputs' && defaults[type] !== undefined)
+    slot.initial = (type === 'enum' || type === 'menu') ? slot.options![0] : defaults[type];
 }
 /** Old files exposed a node/port pair, not a free-standing slot. Resolve
  * the referenced sockets after binding nested definitions, keep their public

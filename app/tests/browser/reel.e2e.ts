@@ -21,8 +21,17 @@ const clips = (p: Page) => p.locator('[data-clip-id]');
 const video = (p: Page) => p.locator('[data-kind=video] [data-clip-id]');
 const park = (p: Page) => p.locator('[data-clip-id]').filter({ hasText: 'park.webm' });
 async function room(p: Page, name = 'Cut') {
-  if (!(await p.locator('#reel').isVisible())) await p.locator('#tabs [data-v=edit]').click();
-  await p.locator(`[data-room=${name}]`).click();
+  if (!(await p.locator('#reel').isVisible())) {
+    const editTab = p.locator('#tabs [data-v=edit]');
+    if (await editTab.isVisible()) await editTab.click();
+    else {
+      await p.locator('#tabs [data-timeline-view-select]').click();
+      await p.locator('#popover [data-act=mode][data-v=edit]').click();
+    }
+  }
+  const mobileTab = p.locator(`[data-edit-room-tabs] [data-room=${name}]`);
+  if (await mobileTab.isVisible()) await mobileTab.click();
+  else await p.getByRole('navigation', { name: 'Edit workspace' }).locator(`[data-room=${name}]`).click();
   await expect(p.locator('#reel')).toHaveAttribute('data-view', name);
 }
 async function place(
@@ -83,7 +92,7 @@ test('Media: linked filmstrip, paired edits, volume strokes, blade, delete and u
   page: p,
 }) => {
   await p.keyboard.press('7');
-  await expect(p.locator('[data-room]')).toHaveCount(6);
+  await expect(p.getByRole('navigation', { name: 'Edit workspace' }).locator('[data-room]')).toHaveCount(5);
   await place(p, 'Linked rows', 12, { end: 44 });
   await expect(park(p)).toHaveCount(2);
   await expect(clips(p)).toHaveCount(3);
@@ -362,11 +371,12 @@ test('Media: audio sends, metering, node routing, pan, mute and groups affect th
 test('Media: sound search, preview, custom offline SFX recipe, scene placement and import', async ({
   page: p,
 }) => {
-  await room(p, 'Sounds');
-  await ui(p, 'Studio sounds').click();
-  await expect(p.locator('#reel [draggable=true]')).toHaveCount(18);
-  await ui(p, 'Search sounds').fill('sweep');
+  await room(p);
+  await p.locator('[data-asset-tab="audio"]').click();
+  await expect(p.locator('[data-sound-group="Studio"] [draggable=true]')).toHaveCount(18);
+  await ui(p, 'Search assets').fill('sweep');
   await ui(p, 'Preview Power down').click();
+  await ui(p, 'Edit sound Power down').click();
   await ui(p, 'Pitch').fill('-5');
   await ui(p, 'Duration').fill('0.75');
   await ui(p, 'Sound label').fill('Exit sweep');
@@ -374,7 +384,7 @@ test('Media: sound search, preview, custom offline SFX recipe, scene placement a
   await ui(p, 'Sound tags').fill('panel close');
   await ui(p, 'Sound tags').blur();
   await ui(p, 'Save sound variation').click();
-  await ui(p, 'Search sounds').fill('panel close');
+  await ui(p, 'Search assets').fill('panel close');
   await expect(ui(p, 'Exit sweep')).toBeVisible();
   await ui(p, 'Add sound at playhead').click();
   await expect(p.locator('#reel')).toHaveAttribute('data-view', 'Cut');
@@ -386,8 +396,10 @@ test('Media: sound search, preview, custom offline SFX recipe, scene placement a
   const generated = await sceneFile(p, 'wav');
   await reopen(p, content);
   expect((await sceneFile(p, 'wav')).equals(generated)).toBe(true);
-  await room(p, 'Sounds');
-  await ui(p, 'Search sounds').fill('panel close');
+  await room(p);
+  await p.locator('[data-asset-tab="audio"]').click();
+  await ui(p, 'Search assets').fill('panel close');
+  await ui(p, 'Edit sound Exit sweep').click();
   await expect(ui(p, 'Pitch')).toHaveValue('-5');
   await ui(p, 'Import audio files').setInputFiles(path('voice.wav'));
   await expect(ui(p, 'voice.wav')).toBeVisible();
@@ -475,13 +487,42 @@ test('Media: large local footage saves by reference, reopens offline, then relin
   expect(reopened.files[copy.id]).toBeUndefined();
 });
 
+test('Desktop Video & Audio keeps its room tabs, pane tabs and full editing toolbar', async ({ page: p }) => {
+  await room(p);
+  await expect(p.locator('#tabs [data-timeline-view-select]')).toBeHidden();
+  await expect(p.locator('#tabs [data-v=edit]')).toBeVisible();
+  const roomButtons = p.getByRole('navigation', { name: 'Edit workspace' }).locator('[data-room]');
+  await expect(roomButtons).toHaveCount(5);
+  await expect(roomButtons.first()).toBeVisible();
+  await expect(p.locator('#modebar [data-edit-room-tabs]')).toHaveCount(0);
+  await expect(p.locator('#modebar [data-cut-timeline-options]')).toHaveCount(0);
+  await expect(p.locator('#timeline #modebar [data-timeline-options]')).toBeHidden();
+
+  const timelinePane = p.locator('#reel [data-pane=timeline]');
+  await expect(timelinePane).toBeVisible();
+  await expect(timelinePane.getByRole('group', { name: 'Panel tabs' })).toBeVisible();
+  await expect(timelinePane.locator('[data-cut-timeline-header]')).toHaveCount(0);
+  await expect(timelinePane.locator('[data-timeline-dropdown]')).toHaveCount(0);
+  await expect(timelinePane.locator('[data-quick-action]')).toHaveCount(0);
+  await expect(timelinePane.getByRole('button', { name: 'Add video' })).toBeVisible();
+  await expect(timelinePane.getByRole('button', { name: 'Add audio file' })).toBeVisible();
+  for (const tool of ['Move', 'Blade', 'Volume', 'Range'])
+    await expect(timelinePane.locator(`[data-edit-tool=${tool}]`)).toBeVisible();
+  await expect(timelinePane.getByRole('button', { name: 'Jump to previous edit or cue' })).toBeVisible();
+  await expect(p.locator('#transport [data-act=play]')).toBeVisible();
+
+  const before = (await timelinePane.boundingBox())!.height;
+  await drag(p, p.locator('#reel [data-split=lower]'), 0, -52);
+  expect((await timelinePane.boundingBox())!.height).toBeGreaterThan(before + 40);
+});
+
 test('Media: narrow timeline exposes every editing room, picture and audio controls, and timeline toggle', async ({
   page: p,
 }) => {
   await room(p);
   await place(p, 'Combined');
   await p.setViewportSize({ width: 355, height: 783 });
-  for (const tab of ['Mixer', 'Sync', 'Record', 'Sounds', 'Effects']) await room(p, tab);
+  for (const tab of ['Mixer', 'Sync', 'Record', 'Effects']) await room(p, tab);
   await ui(p, 'Audio effects').click();
   await ui(p, 'Add audio effect').selectOption('avGate');
   await expect(p.locator('#reel [data-insert=avGate]')).toBeVisible();

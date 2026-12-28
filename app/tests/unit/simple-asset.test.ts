@@ -33,7 +33,7 @@ describe('self-contained layer assets', () => {
     expect(doc.project.scenes.main.layers.map((l) => l.name)).toEqual(['group', 'shape']);
     expect(doc.project.story).toBeUndefined();
     const bytes = await encodeAssetArchive(doc);
-    const decoded = decodeAssetArchive(bytes);
+    const decoded = await decodeAssetArchive(bytes);
     let i = 0;
     const imported = simpleAssetScene(decoded, () => 'new' + ++i);
     expect(imported.layers[1].folder).toBe(imported.layers[0].id);
@@ -90,7 +90,7 @@ describe('self-contained layer assets', () => {
     expect(Object.keys(doc.files)).toEqual(['photo1']);
     let n = 0;
     const imported = simpleAssetScene(
-      decodeAssetArchive(await encodeAssetArchive(doc)),
+      await decodeAssetArchive(await encodeAssetArchive(doc)),
       () => 'fresh' + ++n,
       new Map([['photo1', 'newphoto']])
     );
@@ -121,7 +121,7 @@ describe('self-contained layer assets', () => {
     );
     let n = 0;
     const imported = simpleAssetScene(
-      decodeAssetArchive(await encodeAssetArchive(doc)),
+      await decodeAssetArchive(await encodeAssetArchive(doc)),
       () => 'new' + ++n,
       new Map([
         ['sound', 'new-sound'],
@@ -146,7 +146,7 @@ describe('self-contained layer assets', () => {
     );
     let n = 0;
     const imported = simpleAssetScene(
-      decodeAssetArchive(await encodeAssetArchive(doc)),
+      await decodeAssetArchive(await encodeAssetArchive(doc)),
       () => 'fresh' + ++n,
       new Map([['clip', 'new-clip']])
     );
@@ -217,7 +217,7 @@ describe('self-contained layer assets', () => {
     expect(doc.project.scenes.main.layers.map((l) => l.name)).toEqual(['First', 'Next', 'Detector']);
     expect(doc.project.media.map((m) => m.id).sort()).toEqual(['side', 'sound', 'take']);
     expect(doc.project.scenes.main.mix?.some((row) => row.id === 'unrelated')).toBe(false);
-    const decoded = decodeAssetArchive(await encodeAssetArchive(doc));
+    const decoded = await decodeAssetArchive(await encodeAssetArchive(doc));
     let n = 0;
     const clone = () =>
       simpleAssetScene(
@@ -293,7 +293,7 @@ describe('self-contained layer assets', () => {
       layer.id,
     ]);
     let n = 0;
-    const imported = simpleAssetScene(decodeAssetArchive(await encodeAssetArchive(doc)), () => 'new' + ++n);
+    const imported = simpleAssetScene(await decodeAssetArchive(await encodeAssetArchive(doc)), () => 'new' + ++n);
     expect(imported.layers[0].fx[0].light).toBe('#ffba73');
   });
   it('remaps baked links and rejects unsupported nested bakes', async () => {
@@ -326,7 +326,7 @@ describe('self-contained layer assets', () => {
     };
     const doc = simpleAssetDocument(data, 'main', [layer.id]);
     let n = 0;
-    const imported = simpleAssetScene(decodeAssetArchive(await encodeAssetArchive(doc)), () => 'new' + ++n);
+    const imported = simpleAssetScene(await decodeAssetArchive(await encodeAssetArchive(doc)), () => 'new' + ++n);
     expect(imported.layers[0].props.custom.bake?.original?.link?.id).toBe(imported.layers[1].id);
   });
   it('packages material image dependencies and remaps material and texture IDs', async () => {
@@ -360,7 +360,7 @@ describe('self-contained layer assets', () => {
     );
     expect(doc.project.materials?.map((m) => m.id)).toEqual(['mat']);
     expect(doc.project.media.map((m) => m.id)).toEqual(['texture']);
-    const decoded = decodeAssetArchive(await encodeAssetArchive(doc));
+    const decoded = await decodeAssetArchive(await encodeAssetArchive(doc));
     const media = new Map([['texture', 'newTexture']]),
       mats = new Map([['mat', 'newMat']]);
     const importedMaterials = simpleAssetMaterials(decoded, mats, media);
@@ -452,7 +452,7 @@ describe('self-contained layer assets', () => {
     const doc = simpleAssetDocument({ project, scene: 'main', frame: 0, time: 1, files: {} }, 'main', [
       instance.id,
     ]);
-    const decoded = decodeAssetArchive(await encodeAssetArchive(doc)),
+    const decoded = await decodeAssetArchive(await encodeAssetArchive(doc)),
       childId = decoded.project.scenes.main.layers[0].child!;
     expect(decoded.project.scenes[childId].layers).toEqual([]);
     expect(decoded.project.scenes[childId].markers[0].name).toBe('Cue');
@@ -493,7 +493,7 @@ describe('self-contained layer assets', () => {
       'Controller',
     ]);
     let n = 0;
-    const imported = simpleAssetScene(decodeAssetArchive(await encodeAssetArchive(doc)), () => 'fresh' + ++n);
+    const imported = simpleAssetScene(await decodeAssetArchive(await encodeAssetArchive(doc)), () => 'fresh' + ++n);
     const [next, nextParent, nextMatte, nextLight, nextController] = imported.layers;
     expect(next.parent).toBe(nextParent.id);
     expect(next.matte).toBe(nextMatte.id);
@@ -529,7 +529,7 @@ describe('self-contained layer assets', () => {
     ]);
     expect(doc.project.scenes.main.layers.map((layer) => layer.name)).toEqual(['Art', 'Texture layer']);
     expect(doc.alpha0Asset.selected).toEqual([art.id]);
-    const decoded = decodeAssetArchive(await encodeAssetArchive(doc));
+    const decoded = await decodeAssetArchive(await encodeAssetArchive(doc));
     const mats = new Map([[material.id, 'freshMat']]);
     let n = 0;
     const imported = simpleAssetScene(decoded, () => 'fresh' + ++n, new Map(), mats);
@@ -558,7 +558,7 @@ describe('self-contained layer assets', () => {
       group.id,
     ]);
     let n = 0;
-    const imported = simpleAssetScene(decodeAssetArchive(await encodeAssetArchive(doc)), () => 'fresh' + ++n);
+    const imported = simpleAssetScene(await decodeAssetArchive(await encodeAssetArchive(doc)), () => 'fresh' + ++n);
     const graph = imported.layers[0].nodeGraph!;
     expect(graph.nodes[0].id).not.toBe(a.id);
     expect(graph.links[0].from).toBe(graph.nodes[0].id);
@@ -597,7 +597,7 @@ describe('self-contained layer assets', () => {
       group.id,
     ]);
     let n = 0;
-    const imported = simpleAssetScene(decodeAssetArchive(await encodeAssetArchive(doc)), () => 'fresh' + ++n);
+    const imported = simpleAssetScene(await decodeAssetArchive(await encodeAssetArchive(doc)), () => 'fresh' + ++n);
     const nextGroup = imported.layers[0],
       nextTarget = imported.layers[1];
     const after = evaluateGraph(
@@ -634,7 +634,7 @@ describe('self-contained layer assets', () => {
       group.id,
     ]);
     let n = 0;
-    const imported = simpleAssetScene(decodeAssetArchive(await encodeAssetArchive(doc)), () => 'fresh' + ++n);
+    const imported = simpleAssetScene(await decodeAssetArchive(await encodeAssetArchive(doc)), () => 'fresh' + ++n);
     expect(imported.layers[0].nodeGraph!.nodes.map((node) => node.values.layer)).toEqual([
       imported.layers[1].id,
       imported.layers[1].id,
@@ -720,7 +720,7 @@ describe('self-contained layer assets', () => {
     const doc = simpleAssetDocument(data, 'main', [group.id]);
     expect(doc.project.scenes.main.layers.map((l) => l.name)).toEqual(['Graph', 'Target']);
     let n = 0;
-    const imported = simpleAssetScene(decodeAssetArchive(await encodeAssetArchive(doc)), () => 'new' + ++n);
+    const imported = simpleAssetScene(await decodeAssetArchive(await encodeAssetArchive(doc)), () => 'new' + ++n);
     expect(imported.layers[0].nodeGraph?.nodes.map((node) => node.values.layer)).toEqual([
       imported.layers[1].id,
       imported.layers[1].id,
@@ -744,7 +744,7 @@ describe('self-contained layer assets', () => {
       linked.id,
     ]);
     let n = 0;
-    const imported = simpleAssetScene(decodeAssetArchive(await encodeAssetArchive(doc)), () => 'fresh' + ++n);
+    const imported = simpleAssetScene(await decodeAssetArchive(await encodeAssetArchive(doc)), () => 'fresh' + ++n);
     const next = imported.layers[0].skeleton!;
     expect(next.bones[0].id).not.toBe(root.id);
     expect(next.bones[1].parent).toBe(next.bones[0].id);
@@ -769,7 +769,7 @@ describe('self-contained layer assets', () => {
       rig.id,
     ]);
     let n = 0;
-    const imported = simpleAssetScene(decodeAssetArchive(await encodeAssetArchive(doc)), () => 'fresh' + ++n);
+    const imported = simpleAssetScene(await decodeAssetArchive(await encodeAssetArchive(doc)), () => 'fresh' + ++n);
     expect(imported.layers[1].parent).toBe(imported.layers[0].id);
     expect(imported.layers[1].socket2).toBe(imported.layers[0].skeleton?.bones[0].id);
     expect(imported.layers[1].socket2).not.toBe(bone.id);
@@ -794,7 +794,7 @@ describe('self-contained layer assets', () => {
       layer.id,
     ]);
     let n = 0;
-    const imported = simpleAssetScene(decodeAssetArchive(await encodeAssetArchive(doc)), () => 'fresh' + ++n)
+    const imported = simpleAssetScene(await decodeAssetArchive(await encodeAssetArchive(doc)), () => 'fresh' + ++n)
       .layers[0];
     const rig = imported.skeleton!,
       nextBone = rig.bones[1],
@@ -847,7 +847,7 @@ describe('self-contained layer assets', () => {
     expect(doc.project.scenes.main.layers.map((layer) => layer.name)).toEqual(['Rig', 'Part', 'Variant']);
     let n = 0;
     const imported = simpleAssetScene(
-      decodeAssetArchive(await encodeAssetArchive(doc)),
+      await decodeAssetArchive(await encodeAssetArchive(doc)),
       () => 'fresh' + ++n,
       new Map([['rigTexture', 'newTexture']])
     );
@@ -896,7 +896,7 @@ describe('self-contained layer assets', () => {
       { preserveCharacter: true }
     );
     let n = 0;
-    const imported = simpleAssetScene(decodeAssetArchive(await encodeAssetArchive(doc)), () => 'new' + ++n);
+    const imported = simpleAssetScene(await decodeAssetArchive(await encodeAssetArchive(doc)), () => 'new' + ++n);
     const next = imported.layers[0];
     expect(imported.character?.controls[0].target).toEqual({
       id: next.id,

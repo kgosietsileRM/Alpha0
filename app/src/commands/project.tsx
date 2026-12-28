@@ -20,8 +20,9 @@ import {
   activeLayout,
   putPanes,
 } from '@/studio/arrangement';
-import { resetPanels } from '@/desk/prefs';
+import { editLayout, pref, resetPanels, useLayout } from '@/desk/prefs';
 import { placeVideo } from '@/reel/Place';
+import { desk, useDesk } from '@/reel/desk';
 import { replaceClip } from '@/reel/ops';
 import { setMode } from '@/timeline/viewport';
 import { $, q } from '@/app/dom';
@@ -38,6 +39,8 @@ import {
 } from '@/commands/forms';
 import { register, run } from '@/commands/registry';
 import { confirmDialog, field, help, inputDialog } from '@/components/Fields';
+import { openUserManager } from '@/components/UserManager';
+import { renameActiveUser } from '@/state/userProfiles';
 import { localTime } from '@/engine/compositor';
 import { exportDialog } from '@/engine/export';
 import { buildPreview, footageSettings } from '@/engine/footage';
@@ -70,6 +73,7 @@ register({
     pop(at(el), [
       readUI().profile || 'Local artist',
       ['Edit local profile…', 'edit-profile', 'CircleUserRound'],
+      ['Switch user…', 'users', 'CircleUserRound'],
       ['Personal profiles…', 'profiles', 'SwatchBook'],
       ['Customize workspace…', 'personalize', 'Wrench'],
       ['Manage layouts…', 'manager', 'LayoutTemplate'],
@@ -82,6 +86,7 @@ register({
       ['Keyboard shortcuts', 'shortcuts', 'Keyboard', '?'],
       ['About Alpha0', 'about', 'Info'],
     ]),
+  users: () => openUserManager(),
   'edit-profile': () =>
     inputDialog(
       'Local profile',
@@ -90,6 +95,7 @@ register({
       (v) => {
         const name = v.trim().slice(0, 42) || 'Local artist';
         patchUI({ profile: name });
+        renameActiveUser(name);
         store('artist', name)
           .then(() => say('Local profile saved'))
           .catch(() => say('Name set for this session', 'Info'));
@@ -97,6 +103,7 @@ register({
       { attrs: { maxLength: 42 } }
     ),
   profiles: () => preferences('Profiles'),
+  'asset-folders': () => preferences('Asset folders'),
   'node-preferences': () => preferences('Nodes'),
   personalize: () => customize(),
   brand: (_, el) => pop(at(el), menuFor(kit(), 'Main', mainMenu('Main')), 244, 'main:Main'),
@@ -216,7 +223,43 @@ register({
     hotDialog();
   },
   options: (v) => uiOptions(v),
-  'timeline-options': (_, el) =>
+  'timeline-options': (_, el) => {
+    const ui = readUI();
+    if (
+      el instanceof Element &&
+      el.matches('[data-cut-timeline-options]') &&
+      ui.mode === 'edit' &&
+      timelineVisible(ui) &&
+      useDesk.getState().tab === 'Cut'
+    ) {
+      const { size, tool } = useDesk.getState();
+      pop(
+        at(el),
+        [
+          'Video & Audio timeline',
+          'Timeline tools',
+          ['Volume envelope tool', 'cut-tool', 'PenLine', '', 'Volume', tool === 'Volume'],
+          ['Range selection tool', 'cut-tool', 'SquareDashed', '', 'Range', tool === 'Range'],
+          ['Snap to edits, markers and playhead', 'toggle', 'Magnet', '', 'snap', ui.snap],
+          ['Previous edit or cue', 'cut-navigation', 'ChevronLeft', '', '-1'],
+          ['Next edit or cue', 'cut-navigation', 'ChevronRight', '', '1'],
+          ['Beat guides…', 'cut-beat-options', 'ListMusic'],
+          '-',
+          ['Ripple later clips on this track', 'toggle', 'ArrowRightToLine', '', 'ripple', ui.ripple],
+          ['Show clip thumbnails', 'toggle', 'Film', '', 'showThumbnails', ui.showThumbnails],
+          '-',
+          'Track height',
+          ['Compact · 64 px', 'cut-track-size', 'Rows2', '', '64', size === 64],
+          ['Standard · 86 px', 'cut-track-size', 'Rows2', '', '86', size === 86],
+          ['Comfortable · 119 px', 'cut-track-size', 'Rows2', '', '119', size === 119],
+          '-',
+          ['Fit tracks to time', 'zoom', 'Scan', '', 'fit'],
+          ['Timeline settings…', 'options', 'Settings2', '', 'timeline'],
+        ],
+        264
+      );
+      return;
+    }
     pop(
       at(el),
       [
@@ -234,7 +277,73 @@ register({
         ['Reset layout', 'reset-layout', 'PanelsTopLeft'],
       ],
       231
-    ),
+    );
+  },
+  'cut-clip-settings': () => {
+    pref({ phone: 'clip' });
+    const current = useLayout.getState().rooms.Cut;
+    editLayout('Cut', {
+      pos: { ...current.pos, clip: 'right' },
+      hide: { ...current.hide, right: false },
+      active: { ...current.active, right: 'clip' },
+    });
+  },
+  'cut-track-size': (v) => {
+    const size = +v;
+    if ([64, 86, 119].includes(size)) desk({ size });
+  },
+  'mobile-timeline-options': (_, el) => {
+    const ui = readUI();
+    const modeTools =
+      ui.mode === 'graph'
+        ? [
+            ['Speed graph', 'graph-setting', 'Activity', '', 'speed', ui.graph.speed],
+            ['Normalize channels', 'graph-setting', 'Scaling', '', 'normalized', ui.graph.normalized],
+            ['Show tangents', 'graph-setting', 'Tangent', '', 'handle', ui.graph.handle],
+            ['Interpolation', 'ease-menu', 'Spline', '›'],
+          ]
+        : ui.mode === 'sheet'
+          ? [
+              ['Drawing options', 'cel-menu', 'Pencil', '›'],
+              ['Show notes', 'toggle', 'Text', '', 'showNotes', ui.showNotes],
+            ]
+          : [
+              ['Selection tool', 'clip-tool', 'MousePointer2', 'V', 'select', ui.clipTool === 'select'],
+              ['Razor tool', 'clip-tool', 'Scissors', 'C', 'razor', ui.clipTool === 'razor'],
+              ['Time range tool', 'clip-tool', 'StretchHorizontal', 'R', 'range', ui.clipTool === 'range'],
+            ];
+    pop(
+      at(el),
+      [
+        'Timeline tools',
+        ...modeTools,
+        ['Add keyframe', 'add-key', 'DiamondPlus', 'K'],
+        ['Insert drawing', 'cel', 'SquarePlus', 'F7', 'new'],
+        ['Add marker', 'marker', 'BookmarkPlus', '*'],
+        ['Snapping', 'toggle', 'Magnet', 'S', 'snap', ui.snap],
+        ['Onion skin', 'toggle', 'Blend', 'O', 'onion', ui.onion],
+        ['Auto-keyframe', 'toggle', 'DiamondPlus', 'A', 'auto', ui.auto],
+        '-',
+        'Playback & view',
+        ['Playback options', 'play-menu', 'Play', '›'],
+        ['Preview window', 'timeline-preview', 'PictureInPicture2', '', '', ui.timelinePreview],
+        ['Maximize timeline', 'maximize', ui.uiMode === 'time' ? 'Minimize2' : 'Maximize2', 'Tab', 'time'],
+        '-',
+        ['Timeline settings…', 'options', 'Settings2', '', 'timeline'],
+        ['Snapping settings…', 'options', 'Magnet', '', 'snap'],
+        ['Onion skin settings…', 'options', 'Blend', '', 'onion'],
+        ['Audio preview settings…', 'options', 'Volume2', '', 'audio'],
+        ['Preferences…', 'options', 'Settings', '', 'prefs'],
+        ['Columns & switches', 'columns', 'ListFilter', '›'],
+        ['Scene duration…', 'scene-duration', 'Timer'],
+        ['Edit work area…', 'work-area', 'StretchHorizontal'],
+        ['Reset work area', 'work-reset', 'RotateCcw'],
+        ['Fit timeline', 'zoom', 'Scan', 'Shift Z', 'fit'],
+        ['Reset layout', 'reset-layout', 'PanelsTopLeft'],
+      ],
+      250
+    );
+  },
   workspaces: (_, el) => {
     const st = usePanes.getState(),
       names = st.named;

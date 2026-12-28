@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ProjectFile } from '@/model/types';
+import type { AppMode, ProjectFile } from '@/model/types';
 import type { BrowserHandle } from '@/engine/saveFile';
 
 export interface RecentProjectMeta {
@@ -13,6 +13,8 @@ export interface RecentProjectMeta {
   frames: number;
   media: number;
   scenes: number;
+  /** The Alpha mode the project was last saved in. */
+  mode?: AppMode;
   thumbnail?: string;
 }
 
@@ -34,7 +36,7 @@ interface RecentState {
 }
 
 export const MAX_RECENT_PROJECTS = 12;
-const DB_NAME = 'alpha0-recents';
+let dbName = 'alpha0-recents';
 const STORE_META = 'meta';
 const STORE_SNAPSHOTS = 'snapshots';
 
@@ -57,6 +59,16 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** Point the store at another user's database (see userProfiles) and reset
+ * its cached connection, queue and items. Callers re-hydrate right after. */
+export function useRecentsDatabase(name: string): void {
+  if (name === dbName) return;
+  dbName = name;
+  dbPromise = null;
+  queue = Promise.resolve();
+  useRecentProjects.setState({ items: [], loading: false, ready: false, error: '' });
+}
+
 function openDb(): Promise<IDBDatabase> {
   if (!dbPromise) {
     dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
@@ -64,7 +76,7 @@ function openDb(): Promise<IDBDatabase> {
         reject(Error('Browser storage is unavailable'));
         return;
       }
-      const request = indexedDB.open(DB_NAME, 1);
+      const request = indexedDB.open(dbName, 1);
       request.onupgradeneeded = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains(STORE_META)) db.createObjectStore(STORE_META, { keyPath: 'id' });
@@ -128,6 +140,8 @@ function metaFrom(
     frames: Number.isFinite(scene?.n) ? Math.round(scene.n) : 0,
     media: project.media?.length ?? 0,
     scenes: Object.keys(project.scenes ?? {}).length,
+    ...(file.mode ? { mode: file.mode } : {}),
+    ...(existing?.mode && !file.mode ? { mode: existing.mode } : {}),
     ...(thumbnail ? { thumbnail } : existing?.thumbnail ? { thumbnail: existing.thumbnail } : {}),
   };
 }
