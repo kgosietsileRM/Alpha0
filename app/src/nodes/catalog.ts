@@ -1374,6 +1374,18 @@ export const dynamicInputs: Partial<Record<NodeKind, DynamicInputs>> = {
   combineValues: { type: 'value', at: 4 },
 };
 export const dynamicExtraId = (meta: DynamicInputs, i: number) => `in${meta.at + i + 1}`;
+/** Shown for kinds this build does not know (e.g. a project saved by a newer
+ * version or a removed plugin node). The node and its settings stay in the
+ * document; evaluation warns instead of crashing (plan 3). */
+export const unknownNodeSpec: NodeSpec = spec(
+  'Custom',
+  'Unknown Node',
+  'This node kind is not available in this version of Alpha0. Its settings are preserved; reconnect or remove it to silence this warning.',
+  [socket('value', 'Value')],
+  [socket('value', 'Result')],
+  [],
+  'CircleHelp'
+);
 export function specFor(n: GraphNode): NodeSpec {
   if (n.kind === 'component' && n.component) return { ...catalog.component, ...n.component };
   if (n.kind === 'assetInput') return { ...catalog.assetInput, outputs: n.slots ?? [] };
@@ -1397,5 +1409,5 @@ export function specFor(n: GraphNode): NodeSpec {
       inputs: [...base.inputs.slice(0, dyn.at), ...ports, ...base.inputs.slice(dyn.at)],
     };
   }
-  return catalog[n.kind];
+  return catalog[n.kind] ?? unknownNodeSpec;
 }

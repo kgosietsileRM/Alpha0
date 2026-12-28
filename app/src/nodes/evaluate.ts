@@ -16,7 +16,7 @@ import { assets } from '@/space/assets';
 import { clamp, mix, num } from '@/model/math';
 import { isIn } from '@/model/tracks';
 import type { Layer, Point, Scene } from '@/model/types';
-import { specFor, subcategoryFor } from './catalog';
+import { catalog, specFor, subcategoryFor } from './catalog';
 import { expand } from './modules';
 import { activePaintPort, applyPaint } from './appearance';
 import { editGeometry } from './geometryProperties';
@@ -371,6 +371,9 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       out.issues.set(n.id, message);
       return {};
     };
+    if (!catalog[n.kind])
+      return warn(`Unknown node kind \u201c${n.kind}\u201d \u2014 left disconnected; its settings are preserved`);
+
     const input: Signals = {};
     out.inputs.set(n.id, input);
     const cfgNum = (k: string, fallback = 0) => {

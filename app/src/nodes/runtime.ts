@@ -260,6 +260,15 @@ export function sceneFrame(sc: Scene, f: number): SceneFrame {
   }
   return frame;
 }
+/** Limit diagnostics from one evaluated frame, deduplicated, for export
+ * preflight (plan 2A): an export must say when output will be truncated
+ * instead of silently dropping paths, parts or operations. */
+export function limitNotices(frame: SceneFrame): string[] {
+  const seen = new Set<string>();
+  for (const graph of frame.graphs.values())
+    for (const message of graph.issues.values()) if (/limit/i.test(message)) seen.add(message);
+  return [...seen];
+}
 export function driven(l: Layer, key: string, f: number, sc: Scene) {
   if (sampling || !l.folder || isBaked(l.props[key], f)) return undefined;
   return sceneFrame(sc, f).channels.get(l.id)?.get(key);
