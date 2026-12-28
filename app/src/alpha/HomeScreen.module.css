@@ -158,6 +158,52 @@
 .quickLinksGrid {
   display: contents;
 }
+.licenseChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid #ffffff26;
+  background: #17181d99;
+  color: #cfd3dd;
+  font-size: var(--xs);
+  white-space: nowrap;
+  backdrop-filter: blur(4px);
+  transition:
+    color 0.12s ease,
+    border-color 0.12s ease;
+}
+.licenseChip:hover {
+  color: var(--white);
+  border-color: #ffffff45;
+}
+.licenseChip[data-status='trial'] {
+  color: var(--accent-light);
+  border-color: var(--accent-edge);
+}
+.licenseChip[data-status='active'],
+.licenseChip[data-status='grace'] {
+  color: #9fe3b2;
+  border-color: rgba(111, 208, 140, 0.35);
+}
+.licenseChip[data-status='expired'],
+.licenseChip[data-status='revoked'],
+.licenseChip[data-status='invalid'] {
+  color: #ffb4ae;
+  border-color: rgba(255, 123, 114, 0.4);
+}
+@media (max-width: 780px) {
+  .licenseChip span {
+    display: none;
+  }
+  .licenseChip {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+}
 .createBtn {
   display: inline-flex;
   align-items: center;

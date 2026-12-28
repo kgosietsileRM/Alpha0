@@ -1,0 +1,14 @@
+{
+  "name": "alpha0-site",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Static marketing site for Alpha0. No build step, no runtime dependencies.",
+  "scripts": {
+    "start": "python3 -m http.server 4173 --bind 0.0.0.0",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "25.0.1"
+  }
+}

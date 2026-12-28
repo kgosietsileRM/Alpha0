@@ -1,0 +1,8 @@
+node_modules/
+.data/
+outbox/
+*.log
+# Never commit production signing keys. The dev key pair is intentionally tracked
+# so the test suite and local development work out of the box.
+keys/*-private.jwk.json
+!keys/dev-private.jwk.json

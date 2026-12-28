@@ -15,6 +15,8 @@ import {
 import { say } from '@/app/overlays';
 import s from './UserManager.module.css';
 import { TextInput } from '@/components/FormControls';
+import { openLicense } from '@/components/LicenseManager';
+import { useEvaluation } from '@/licensing/store';
 
 function UserAvatar({ user }: { user: AppUser }) {
   if (user.avatar)
@@ -44,6 +46,8 @@ export function UserManagerBody({ embedded = false, onClose }: { embedded?: bool
   const [name, setName] = useState('');
   const pictureRef = useRef<HTMLInputElement>(null);
   const [pictureFor, setPictureFor] = useState<string | null>(null);
+  const evaluation = useEvaluation();
+  const profileLimit = evaluation.profileLimit;
 
   async function pickPicture(file: File | undefined) {
     const id = pictureFor;
@@ -62,6 +66,15 @@ export function UserManagerBody({ embedded = false, onClose }: { embedded?: bool
   }
 
   function submitNew() {
+    if (users.length >= profileLimit) {
+      openLicense(
+        'plans',
+        evaluation.program === 'student'
+          ? `Student Studio terms include ${profileLimit} local profiles on this device.`
+          : `This license allows ${profileLimit} local profile${profileLimit === 1 ? '' : 's'} on this device. Studio raises the limit to 8 and Studio Team to 24.`
+      );
+      return;
+    }
     const user = addUser(name);
     if (!user) return;
     setName('');
@@ -191,7 +204,8 @@ export function UserManagerBody({ embedded = false, onClose }: { embedded?: bool
       />
       <p className={s.note}>
         Each user keeps their own settings, shortcuts, workspace layout, recent projects, templates and hero
-        background on this device. A new user starts with default settings and empty project lists.
+        background on this device. {users.length} of {profileLimit} profile slots are in use. A new user
+        starts with default settings and empty project lists.
       </p>
 
       {onClose && (

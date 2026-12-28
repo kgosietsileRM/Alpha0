@@ -7,6 +7,7 @@ import { layerFromMedia } from '@/commands/edit';
 import { graphEdit, graphDocument } from '@/commands/nodes';
 import { paintPicture } from '@/engine/compositor';
 import { exportDialog, getExportAudioWav } from '@/engine/export';
+import { requireFeature } from '@/licensing/gate';
 import { renderSamples } from '@/engine/footage';
 import { importFiles, safeName } from '@/engine/io';
 import {
@@ -176,7 +177,7 @@ export async function writeFile(view: GraphLayer, node: GraphNode) {
   pause();
   const format = node.values.format;
   if (format === 'Scene export…') {
-    exportDialog();
+    if (requireFeature('export')) exportDialog();
     return;
   }
   const port = format === 'PNG frame' ? 'image' : format === 'WAV work area' ? 'audio' : 'value';

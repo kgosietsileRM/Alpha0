@@ -65,3 +65,18 @@ The native capability is `src-tauri/capabilities/media-editor.json`. It grants c
 Projects save as `.a0`, templates as `.a0t`, custom nodes as `.and`, and declarative plugins as `.a0x`. Marketplace is local/offline; public accounts, publishing and payments require future services. Developer's visual graph builds constrained panel plugins. Limited creative `.a0x` graphs can be packaged in Artist and installed locally. The full synthesizer and MIDI workflow, Lightroom-like editing suite, vector effects suite, linked Developer graphs and creative-graph authoring directly in Developer are not complete.
 
 See [Alpha0 guide](docs/alpha0.md) for usage and precise limitations. The [Artist reference](docs/artist-reference.md) preserves the earlier detailed guide, but its old product names and file-format instructions are historical.
+
+## Licensing
+
+Alpha0 is sold as Personal, Studio and Studio Team. One key covers all five platforms and is paired with the buyer's email. Activation happens online in **License & plans** (Help menu, Home chip, or any gated action) and binds the license to a device fingerprint generated on that machine; the app then verifies an ES256 token offline, so editing and rendering never require the network.
+
+- Catalog (prices, limits, entitlements): `../pricing/catalog.json`, mirrored in `src/licensing/plans.ts`
+- Core layer: `src/licensing/` — `keys.ts`, `device.ts`, `token.ts`, `status.ts`, `api.ts`, `store.ts`, `gate.tsx`
+- UI: `src/components/LicenseManager.tsx`; a gated action calls `requireFeature('export')` and opens the dialog when the license does not cover it
+- Native device hints: `src-tauri/src/device.rs` (`device_identity`)
+- Service and deployment: `../licensing/server/README.md`; architecture: `../docs/licensing.md`
+- Verified students can hold a Studio license for up to 24 months free, issued as two 12-month terms (`program: "student"`). The app reflects the `program` claim with a "Student · N days left" chip and a "Student Studio term" detail line; it does not verify enrolment — that happens in the license-server admin flow. Student terms allow 2 devices and 2 profiles and omit hosted review and priority support.
+
+Point the app at the local service with `A0_LICENSE_PROXY=http://127.0.0.1:8787` and issue a development key with `node ../licensing/server/src/cli.mjs issue --email you@example.com --plan studio --mode annual`.
+
+The plans tab sends buyers to `VITE_STORE_URL` (default `https://alpha0.studio/#pricing`) with plan, billing and seat parameters; the site opens the matching order dialog. Set `VITE_STORE_URL` when deploying the site somewhere else.

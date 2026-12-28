@@ -40,6 +40,8 @@ import {
 import { register, run } from '@/commands/registry';
 import { confirmDialog, field, help, inputDialog } from '@/components/Fields';
 import { openUserManager } from '@/components/UserManager';
+import { openLicense } from '@/components/LicenseManager';
+import { requireFeature } from '@/licensing/gate';
 import { renameActiveUser } from '@/state/userProfiles';
 import { localTime } from '@/engine/compositor';
 import { exportDialog } from '@/engine/export';
@@ -172,7 +174,10 @@ register({
     setRelink(null);
     $('mediaInput').click();
   },
-  export: () => exportDialog(),
+  export: () => {
+    if (!requireFeature('export')) return;
+    exportDialog();
+  },
   'save-status': (_, el) =>
     pop(
       at(el),
@@ -221,6 +226,7 @@ register({
       </>,
       { nocancel: true, ok: 'Close', icon: 'Info' }
     ),
+  license: () => openLicense(),
   'search-command': (v) => {
     let a = searchCommands[+v];
     closeDialog();

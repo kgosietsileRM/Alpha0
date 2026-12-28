@@ -1,0 +1,237 @@
+/**
+ * DOM smoke test for the marketing page without a browser.
+ *
+ * jsdom is an optional dev dependency: `npm install` inside site/. When it is
+ * missing the test is skipped, so `node --test test/site.test.mjs` still works
+ * with zero dependencies.
+ */
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+let JSDOM = null;
+try {
+  ({ JSDOM } = await import('jsdom'));
+} catch {
+  // Optional.
+}
+
+const root = new URL('../', import.meta.url);
+const read = (file) => readFile(new URL(file, root), 'utf8');
+
+test(
+  'pricing UI: toggles, seats, dialogs and close buttons',
+  { skip: JSDOM ? false : 'jsdom not installed — run npm install in site/' },
+  async () => {
+    const html = (await read('index.html')).replace(/<script[\s\S]*?<\/script>/g, '');
+    const dom = new JSDOM(html, {
+      url: 'https://alpha0.test/',
+      pretendToBeVisual: true,
+      runScripts: 'outside-only',
+    });
+    const { window } = dom;
+    const errors = [];
+    window.addEventListener('error', (event) => errors.push(event.error ?? event.message));
+    window.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {} });
+    window.fetch = () => Promise.reject(new Error('offline test'));
+    window.IntersectionObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    window.HTMLDialogElement.prototype.showModal = function () {
+      this.setAttribute('open', '');
+    };
+    window.HTMLDialogElement.prototype.close = function () {
+      this.removeAttribute('open');
+    };
+
+    window.eval(await read('site.config.js'));
+    const pricing = (await read('pricing.js')).replace(/^export /gm, '');
+    const main = (await read('main.js')).replace(/^import \{[\s\S]*?\} from '\.\/pricing\.js';\n/m, '');
+    window.eval(pricing + '\n' + main);
+
+    const $ = (selector) => window.document.querySelector(selector);
+    const text = (selector) => $(selector)?.textContent.trim();
+    const click = (selector) => {
+      const element = $(selector);
+      assert.ok(element, `missing ${selector}`);
+      element.click();
+    };
+
+    // Annual prices are the server of truth in the markup.
+    assert.equal(text('[data-amount="personal"]'), '$35');
+    assert.equal(text('[data-amount="studio"]'), '$109');
+    assert.equal(text('[data-amount="team"]'), '$9');
+    assert.equal(text('[data-note="team"]'), '$324 billed yearly for 3 seats');
+    assert.equal(text('[data-saving]'), 'save up to 35%');
+    assert.equal(text('[data-own="studio"]'), '$179');
+
+    // Monthly toggle re-renders flat and per-seat prices correctly.
+    click('[data-billing="monthly"]');
+    assert.equal(text('[data-amount="studio"]'), '$12.90');
+    assert.equal(text('[data-period="studio"]'), '/ month');
+    assert.equal(text('[data-amount="team"]'), '$11');
+    assert.equal(text('[data-note="team"]'), '$33 per month for 3 seats');
+    assert.equal($('[data-billing="monthly"]').getAttribute('aria-pressed'), 'true');
+
+    // Seat picker multiplies per-seat prices.
+    click('[data-seat-picker] [data-seats="1"]');
+    assert.equal(text('[data-seats]'), '4');
+    assert.equal(text('[data-note="team"]'), '$44 per month for 4 seats');
+    click('[data-billing="annual"]');
+    assert.equal(text('[data-note="team"]'), '$432 billed yearly for 4 seats');
+    assert.equal(text('[data-amount="team"]'), '$9');
+
+    // Order dialog reflects the selected plan, cadence and seat count.
+    click('[data-buy="studio"]');
+    assert.ok($('#buy-dialog').hasAttribute('open'), 'order dialog did not open');
+    assert.equal(text('[data-summary-plan]'), 'Studio');
+    assert.equal(text('[data-summary-billing]'), 'Annual subscription');
+    assert.equal(text('[data-summary-total]'), '$109 / year');
+    assert.equal(text('[data-summary-devices]'), '4 devices');
+    assert.equal(text('#buy-title'), 'Reserve Studio');
+    click('.dialog-close');
+    assert.ok(!$('#buy-dialog').hasAttribute('open'), 'dialog did not close');
+
+    click('[data-buy="team"]');
+    assert.equal(text('[data-summary-plan]'), 'Studio Team · 4 seats');
+    assert.equal(text('[data-summary-total]'), '$432 / year');
+    assert.equal(text('[data-summary-devices]'), '4 per seat (pooled)');
+    click('.dialog-close');
+
+    // Buy-once buttons must override the billing toggle.
+    click('[data-buy="personal"][data-mode="perpetual"]');
+    assert.equal(text('[data-summary-billing]'), 'One-off purchase');
+    assert.equal(text('[data-summary-total]'), '$69 once');
+    assert.match(text('[data-summary-includes]'), /12 months of updates/);
+    click('.dialog-close');
+
+    // Get dialog and close buttons.
+    click('[data-get]');
+    assert.ok($('#get-dialog').hasAttribute('open'), 'get dialog did not open');
+    assert.equal(text('#get-title'), 'Get Alpha0');
+    click('#get-dialog .dialog-close');
+
+    assert.equal($('[data-year]').textContent, String(new Date().getFullYear()));
+    assert.deepEqual(errors, []);
+  }
+);
+
+test(
+  'markup: unique ids, working anchors, icons and local assets',
+  { skip: JSDOM ? false : 'jsdom not installed — run npm install in site/' },
+  async () => {
+    for (const page of ['index.html', 'legal.html']) {
+      const dom = new JSDOM(await read(page), { url: 'https://alpha0.test/' + page });
+      const document = dom.window.document;
+      const ids = new Set();
+      for (const element of document.querySelectorAll('[id]')) {
+        assert.ok(!ids.has(element.id), `${page}: duplicate id #${element.id}`);
+        ids.add(element.id);
+      }
+      for (const anchor of document.querySelectorAll('a[href^="#"]')) {
+        const href = anchor.getAttribute('href');
+        if (href === '#') continue;
+        assert.ok(ids.has(href.slice(1)), `${page}: ${href} points at nothing`);
+        assert.ok(!anchor.getAttribute('href').includes(' '), `${page}: malformed ${href}`);
+      }
+      const symbols = new Set([...document.querySelectorAll('symbol[id]')].map((symbol) => symbol.id));
+      for (const use of document.querySelectorAll('use[href^="#"]')) {
+        assert.ok(symbols.has(use.getAttribute('href').slice(1)), `${page}: missing icon ${use.getAttribute('href')}`);
+      }
+      for (const image of document.querySelectorAll('img[src]')) {
+        const src = image.getAttribute('src');
+        if (src.startsWith('data:') || src.startsWith('http')) continue;
+        assert.ok(existsSync(new URL(src, root)), `${page}: missing image ${src}`);
+      }
+      for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
+        assert.ok(existsSync(new URL(link.getAttribute('href'), root)), `${page}: missing stylesheet`);
+      }
+      for (const script of document.querySelectorAll('script[src]')) {
+        assert.ok(existsSync(new URL(script.getAttribute('src'), root)), `${page}: missing script`);
+      }
+      assert.ok(document.querySelector('h1'), `${page}: no h1`);
+      for (const button of document.querySelectorAll('button')) {
+        const label = (button.textContent ?? '').trim() || button.getAttribute('aria-label');
+        assert.ok(label, `${page}: unlabelled button`);
+      }
+    }
+  }
+);
+
+test(
+  'store deep link opens the order dialog with the right plan and seats',
+  { skip: JSDOM ? false : 'jsdom not installed — run npm install in site/' },
+  async () => {
+    const html = (await read('index.html')).replace(/<script[\s\S]*?<\/script>/g, '');
+    const dom = new JSDOM(html, {
+      url: 'https://alpha0.studio/?plan=team&billing=monthly&seats=5',
+      pretendToBeVisual: true,
+      runScripts: 'outside-only',
+    });
+    const { window } = dom;
+    window.matchMedia = () => ({ matches: false });
+    window.fetch = () => Promise.reject(new Error('offline test'));
+    window.IntersectionObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    window.HTMLDialogElement.prototype.showModal = function () {
+      this.setAttribute('open', '');
+    };
+    window.HTMLDialogElement.prototype.close = function () {
+      this.removeAttribute('open');
+    };
+    window.eval(await read('site.config.js'));
+    const pricing = (await read('pricing.js')).replace(/^export /gm, '');
+    const main = (await read('main.js')).replace(/^import \{[\s\S]*?\} from '\.\/pricing\.js';\n/m, '');
+    window.eval(pricing + '\n' + main);
+
+    const $ = (selector) => window.document.querySelector(selector);
+    const text = (selector) => $(selector)?.textContent.trim();
+    assert.ok($('#buy-dialog').hasAttribute('open'), 'order dialog did not open');
+    assert.equal(text('[data-summary-plan]'), 'Studio Team · 5 seats');
+    assert.equal(text('[data-summary-billing]'), 'Monthly subscription');
+    assert.equal(text('[data-summary-total]'), '$55 / month');
+    assert.equal(text('[data-seats]'), '5');
+    assert.equal($('[data-billing="monthly"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(window.location.search, '');
+  }
+);
+
+test(
+  'pre-launch download buttons open the get dialog instead of leaving the page',
+  { skip: JSDOM ? false : 'jsdom not installed — run npm install in site/' },
+  async () => {
+    const html = (await read('index.html')).replace(/<script[\s\S]*?<\/script>/g, '');
+    const dom = new JSDOM(html, {
+      url: 'https://alpha0.studio/',
+      pretendToBeVisual: true,
+      runScripts: 'outside-only',
+    });
+    const { window } = dom;
+    window.matchMedia = () => ({ matches: false });
+    window.fetch = () => Promise.reject(new Error('offline test'));
+    window.IntersectionObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    window.HTMLDialogElement.prototype.showModal = function () {
+      this.setAttribute('open', '');
+    };
+    window.HTMLDialogElement.prototype.close = function () {
+      this.removeAttribute('open');
+    };
+    window.eval(await read('site.config.js'));
+    const pricing = (await read('pricing.js')).replace(/^export /gm, '');
+    const main = (await read('main.js')).replace(/^import \{[\s\S]*?\} from '\.\/pricing\.js';\n/m, '');
+    window.eval(pricing + '\n' + main);
+    window.document.querySelector('[data-download="macOS"]').click();
+    assert.ok(window.document.querySelector('#get-dialog').hasAttribute('open'));
+    assert.equal(window.location.search, '');
+  }
+);
