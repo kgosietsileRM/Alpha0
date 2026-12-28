@@ -29,6 +29,7 @@ import { DeveloperNodeLibrary } from './DeveloperNodeLibrary';
 import { parsePlugin, upgradePlugin, requiredActions, actionLabels } from './plugins';
 import s from './DeveloperGraph.module.css';
 import c from './CreativeDeveloper.module.css';
+import { Checkbox, ColorField, Select, TextInput } from '@/components/FormControls';
 
 const key = 'alpha0.developer.creative.v1';
 const W = 230,
@@ -438,19 +439,20 @@ export function CreativeDeveloper() {
         </div>
         <label className={c.selectLabel}>
           New{' '}
-          <select
-            aria-label="New creative graph"
+          <Select
+            className={c.fieldSelect}
+            ariaLabel="New creative graph"
             value=""
-            onChange={(e) => {
-              if (e.target.value) replace(e.target.value as CreativeKind);
-              e.target.value = '';
+            onChange={(v) => {
+              if (v) replace(v as CreativeKind);
             }}
-          >
-            <option value="">Choose starter</option>
-            <option value="sound">Sound</option>
-            <option value="photo">Photo</option>
-            <option value="vector">Vector</option>
-          </select>
+            options={[
+              { value: '', label: 'Choose starter' },
+              { value: 'sound', label: 'Sound' },
+              { value: 'photo', label: 'Photo' },
+              { value: 'vector', label: 'Vector' },
+            ]}
+          />
         </label>
         <button className={s.tool} onClick={() => input.current?.click()}>
           <Icon name="FolderOpen" size={15} /> Open
@@ -913,12 +915,11 @@ export function CreativeDeveloper() {
                 ) : (
                   <label>
                     Current page name
-                    <input
-                      aria-label="Creative page name"
+                    <TextInput
+                      ariaLabel="Creative page name"
                       maxLength={80}
                       value={active?.name ?? ''}
-                      onChange={(e) => {
-                        const name = e.target.value;
+                      onChange={(name) => {
                         setDoc((d) => ({
                           ...d,
                           workspace: {
@@ -1002,12 +1003,11 @@ export function CreativeDeveloper() {
                   <div key={v.id} className={s.variableCard}>
                     <label>
                       Name
-                      <input
-                        aria-label="Creative variable name"
+                      <TextInput
+                        ariaLabel="Creative variable name"
                         maxLength={80}
                         value={v.name}
-                        onChange={(e) => {
-                          const name = e.target.value;
+                        onChange={(name) => {
                           setDoc((d) => ({
                             ...d,
                             workspace: {
@@ -1022,11 +1022,11 @@ export function CreativeDeveloper() {
                     </label>
                     <label>
                       Scope
-                      <select
-                        aria-label={`Creative scope for ${v.name}`}
+                      <Select
+                        className={s.fieldSelect}
+                        ariaLabel={`Creative scope for ${v.name}`}
                         value={v.scope}
-                        onChange={(e) => {
-                          const scope = e.target.value;
+                        onChange={(scope) => {
                           setDoc((d) => ({
                             ...d,
                             workspace: {
@@ -1037,23 +1037,23 @@ export function CreativeDeveloper() {
                             },
                           }));
                         }}
-                      >
-                        <option value="global">Plugin-wide</option>
-                        <option value="main">Main · page</option>
-                        {(doc.workspace?.pages ?? []).map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} · page
-                          </option>
-                        ))}
-                      </select>
+                        options={[
+                          { value: 'global', label: 'Plugin-wide' },
+                          { value: 'main', label: 'Main · page' },
+                          ...(doc.workspace?.pages ?? []).map((p) => ({
+                            value: p.id,
+                            label: `${p.name} · page`,
+                          })),
+                        ]}
+                      />
                     </label>
                     <label>
                       Type
-                      <select
-                        aria-label={`Creative type for ${v.name}`}
+                      <Select
+                        className={s.fieldSelect}
+                        ariaLabel={`Creative type for ${v.name}`}
                         value={typeof v.value}
-                        onChange={(e) => {
-                          const type = e.target.value;
+                        onChange={(type) => {
                           setDoc((d) => ({
                             ...d,
                             workspace: {
@@ -1066,20 +1066,19 @@ export function CreativeDeveloper() {
                             },
                           }));
                         }}
-                      >
-                        <option value="number">Number</option>
-                        <option value="boolean">Boolean</option>
-                        <option value="string">Text</option>
-                      </select>
+                        options={[
+                          { value: 'number', label: 'Number' },
+                          { value: 'boolean', label: 'Boolean' },
+                          { value: 'string', label: 'Text' },
+                        ]}
+                      />
                     </label>
                     {typeof v.value === 'boolean' ? (
                       <label>
-                        <input
-                          type="checkbox"
-                          aria-label={`Creative value for ${v.name}`}
+                        <Checkbox
+                          ariaLabel={`Creative value for ${v.name}`}
                           checked={v.value}
-                          onChange={(e) => {
-                            const value = e.target.checked;
+                          onChange={(value) => {
                             setDoc((d) => ({
                               ...d,
                               workspace: {
@@ -1096,14 +1095,14 @@ export function CreativeDeveloper() {
                     ) : (
                       <label>
                         Default value
-                        <input
-                          aria-label={`Creative value for ${v.name}`}
+                        <TextInput
+                          ariaLabel={`Creative value for ${v.name}`}
                           type={typeof v.value === 'number' ? 'number' : 'text'}
                           maxLength={400}
-                          value={v.value}
-                          onChange={(e) => {
-                            const value =
-                              typeof v.value === 'number' ? e.target.valueAsNumber : e.target.value;
+                          value={String(v.value)}
+                          onChange={(raw) => {
+                            if (typeof v.value === 'number' && !raw.trim()) return;
+                            const value = typeof v.value === 'number' ? Number(raw) : raw;
                             if (typeof value === 'number' && !Number.isFinite(value)) return;
                             setDoc((d) => ({
                               ...d,
@@ -1176,25 +1175,27 @@ export function CreativeDeveloper() {
                     {(['name', 'id', 'author', 'version', 'description'] as const).map((k) => (
                       <label key={k}>
                         {k[0].toUpperCase() + k.slice(1)}
-                        <input
-                          aria-label={`Creative plugin ${k}`}
+                        <TextInput
+                          ariaLabel={`Creative plugin ${k}`}
                           value={doc[k]}
                           maxLength={k === 'description' ? 400 : k === 'id' ? 64 : k === 'version' ? 40 : 80}
-                          onChange={(e) => setDoc((d) => ({ ...d, [k]: e.target.value }))}
+                          onChange={(v) => setDoc((d) => ({ ...d, [k]: v }))}
                         />
                       </label>
                     ))}
                     <label>
                       Category
-                      <select
-                        aria-label="Creative plugin category"
+                      <Select
+                        className={s.fieldSelect}
+                        ariaLabel="Creative plugin category"
                         value={doc.kind}
-                        onChange={(e) => setDoc((d) => ({ ...d, kind: e.target.value as CreativeKind }))}
-                      >
-                        <option value="sound">Sound</option>
-                        <option value="photo">Photo</option>
-                        <option value="vector">Vector</option>
-                      </select>
+                        onChange={(v) => setDoc((d) => ({ ...d, kind: v as CreativeKind }))}
+                        options={[
+                          { value: 'sound', label: 'Sound' },
+                          { value: 'photo', label: 'Photo' },
+                          { value: 'vector', label: 'Vector' },
+                        ]}
+                      />
                     </label>
                     <div className={c.linkedPanel}>
                       <strong>LINKED PANEL GRAPH</strong>
@@ -1326,28 +1327,22 @@ export function CreativeDeveloper() {
                       <label key={f.id}>
                         {f.title}
                         {f.options ? (
-                          <select
-                            aria-label={`${specFor(node).title} ${f.title}`}
+                          <Select
+                            className={s.fieldSelect}
+                            ariaLabel={`${specFor(node).title} ${f.title}`}
                             value={String(node.values[f.id] ?? f.initial)}
-                            onChange={(e) => {
-                              const value = e.target.value;
+                            onChange={(value) => {
                               updateGraph((g) => {
                                 g.nodes.find((n) => n.id === node.id)!.values[f.id] = value;
                               });
                             }}
-                          >
-                            {f.options.map((v) => (
-                              <option key={v} value={v}>
-                                {v}
-                              </option>
-                            ))}
-                          </select>
+                            options={f.options.map((v) => ({ value: v, label: v }))}
+                          />
                         ) : (
-                          <input
-                            aria-label={`${specFor(node).title} ${f.title}`}
+                          <TextInput
+                            ariaLabel={`${specFor(node).title} ${f.title}`}
                             value={String(node.values[f.id] ?? f.initial)}
-                            onChange={(e) => {
-                              const value = e.target.value;
+                            onChange={(value) => {
                               updateGraph((g) => {
                                 g.nodes.find((n) => n.id === node.id)!.values[f.id] = value;
                               });
@@ -1361,37 +1356,45 @@ export function CreativeDeveloper() {
                       .map((p) => (
                         <label key={p.id}>
                           {p.title}
-                          <input
-                            aria-label={`${specFor(node).title} ${p.title} value`}
-                            type={p.type === 'color' ? 'color' : p.type === 'text' ? 'text' : 'number'}
-                            value={
-                              node.values[p.id] ??
-                              p.initial ??
-                              (p.type === 'color' ? '#ffffff' : p.type === 'text' ? '' : 0)
-                            }
-                            onChange={(e) => {
-                              const val = ['color', 'text'].includes(p.type)
-                                ? e.target.value
-                                : Number(e.target.value);
-                              updateGraph((g) => {
-                                g.nodes.find((n) => n.id === node.id)!.values[p.id] = val;
-                              });
-                            }}
-                          />
+                          {p.type === 'color' ? (
+                            <ColorField
+                              ariaLabel={`${specFor(node).title} ${p.title} value`}
+                              value={String(node.values[p.id] ?? p.initial ?? '#ffffff')}
+                              onChange={(val) =>
+                                updateGraph((g) => {
+                                  g.nodes.find((n) => n.id === node.id)!.values[p.id] = val;
+                                })
+                              }
+                            />
+                          ) : (
+                            <TextInput
+                              type={p.type === 'text' ? 'text' : 'number'}
+                              ariaLabel={`${specFor(node).title} ${p.title} value`}
+                              value={String(
+                                node.values[p.id] ?? p.initial ?? (p.type === 'text' ? '' : 0)
+                              )}
+                              onChange={(v) => {
+                                const val = p.type === 'text' ? v : Number(v);
+                                updateGraph((g) => {
+                                  g.nodes.find((n) => n.id === node.id)!.values[p.id] = val;
+                                });
+                              }}
+                            />
+                          )}
                           {pageId === 'main' &&
                             doc.panel &&
                             ['value', 'boolean', 'field'].includes(p.type) && (
                               <span className={c.bindingRow}>
                                 <span>Panel toggle</span>
-                                <select
-                                  aria-label={`Panel toggle for ${specFor(node).title} ${p.title}`}
+                                <Select
+                                  className={s.fieldSelect}
+                                  ariaLabel={`Panel toggle for ${specFor(node).title} ${p.title}`}
                                   disabled={graph.links.some((l) => l.to === node.id && l.input === p.id)}
                                   value={
                                     doc.bindings?.find((b) => b.node === node.id && b.input === p.id)
                                       ?.toggle ?? ''
                                   }
-                                  onChange={(e) => {
-                                    const toggle = e.target.value;
+                                  onChange={(toggle) => {
                                     setDoc((d) => ({
                                       ...d,
                                       numberBindings: toggle
@@ -1409,30 +1412,31 @@ export function CreativeDeveloper() {
                                       ],
                                     }));
                                   }}
-                                >
-                                  <option value="">Not linked</option>
-                                  {doc.panel.nodes
-                                    .filter((n) => n.kind === 'toggle')
-                                    .map((toggle) => (
-                                      <option value={toggle.id} key={toggle.id}>
-                                        {toggle.text || 'Toggle'}
-                                      </option>
-                                    ))}
-                                </select>
+                                  options={[
+                                    { value: '', label: 'Not linked' },
+                                    ...doc.panel.nodes
+                                      .filter((n) => n.kind === 'toggle')
+                                      .map((toggle) => ({
+                                        value: toggle.id,
+                                        label: toggle.text || 'Toggle',
+                                      })),
+                                  ]}
+                                />
                                 {doc.bindings?.some((b) => b.node === node.id && b.input === p.id) &&
                                   (['on', 'off'] as const).map((which) => (
                                     <span key={which}>
                                       {which === 'on' ? 'On' : 'Off'}{' '}
-                                      <input
+                                      <TextInput
                                         type="number"
-                                        aria-label={`${which} value for ${specFor(node).title} ${p.title}`}
-                                        value={
+                                        ariaLabel={`${which} value for ${specFor(node).title} ${p.title}`}
+                                        value={String(
                                           doc.bindings?.find((b) => b.node === node.id && b.input === p.id)?.[
                                             which
-                                          ]
-                                        }
-                                        onChange={(e) => {
-                                          const value = e.target.valueAsNumber;
+                                          ] ?? ''
+                                        )}
+                                        onChange={(v) => {
+                                          if (!v.trim()) return;
+                                          const value = Number(v);
                                           if (!Number.isFinite(value)) return;
                                           setDoc((d) => ({
                                             ...d,
@@ -1453,15 +1457,15 @@ export function CreativeDeveloper() {
                             ['value', 'boolean', 'field'].includes(p.type) && (
                               <span className={c.bindingRow}>
                                 <span>Panel slider</span>
-                                <select
-                                  aria-label={`Panel slider for ${specFor(node).title} ${p.title}`}
+                                <Select
+                                  className={s.fieldSelect}
+                                  ariaLabel={`Panel slider for ${specFor(node).title} ${p.title}`}
                                   disabled={graph.links.some((l) => l.to === node.id && l.input === p.id)}
                                   value={
                                     doc.numberBindings?.find((b) => b.node === node.id && b.input === p.id)
                                       ?.slider ?? ''
                                   }
-                                  onChange={(e) => {
-                                    const slider = e.target.value;
+                                  onChange={(slider) => {
                                     setDoc((d) => ({
                                       ...d,
                                       bindings: slider
@@ -1477,30 +1481,25 @@ export function CreativeDeveloper() {
                                       ],
                                     }));
                                   }}
-                                >
-                                  <option value="">Not linked</option>
-                                  {doc.panel.nodes
-                                    .filter((n) => n.kind === 'slider')
-                                    .map((n) => (
-                                      <option value={n.id} key={n.id}>
-                                        {n.text || 'Slider'}
-                                      </option>
-                                    ))}
-                                </select>
+                                  options={[
+                                    { value: '', label: 'Not linked' },
+                                    ...doc.panel.nodes
+                                      .filter((n) => n.kind === 'slider')
+                                      .map((n) => ({ value: n.id, label: n.text || 'Slider' })),
+                                  ]}
+                                />
                               </span>
                             )}
                           {pageId === 'main' && ['value', 'boolean', 'field'].includes(p.type) && (
                             <span className={c.exposeRow}>
                               <span>
-                                <input
-                                  type="checkbox"
-                                  aria-label={`Expose ${specFor(node).title} ${p.title}`}
+                                <Checkbox
+                                  ariaLabel={`Expose ${specFor(node).title} ${p.title}`}
                                   checked={
                                     !!doc.controls?.some((x) => x.node === node.id && x.input === p.id)
                                   }
                                   disabled={graph.links.some((l) => l.to === node.id && l.input === p.id)}
-                                  onChange={(e) => {
-                                    const checked = e.target.checked;
+                                  onChange={(checked) => {
                                     setDoc((d) => ({
                                       ...d,
                                       controls: checked
@@ -1517,15 +1516,14 @@ export function CreativeDeveloper() {
                                 Expose in Artist
                               </span>
                               {doc.controls?.some((x) => x.node === node.id && x.input === p.id) && (
-                                <input
-                                  aria-label={`Label for ${specFor(node).title} ${p.title}`}
+                                <TextInput
+                                  ariaLabel={`Label for ${specFor(node).title} ${p.title}`}
                                   maxLength={80}
                                   value={
                                     doc.controls.find((x) => x.node === node.id && x.input === p.id)?.label ??
                                     ''
                                   }
-                                  onChange={(e) => {
-                                    const label = e.target.value;
+                                  onChange={(label) => {
                                     setDoc((d) => ({
                                       ...d,
                                       controls: d.controls?.map((x) =>
