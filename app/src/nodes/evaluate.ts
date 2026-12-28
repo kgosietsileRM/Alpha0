@@ -28,7 +28,17 @@ import { fluidNode } from './fluids';
 import { physicsNode } from './physics';
 import { volumeNode } from './volume';
 import { channelsFor, defaultChannel, isBaked, limitProperty } from './channels';
-import { fromLayer, geometry, line, radial, rectangle, samplePath, transformGeometry } from './geometry';
+import {
+  fromLayer,
+  geometry,
+  line,
+  radial,
+  rectangle,
+  samplePath,
+  setGeometryLimitListener,
+  transformGeometry,
+} from './geometry';
+import { editor } from '@/state/editor';
 import { bounded, compatible, leafLayers, members, type GraphLayer } from './graph';
 import { mainRank } from './schema';
 import {
@@ -176,8 +186,17 @@ export const asRef = (v: Signals[string]) => (typeof v === 'object' && v.type ==
 export const asSound = (v: Signals[string]) => (typeof v === 'object' && v.type === 'audio' ? v : undefined);
 export const asPicture = (v: Signals[string]) =>
   typeof v === 'object' && v.type === 'image' ? v : undefined;
-const picture = (parts: PicturePart[]): Picture => ({ type: 'image', parts: parts.slice(0, 64) });
-const audio = (parts: SoundPart[]): SoundBus => ({ type: 'audio', parts: parts.slice(0, 64) });
+/** Per-node limit sink, set by evaluateGraph while a node evaluates so caps
+ * surface as diagnostics instead of silent truncation (plan 2A). */
+let partLimitListener: ((kind: 'image' | 'audio', requested: number) => void) | undefined;
+const picture = (parts: PicturePart[]): Picture => {
+  if (parts.length > 64) partLimitListener?.('image', parts.length);
+  return { type: 'image', parts: parts.slice(0, 64) };
+};
+const audio = (parts: SoundPart[]): SoundBus => {
+  if (parts.length > 64) partLimitListener?.('audio', parts.length);
+  return { type: 'audio', parts: parts.slice(0, 64) };
+};
 const db = (n: number) => 10 ** (clamp(n, -90, 24) / 20);
 const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) || 0);
 const hex = (channels: number[]) =>
@@ -208,13 +227,28 @@ const audioKeys = new Set([
 
 /** Compile once per document revision, not once per socket. Order does not depend
  * on where cards are drawn. Only one wire can drive any given inlet. */
-/** Stateful flow nodes (feedback, accumulate, hold, toggle) advance one frame
- * at a time. A backward seek or a frame jump resets them to their initial
- * value, which keeps out-of-order renders deterministic. */
+/** Stateful flow nodes (feedback, accumulate, hold, toggle, edge) advance one
+ * frame at a time under the semantics documented on each node ("seeking
+ * resets to Initial"): sequential playback accumulates, a non-consecutive
+ * frame restarts from the initial value, and re-reading the current frame
+ * returns the cached output without advancing (plan 1A). State is scoped by
+ * project + scene + graph owner + node so independent graphs — including
+ * duplicate-id copies — never share it; it clears wholesale on project
+ * switch and at export start, so preview history cannot leak into a render
+ * and exports always replay from clean state. */
 const flowState = new Map<
   string,
-  { f: number; pending: number; sum: number; held: number; state: boolean; prev: boolean }
+  {
+    f: number;
+    pending: number;
+    sum: number;
+    held: number;
+    state: boolean;
+    prev: boolean;
+    last?: Record<string, number>;
+  }
 >();
+let flowProjectUid = '';
 export const clearFlowState = () => flowState.clear();
 const flowOn = (v: unknown) => v === true || (typeof v === 'number' && v !== 0) || v === 'true';
 
@@ -552,7 +586,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
               audio: audio(
                 sounds().map((p) => ({
                   ...p,
-                  rack: enabled ? [...(p.rack ?? []), unit].slice(0, 32) : p.rack,
+                  rack: enabled ? capOps([...(p.rack ?? []), unit]) : p.rack,
                 }))
               ),
             }
@@ -562,9 +596,9 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
             image: picture(
               parts().map((p) => ({
                 ...p,
-                rack: enabled ? [...(p.rack ?? []), unit].slice(0, 32) : p.rack,
+                rack: enabled ? capOps([...(p.rack ?? []), unit]) : p.rack,
                 operations: enabled
-                  ? [...(p.operations ?? []), { kind: 'processor' as const, pass: unit }].slice(0, 32)
+                  ? capOps([...(p.operations ?? []), { kind: 'processor' as const, pass: unit }])
                   : p.operations,
               }))
             ),
@@ -1044,7 +1078,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return parts().length
           ? {
               image: picture(
-                parts().map((p) => ({ ...p, operations: [...(p.operations ?? []), op].slice(0, 32) }))
+                parts().map((p) => ({ ...p, operations: capOps([...(p.operations ?? []), op]) }))
               ),
             }
           : warn('Connect an image');
@@ -1057,10 +1091,10 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
               filters: [...(p.filters || []), { name: String(config.filter), amount: x('amount') }].slice(
                 -12
               ),
-              operations: [
+              operations: capOps([
                 ...(p.operations ?? []),
                 { kind: 'filter' as const, name: String(config.filter), amount: x('amount') },
-              ].slice(0, 32),
+              ]),
             }))
           ),
         };
@@ -1723,44 +1757,53 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       }
       case 'loopBack': {
         const init = x('initial');
-        let s = flowState.get(n.id);
+        let s = flowState.get(flowKey(n.id));
+        if (s && f === s.f && s.last) return s.last;
         if (!s || f < s.f) {
           s = { f: f - 1, pending: init, sum: 0, held: init, state: false, prev: false };
         }
         const out = f === s.f + 1 ? s.pending : init;
         s.f = f;
         s.pending = x('value');
-        flowState.set(n.id, s);
-        return { value: out };
+        s.last = { value: out };
+        flowState.set(flowKey(n.id), s);
+        return s.last;
       }
       case 'accumulate': {
-        let s = flowState.get(n.id);
+        let s = flowState.get(flowKey(n.id));
+        if (s && f === s.f && s.last) return s.last;
         if (!s || f !== s.f + 1) s = { f: f - 1, pending: 0, sum: x('initial'), held: 0, state: false, prev: false };
         s.sum += x('value');
         s.f = f;
-        flowState.set(n.id, s);
-        return { value: s.sum };
+        s.last = { value: s.sum };
+        flowState.set(flowKey(n.id), s);
+        return s.last;
       }
       case 'gatedAccumulate': {
-        let s = flowState.get(n.id);
+        let s = flowState.get(flowKey(n.id));
+        if (s && f === s.f && s.last) return s.last;
         if (!s || f !== s.f + 1) s = { f: f - 1, pending: 0, sum: x('initial'), held: 0, state: false, prev: false };
         if (flowOn(input.condition)) s.sum += x('value');
         s.f = f;
-        flowState.set(n.id, s);
-        return { value: s.sum };
+        s.last = { value: s.sum };
+        flowState.set(flowKey(n.id), s);
+        return s.last;
       }
       case 'holdValue': {
-        let s = flowState.get(n.id);
+        let s = flowState.get(flowKey(n.id));
+        if (s && f === s.f && s.last) return s.last;
         if (!s || f < s.f) {
           s = { f, pending: 0, sum: 0, held: x('initial'), state: false, prev: false };
         }
         if (flowOn(input.condition)) s.held = x('value');
         s.f = f;
-        flowState.set(n.id, s);
-        return { value: s.held };
+        s.last = { value: s.held };
+        flowState.set(flowKey(n.id), s);
+        return s.last;
       }
       case 'toggle': {
-        let s = flowState.get(n.id);
+        let s = flowState.get(flowKey(n.id));
+        if (s && f === s.f && s.last) return s.last;
         if (!s || f < s.f) {
           s = { f: f - 1, pending: 0, sum: 0, held: 0, state: flowOn(input.initial), prev: false };
         }
@@ -1768,11 +1811,13 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         if (trig && !s.prev) s.state = !s.state;
         s.prev = trig;
         s.f = f;
-        flowState.set(n.id, s);
-        return { value: s.state ? 1 : 0 };
+        s.last = { value: s.state ? 1 : 0 };
+        flowState.set(flowKey(n.id), s);
+        return s.last;
       }
       case 'edgeDetect': {
-        let s = flowState.get(n.id);
+        let s = flowState.get(flowKey(n.id));
+        if (s && f === s.f && s.last) return s.last;
         if (!s || f < s.f) {
           s = { f: f - 1, pending: 0, sum: 0, held: 0, state: false, prev: false };
         }
@@ -1780,8 +1825,9 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         const pulse = level && !s.prev;
         s.prev = level;
         s.f = f;
-        flowState.set(n.id, s);
-        return { pulse: pulse ? 1 : 0, value: level ? 1 : 0 };
+        s.last = { pulse: pulse ? 1 : 0, value: level ? 1 : 0 };
+        flowState.set(flowKey(n.id), s);
+        return s.last;
       }
       case 'file':
         return {};
@@ -1792,8 +1838,39 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return scalarNode(n, x, sc, f, has);
     }
   }
+  const projectUid = editor().project?.uid ?? '';
+  if (projectUid !== flowProjectUid) {
+    flowProjectUid = projectUid;
+    flowState.clear();
+  }
+  const flowKey = (id: string) => projectUid + '·' + sc.id + '·' + program.group.id + '·' + id;
+  let limits: string[] = [];
+  const capOps = <T,>(ops: T[]): T[] => {
+    if (ops.length > 32) limits.push(`Effect chain limit: ${ops.length} operations requested, 32 kept`);
+    return ops.slice(0, 32);
+  };
   for (const n of order) {
-    const values = compute(n);
+    limits = [];
+    setGeometryLimitListener((l) =>
+      limits.push(
+        `Geometry limit: ${l.requestedPaths} paths / ${l.requestedPoints} points requested, ${l.keptPaths} / ${l.keptPoints} kept` +
+          (l.cutContours ? `; ${l.cutContours} contour(s) cut to fit` : '')
+      )
+    );
+    partLimitListener = (kind, requested) =>
+      limits.push(`${kind === 'image' ? 'Image' : 'Audio'} chain limit: ${requested} parts requested, 64 kept`);
+    let values: ReturnType<typeof compute>;
+    try {
+      values = compute(n);
+    } finally {
+      setGeometryLimitListener(undefined);
+      partLimitListener = undefined;
+    }
+    if (limits.length) {
+      const note = limits.join(' · '),
+        prevIssue = out.issues.get(n.id);
+      out.issues.set(n.id, prevIssue ? prevIssue + ' · ' + note : note);
+    }
     for (const [key, v] of Object.entries(values)) if (typeof v === 'number') values[key] = bounded(v);
     out.values.set(n.id, values);
   }

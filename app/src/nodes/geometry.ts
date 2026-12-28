@@ -9,16 +9,45 @@ export const TAU = 2 * Math.PI;
 export const radians = (degrees: number) => (degrees * Math.PI) / 180;
 export const pathLimit = 128,
   pointLimit = 8192;
+/** What bounding dropped, reported to the active listener (if any) so the
+ * evaluation layer can surface it as a node diagnostic instead of keeping
+ * the truncation silent (plan 2A). */
+export interface GeometryLimit {
+  requestedPaths: number;
+  requestedPoints: number;
+  keptPaths: number;
+  keptPoints: number;
+  cutContours: number;
+}
+/** evaluateGraph registers a listener per node; geometry built elsewhere
+ * (tools, thumbnails) has no listener and simply bounds as before. */
+export let geometryLimitListener: ((limit: GeometryLimit) => void) | undefined;
+export const setGeometryLimitListener = (fn: ((limit: GeometryLimit) => void) | undefined) => {
+  geometryLimitListener = fn;
+};
 export const geometry = (paths: Polyline[] = []): Geometry => {
   let budget = pointLimit;
   const bounded: Polyline[] = [];
+  const requestedPaths = paths.reduce((n, p) => n + (p.points.length >= 2 ? 1 : 0), 0);
+  const requestedPoints = paths.reduce((n, p) => n + (p.points.length >= 2 ? p.points.length : 0), 0);
+  let cutContours = 0;
   for (const path of paths) {
-    if (bounded.length >= pathLimit || budget < 2) break;
     if (path.points.length < 2) continue;
+    if (bounded.length >= pathLimit || budget < 2) break;
+    if (path.points.length > budget) cutContours++;
     const points = path.points.length > budget ? path.points.slice(0, budget) : path.points;
     bounded.push({ ...path, points });
     budget -= points.length;
   }
+  const keptPoints = pointLimit - budget;
+  if (bounded.length < requestedPaths || keptPoints < requestedPoints)
+    geometryLimitListener?.({
+      requestedPaths,
+      requestedPoints,
+      keptPaths: bounded.length,
+      keptPoints,
+      cutContours,
+    });
   return { type: 'geometry', paths: bounded };
 };
 export const line = (points: Point[], closed = true) => geometry([{ points, closed }]);
@@ -223,7 +252,8 @@ export function transformGeometry(
 ) {
   const paths: Polyline[] = [];
   let pointsLeft = pointLimit;
-  for (let i = 0; i < Math.round(clamp(copies ?? 1, 0, pathLimit)); i++) {
+  const iterations = Math.round(clamp(copies ?? 1, 0, pathLimit));
+  for (let i = 0; i < iterations; i++) {
     const step = copies == null ? 1 : i;
     const k = clamp(scale, -100, 100) ** step;
     const co = Math.cos(radians(degrees * step)) * k,
@@ -231,7 +261,18 @@ export function transformGeometry(
     if (!Number.isFinite(k) || Math.abs(k) > 1e5) break;
     const transform = mapping(([u, v]) => [u * co - v * si + x * step, u * si + v * co + y * step]);
     for (const path of src.paths) {
-      if (paths.length >= pathLimit || pointsLeft < path.points.length) return geometry(paths);
+      if (paths.length >= pathLimit || pointsLeft < path.points.length) {
+        // Remaining copies are dropped here, before geometry() can see them:
+        // report the full request so the loss is diagnosable (plan 2A).
+        geometryLimitListener?.({
+          requestedPaths: iterations * src.paths.length,
+          requestedPoints: iterations * src.paths.reduce((n, p) => n + p.points.length, 0),
+          keptPaths: paths.length,
+          keptPoints: pointLimit - pointsLeft,
+          cutContours: 0,
+        });
+        return geometry(paths);
+      }
       pointsLeft -= path.points.length;
       paths.push(transform(path));
     }

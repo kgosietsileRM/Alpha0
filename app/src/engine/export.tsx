@@ -14,6 +14,7 @@ import { audibles, audioPlay, getAudio, mixAudio, stopSound, type NodeAudioTap }
 import { renderAudioMix } from '@/engine/nativeMix';
 import { clearNativeTimelineCache, prewarmNativeTimeline } from './nativeTimeline';
 import { paintPreview, renderScene, sources } from '@/engine/compositor';
+import { clearFlowState } from '@/nodes/evaluate';
 import { renderSamples } from '@/engine/footage';
 import { bundle, canRecord, safeName, projectArchiveBlob } from '@/engine/io';
 import {
@@ -574,6 +575,9 @@ const canvasBlob = (c: HTMLCanvasElement, type = 'image/png', quality?: number) 
     c.toBlob((b) => (b ? res(b) : rej(Error('Image encoding failed'))), type, quality)
   );
 async function renderOutput(v: FormValues, target: Destination) {
+  // Exports replay stateful graphs from clean state (plan 1A): preview
+  // history at the range boundary must not leak into the render.
+  clearFlowState();
   let sc = scene(),
     [a, b] = outputRange(sc, readUI().frame, v.range, +v.from, +v.to),
     n = b - a,
