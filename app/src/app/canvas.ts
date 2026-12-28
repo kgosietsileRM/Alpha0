@@ -121,16 +121,14 @@ function pickLayer(pt: DOMPoint, skip?: Layer, drill = false) {
     return p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + ht;
   };
   const current = cur();
-  if (!drill && current && inBox(current) && !['city', 'road', 'lines'].includes(current.src)) return current;
+  // Rig binding may prefer the active item, but normal selection must test
+  // artwork in stacking order instead of trapping clicks on its group.
+  if (skip && !drill && current && inBox(current) && !['city', 'road', 'lines'].includes(current.src))
+    return current;
   const hit = s.layers.find(
     (l) => !(l.src === 'lines' || (l.src === 'road' && pt.y < scene().h * 0.7)) && drawn(l) && inBox(l)
   );
-  if (!hit || skip || drill) return hit;
-  return (
-    ancestors(hit, s)
-      .filter((group) => !lockedArt(s, group) && live(group, readUI().frame, s))
-      .at(-1) ?? hit
-  );
+  return hit;
 }
 
 /** A stroke and its hover ring must agree on the destination, even when a
@@ -511,9 +509,15 @@ function startStageGesture(e: PointerEvent) {
     );
     return;
   }
+  // Unhandled drawing or specialized tools must never fall through to moving artwork.
+  if (mode !== 'select') return;
   let l = pickLayer(a);
   if (!l) {
-    if (!shiftOn(e)) editor().clearSelection();
+    if (!shiftOn(e)) {
+      editor().clearSelection();
+      patchUI({ sel: [] });
+      paintOverlay();
+    }
     return;
   }
   if (lockedArt(scene(), l)) return;

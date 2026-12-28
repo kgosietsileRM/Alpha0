@@ -111,6 +111,48 @@ function trails(
   }
   if (src !== input) input.set(src);
 }
+/** One-sided, associated-alpha trail behind the unmodified current silhouette. */
+function smartSmear(input: Pixels, w: number, h: number, v: Settings, scale: number) {
+  const angle = v.smearAngle * rad;
+  let dx = (Math.cos(angle) * v.length + ((v.motionX ?? 0) * v.autoMotion) / 100) * scale;
+  let dy = (Math.sin(angle) * v.length + ((v.motionY ?? 0) * v.autoMotion) / 100) * scale;
+  const distance = Math.hypot(dx, dy);
+  if (!distance || !v.trailOpacity) return;
+  const limit = Math.min(1, (256 * scale) / distance);
+  dx *= limit;
+  dy *= limit;
+  const original = new Uint8ClampedArray(input);
+  const stages = clamp(Math.ceil(Math.log2(Math.hypot(dx, dy) + 1)), 1, 8);
+  const divisor = (1 << stages) - 1;
+  let src = input,
+    out: Pixels = new Uint8ClampedArray(input.length);
+  for (let step = 1; step <= divisor; step *= 2) {
+    out.set(src);
+    for (let y = 0, i = 0; y < h; y++)
+      for (let x = 0; x < w; x++, i += 4) {
+        const sx = x + (dx * step) / divisor,
+          sy = y + (dy * step) / divisor;
+        if (sx < 0 || sy < 0 || sx > w - 1 || sy > h - 1) out[i + 3] = src[i + 3] * 0.5;
+        else read(src, w, h, out, i, sx, sy, true);
+      }
+    const tmp = src;
+    src = out;
+    out = tmp;
+  }
+  const strength = clamp(v.trailOpacity / 100, 0, 1);
+  for (let i = 0; i < input.length; i += 4) {
+    const a = original[i + 3] / 255,
+      b = (src[i + 3] / 255) * strength * (1 - a),
+      sum = a + b;
+    if (!sum) {
+      input[i] = input[i + 1] = input[i + 2] = input[i + 3] = 0;
+      continue;
+    }
+    for (let j = 0; j < 3; j++) input[i + j] = (original[i + j] * a + src[i + j] * b) / sum;
+    input[i + 3] = 255 * sum;
+  }
+}
+
 function rays(data: Pixels, w: number, h: number, v: Settings) {
   if (!v.intensity) return;
   const bright = new Uint8ClampedArray(data),
@@ -430,6 +472,9 @@ export function processLens(
   const before = v.mix < 100 ? new Uint8ClampedArray(data) : undefined;
   const ink = () => color(v.inkHue, v.inkSat / 100, v.inkLight / 100);
   switch (k) {
+    case 'avSmartSmear':
+      smartSmear(data, w, h, v, scale);
+      break;
     case 'avDirectionalBlur':
       trails(data, w, h, v.length * scale, v.angle * rad, 0, 0, false);
       break;

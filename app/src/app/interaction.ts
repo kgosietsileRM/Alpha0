@@ -309,7 +309,11 @@ function handleKey(e: KeyboardEvent) {
     else if (pixelKey('Escape')) return;
     else if (readUI().trace2 || readUI().join2) run('ink-finish');
     else if (palette().open && document.getElementById('tool-palette')) hidePalette();
-    else if (readUI().tool !== 'select' || readUI().clipTool !== 'select') run('tool', 'select');
+    else if (readUI().sel.length) {
+      resetSelection();
+      patchUI({ sel: [] });
+      quickSelection();
+    } else if (readUI().tool !== 'select' || readUI().clipTool !== 'select') run('tool', 'select');
     else if (readUI().rigLayer && readUI().rigLayer === cur()?.id) run('rig-toggle', readUI().rigLayer);
     else if (readUI().uiMode !== 'studio') setWorkspace('studio');
     else {

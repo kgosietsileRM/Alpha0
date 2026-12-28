@@ -68,7 +68,7 @@ register({
       return;
     }
     mutate(() => {
-      if (!l || !drawn(l)) l = addLayer('adjust');
+      if (!l || (!drawn(l) && l.type !== 'group')) l = addLayer('adjust');
       createEffect(l, v);
     }, FX[v][0] + ' applied');
     revealSection('fx');

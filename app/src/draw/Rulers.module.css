@@ -1,0 +1,73 @@
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+.top,
+.left {
+  position: absolute;
+  background: color-mix(in srgb, var(--bar) 90%, transparent);
+  color: var(--text);
+  font: 9px var(--mono);
+  pointer-events: auto;
+  user-select: none;
+  overflow: hidden;
+}
+.top {
+  left: 0;
+  top: 0;
+  right: 0;
+  height: 17px;
+  cursor: ns-resize;
+}
+.left {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 17px;
+  cursor: ew-resize;
+}
+.top span,
+.left span {
+  position: absolute;
+  border-color: currentColor;
+  border-style: solid;
+  opacity: 0.8;
+}
+.top span {
+  top: 0;
+  height: 100%;
+  border-width: 0 0 0 1px;
+  padding-left: 2px;
+}
+.left span {
+  left: 0;
+  width: 100%;
+  border-width: 1px 0 0;
+  writing-mode: vertical-rl;
+  padding-top: 2px;
+}
+.verticalGuide,
+.horizontalGuide {
+  position: absolute;
+  pointer-events: auto;
+  opacity: 0.8;
+}
+.verticalGuide {
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  transform: translateX(-3px);
+  border-left: 1px solid #43d9ff;
+  cursor: ew-resize;
+}
+.horizontalGuide {
+  left: 0;
+  right: 0;
+  height: 7px;
+  transform: translateY(-3px);
+  border-top: 1px solid #43d9ff;
+  cursor: ns-resize;
+}

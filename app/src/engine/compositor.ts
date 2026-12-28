@@ -1,3 +1,4 @@
+import type { Pass } from '@/reel/types';
 import { maximized } from '@/timeline/maximized';
 import { surfacePaint } from '@/surface/shade';
 import type { Maps3 } from '@/surface/model';
@@ -991,6 +992,21 @@ function paintSource(
   if (drawing?.chart) paintLegend(c, drawing.chart);
 }
 
+/** Supply a bounded screen-space translation to the same processor used by
+ * layer effects, clip inserts and image nodes. Other processors stay untouched. */
+function motionPasses(passes: Pass[], layer: Layer, sc: Scene, f: number): Pass[] {
+  if (!passes.some((p) => p.kind === 'avSmartSmear' && p.values.autoMotion)) return passes;
+  const now = objectMatrix(layer, f, sc),
+    before = objectMatrix(layer, Math.max(0, f - 1), sc);
+  const x = now.e - before.e,
+    y = now.f - before.f;
+  const motionX = Number.isFinite(x) ? clamp(x, -4096, 4096) : 0;
+  const motionY = Number.isFinite(y) ? clamp(y, -4096, 4096) : 0;
+  return passes.map((p) =>
+    p.kind === 'avSmartSmear' ? { ...p, values: { ...p.values, motionX, motionY } } : p
+  );
+}
+
 // Skip offscreen compositing for a fully dry stack. Even a no-op second
 // pass can change antialiasing at the edges of translucent artwork.
 function hasWetEffect(l: Layer, f: number, sc: Scene) {
@@ -1028,13 +1044,14 @@ function renderEffect(
   l: Layer,
   f: number,
   sc: Scene,
-  param: (k: string) => number
+  param: (k: string) => number,
+  overrideAmount?: number
 ) {
   let w = src.width,
     he = src.height,
     c = makeCanvas(w, he),
     ctx = c.getContext('2d')!,
-    a = val(l, fx.id, f, sc),
+    a = overrideAmount ?? val(l, fx.id, f, sc),
     s = w / sc.w;
   const kind = lensFor(fx.type);
   if (kind) {
@@ -1042,7 +1059,7 @@ function renderEffect(
     const unit = pass(fx.id, kind, (k) =>
       k === 'mix' ? 100 : k === pictureTools[kind].primary ? a : param(k)
     );
-    processPixels(image.data, w, he, unit, f, s);
+    processPixels(image.data, w, he, motionPasses([unit], l, sc, f)[0], f, s);
     ctx.putImageData(image, 0, 0);
     return c;
   }
@@ -1336,7 +1353,7 @@ function paintLayer(
     ht = dest.height,
     s = w / sc.w;
   l = layerAt(l, sc, f);
-  const alpha = layerOpacity(l, sc, f, local);
+  const alpha = layerOpacity(l, sc, f, local ?? L(opt.groupOpacityStop, sc));
   if (!alpha) return;
   const basis = (time: number) => {
     const m = objectMatrix(l, time, sc);
@@ -1460,7 +1477,12 @@ function paintLayer(
       stop = units.findIndex((u) => u.id === inputStage);
     colorPass(
       layer,
-      rack.filter((p) => units.findIndex((u) => u.id === p.id) < stop),
+      motionPasses(
+        rack.filter((p) => units.findIndex((u) => u.id === p.id) < stop),
+        l,
+        sc,
+        f
+      ),
       f,
       s
     );
@@ -1468,7 +1490,7 @@ function paintLayer(
     ctx.drawImage(layer, 0, 0);
     return;
   }
-  colorPass(layer, rack, f, s);
+  colorPass(layer, motionPasses(rack, l, sc, f), f, s);
   if (crosses.length) reveal(layer, crosses, l.id, f);
   if (dof > 0) {
     let b = makeCanvas(w, ht),
@@ -1549,6 +1571,13 @@ export function paintPicture(
   if (ready) for (const image of ready.values()) image.width = 1;
 }
 
+function imageFilter(name: string, amount: number, scale: number) {
+  if (name === 'Blur (px)') return `blur(${clamp(amount * scale, 0, 256)}px)`;
+  if (name === 'Hue (°)') return `hue-rotate(${amount}deg)`;
+  const filter = name.split(' ')[0].toLowerCase().replace('saturation', 'saturate');
+  return `${filter}(${clamp(amount, 0, 1000)}%)`;
+}
+
 function paintParts(
   dest: HTMLCanvasElement,
   picture: Picture,
@@ -1560,7 +1589,7 @@ function paintParts(
   ready?: Surfaces
 ) {
   const matrix = () => (local ? mat(sc.w / 2, sc.h / 2) : objectMatrix(group, f, sc));
-  const groupOpacity = () => (local ? 1 : layerOpacity(group, sc, f));
+  const groupOpacity = () => (local ? 1 : layerOpacity(group, sc, f, L(opt.groupOpacityStop, sc)));
   const skin = !local && group.skeleton?.skin;
   const w = dest.width,
     h = dest.height,
@@ -1585,6 +1614,7 @@ function paintParts(
       opacity === 1 &&
       !part.filters?.length &&
       !part.rack?.length &&
+      !part.operations?.length &&
       !part.warps?.some((w) => 'cloth' in w || w.amount) &&
       !part.x &&
       !part.y &&
@@ -1595,7 +1625,7 @@ function paintParts(
       paintLayer(dest, src, sc, f, layerOptions, false, local ? group : undefined, part.dry);
       continue;
     }
-    const frame = direct && (part.raster || part.drawing) ? dest : makeCanvas(w, h);
+    let frame = direct && (part.raster || part.drawing) ? dest : makeCanvas(w, h);
     if (part.space) {
       if ((opt.depth ?? 0) >= 6) continue;
       const pass = spatialPass(sc, f, opt, part.space, group),
@@ -1632,11 +1662,32 @@ function paintParts(
       c.restore();
       if (frame === dest) continue;
     } else continue;
-    if (
-      part.rack?.length &&
-      !(opt.compareInput && (opt.compareInput === part.id || opt.compareInput === '*'))
-    )
-      colorPass(frame, part.rack, f, w / sc.w);
+    const compare = opt.compareInput && (opt.compareInput === part.id || opt.compareInput === '*');
+    if (part.operations?.length) {
+      for (const op of part.operations) {
+        if (op.kind === 'processor') {
+          if (!compare) colorPass(frame, motionPasses([op.pass], src ?? group, sc, f), f, w / sc.w);
+        } else if (op.kind === 'layerEffect') {
+          const wet = renderEffect(
+            frame,
+            op.effect,
+            src ?? group,
+            f,
+            sc,
+            (key) => op.details[key] ?? 0,
+            op.amount
+          );
+          frame = combineEffect(frame, wet, op.mix);
+        } else {
+          const surface = makeCanvas(w, h),
+            context = surface.getContext('2d')!;
+          context.filter = imageFilter(op.name, op.amount, scale);
+          context.drawImage(frame, 0, 0);
+          frame = surface;
+        }
+      }
+    } else if (part.rack?.length && !compare)
+      colorPass(frame, motionPasses(part.rack, src ?? group, sc, f), f, w / sc.w);
     if (!src && skin) bendGroup(frame, group, sc, f);
     if (part.warps) {
       const warpMatrix = new DOMMatrix().scale(w / sc.w, h / sc.h).multiply(matrix());
@@ -1645,15 +1696,8 @@ function paintParts(
     ctx.save();
     ctx.globalAlpha = opacity;
     ctx.globalCompositeOperation = blends[part.blend || 'Normal'] || 'source-over';
-    if (part.filters?.length)
-      ctx.filter = part.filters
-        .map(({ name, amount }) => {
-          if (name === 'Blur (px)') return `blur(${clamp(amount * scale, 0, 256)}px)`;
-          if (name === 'Hue (°)') return `hue-rotate(${amount}deg)`;
-          const filter = name.split(' ')[0].toLowerCase().replace('saturation', 'saturate');
-          return `${filter}(${clamp(amount, 0, 1000)}%)`;
-        })
-        .join(' ');
+    if (part.filters?.length && !part.operations?.length)
+      ctx.filter = part.filters.map(({ name, amount }) => imageFilter(name, amount, scale)).join(' ');
     ctx.translate(w * 0.5 + (part.x || 0) * scale, h * 0.5 + ((part.y || 0) * h) / sc.h);
     ctx.rotate(((part.rotation || 0) * Math.PI) / 180);
     const k = clamp(part.scale ?? 1, -1e4, 1e4);
@@ -1774,7 +1818,12 @@ function cardTexture(e: Entry, sc: Scene, f: number, opt: PaintOptions) {
   if (l.reel?.rack)
     colorPass(
       c,
-      chain(l, 'image', (key) => val(l, key, f, sc)),
+      motionPasses(
+        chain(l, 'image', (key) => val(l, key, f, sc)),
+        l,
+        sc,
+        f
+      ),
       f,
       c.width / w
     );
@@ -1794,10 +1843,10 @@ export function spaceItems(sc: Scene, f: number, opt: PaintOptions = {}): Entry[
         if (k.startsWith('bone')) e.v[k] = val(l, k, f, sc);
       e.hidden =
         !live(l, f, sc, visual && solo, opt.output) ||
-        (!opt.only && driven.has(l.id)) ||
+        ((!opt.only || opt.groupEffects) && driven.has(l.id)) ||
         (visual && !!opt.only && !opt.only.includes(l.id));
       if (e.o.role === 'Model') e.v.clipTime = (localTime(l, f, sc) / sc.fps) * e.v.clipRate + e.v.clipOffset;
-      if (visual) e.v.opacity = 100 * layerOpacity(l, sc, f);
+      if (visual) e.v.opacity = 100 * layerOpacity(l, sc, f, L(opt.groupOpacityStop, sc));
       applySurface(e, sampled.surfaces.get(l.id), true);
       if (e.o.role === 'Card' && !e.o.linked) {
         // Preserve original 2D animation, parenting and anchor positions, including
@@ -1990,9 +2039,53 @@ export function renderScene(c: HTMLCanvasElement, sc: Scene, f: number, opt: Pai
   let solo = sc.layers.some(
     (l) => l.solo && l.type !== 'audio' && l.type !== 'camera' && (!opt.output || !l.reel?.reference)
   );
+  // Isolate a wet group once, at its bottom-most member, then composite the
+  // complete subtree in stack order. Nested groups are evaluated recursively.
+  const candidates =
+    !opt.only || opt.groupEffects
+      ? sc.layers.filter(
+          (layer) =>
+            layer.type === 'group' &&
+            !opt.skipGroups?.includes(layer.id) &&
+            (hasWetEffect(layer, f, sc) ||
+              (layer.blend && layer.blend !== 'Normal') ||
+              val(layer, 'opacity', f, sc) < 100) &&
+            live(layer, f, sc, false, opt.output)
+        )
+      : [];
+  const groups = new Map(candidates.map((group) => [group.id, group]));
+  const seenGroups = new Set<string>();
   for (let i = sc.layers.length - 1; i >= 0; i--) {
     let l = sc.layers[i];
     if (opt.only && !opt.only.includes(l.id)) continue;
+    const owner = [...ancestors(l, sc).reverse(), l].find((item) => groups.has(item.id));
+    if (owner) {
+      if (!seenGroups.has(owner.id)) {
+        seenGroups.add(owner.id);
+        flush();
+        const ids = [owner.id, ...members(sc, owner.id).map((member) => member.id)].filter(
+          (id) => !opt.only || opt.only.includes(id)
+        );
+        let buffer = makeCanvas(c.width, c.height);
+        renderScene(buffer, sc, f, {
+          ...opt,
+          only: ids,
+          groupEffects: true,
+          groupOpacityStop: owner.id,
+          skipGroups: [...(opt.skipGroups ?? []), owner.id],
+          noSky: true,
+          capture3: undefined,
+        });
+        for (const fx of owner.fx)
+          if (!fx.off && !owner.bypass) buffer = filterCanvas(buffer, fx, owner, f, sc);
+        ctx.save();
+        ctx.globalAlpha = layerOpacity(owner, sc, f, L(opt.groupOpacityStop, sc));
+        ctx.globalCompositeOperation = blends[owner.blend] || 'source-over';
+        ctx.drawImage(buffer, 0, 0);
+        ctx.restore();
+      }
+      continue;
+    }
     if (stage && l.space) {
       if (stage.drawables.has(l.id)) batch.add(l.id);
       continue;
@@ -2013,7 +2106,12 @@ export function renderScene(c: HTMLCanvasElement, sc: Scene, f: number, opt: Pai
         }
       }
     }
-    if (!drawn(l) || (!opt.only && routed.has(l.id)) || !live(l, f, sc, solo, opt.output)) continue;
+    if (
+      !drawn(l) ||
+      ((!opt.only || opt.groupEffects) && routed.has(l.id)) ||
+      !live(l, f, sc, solo, opt.output)
+    )
+      continue;
     flush();
     paintLayer(c, l, sc, f, opt);
   }
@@ -2030,6 +2128,25 @@ export function renderScene(c: HTMLCanvasElement, sc: Scene, f: number, opt: Pai
 }
 
 const onDesk = () => readUI().mode === 'edit' && timelineVisible(readUI());
+/** Match the motion used for a single-source effect preview. Composite node
+ * previews cannot represent several independent motions in one image. */
+export function effectPreviewMotion(
+  unit: Pass,
+  sc: Scene,
+  f: number,
+  source: { layer: string; unit: string } | { group: string; node: string }
+): Pass {
+  if (unit.kind !== 'avSmartSmear') return unit;
+  let layer: Layer | undefined;
+  if ('layer' in source) layer = L(source.layer, sc);
+  else {
+    const group = L(source.group, sc);
+    const picture = group && asPicture(groupResult(group, sc, f)?.inputs.get(source.node)?.image);
+    if (picture?.parts.length === 1) layer = L(picture.parts[0].id, sc) ?? group;
+  }
+  return layer ? motionPasses([unit], layer, sc, f)[0] : unit;
+}
+
 /** Input to one artwork effect, clip insert or image socket. Never changes
  * project bypass flags or uses the final output / transport cache. */
 export function paintEffectInput(
@@ -2048,6 +2165,27 @@ export function paintEffectInput(
   }
   const target = L(source.layer, sc);
   if (!target || !mediaActive(target, f, sc)) return false;
+  if (target.type === 'group') {
+    const ids = [target.id, ...members(sc, target.id).map((member) => member.id)];
+    renderScene(dest, sc, f, {
+      only: ids,
+      groupEffects: true,
+      groupOpacityStop: target.id,
+      skipGroups: [target.id],
+      noSky: true,
+    });
+    let buffer = dest;
+    for (const fx of target.fx) {
+      if (fx.id === source.unit) break;
+      if (!fx.off && !target.bypass) buffer = filterCanvas(buffer, fx, target, f, sc);
+    }
+    if (buffer !== dest) {
+      const ctx = dest.getContext('2d')!;
+      ctx.clearRect(0, 0, dest.width, dest.height);
+      ctx.drawImage(buffer, 0, 0);
+    }
+    return true;
+  }
   if (target.type === 'adjust')
     renderScene(dest, sc, f, { only: sc.layers.slice(sc.layers.indexOf(target) + 1).map((t) => t.id) });
   paintLayer(dest, target, sc, f, { inputStage: source });

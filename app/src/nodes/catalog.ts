@@ -1,4 +1,5 @@
 import { shaderNodes } from '@/surface/shaderNodes';
+import { classicEffectNames } from './layerEffects';
 import { fieldNodes } from './fieldCatalog';
 import type { GraphNode, NodeSpec } from './types';
 import { surfaceNodes } from '@/surface/nodes';
@@ -686,6 +687,32 @@ export const catalog = {
     [image],
     [blend],
     'Blend'
+  ),
+  layerEffect: spec(
+    'Video FX',
+    'Layer Effect',
+    'Apply an older Artist layer effect to an image. Controls not used by the selected effect are ignored.',
+    [
+      image,
+      number('amount', 'Amount', 8),
+      number('mix', 'Mix %', 100),
+      color('color', 'Color', '#fa7952'),
+      number('direction', 'Direction °', 45),
+      number('softness', 'Softness %', 100),
+      number('frequency', 'Speed %', 100),
+      number('period', 'Wavelength %', 100),
+      number('phase', 'Phase °', 0),
+      number('radius', 'Radius %', 100),
+      number('centerX', 'Center X %', 50),
+      number('centerY', 'Center Y %', 50),
+      number('axisY', 'Vertical %', 100),
+    ],
+    [image],
+    [
+      option('effect', 'Effect', classicEffectNames),
+      option('mirrorAxis', 'Mirror axis', ['Horizontal', 'Vertical']),
+    ],
+    'Sparkles'
   ),
   filter: spec(
     'Video',

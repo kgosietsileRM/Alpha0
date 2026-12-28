@@ -87,7 +87,7 @@ function Frames() {
               );
         const g = grips(pts, 1),
           [x, y] = pivotPoint;
-        const path = `M${pts.join(' ')}Z` + (primary ? ` M${g[4]} L${g[8]}` : '');
+        const path = `M${pts.join(' ')}Z` + (active ? ` M${g[4]} L${g[8]}` : '');
         const r = touch ? 4.6 : 3.25;
         return (
           <g
@@ -110,38 +110,44 @@ function Frames() {
             )}
             {primary && (
               <>
-                {g.map(([a, b], j) => {
-                  const opposite = g[oppositeGrip(j)];
-                  const side = j >= 4 && j < 8;
-                  if (side && dist(pts[j - 4], pts[(j - 3) % 4]) < r * 8) return null;
-                  const handle = j === 8;
-                  const size = handle
-                    ? touch
-                      ? 14
-                      : 9
-                    : Math.max(r + 1, Math.min(touch ? 14 : 8, dist(g[j], opposite) * 0.22));
-                  const v = side ? r - 0.65 : r;
-                  return (
-                    <g key={j} transform={`translate(${a},${b})`} data-grip={gripNames[j]} className={s.grip}>
-                      {handle ? (
-                        <circle r={r + 1} />
-                      ) : (
-                        <rect x={-v} y={-v} width={v * 2} height={v * 2} rx={0.85} />
-                      )}
-                      {active && (
-                        <rect
-                          className={s.hit}
-                          x={-size}
-                          y={-size}
-                          width={size * 2}
-                          height={size * 2}
-                          data-transform-handle={j}
-                          style={{ cursor: cursorFor(gripCursor(j, opposite, g[j], turn)) }}
-                        />
-                      )}
-                    </g>
-                  );
-                })}
+                {active &&
+                  g.map(([a, b], j) => {
+                    const opposite = g[oppositeGrip(j)];
+                    const side = j >= 4 && j < 8;
+                    if (side && dist(pts[j - 4], pts[(j - 3) % 4]) < r * 8) return null;
+                    const handle = j === 8;
+                    const size = handle
+                      ? touch
+                        ? 14
+                        : 9
+                      : Math.max(r + 1, Math.min(touch ? 14 : 8, dist(g[j], opposite) * 0.22));
+                    const v = side ? r - 0.65 : r;
+                    return (
+                      <g
+                        key={j}
+                        transform={`translate(${a},${b})`}
+                        data-grip={gripNames[j]}
+                        className={s.grip}
+                      >
+                        {handle ? (
+                          <circle r={r + 1} />
+                        ) : (
+                          <rect x={-v} y={-v} width={v * 2} height={v * 2} rx={0.85} />
+                        )}
+                        {active && (
+                          <rect
+                            className={s.hit}
+                            x={-size}
+                            y={-size}
+                            width={size * 2}
+                            height={size * 2}
+                            data-transform-handle={j}
+                            style={{ cursor: cursorFor(gripCursor(j, opposite, g[j], turn)) }}
+                          />
+                        )}
+                      </g>
+                    );
+                  })}
                 {Number.isFinite(x + y) && (
                   <g transform={`translate(${x},${y})`} data-grip="pivot" className={s.axis}>
                     <circle r={anchor ? 6 : 4.25} />

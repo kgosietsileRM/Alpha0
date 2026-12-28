@@ -29,10 +29,10 @@ const alpha = (pixels: Uint8ClampedArray) => pixels.reduce((v, p, i) => (i % 4 =
 describe('field nodes, sockets and document data', () => {
   it('registers distinct nodes with complete icons, controls, socket colors and bindings', () => {
     const count = (name: string) => nodeKinds.filter((k) => catalog[k].category === name).length;
-    expect(nodeKinds.length).toBe(416);
+    expect(nodeKinds.length).toBe(418);
     expect(count('Fields')).toBe(26);
     expect(count('Materials')).toBe(16);
-    expect([count('Audio FX'), count('Video FX')]).toEqual([25, 24]);
+    expect([count('Audio FX'), count('Video FX')]).toEqual([25, 26]);
     expect(count('2D Rig')).toBe(22);
     expect(count('Drawing')).toBe(130);
     expect(Object.keys(categories)).toHaveLength(24);

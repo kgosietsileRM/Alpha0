@@ -292,6 +292,23 @@ const ink: Record<string, Dial> = {
 const rim: Dial = ['Width', 1, 40, 7, 'px'];
 const rotate: Dial = ['Rotation', -180, 180, 0, '°'];
 export const pictureTools = {
+  avSmartSmear: picture(
+    'smartSmear',
+    'Cinematic',
+    'Smart Smear',
+    'MoveUpRight',
+    'Trail the current silhouette using its motion and optional art-directed distance and angle.',
+    {
+      length: ['Manual distance', 0, 200, 18, 'px'],
+      smearAngle: ['Manual direction', -180, 180, 0, '°'],
+      autoMotion: ['Motion following', 0, 300, 100, '%'],
+      trailOpacity: ['Trail opacity', 0, 100, 65, '%'],
+    },
+    {
+      'Motion only': { length: 0, autoMotion: 150, trailOpacity: 70 },
+      'Graphic smear': { length: 64, smearAngle: 0, autoMotion: 0, trailOpacity: 90 },
+    }
+  ),
   avDirectionalBlur: picture(
     'directionalBlur',
     'Cinematic',

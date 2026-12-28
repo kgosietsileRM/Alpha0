@@ -1,3 +1,4 @@
+import { flushDrafts } from '@/state/drafts';
 import { encodeProjectArchive, decodeProjectArchive } from './projectArchive';
 import { confirmProjectTransition } from './projectGuard';
 import {
@@ -680,6 +681,7 @@ let projectFile: { uid: string; target: Exclude<Destination, { kind: 'download' 
 const desktopRecent = new Map<string, Extract<Destination, { kind: 'desktop' }>>();
 export async function saveProject(saveAs = false): Promise<boolean> {
   if (projectSavePending) return false;
+  flushDrafts();
   if (editor().pending) {
     say('Finish or cancel the current edit before saving.', 'Info');
     return false;
@@ -971,6 +973,40 @@ function typedMedia(file: File) {
     : file;
 }
 export async function importFiles(files: File[], attach?: (items: MediaItem[]) => void) {
+  if (files.some((file) => /\.svg$/i.test(file.name) || file.type === 'image/svg+xml')) {
+    if (attach || relinkID || files.length !== 1) {
+      say('Import one SVG at a time into the canvas, not as a media source.', 'Info');
+      return;
+    }
+    const original = workingProject(),
+      targetScene = scene(),
+      frame = readUI().frame;
+    try {
+      if (files[0].size > 2_000_000) throw Error('SVG exceeds the 2 MB editable import limit');
+      const { parseEditableSvg } = await import('@/ink/svgImport');
+      const { makeDrawGroup, addArt } = await import('@/flat/draw');
+      const result = parseEditableSvg(await files[0].text());
+      if (original !== workingProject() || targetScene !== scene()) return;
+      mutate(
+        () => {
+          const group = makeDrawGroup(targetScene, 'vector', frame);
+          group.name = files[0].name.replace(/\.svg$/i, '') || 'SVG';
+          for (const stroke of result.strokes) {
+            const layer = addArt(targetScene, group, 'vector', frame);
+            layer.name = 'SVG ' + (stroke.art?.fill ? 'fill' : 'stroke');
+            layer.drawings![1].strokes.push(stroke);
+          }
+          editor().selectLayer(group.id);
+        },
+        result.approximated
+          ? 'SVG imported · arcs approximated as editable points'
+          : 'SVG imported as editable vectors'
+      );
+    } catch (error) {
+      say(error instanceof Error ? error.message : 'Could not import SVG', 'CircleAlert');
+    }
+    return;
+  }
   if (files.some((file) => /\.aa0$/i.test(file.name))) {
     if (attach || files.length !== 1) {
       say('Import one asset file at a time outside the node editor.', 'Info');
@@ -1228,6 +1264,20 @@ export function validateDoc(p: Project) {
         sc.h <= 4320 &&
         Array.isArray(sc.layers)
     );
+    if (sc.guides !== undefined)
+      test(
+        Array.isArray(sc.guides) &&
+          sc.guides.length <= 1000 &&
+          sc.guides.every(
+            (guide) =>
+              guide &&
+              id(guide.id) &&
+              ['x', 'y'].includes(guide.axis) &&
+              Number.isFinite(guide.position) &&
+              Math.abs(guide.position) <= 1000000
+          ) &&
+          new Set(sc.guides.map((guide) => guide.id)).size === sc.guides.length
+      );
     if (sc.desk !== undefined) test(validDesk(sc.desk));
     if (sc.character !== undefined) test(sc.character && validDefinitions(sc.character.controls));
     if (sc.views !== undefined) test(validAngles(sc.views));

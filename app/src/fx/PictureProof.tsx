@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { makeCanvas } from '@/app/dom';
 import { gesture } from '@/app/gesture';
 import { Icon, styleVars, tip } from '@/components/controls';
-import { combineEffect, paintEffectInput } from '@/engine/compositor';
+import { combineEffect, effectPreviewMotion, paintEffectInput } from '@/engine/compositor';
 import { clamp } from '@/model/math';
 import { processPixels } from '@/reel/grade';
 import { watchSample } from '@/reel/players';
@@ -91,7 +91,7 @@ export function PictureProof({ binding, kind, values, preview, apply }: Props) {
     const picture = canvas.getContext('2d')!.getImageData(0, 0, w, h);
     const layer = binding.target.scope === 'layer';
     const unit = pass(binding.target.unit, kind, (k) => (layer && k === 'mix' ? 100 : values[k]));
-    processPixels(picture.data, w, h, unit, f, w / sc.w);
+    processPixels(picture.data, w, h, demo ? unit : effectPreviewMotion(unit, sc, f, source), f, w / sc.w);
     const result = layer ? makeCanvas(w, h) : out;
     result.getContext('2d')!.putImageData(picture, 0, 0);
     if (layer) out.getContext('2d')!.drawImage(combineEffect(canvas, result, values.mix / 100, blend), 0, 0);
