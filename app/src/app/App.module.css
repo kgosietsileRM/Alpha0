@@ -236,8 +236,8 @@
 .frame[data-edit] {
   --top: 46px;
   --rooms: 44px;
-  --accent: #ff8052;
-  --hot: #ff936a;
+  --accent: inherit;
+  --hot: inherit;
   --font: 12px;
   --sm: 11.5px;
   --bar: #1b1d22;
