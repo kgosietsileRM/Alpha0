@@ -123,6 +123,16 @@ describe('plan 2A: limit diagnostics surface in node issues', () => {
     expect(r.issues.get(a2.id)).toMatch(/128 \/ \d+ kept/);
   });
 
+  it('reports copies clamped by the path cap (array count past 128)', () => {
+    const fx = fixture();
+    const line = fx.node('line');
+    const a = fx.node('array', { count: 200 });
+    fx.wire(line, 'geometry', a, 'geometry');
+    const program = compileGraph(fx.sc, fx.group);
+    const r = evaluateGraph(program, 0, sample);
+    expect(r.issues.get(a.id)).toMatch(/Geometry limit: 200 paths \/ 400 points requested, 128 \/ 256 kept/);
+  });
+
   it('reports operation-chain overflow (32 cap) instead of truncating silently', () => {
     const fx = fixture('image');
     let prev = fx.node('ref', { layer: fx.l.id });

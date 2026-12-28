@@ -151,7 +151,7 @@ function ExportFields({ sc, formats, initial }: { sc: Scene; formats: string[][]
         <div className={formStyles.summary} data-export-info="">
           {resolution && (
             <strong>
-              {width} × {height}
+              {width} × {height} export
             </strong>
           )}
           {animated && (

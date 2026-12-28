@@ -253,6 +253,19 @@ export function transformGeometry(
   const paths: Polyline[] = [];
   let pointsLeft = pointLimit;
   const iterations = Math.round(clamp(copies ?? 1, 0, pathLimit));
+  // The request as asked, before the work clamp above: copies past the
+  // path cap are dropped by that clamp, not by the loop, so the loop's own
+  // early return would never see the loss. Report the true totals (2A).
+  const requestedCopies = Math.round(clamp(copies ?? 1, 0, 1_000_000));
+  const srcPoints = src.paths.reduce((n, p) => n + p.points.length, 0);
+  const reportDropped = () =>
+    geometryLimitListener?.({
+      requestedPaths: requestedCopies * src.paths.length,
+      requestedPoints: requestedCopies * srcPoints,
+      keptPaths: paths.length,
+      keptPoints: pointLimit - pointsLeft,
+      cutContours: 0,
+    });
   for (let i = 0; i < iterations; i++) {
     const step = copies == null ? 1 : i;
     const k = clamp(scale, -100, 100) ** step;
@@ -264,19 +277,15 @@ export function transformGeometry(
       if (paths.length >= pathLimit || pointsLeft < path.points.length) {
         // Remaining copies are dropped here, before geometry() can see them:
         // report the full request so the loss is diagnosable (plan 2A).
-        geometryLimitListener?.({
-          requestedPaths: iterations * src.paths.length,
-          requestedPoints: iterations * src.paths.reduce((n, p) => n + p.points.length, 0),
-          keptPaths: paths.length,
-          keptPoints: pointLimit - pointsLeft,
-          cutContours: 0,
-        });
+        reportDropped();
         return geometry(paths);
       }
       pointsLeft -= path.points.length;
       paths.push(transform(path));
     }
   }
+  if (requestedCopies * src.paths.length > paths.length || requestedCopies * srcPoints > pointLimit - pointsLeft)
+    reportDropped();
   return geometry(paths);
 }
 export function samplePath(src: Geometry, t: number) {
