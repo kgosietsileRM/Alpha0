@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Static marketing site for Alpha0. No build step, no runtime dependencies.",
+  "description": "Static multi-page marketing site, package marketplace and community forum for Alpha0. No build step, no runtime dependencies.",
   "scripts": {
     "start": "python3 -m http.server 4173 --bind 0.0.0.0",
     "test": "node --test test/*.test.mjs"

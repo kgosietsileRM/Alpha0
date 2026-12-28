@@ -3,24 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Alpha0 — creative studio for macOS, iOS, Android, Windows &amp; Linux</title>
-    <meta
-      name="description"
-      content="Alpha0 is a local-first creative studio for animation, compositing, writing and node-driven effects. One license unlocks macOS, iOS, Android, Windows and Linux. Buy it once or subscribe."
-    />
-    <meta name="theme-color" content="#f3f2ee" />
+    <title>Alpha0 — every frame, every word, one file</title>
+    <meta name="description" content="Alpha0 is a local-first creative studio for animation, compositing, writing and node-driven effects. One license unlocks macOS, iOS, Android, Windows and Linux." />
+    <meta name="theme-color" content="#08090b" />
     <meta property="og:title" content="Alpha0 — every frame, every word, one file" />
-    <meta
-      property="og:description"
-      content="Animation, compositing, writing and node graphs in one local-first studio. One license, five platforms."
-    />
+    <meta property="og:description" content="Alpha0 is a local-first creative studio for animation, compositing, writing and node-driven effects. One license unlocks macOS, iOS, Android, Windows and Linux." />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="./assets/icon.png" />
     <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css" />
-    <link rel="stylesheet" href="./refresh.css" />
+    <link rel="stylesheet" href="./site.css" />
   </head>
-  <body>
+  <body id="top">
     <a class="skip" href="#main">Skip to content</a>
 
     <svg class="sprite" aria-hidden="true" focusable="false">
@@ -48,30 +42,35 @@
       <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Z" /><path d="m3 13 9 5 9-5M3 18l9 5 9-5" /></symbol>
       <symbol id="i-audio" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 9v6" /></symbol>
       <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="m4 18 5-5 4 4 2-2 5 5" /></symbol>
+          <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></symbol>
+      <symbol id="i-message" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z" /><path d="M8 9h8M8 12h5" /></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.9 6.3.7-4.7 4.4 1.3 6.2L12 17l-5.6 3.2 1.3-6.2L3 9.6l6.3-.7Z" /></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="m3 11 18-8-8 18-2-8Z" /><path d="M11 13 21 3" /></symbol>
     </svg>
 
     <header class="site-header" data-header>
       <div class="wrap header-inner">
-        <a class="brand" href="#top" aria-label="Alpha0 home">
+        <a class="brand" href="index.html" aria-label="Alpha0 home">
           <img src="./assets/mark.svg" alt="" width="22" height="22" />
           <span>Alpha0</span>
           <em class="brand-stage" data-release-chip>Preview</em>
         </a>
         <nav class="nav" id="site-nav" aria-label="Main">
-          <a href="#workspaces">Workspaces</a>
-          <a href="#features">Features</a>
-          <a href="#platforms">Platforms</a>
-          <a href="#pricing">Pricing</a>
-          <a href="#licensing">Licensing</a>
-          <a href="#faq">FAQ</a>
-          <a class="nav-mobile" href="./legal.html">Legal</a>
+          <a href="features.html">Features</a>
+          <a href="platforms.html">Platforms</a>
+          <a href="pricing.html">Pricing</a>
+          <a href="licensing.html">Licensing</a>
+          <a href="marketplace.html">Marketplace</a>
+          <a href="forum.html">Forum</a>
+          <a href="faq.html">FAQ</a>
+          <a class="nav-mobile" href="legal.html">Legal</a>
         </nav>
         <div class="header-actions">
-          <a class="btn btn-ghost btn-sm" href="./legal.html">Legal</a>
-          <button class="btn btn-primary btn-sm" type="button" data-get>
+          <a class="btn btn-ghost btn-sm header-legal" href="legal.html">Legal</a>
+          <a class="btn btn-primary btn-sm" href="pricing.html#plans">
             <svg class="ico"><use href="#i-download" /></svg>
             Get Alpha0
-          </button>
+          </a>
           <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav" data-nav-toggle>
             <span></span><span></span>
           </button>
@@ -80,8 +79,7 @@
     </header>
 
     <main id="main">
-      <!-- Hero -->
-      <section class="hero" id="top">
+      <section class="hero" id="home">
         <div class="hero-glow" aria-hidden="true"></div>
         <div class="wrap hero-grid">
           <div class="hero-copy">
@@ -94,17 +92,17 @@
               need to leave your device.
             </p>
             <div class="hero-cta">
-              <button class="btn btn-primary btn-lg" type="button" data-get>
-                <svg class="ico"><use href="#i-download" /></svg>
-                Get Alpha0
-              </button>
-              <a class="btn btn-outline btn-lg" href="#pricing">
-                See pricing
+              <a class="btn btn-primary btn-lg" href="pricing.html#plans">
+                <svg class="ico"><use href="#i-clock" /></svg>
+                Start the 3-month trial
+              </a>
+              <a class="btn btn-outline btn-lg" href="features.html">
+                Explore the studio
                 <svg class="ico"><use href="#i-arrow" /></svg>
               </a>
             </div>
             <p class="micro">
-              <svg class="ico"><use href="#i-clock" /></svg>
+              <svg class="ico"><use href="#i-check" /></svg>
               <span>3-month trial for Personal &amp; Studio · no card · works offline</span>
             </p>
             <div class="hero-notes">
@@ -212,17 +210,27 @@
             </p>
           </div>
         </div>
+        <div class="wrap hero-foot">
+          <span class="hero-foot-label">Inside the studio</span>
+          <a href="features.html#workspaces">Artist</a>
+          <a href="features.html#workspaces">Writer</a>
+          <a href="marketplace.html">Marketplace</a>
+          <a href="features.html#workspaces">Developer</a>
+          <span class="hero-foot-spacer"></span>
+          <span class="hero-foot-meta">Preview build · local-first · v0.1.0</span>
+        </div>
       </section>
 
-      <!-- Workspaces -->
-      <section class="section" id="workspaces">
+      <section class="section" id="inside">
         <div class="wrap">
-          <header class="section-head">
-            <p class="eyebrow">Four workspaces, one document</p>
-            <h2>Move between drawing, timing, writing and logic without leaving the file.</h2>
+          <header class="section-head split-head">
+            <div>
+              <p class="eyebrow">01 · The workspace</p>
+              <h2>One document. Four ways to think.</h2>
+            </div>
             <p class="section-lede">
-              A project is a single <code>.a0</code> file. Switch workspace from the header; every mode shares
-              the same scene, assets, theme and undo history.
+              Switch workspace from the header. Every mode shares the same scene, assets, theme and undo
+              history — because they are the same file.
             </p>
           </header>
           <div class="cards-4">
@@ -267,530 +275,88 @@
               </ul>
             </article>
           </div>
+          <p class="section-link"><a class="text-link" href="features.html">See the full feature set <svg class="ico"><use href="#i-arrow" /></svg></a></p>
         </div>
       </section>
 
-      <!-- Features -->
-      <section class="section section-alt" id="features">
+      <section class="section section-alt" id="community">
         <div class="wrap">
-          <header class="section-head">
-            <p class="eyebrow">Built for the whole pipeline</p>
-            <h2>From the first sketch to the last export.</h2>
-          </header>
-
-          <div class="feature-row">
-            <div class="feature-copy">
-              <h3>Timing that stays readable</h3>
-              <p>
-                A proper timeline with layers, groups, cels, holds, markers and per-channel keyframes. Draw on
-                twos, hold a pose, retime a section — the artwork and the timing stay independent.
-              </p>
-              <ul class="ticks">
-                <li><svg class="ico"><use href="#i-check" /></svg> Frame-accurate playback and scrubbing</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Easing, custom curves and hold keys</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Work area, scenes and nested comps</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Undo across every workspace</li>
-              </ul>
-            </div>
-            <div class="feature-art">
-              <div class="panel timeline-panel" aria-hidden="true">
-                <div class="panel-head"><span>Layers</span><span class="panel-tag">24 fps</span></div>
-                <div class="layer-row on"><i class="swatch" style="--c:#ff784b"></i><span>Bloom</span><em>Group</em></div>
-                <div class="layer-row"><i class="swatch" style="--c:#ffd9c4"></i><span>Title type</span><em>Text</em></div>
-                <div class="layer-row"><i class="swatch" style="--c:#6cb2ff"></i><span>Rig · hero</span><em>Puppet</em></div>
-                <div class="layer-row"><i class="swatch" style="--c:#84d68a"></i><span>Sound bed</span><em>Audio</em></div>
-                <div class="mini-timeline">
-                  <span class="mt-track"><i style="--x: 4%; --w: 40%"></i><i style="--x: 48%; --w: 26%; --tone: 2"></i><i style="--x: 78%; --w: 18%"></i></span>
-                  <span class="mt-track"><i style="--x: 10%; --w: 64%; --tone: 2"></i><i style="--x: 78%; --w: 18%"></i></span>
-                  <span class="mt-track"><i style="--x: 2%; --w: 92%"></i></span>
-                  <span class="mt-playhead"></span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="feature-row reverse">
-            <div class="feature-copy">
-              <h3>Effects you can take apart</h3>
-              <p>
-                Node graphs drive sound, photo development, vector motion and scene compositing. Every effect is
-                an editable graph, not a black box — and you can package your own as a plugin.
-              </p>
-              <ul class="ticks">
-                <li><svg class="ico"><use href="#i-check" /></svg> Tone, modulation and audio-routing nodes</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Photo and vector processing graphs</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Expose controls in the plugin panel</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Export and install <code>.a0x</code> packages</li>
-              </ul>
-            </div>
-            <div class="feature-art">
-              <div class="panel graph-panel" aria-hidden="true">
-                <svg viewBox="0 0 420 250" class="graph-svg">
-                  <g stroke="#565b68" stroke-width="1.3" fill="none">
-                    <path d="M118 64 C160 64 160 104 200 104M118 148 C160 148 160 104 200 104M118 208 C160 208 160 152 200 152M288 104 C326 104 326 66 364 66M288 152 C326 152 326 190 364 190" />
-                  </g>
-                  <g class="node">
-                    <rect x="26" y="44" width="92" height="40" rx="7" />
-                    <text x="38" y="61">Tone</text><text x="38" y="75" class="dim">sine · 220</text>
-                    <circle cx="118" cy="64" r="3.4" class="port-out" />
-                  </g>
-                  <g class="node">
-                    <rect x="26" y="128" width="92" height="40" rx="7" />
-                    <text x="38" y="145">Noise</text><text x="38" y="159" class="dim">seeded</text>
-                    <circle cx="118" cy="148" r="3.4" class="port-out" />
-                  </g>
-                  <g class="node">
-                    <rect x="26" y="188" width="92" height="40" rx="7" />
-                    <text x="38" y="205">Envelope</text><text x="38" y="219" class="dim">2.4 s fade</text>
-                    <circle cx="118" cy="208" r="3.4" class="port-out" />
-                  </g>
-                  <g class="node accent">
-                    <rect x="200" y="84" width="88" height="40" rx="7" />
-                    <text x="212" y="101">Mix</text><text x="212" y="115" class="dim">A + B</text>
-                    <circle cx="200" cy="104" r="3.4" class="port-in" />
-                    <circle cx="200" cy="152" r="3.4" class="port-in" />
-                    <circle cx="288" cy="104" r="3.4" class="port-out" />
-                    <circle cx="288" cy="152" r="3.4" class="port-out" />
-                  </g>
-                  <g class="node">
-                    <rect x="364" y="46" width="42" height="40" rx="7" />
-                    <text x="374" y="70">Out</text>
-                    <circle cx="364" cy="66" r="3.4" class="port-in" />
-                  </g>
-                  <g class="node">
-                    <rect x="364" y="170" width="42" height="40" rx="7" />
-                    <text x="374" y="194">Rev</text>
-                    <circle cx="364" cy="190" r="3.4" class="port-in" />
-                  </g>
-                </svg>
-              </div>
-            </div>
-          </div>
-
-          <div class="feature-row">
-            <div class="feature-copy">
-              <h3>Write it, then shoot it</h3>
-              <p>
-                Writer keeps the script, the plan and the shot list in the same file as the animation. A
-                storyboard shot can point at a scene, so “the kitchen scene” is one click away from the script.
-              </p>
-              <ul class="ticks">
-                <li><svg class="ico"><use href="#i-check" /></svg> Script, storyboard and planning tabs</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Shots linked to scenes</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Plain-text script export</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Templates for repeatable formats</li>
-              </ul>
-            </div>
-            <div class="feature-art">
-              <div class="panel script-panel" aria-hidden="true">
-                <div class="script-head"><span>EPISODE 04</span><span>Draft 7</span></div>
-                <h4>THE LONG WAY HOME</h4>
-                <p class="slug">INT. WORKSHOP — DUSK</p>
-                <p class="line"><b>ADA</b> The bloom only opens when the room goes quiet.</p>
-                <p class="action">She kills the last light. Dust drifts through the projector beam.</p>
-                <p class="slug">EXT. ROOFTOP — CONTINUOUS</p>
-                <p class="line"><b>ADA</b> Then we make it loud.</p>
-                <div class="shot-chip"><svg class="ico"><use href="#i-clapper" /></svg> Shot 12 · “Roof wide” → Scene 3</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="export-strip">
+          <header class="section-head split-head">
             <div>
-              <h3>Export what you actually need</h3>
-              <p>Stills, frame sequences, sound, cut sheets and editable project files — rendered locally.</p>
+              <p class="eyebrow">02 · Beyond the app</p>
+              <h2>A studio needs a neighbourhood.</h2>
             </div>
-            <ul class="chips">
-              <li>PNG</li><li>JPEG</li><li>PNG sequence + WAV</li><li>GIF</li><li>WAV</li><li>CSV exposure sheet</li><li>.a0</li><li>.a0t</li><li>.a0x</li><li>.and</li><li>MP4*</li>
-            </ul>
-          </div>
-          <p class="footnote">*MP4 output depends on the codecs available on your platform; PNG sequences are always frame-accurate.</p>
-        </div>
-      </section>
-
-      <!-- Platforms -->
-      <section class="section" id="platforms">
-        <div class="wrap">
-          <header class="section-head">
-            <p class="eyebrow">One license, every screen</p>
-            <h2>Native on five platforms.</h2>
             <p class="section-lede">
-              Alpha0 is built with Tauri and Rust, not a browser tab pretending to be an app. Buy one license
-              and activate it on the platforms you use.
+              Two new places to find things, share work and get unstuck. Both are previews: the catalogue
+              and threads are real, accounts and posting open with the community launch.
             </p>
           </header>
-          <div class="platform-grid">
-            <article class="platform-card" data-platform="macOS">
-              <div class="platform-top">
-                <span class="platform-icon"><svg class="ico"><use href="#i-device" /></svg></span>
-                <span class="platform-tag" data-detected>Your platform</span>
+
+          <div class="spotlight-grid">
+            <article class="spotlight marketplace-spotlight">
+              <div class="spotlight-head">
+                <span class="spotlight-kicker"><svg class="ico"><use href="#i-grid" /></svg> Marketplace</span>
+                <span class="spotlight-count">8 preview packages</span>
               </div>
-              <h3>macOS</h3>
-              <p>Apple silicon and Intel. A proper desktop window, native menus and offline rendering.</p>
-              <button class="btn btn-outline btn-block" type="button" data-download="macOS">
-                <svg class="ico"><use href="#i-download" /></svg> <span>Get Alpha0 for macOS</span>
-              </button>
+              <h3>Tools made by people who use the tools.</h3>
+              <p>Curves, rigs, type benches, sound beds and delivery presets. Every package has a version history and a plain-language permission list.</p>
+              <ul class="mini-package-list">
+                <li><span>Essential Motion</span><em>Animation · Free</em></li>
+                <li><span>Type Foundry</span><em>Typography · $18</em></li>
+                <li><span>Signal Bed</span><em>Audio · Free</em></li>
+              </ul>
+              <a class="text-link" href="marketplace.html">Browse the marketplace <svg class="ico"><use href="#i-arrow" /></svg></a>
             </article>
-            <article class="platform-card" data-platform="Windows">
-              <div class="platform-top">
-                <span class="platform-icon"><svg class="ico"><use href="#i-device" /></svg></span>
-                <span class="platform-tag" data-detected>Your platform</span>
+
+            <article class="spotlight forum-spotlight">
+              <div class="spotlight-head">
+                <span class="spotlight-kicker"><svg class="ico"><use href="#i-message" /></svg> Forum</span>
+                <span class="spotlight-count">8 sample threads</span>
               </div>
-              <h3>Windows</h3>
-              <p>Windows 10 and 11. Installer builds, file associations and a borderless studio window.</p>
-              <button class="btn btn-outline btn-block" type="button" data-download="Windows">
-                <svg class="ico"><use href="#i-download" /></svg> <span>Get Alpha0 for Windows</span>
-              </button>
-            </article>
-            <article class="platform-card" data-platform="Linux">
-              <div class="platform-top">
-                <span class="platform-icon"><svg class="ico"><use href="#i-device" /></svg></span>
-                <span class="platform-tag" data-detected>Your platform</span>
-              </div>
-              <h3>Linux</h3>
-              <p>AppImage, .deb and .rpm packages. No telemetry, no background daemons.</p>
-              <button class="btn btn-outline btn-block" type="button" data-download="Linux">
-                <svg class="ico"><use href="#i-download" /></svg> <span>Get Alpha0 for Linux</span>
-              </button>
-            </article>
-            <article class="platform-card" data-platform="iOS">
-              <div class="platform-top">
-                <span class="platform-icon"><svg class="ico"><use href="#i-device" /></svg></span>
-                <span class="platform-tag" data-detected>Your platform</span>
-              </div>
-              <h3>iOS &amp; iPadOS</h3>
-              <p>Draw and review on the move. The same project file opens on your desktop afterwards.</p>
-              <button class="btn btn-outline btn-block" type="button" data-download="iOS">
-                <svg class="ico"><use href="#i-download" /></svg> <span>Get it for iPhone &amp; iPad</span>
-              </button>
-            </article>
-            <article class="platform-card" data-platform="Android">
-              <div class="platform-top">
-                <span class="platform-icon"><svg class="ico"><use href="#i-device" /></svg></span>
-                <span class="platform-tag" data-detected>Your platform</span>
-              </div>
-              <h3>Android</h3>
-              <p>Phones and tablets. Touch-friendly editing with the same license and file format.</p>
-              <button class="btn btn-outline btn-block" type="button" data-download="Android">
-                <svg class="ico"><use href="#i-download" /></svg> <span>Get it for Android</span>
-              </button>
-            </article>
-            <article class="platform-card source-card">
-              <div class="platform-top">
-                <span class="platform-icon"><svg class="ico"><use href="#i-code" /></svg></span>
-              </div>
-              <h3>Build from source</h3>
-              <p>The whole studio is in the open. Clone it, run it, and see exactly how it works.</p>
-              <a class="btn btn-ghost btn-block" href="https://github.com/kgosietsileRM/Alpha0" target="_blank" rel="noopener">
-                <svg class="ico"><use href="#i-external" /></svg> <span>Open the repository</span>
-              </a>
+              <h3>Show the frame. Ask the dumb question.</h3>
+              <p>Critique, troubleshooting, feature requests and the small discoveries that never make it into a manual.</p>
+              <ul class="mini-thread-list">
+                <li><span>Timeline holds drift when I retime a nested comp</span><em>Help · 12 replies</em></li>
+                <li><span>Show &amp; tell: a title sequence made on a train</span><em>Show &amp; Tell · 28 replies</em></li>
+                <li><span>What should the next node pack be?</span><em>Feature Requests · 19 replies</em></li>
+              </ul>
+              <a class="text-link" href="forum.html">Open the forum <svg class="ico"><use href="#i-arrow" /></svg></a>
             </article>
           </div>
-          <p class="footnote" data-download-note>
-            Pre-launch: signed installers and store builds are being prepared. Reserve launch pricing and we
-            will email your key and download links the day they ship.
-          </p>
         </div>
       </section>
 
-      <!-- Pricing -->
-      <section class="section section-alt" id="pricing">
+      <section class="section" id="plans-preview">
         <div class="wrap">
-          <header class="section-head pricing-head">
+          <header class="section-head split-head">
             <div>
-              <p class="eyebrow">Pricing</p>
+              <p class="eyebrow">03 · Pricing</p>
               <h2>Buy it once. Or subscribe and never think about versions.</h2>
-              <p class="section-lede">
-                Every plan unlocks all five platforms. Pick the tier that matches your work; upgrade whenever
-                you like.
-              </p>
             </div>
-            <div class="billing-toggle" role="group" aria-label="Billing period">
-              <button type="button" data-billing="annual" aria-pressed="true">Annual <span data-saving>save up to 35%</span></button>
-              <button type="button" data-billing="monthly" aria-pressed="false">Monthly</button>
-            </div>
-          </header>
-
-          <div class="pricing-grid">
-            <article class="plan-card" data-plan="personal">
-              <header>
-                <h3>Personal</h3>
-                <p class="plan-audience">Solo artists, hobbyists and independent creators</p>
-                <div class="plan-price">
-                  <span class="amount" data-amount="personal">$35</span>
-                  <span class="period" data-period="personal">/ year</span>
-                </div>
-                <p class="plan-note" data-note="personal">Billed yearly · about $2.92/month</p>
-              </header>
-              <ul class="plan-features">
-                <li><svg class="ico"><use href="#i-check" /></svg> All five platforms, one key</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> 2 activated devices</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Every export format</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Install plugins and node packs</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Commercial work allowed</li>
-              </ul>
-              <button class="btn btn-outline btn-block" type="button" data-buy="personal" data-mode="annual">Choose Personal</button>
-            </article>
-
-            <article class="plan-card featured" data-plan="studio">
-              <span class="plan-ribbon">Most popular</span>
-              <header>
-                <h3>Studio</h3>
-                <p class="plan-audience">Freelancers, small studios, plugin authors</p>
-                <div class="plan-price">
-                  <span class="amount" data-amount="studio">$109</span>
-                  <span class="period" data-period="studio">/ year</span>
-                </div>
-                <p class="plan-note" data-note="studio">Billed yearly · about $9.08/month</p>
-              </header>
-              <ul class="plan-features">
-                <li><svg class="ico"><use href="#i-check" /></svg> Everything in Personal</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> 4 activated devices</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Developer graph authoring</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Up to 8 local profiles</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Hosted review <em class="soon">rolling out</em></li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Priority support</li>
-              </ul>
-              <button class="btn btn-primary btn-block" type="button" data-buy="studio" data-mode="annual">Choose Studio</button>
-            </article>
-
-            <article class="plan-card" data-plan="team">
-              <header>
-                <h3>Studio Team</h3>
-                <p class="plan-audience">Teams of three or more seats</p>
-                <div class="plan-price">
-                  <span class="amount" data-amount="team">$9</span>
-                  <span class="period" data-period="team">/ seat / month</span>
-                </div>
-                <p class="plan-note" data-note="team">$324 billed yearly for 3 seats</p>
-                <div class="seat-picker" data-seat-picker>
-                  <span>Seats</span>
-                  <button type="button" data-seats="-1" aria-label="Fewer seats"><svg class="ico"><use href="#i-minus" /></svg></button>
-                  <output data-seats>3</output>
-                  <button type="button" data-seats="1" aria-label="More seats"><svg class="ico"><use href="#i-plus" /></svg></button>
-                </div>
-              </header>
-              <ul class="plan-features">
-                <li><svg class="ico"><use href="#i-check" /></svg> Everything in Studio, per seat</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> 4 device slots per seat, pooled</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Central billing and seat admin <em class="soon">rolling out</em></li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Shared plugin library <em class="soon">rolling out</em></li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Priority support</li>
-              </ul>
-              <button class="btn btn-outline btn-block" type="button" data-buy="team" data-mode="annual">Choose Studio Team</button>
-            </article>
-          </div>
-
-          <div class="own-panel">
-            <div class="own-copy">
-              <p class="eyebrow">Prefer to own it?</p>
-              <h3>Pay once. Keep that version forever.</h3>
-              <p>
-                A perpetual license includes 12 months of updates. After that the application keeps working;
-                when a new major version arrives, owners upgrade for 40% off. Hosted review stays on a
-                subscription because it runs on our servers.
-              </p>
-            </div>
-            <div class="own-cards">
-              <div class="own-card">
-                <span><strong>Personal</strong><small>2 devices · all platforms</small></span>
-                <span class="own-price" data-own="personal">$69</span>
-                <button class="btn btn-outline btn-sm" type="button" data-buy="personal" data-mode="perpetual">Buy once</button>
-              </div>
-              <div class="own-card">
-                <span><strong>Studio</strong><small>4 devices · Developer tools</small></span>
-                <span class="own-price" data-own="studio">$179</span>
-                <button class="btn btn-outline btn-sm" type="button" data-buy="studio" data-mode="perpetual">Buy once</button>
-              </div>
-            </div>
-          </div>
-
-          <p class="compare-hint">Swipe to compare all three plans <span aria-hidden="true">→</span></p>
-          <div class="compare" role="region" aria-label="Plan comparison" tabindex="0">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col"><span class="sr-only">Feature</span></th>
-                  <th scope="col">Personal</th>
-                  <th scope="col">Studio</th>
-                  <th scope="col">Studio Team</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr><th scope="row">macOS · iOS · Android · Windows · Linux</th><td><svg class="ico yes"><use href="#i-check" /></svg></td><td><svg class="ico yes"><use href="#i-check" /></svg></td><td><svg class="ico yes"><use href="#i-check" /></svg></td></tr>
-                <tr><th scope="row">Activated devices</th><td>2</td><td>4</td><td>4 per seat</td></tr>
-                <tr><th scope="row">Local profiles</th><td>1</td><td>8</td><td>24</td></tr>
-                <tr><th scope="row">Every export format</th><td><svg class="ico yes"><use href="#i-check" /></svg></td><td><svg class="ico yes"><use href="#i-check" /></svg></td><td><svg class="ico yes"><use href="#i-check" /></svg></td></tr>
-                <tr><th scope="row">Install plugins and node packs</th><td><svg class="ico yes"><use href="#i-check" /></svg></td><td><svg class="ico yes"><use href="#i-check" /></svg></td><td><svg class="ico yes"><use href="#i-check" /></svg></td></tr>
-                <tr><th scope="row">Developer graph authoring</th><td class="muted-dash">—</td><td><svg class="ico yes"><use href="#i-check" /></svg></td><td><svg class="ico yes"><use href="#i-check" /></svg></td></tr>
-                <tr><th scope="row">Hosted review &amp; comments</th><td class="muted-dash">—</td><td>Subscription <em class="soon">rolling out</em></td><td><svg class="ico yes"><use href="#i-check" /></svg> <em class="soon">rolling out</em></td></tr>
-                <tr><th scope="row">Team admin &amp; pooled seats</th><td class="muted-dash">—</td><td class="muted-dash">—</td><td>Subscription</td></tr>
-                <tr><th scope="row">Priority support</th><td class="muted-dash">—</td><td><svg class="ico yes"><use href="#i-check" /></svg></td><td><svg class="ico yes"><use href="#i-check" /></svg></td></tr>
-                <tr><th scope="row">One-off license</th><td>$69</td><td>$179</td><td class="muted-dash">—</td></tr>
-                <tr><th scope="row">Included updates</th><td>12 months</td><td>12 months</td><td>While active</td></tr>
-              </tbody>
-            </table>
-          </div>
-
-          <ul class="pricing-fine">
-            <li>Prices in USD. Taxes and VAT are calculated at checkout by our merchant of record.</li>
-            <li>14-day money-back guarantee on your first purchase. Cancel a subscription any time.</li>
-            <li>Verified students get up to 24 months of Studio free; teachers and registered non-profits get 50% off Studio and Team.</li>
-            <li>Upgrading mid-term? We credit what you have already paid towards the difference.</li>
-          </ul>
-
-          <aside class="student-offer" id="students" aria-labelledby="student-offer-title">
-            <div class="student-offer-copy">
-              <p class="eyebrow">Student program</p>
-              <h3 id="student-offer-title">Two years of Studio. No charge.</h3>
-              <p>
-                If you are enrolled at a school, college or university, apply from your school email address
-                with a current proof of enrolment — a student ID, enrolment letter or this term's timetable.
-              </p>
-              <a class="btn btn-primary" href="mailto:education@alpha0.studio?subject=Student%20program">Apply by email</a>
-            </div>
-            <ul class="student-terms">
-              <li><b>24 months free</b>, issued as two 12-month Studio terms. Re-verify at the end of the first year.</li>
-              <li><b>2 devices and 2 local profiles</b> for one student. One allowance per person.</li>
-              <li><b>Everything in Studio</b> except hosted review and priority support.</li>
-              <li><b>After the program</b>, or when you leave school, you can continue at 50% off Studio for 12 months.</li>
-            </ul>
-          </aside>
-        </div>
-      </section>
-
-      <!-- Licensing -->
-      <section class="section" id="licensing">
-        <div class="wrap">
-          <header class="section-head">
-            <p class="eyebrow">Licensing, without the nonsense</p>
-            <h2>Buy once. Activate on the devices you actually use.</h2>
             <p class="section-lede">
-              One key, tied to your email address. Activate it online once per device; after that, the signed
-              license keeps working offline.
+              Every plan unlocks all five platforms. Start with the 3-month trial, then pick the tier that
+              matches your work.
             </p>
           </header>
-
-          <ol class="steps">
-            <li>
-              <span class="step-num">1</span>
-              <h3>Buy in seconds</h3>
-              <p>Choose a plan or a one-off license. Your key is emailed to you and added to your account.</p>
-            </li>
-            <li>
-              <span class="step-num">2</span>
-              <h3>Enter key + email</h3>
-              <p>Open <b>License &amp; plans</b> in Alpha0, paste the key and confirm the email used to buy it.</p>
-            </li>
-            <li>
-              <span class="step-num">3</span>
-              <h3>Work offline</h3>
-              <p>The app verifies a locally signed token. No call home while you edit, render or export.</p>
-            </li>
-          </ol>
-
-          <div class="license-explain">
-            <div class="license-diagram" aria-hidden="true">
-              <div class="diagram-row">
-                <span class="diagram-pill key"><svg class="ico"><use href="#i-key" /></svg> A0-STDO-…-K7QW</span>
-                <span class="diagram-arrow"><svg class="ico"><use href="#i-arrow" /></svg></span>
-                <span class="diagram-pill email">you@studio.com</span>
-              </div>
-              <div class="diagram-devices">
-                <span><svg class="ico"><use href="#i-device" /></svg> MacBook</span>
-                <span><svg class="ico"><use href="#i-device" /></svg> Windows PC</span>
-                <span><svg class="ico"><use href="#i-device" /></svg> iPad</span>
-                <span class="faded"><svg class="ico"><use href="#i-device" /></svg> spare slot</span>
-              </div>
-              <p class="diagram-caption">Up to 4 devices on Studio · deactivate one to free a slot</p>
-            </div>
-            <div class="license-copy">
-              <h3>Bound to a device fingerprint, not a single MAC address.</h3>
-              <p>
-                A MAC address changes when you switch from Wi-Fi to Ethernet, plug in a dock, or use a VPN —
-                and phones do not expose it at all. So Alpha0 generates a device fingerprint locally (install
-                id plus machine hints, hashed on your computer), registers that hash, and stores only the hash,
-                a device name and a platform. Switching networks never locks you out.
-              </p>
-              <ul class="ticks">
-                <li><svg class="ico"><use href="#i-check" /></svg> Self-serve deactivation from inside the app</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> ES256-signed license works offline</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> Offline check-in window instead of a daily call</li>
-                <li><svg class="ico"><use href="#i-check" /></svg> No raw MAC address or hardware serial stored</li>
-              </ul>
-            </div>
+          <div class="plan-teaser">
+            <a class="plan-teaser-card" href="pricing.html#plans">
+              <span class="plan-teaser-name">Personal</span>
+              <span class="plan-teaser-price">$35<span>/year</span></span>
+              <span class="plan-teaser-meta">2 devices · 1 profile · $69 once</span>
+            </a>
+            <a class="plan-teaser-card is-featured" href="pricing.html#plans">
+              <span class="plan-teaser-ribbon">Most popular</span>
+              <span class="plan-teaser-name">Studio</span>
+              <span class="plan-teaser-price">$109<span>/year</span></span>
+              <span class="plan-teaser-meta">4 devices · 8 profiles · $179 once</span>
+            </a>
+            <a class="plan-teaser-card" href="pricing.html#plans">
+              <span class="plan-teaser-name">Studio Team</span>
+              <span class="plan-teaser-price">$9<span>/seat/mo</span></span>
+              <span class="plan-teaser-meta">3-seat minimum · pooled devices</span>
+            </a>
           </div>
-
-          <div class="license-cards">
-            <article class="mini-card">
-              <span class="card-icon"><svg class="ico"><use href="#i-shield" /></svg></span>
-              <h3>Your work is never held hostage</h3>
-              <p>If a license lapses, existing projects still open and save. Only new renders and Studio tools pause until you renew.</p>
-            </article>
-            <article class="mini-card">
-              <span class="card-icon"><svg class="ico"><use href="#i-refresh" /></svg></span>
-              <h3>Move machines without support tickets</h3>
-              <p>Deactivate a device in the app to free its slot instantly, then activate the new one.</p>
-            </article>
-            <article class="mini-card">
-              <span class="card-icon"><svg class="ico"><use href="#i-globe" /></svg></span>
-              <h3>No account to start</h3>
-              <p>The 3-month trial begins on first launch. Creating an account is only needed when you buy or manage a license.</p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- FAQ -->
-      <section class="section section-alt" id="faq">
-        <div class="wrap faq-wrap">
-          <header class="section-head">
-            <p class="eyebrow">Questions</p>
-            <h2>The short answers.</h2>
-            <p class="faq-note">Still stuck? <a href="mailto:support@alpha0.studio">support@alpha0.studio</a></p>
-          </header>
-          <div class="faq">
-            <details open>
-              <summary>Does one license really cover every platform?<svg class="ico chev"><use href="#i-chevron" /></svg></summary>
-              <p>Yes. A Personal license covers two devices across macOS, iOS, Android, Windows and Linux. Studio covers four devices, and Studio Team pools four slots per seat. Mix platforms freely.</p>
-            </details>
-            <details>
-              <summary>What does “own it” actually include?<svg class="ico chev"><use href="#i-chevron" /></svg></summary>
-              <p>You pay once and the version you bought keeps working indefinitely, including every update released in the twelve months after purchase. When a new major version ships later, owners upgrade at 40% off. Hosted services (review links, sync) are not included in a perpetual license.</p>
-            </details>
-            <details>
-              <summary>What happens when a subscription ends?<svg class="ico chev"><use href="#i-chevron" /></svg></summary>
-              <p>You keep editing and saving, and you keep a 30-day grace window with full features. After that, exports and Studio-only tools pause until you renew. Projects, plugins and settings stay on your device.</p>
-            </details>
-            <details>
-              <summary>Can I work without internet?<svg class="ico chev"><use href="#i-chevron" /></svg></summary>
-              <p>Yes. Activation needs a connection once per device. After that the signed license works offline; the app refreshes quietly when it can. Subscriptions include a 14-day offline check-in window, and a 30-day grace period if a renewal lapses.</p>
-            </details>
-            <details>
-              <summary>Why not bind a license to my MAC address?<svg class="ico chev"><use href="#i-chevron" /></svg></summary>
-              <p>MAC addresses are unreliable identifiers: they change with adapters, docks and virtual networks, and iOS and Android do not expose them to apps. Alpha0 binds to a locally generated device fingerprint instead, which includes hardware hints where available — so changing networks does not invalidate your license.</p>
-            </details>
-            <details>
-              <summary>Can I use my license for paid work?<svg class="ico chev"><use href="#i-chevron" /></svg></summary>
-              <p>Yes. Personal and Studio licenses both allow commercial work by the license holder. If several people need to use Alpha0 on their own machines, choose Studio Team seats rather than sharing a key.</p>
-            </details>
-            <details>
-              <summary>How long is the trial?<svg class="ico chev"><use href="#i-chevron" /></svg></summary>
-              <p>The trial runs for 3 months from first launch and includes both Personal and Studio tools; Team admin is not part of the trial. No card and no account are needed. When it ends you can still open, edit and save projects; exports and Studio-only tools pause until you activate a license. Verified students get 24 months of Studio free instead — see the <a href="#students">student program</a>.</p>
-            </details>
-            <details>
-              <summary>How do refunds work?<svg class="ico chev"><use href="#i-chevron" /></svg></summary>
-              <p>Email us within 14 days of your first purchase for a full refund, no interrogation. Subscription renewals can be cancelled at any time and run to the end of the paid period.</p>
-            </details>
-            <details>
-              <summary>Is there a team or education plan?<svg class="ico chev"><use href="#i-chevron" /></svg></summary>
-              <p>Studio Team starts at three seats with central billing, pooled device slots and a shared plugin library. Verified students get up to 24 months of Studio free, in two 12-month terms; teachers and registered non-profits get 50% off Studio and Team. Write to <a href="mailto:education@alpha0.studio">education@alpha0.studio</a>.</p>
-            </details>
-            <details>
-              <summary>Where is the marketplace / cloud sync?<svg class="ico chev"><use href="#i-chevron" /></svg></summary>
-              <p>The Marketplace is local and offline in this release: you install packages you already have. Hosted publishing and real-time review are rolling out with Studio subscriptions. We label those features “rolling out” rather than pretending they are finished.</p>
-            </details>
-          </div>
+          <p class="pricing-inline-note">Verified students get up to 24 months of Studio free. <a href="pricing.html#students">See the student program <svg class="ico"><use href="#i-arrow" /></svg></a></p>
         </div>
       </section>
 
@@ -801,9 +367,9 @@
             <h2>Make something that moves.</h2>
             <p>Start the 3-month trial. Keep every project you make.</p>
           </div>
-          <button class="btn btn-primary btn-lg" type="button" data-get>
-            <svg class="ico"><use href="#i-download" /></svg> Get Alpha0
-          </button>
+          <a class="btn btn-primary btn-lg" href="pricing.html#plans">
+            <svg class="ico"><use href="#i-arrow" /></svg> Start the trial
+          </a>
         </div>
       </section>
     </main>
@@ -811,104 +377,51 @@
     <footer class="site-footer">
       <div class="wrap footer-grid">
         <div class="footer-brand">
-          <a class="brand" href="#top"><img src="./assets/mark.svg" alt="" width="22" height="22" /><span>Alpha0</span></a>
-          <p>A local-first creative studio from Peach LLC. Built with React, TypeScript, Rust and Tauri.</p>
-          <p class="footer-version">Version <span data-version>0.1.0</span> · Preview</p>
+          <a class="brand" href="index.html" aria-label="Alpha0 home">
+            <img src="./assets/mark.svg" alt="" width="22" height="22" />
+            <span>Alpha0</span>
+          </a>
+          <p class="footer-blurb">A local-first creative studio for animation, compositing, writing and node-driven effects. One file, five platforms, no account required.</p>
+          <p class="footer-meta">Version <span data-version>0.1.0</span> · Preview build</p>
         </div>
         <nav class="footer-col" aria-label="Product">
-          <h3>Product</h3>
-          <a href="#workspaces">Workspaces</a>
-          <a href="#features">Features</a>
-          <a href="#platforms">Downloads</a>
-          <a href="#pricing">Pricing</a>
-          <a href="#licensing">Licensing</a>
+          <h2>Product</h2>
+          <a href="features.html">Features</a>
+          <a href="platforms.html">Platforms</a>
+          <a href="pricing.html">Pricing</a>
+          <a href="licensing.html">Licensing</a>
+        </nav>
+        <nav class="footer-col" aria-label="Community">
+          <h2>Community</h2>
+          <a href="marketplace.html">Marketplace</a>
+          <a href="forum.html">Forum</a>
+          <a href="forum.html#guidelines">Guidelines</a>
+          <a href="marketplace-package.html?pkg=essential-motion">Featured package</a>
         </nav>
         <nav class="footer-col" aria-label="Resources">
-          <h3>Resources</h3>
+          <h2>Resources</h2>
+          <a href="faq.html">FAQ</a>
           <a href="https://github.com/kgosietsileRM/Alpha0" target="_blank" rel="noopener">Source code</a>
-          <a href="https://github.com/kgosietsileRM/Alpha0/tree/main/app/docs" target="_blank" rel="noopener">Documentation</a>
+          <a href="https://github.com/kgosietsileRM/Alpha0/tree/main/docs" target="_blank" rel="noopener">Documentation</a>
           <a href="https://github.com/kgosietsileRM/Alpha0/issues" target="_blank" rel="noopener">Report an issue</a>
-          <a href="./legal.html#license">License agreement</a>
         </nav>
-        <nav class="footer-col" aria-label="Company">
-          <h3>Contact</h3>
+        <nav class="footer-col" aria-label="Contact">
+          <h2>Contact</h2>
           <a href="mailto:hello@alpha0.studio">hello@alpha0.studio</a>
-          <a href="mailto:support@alpha0.studio">support@alpha0.studio</a>
-          <a href="./legal.html#privacy">Privacy</a>
-          <a href="./legal.html#terms">Terms</a>
+          <a href="mailto:support@alpha0.studio">Support</a>
+          <a href="mailto:education@alpha0.studio">Education</a>
+          <a href="legal.html">Legal</a>
         </nav>
       </div>
       <div class="wrap footer-bottom">
-        <p>© <span data-year>2026</span> Peach LLC. All rights reserved.</p>
-        <p>Made for macOS · iOS · Android · Windows · Linux</p>
-        <a class="footer-top" href="#top">Back to top <svg class="ico"><use href="#i-arrow" /></svg></a>
+        <p>© <span data-year>2026</span> Alpha0 Studio. Built for the long way home.</p>
+        <div class="footer-links">
+          <a href="legal.html#privacy">Privacy</a>
+          <a href="legal.html#terms">Terms</a>
+          <a href="#top">Back to top <svg class="ico"><use href="#i-arrow" /></svg></a>
+        </div>
       </div>
     </footer>
-
-    <dialog class="dialog" id="buy-dialog" aria-labelledby="buy-title">
-      <form method="dialog" class="dialog-card" data-buy-form>
-        <div class="dialog-head">
-          <span class="dialog-icon"><svg class="ico"><use href="#i-key" /></svg></span>
-          <div>
-            <h2 id="buy-title">Reserve your license</h2>
-            <p>Checkout opens with the public release. Reserving costs nothing today.</p>
-          </div>
-          <button class="dialog-close" value="close" aria-label="Close" type="button">×</button>
-        </div>
-        <div class="order-summary">
-          <div><span>Plan</span><strong data-summary-plan>Studio</strong></div>
-          <div><span>Billing</span><strong data-summary-billing>Yearly subscription</strong></div>
-          <div><span>Total</span><strong data-summary-total>$109 / year</strong></div>
-          <div><span>Devices</span><strong data-summary-devices>4</strong></div>
-        </div>
-        <p class="dialog-includes" data-summary-includes></p>
-        <label class="dialog-field">
-          <span>Email for your key and receipt</span>
-          <input type="email" name="email" placeholder="you@studio.com" autocomplete="email" required />
-        </label>
-        <div class="dialog-actions">
-          <button class="btn btn-primary" type="submit" data-reserve>
-            <svg class="ico"><use href="#i-key" /></svg> Reserve at launch price
-          </button>
-          <a class="btn btn-outline" href="#platforms" data-close-dialog>Start the free trial instead</a>
-        </div>
-        <p class="dialog-fine">
-          No payment is taken now. We will email a checkout link when builds are signed. Prices in USD; taxes
-          at checkout. 14-day money-back guarantee.
-        </p>
-        <p class="dialog-status" role="status" data-dialog-status></p>
-      </form>
-    </dialog>
-
-    <dialog class="dialog" id="get-dialog" aria-labelledby="get-title">
-      <form method="dialog" class="dialog-card" data-get-form>
-        <div class="dialog-head">
-          <span class="dialog-icon"><svg class="ico"><use href="#i-download" /></svg></span>
-          <div>
-            <h2 id="get-title">Get Alpha0</h2>
-            <p data-get-lede>Signed builds are being prepared for all five platforms.</p>
-          </div>
-          <button class="dialog-close" value="close" aria-label="Close" type="button">×</button>
-        </div>
-        <ul class="download-list" data-download-list>
-          <li><span>macOS</span><em>Apple silicon &amp; Intel</em><button type="button" data-notify="macOS">Notify me</button></li>
-          <li><span>Windows</span><em>Windows 10 &amp; 11</em><button type="button" data-notify="Windows">Notify me</button></li>
-          <li><span>Linux</span><em>AppImage · .deb · .rpm</em><button type="button" data-notify="Linux">Notify me</button></li>
-          <li><span>iOS &amp; iPadOS</span><em>iPhone &amp; iPad</em><button type="button" data-notify="iOS">Notify me</button></li>
-          <li><span>Android</span><em>Phones &amp; tablets</em><button type="button" data-notify="Android">Notify me</button></li>
-        </ul>
-        <div class="dialog-actions">
-          <a class="btn btn-outline" href="https://github.com/kgosietsileRM/Alpha0" target="_blank" rel="noopener">
-            <svg class="ico"><use href="#i-code" /></svg> Build from source
-          </a>
-          <a class="btn btn-ghost" href="#pricing" data-close-dialog>See pricing</a>
-        </div>
-        <p class="dialog-fine">
-          Alpha0 runs offline and needs no account to start. The 3-month Personal and Studio trial begins on first launch.
-        </p>
-        <button type="submit" class="sr-only">Close</button>
-      </form>
-    </dialog>
 
     <script src="./site.config.js"></script>
     <script src="./main.js" type="module"></script>

@@ -13,7 +13,7 @@ import s from './LicenseManager.module.css';
 
 export type LicenseTab = 'overview' | 'plans' | 'devices';
 
-const STORE_URL = (import.meta.env?.VITE_STORE_URL as string | undefined) ?? 'https://alpha0.studio/#pricing';
+const STORE_URL = (import.meta.env?.VITE_STORE_URL as string | undefined) ?? 'https://alpha0.studio/pricing.html#plans';
 
 export function openLicense(tab: LicenseTab = 'overview', reason?: string, reasonTitle?: string) {
   modal('License & plans', <LicenseManager initialTab={tab} reason={reason} reasonTitle={reasonTitle} />, {

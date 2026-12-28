@@ -24,7 +24,7 @@ test(
   'pricing UI: toggles, seats, dialogs and close buttons',
   { skip: JSDOM ? false : 'jsdom not installed — run npm install in site/' },
   async () => {
-    const html = (await read('index.html')).replace(/<script[\s\S]*?<\/script>/g, '');
+    const html = (await read('pricing.html')).replace(/<script[\s\S]*?<\/script>/g, '');
     const dom = new JSDOM(html, {
       url: 'https://alpha0.test/',
       pretendToBeVisual: true,
@@ -111,7 +111,7 @@ test(
     // Get dialog and close buttons.
     click('[data-get]');
     assert.ok($('#get-dialog').hasAttribute('open'), 'get dialog did not open');
-    assert.equal(text('#get-title'), 'Get Alpha0');
+    assert.equal(text('#get-title'), 'Get the studio');
     click('#get-dialog .dialog-close');
 
     assert.equal($('[data-year]').textContent, String(new Date().getFullYear()));
@@ -120,10 +120,45 @@ test(
 );
 
 test(
+  'marketplace: category filters and package detail query',
+  { skip: JSDOM ? false : 'jsdom not installed — run npm install in site/' },
+  async () => {
+    const html = (await read('marketplace.html')).replace(/<script[\s\S]*?<\/script>/g, '');
+    const dom = new JSDOM(html, {
+      url: 'https://alpha0.test/marketplace.html',
+      pretendToBeVisual: true,
+      runScripts: 'outside-only',
+    });
+    const { window } = dom;
+    window.eval(await read('marketplace-data.js'));
+    window.eval(await read('marketplace.js'));
+    const $ = (selector) => window.document.querySelector(selector);
+    $('[data-filter="Writer"]').click();
+    const visible = [...window.document.querySelectorAll('[data-package-card]')].filter((card) => !card.hidden);
+    assert.equal(visible.length, 1);
+    assert.equal(visible[0].dataset.package, 'storyboard-kit');
+    assert.equal($('[data-result-count]').textContent, '1');
+
+    const detailHtml = (await read('marketplace-package.html')).replace(/<script[\s\S]*?<\/script>/g, '');
+    const detailDom = new JSDOM(detailHtml, {
+      url: 'https://alpha0.test/marketplace-package.html?pkg=type-foundry',
+      pretendToBeVisual: true,
+      runScripts: 'outside-only',
+    });
+    detailDom.window.eval(await read('marketplace-data.js'));
+    detailDom.window.eval(await read('marketplace.js'));
+    assert.equal(detailDom.window.document.querySelector('h1').textContent, 'Type Foundry');
+    assert.match(detailDom.window.document.title, /Type Foundry/);
+    assert.equal(detailDom.window.document.querySelector('[data-pkg-version]').textContent, '2.1.0');
+    assert.equal(detailDom.window.document.querySelector('[data-pkg-price]').textContent, '$18');
+  }
+);
+
+test(
   'markup: unique ids, working anchors, icons and local assets',
   { skip: JSDOM ? false : 'jsdom not installed — run npm install in site/' },
   async () => {
-    for (const page of ['index.html', 'legal.html']) {
+    for (const page of ['index.html', 'features.html', 'platforms.html', 'pricing.html', 'licensing.html', 'faq.html', 'marketplace.html', 'marketplace-package.html', 'forum.html', 'forum-thread.html', 'legal.html']) {
       const dom = new JSDOM(await read(page), { url: 'https://alpha0.test/' + page });
       const document = dom.window.document;
       const ids = new Set();
@@ -165,9 +200,9 @@ test(
   'store deep link opens the order dialog with the right plan and seats',
   { skip: JSDOM ? false : 'jsdom not installed — run npm install in site/' },
   async () => {
-    const html = (await read('index.html')).replace(/<script[\s\S]*?<\/script>/g, '');
+    const html = (await read('pricing.html')).replace(/<script[\s\S]*?<\/script>/g, '');
     const dom = new JSDOM(html, {
-      url: 'https://alpha0.studio/?plan=team&billing=monthly&seats=5',
+      url: 'https://alpha0.studio/pricing.html?plan=team&billing=monthly&seats=5',
       pretendToBeVisual: true,
       runScripts: 'outside-only',
     });
@@ -206,9 +241,9 @@ test(
   'pre-launch download buttons open the get dialog instead of leaving the page',
   { skip: JSDOM ? false : 'jsdom not installed — run npm install in site/' },
   async () => {
-    const html = (await read('index.html')).replace(/<script[\s\S]*?<\/script>/g, '');
+    const html = (await read('platforms.html')).replace(/<script[\s\S]*?<\/script>/g, '');
     const dom = new JSDOM(html, {
-      url: 'https://alpha0.studio/',
+      url: 'https://alpha0.studio/platforms.html',
       pretendToBeVisual: true,
       runScripts: 'outside-only',
     });

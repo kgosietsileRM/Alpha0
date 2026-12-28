@@ -17,7 +17,7 @@ the license service that sells and activates it.
 | `app/` | React 19 + TypeScript + Vite + Tauri 2 application |
 | `app/src/licensing/` | Key format, device fingerprint, token verification, status evaluation, store and gates |
 | `pricing/catalog.json` | **The single source of truth** for plans, prices, limits and entitlements |
-| `site/` | Static marketing site, pricing UI, legal pages (`site/index.html`) |
+| `site/` | Multi-page marketing site, marketplace, forum, pricing UI and legal pages |
 | `licensing/server/` | Zero-dependency Node license service, CLI, tests and dev keys |
 | `docs/` | Architecture, pricing rationale and product guides |
 | `justfile` | Task recipes for the app, site, license service and platform builds |

@@ -250,7 +250,7 @@ cd ../site && npm test
 
 The three suites fail loudly on drift: catalog parity, price maths, per-seat
 annual × 12, savings percentages, markup hooks and the DOM price renderer. Then update
-any prose that quotes a price (this file, `site/index.html` static values,
+any prose that quotes a price (this file, `site/pricing.html` static values,
 `site/pricing.js` fallback) — the tests check those too.
 
 Existing licenses are unaffected by a future price change: their terms live in the

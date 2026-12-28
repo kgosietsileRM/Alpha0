@@ -18,6 +18,28 @@ const state = {
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
 
+/* Old links and bookmarks used the single-page hashes. Keep them working by
+   forwarding to the real page before anything else renders. */
+const legacyRoutes = {
+  '#pricing': 'pricing.html#plans',
+  '#licensing': 'licensing.html',
+  '#faq': 'faq.html',
+  '#features': 'features.html',
+  '#workspaces': 'features.html#workspaces',
+  '#platforms': 'platforms.html',
+  '#students': 'pricing.html#students',
+};
+const onHomePage = location.pathname === '/' || /\/index\.html$/.test(location.pathname);
+if (onHomePage && legacyRoutes[location.hash]) {
+  try {
+    const target = new URL(legacyRoutes[location.hash], location.href);
+    target.search = location.search;
+    location.replace(target);
+  } catch {
+    /* file:// and sandboxed frames may refuse navigation */
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Catalog                                                           */
 /* ------------------------------------------------------------------ */
@@ -120,6 +142,9 @@ function closeDialog(dialog) {
 function openOrder(planId, billing) {
   const source = planSource(planId);
   if (!source) return;
+  // Pricing dialogs only exist on pricing.html. Shared chrome scripts still
+  // load on every page, so a stray ?plan= deep link must not throw there.
+  if (!buyDialog || !$('[data-summary-plan]') || !$('[data-summary-devices]')) return;
   const mode = billing === 'perpetual' ? 'perpetual' : state.billing;
   const seats = planId === 'team' ? state.seats : 1;
   const total = orderTotal(state.catalog, planId, mode, seats);
@@ -435,6 +460,21 @@ function applyDeepLink() {
   const params = new URLSearchParams(window.location.search);
   const planId = params.get('plan');
   if (!planId || !planSource(planId)) return;
+  // The app's "Choose a plan" hand-off still points at the site root. The order
+  // dialog now lives on pricing.html, so forward the whole query there rather
+  // than silently dropping a valid store link.
+  if (!buyDialog || !$('[data-summary-plan]')) {
+    if (location.pathname.endsWith('/pricing.html') || location.pathname.endsWith('pricing.html')) return;
+    try {
+      const target = new URL('pricing.html', location.href);
+      target.search = params.toString();
+      target.hash = location.hash;
+      location.replace(target);
+    } catch {
+      /* file:// and sandboxed frames may refuse navigation */
+    }
+    return;
+  }
   const requested = params.get('billing');
   const billing = requested === 'monthly' ? 'monthly' : requested === 'perpetual' ? 'perpetual' : 'annual';
   const seats = Number(params.get('seats'));

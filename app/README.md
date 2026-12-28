@@ -79,4 +79,4 @@ Alpha0 is sold as Personal, Studio and Studio Team. One key covers all five plat
 
 Point the app at the local service with `A0_LICENSE_PROXY=http://127.0.0.1:8787` and issue a development key with `node ../licensing/server/src/cli.mjs issue --email you@example.com --plan studio --mode annual`.
 
-The plans tab sends buyers to `VITE_STORE_URL` (default `https://alpha0.studio/#pricing`) with plan, billing and seat parameters; the site opens the matching order dialog. Set `VITE_STORE_URL` when deploying the site somewhere else.
+The plans tab sends buyers to `VITE_STORE_URL` (default `https://alpha0.studio/pricing.html#plans`) with plan, billing and seat parameters; the site opens the matching order dialog. Set `VITE_STORE_URL` when deploying the site somewhere else.
