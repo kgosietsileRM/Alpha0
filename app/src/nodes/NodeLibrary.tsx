@@ -4,7 +4,7 @@ import { belongs } from './network';
 import { face } from './modules';
 import type { GraphMode, NodeType, NodeSpec } from './types';
 import { drawingSpec } from './draw/catalog';
-import { closePop, modal, pop } from '@/app/overlays';
+import { closePop, modal, openBranch, pop } from '@/app/overlays';
 import type { Anchor } from '@/commands/registry';
 import { Icon, cx, styleVars, tip } from '@/components/controls';
 import formStyles from '@/components/Fields.module.css';
@@ -149,26 +149,136 @@ interface Props {
   /** Include hidden custom definitions (shown dimmed, restorable). */
   showHidden?: boolean;
 }
+/** Nodes of one category/subcategory (or global search results) as a menu
+ * level inside the popover/flyout. Drawing Tools keep their
+ * Vector/Pixel/family filters with local state, because branch contents
+ * are built once when the parent row is hovered. */
+function NodeList({
+  entries,
+  browse = false,
+  searchMode = false,
+  onChoose,
+  onToggleHidden,
+}: {
+  entries: Choice[];
+  browse?: boolean;
+  searchMode?: boolean;
+  onChoose: (kind: Choice) => void;
+  onToggleHidden?: (type: NodeType) => void;
+}) {
+  const [mode, setMode] = useState('All');
+  const [family, setFamily] = useState('');
+  const famOf = (kind: Choice) => {
+    const d = tool(kind);
+    return browse && mode === 'Pixel' ? d?.pixelFamily : d?.family;
+  };
+  const included = (n: Choice) => {
+    const d = tool(n);
+    return d && (mode === 'All' || (mode === 'Vector' ? d.vector : d.pixel));
+  };
+  const tools = entries.flatMap((k) => tool(k) ?? []);
+  const families = [...new Set(entries.filter(included).map(famOf))].sort();
+  const shown = entries.filter(
+    (n) => !browse || typeof n !== 'string' || (included(n) && (!family || famOf(n) === family))
+  );
+  return (
+    <>
+      {browse && (
+        <div className={s.filters}>
+          <div>
+            {['All', 'Vector', 'Pixel'].map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={m === mode}
+                onClick={() => {
+                  setMode(m);
+                  setFamily('');
+                }}
+              >
+                {m}
+                <small>
+                  {m === 'All'
+                    ? tools.length
+                    : tools.filter((d) => (m === 'Vector' ? d.vector : d.pixel)).length}
+                </small>
+              </button>
+            ))}
+          </div>
+          <select
+            aria-label="Drawing family"
+            value={family}
+            onChange={(e) => {
+              setFamily(e.target.value);
+              e.currentTarget.blur();
+            }}
+          >
+            <option value="">All tool families</option>
+            {families.map((f) => (
+              <option key={f}>{f}</option>
+            ))}
+          </select>
+        </div>
+      )}
+      <div className={s.nodeList}>
+        {shown.map((k) => {
+          const spec = describeChoice(k),
+            drawing = tool(k),
+            fam = famOf(k);
+          return (
+            <MenuItem
+              {...tip((drawing && fam ? fam + ' · ' : '') + spec.description)}
+              key={typeof k === 'string' ? k : k.id}
+              className={s.row}
+              data-kind={typeof k === 'string' ? k : 'component'}
+              data-custom={typeof k === 'string' ? undefined : k.id}
+              data-family={fam}
+              aria-label={drawing ? spec.title + ' Tool' : spec.title}
+              style={styleVars({ '--category': tag(spec.category)[1] })}
+              onClick={() => onChoose(k)}
+            >
+              <Icon name={spec.icon} size={15} />
+              <span className={s.title}>{spec.title}</span>
+              {typeof k !== 'string' && (
+                <i className={s.custom} title="Custom node" data-custom-icon="">
+                  <Icon name="Component" size={14} />
+                </i>
+              )}
+              {searchMode && drawing && (
+                <small className={s.drawTag} aria-hidden="true">
+                  Draw
+                </small>
+              )}
+              {typeof k !== 'string' && onToggleHidden && (
+                <span
+                  role="button"
+                  tabIndex={-1}
+                  aria-label={k.hidden ? `Show ${k.name} in library` : `Hide ${k.name} from library`}
+                  title={k.hidden ? 'Show in library' : 'Hide from library'}
+                  className={s.eye}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    onToggleHidden(k);
+                  }}
+                  onMouseDown={(e) => e.stopPropagation()}
+                >
+                  <Icon name={k.hidden ? 'EyeOff' : 'Eye'} size={13} />
+                </span>
+              )}
+            </MenuItem>
+          );
+        })}
+        {!shown.length && <p className={s.empty}>No matching nodes</p>}
+      </div>
+    </>
+  );
+}
 function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openLibrary, onToggleHidden, showHidden = false }: Props) {
   const [all, setAll] = useState(lens === 'Complete');
-  const [query, setQuery] = useState(''),
-    [group, setGroup] = useState(
-      lens === 'Material'
-        ? 'Material'
-        : lens === 'Compositing'
-          ? 'Video & Image'
-          : lens === 'Geometry'
-            ? 'Create'
-            : lens === 'Audio'
-              ? 'Audio'
-              : 'Input'
-    ),
-    [sub, setSub] = useState(''),
-    [mode, setMode] = useState('All'),
-    [family, setFamily] = useState(''),
-    [active, setActive] = useState(0);
+  const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null),
-    list = useRef<HTMLDivElement>(null);
+    root = useRef<HTMLDivElement>(null);
   const [showHiddenNow, setShowHiddenNow] = useState(showHidden);
   const hiddenCount = definitions.filter((d) => d.hidden).length;
   const palette: Choice[] = [
@@ -185,16 +295,18 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   const names = [...new Set([...Object.keys(categories), ...counts.keys()])].filter((s) => counts.has(s));
-  const category = names.includes(group) ? group : names[0];
   const choiceSub = (k: Choice) => (typeof k === 'string' ? subcategoryFor(k) : 'Custom');
-  const subCounts = new Map<string, number>();
-  for (const n of options) {
-    if (describeChoice(n).category !== category) continue;
-    const sname = choiceSub(n);
-    subCounts.set(sname, (subCounts.get(sname) ?? 0) + 1);
-  }
-  const subs = [...subCounts.keys()];
-  const subcategory = subs.includes(sub) ? sub : subs[0];
+  const subsFor = (cat: string) => {
+    const m = new Map<string, number>();
+    for (const n of options) {
+      if (describeChoice(n).category !== cat) continue;
+      const sname = choiceSub(n);
+      m.set(sname, (m.get(sname) ?? 0) + 1);
+    }
+    return [...m.entries()];
+  };
+  const entriesFor = (cat: string, sub: string) =>
+    options.filter((n) => describeChoice(n).category === cat && choiceSub(n) === sub);
   const normalize = (value: string) =>
     value
       .trim()
@@ -202,25 +314,9 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
       .replace(/[-–—/]+/g, ' ')
       .replace(/\s+/g, ' ');
   const term = normalize(query);
-  const browse = subcategory === 'Drawing Tools' && !term;
-  const tools = options.flatMap((k) => tool(k) ?? []);
-  const included = (n: Choice) => {
-    const d = tool(n);
-    return d && (mode === 'All' || (mode === 'Vector' ? d.vector : d.pixel));
-  };
-  const familyName = (kind: Choice) => {
-    const d = tool(kind);
-    return browse && mode === 'Pixel' ? d?.pixelFamily : d?.family;
-  };
-  const families = [...new Set(options.filter(included).map(familyName))].sort();
   const results = options.filter((n) => {
+    if (!term) return false;
     const { category: c, title, description, controls, inputs, outputs } = describeChoice(n);
-    if (!term)
-      return (
-        c === category &&
-        choiceSub(n) === subcategory &&
-        (!browse || typeof n !== 'string' || (included(n) && (!family || familyName(n) === family)))
-      );
     const text = normalize(
       [
         title,
@@ -237,7 +333,7 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
     const rank = (kind: Choice) => {
       const title = normalize(describeChoice(kind).title);
       const drawing = tool(kind);
-      if (drawing && subcategory === 'Drawing Tools' && term === title) return -1;
+      if (drawing && typeof kind === 'string' && subcategoryFor(kind) === 'Drawing Tools' && term === title) return -1;
       if (drawing && (title + ' tool' === term || 'draw ' + title === term || 'drawing ' + title === term))
         return -1;
       if (
@@ -250,277 +346,168 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
     };
     results.sort((a, b) => rank(a) - rank(b));
   }
-  const kind = results[active] ?? results[0];
   const choose = (k: Choice) => {
     closePop();
     onAdd(k);
   };
-  function pickCategory(name: string) {
-    setGroup(name);
-    setSub('');
-    setActive(0);
-    setQuery('');
-    if (list.current) list.current.scrollTop = 0;
-  }
-  function pickSub(name: string) {
-    setSub(name);
-    setActive(0);
-    setQuery('');
-    if (list.current) list.current.scrollTop = 0;
-  }
-  // Cascading-menu hover: moving over a category or subcategory column
-  // immediately re-scopes the node list (browse mode only; search results
-  // span all categories until a column is clicked).
-  function hoverCategory(name: string) {
-    if (term || name === category) return;
-    setGroup(name);
-    setSub('');
-    setActive(0);
-    if (list.current) list.current.scrollTop = 0;
-  }
-  function hoverSub(name: string) {
-    if (term || name === subcategory) return;
-    setSub(name);
-    setActive(0);
-    if (list.current) list.current.scrollTop = 0;
-  }
+  // Cascading branches, opened by MenuItem hover/click through the app
+  // menu system (flyouts aligned to the hovered row, Back row included).
+  // A category with one subcategory opens its nodes directly.
+  const buildSub = (cat: string, sub: string) => (row: HTMLElement) =>
+    pop(
+      row,
+      <NodeList
+        entries={entriesFor(cat, sub)}
+        browse={sub === 'Drawing Tools'}
+        onChoose={choose}
+        onToggleHidden={onToggleHidden}
+      />,
+      296,
+      'node-list'
+    );
+  const buildCategory = (cat: string) => (row: HTMLElement) => {
+    const subs = subsFor(cat);
+    if (subs.length > 1)
+      pop(
+        row,
+        <>
+          {subs.map(([name, count]) => (
+            <MenuItem key={name} className={s.row} build={buildSub(cat, name)} aria-label={name}>
+              <span className={s.rowName}>{name}</span>
+              <small className={s.count}>{count}</small>
+            </MenuItem>
+          ))}
+        </>,
+        212,
+        'node-subcategory'
+      );
+    else
+      pop(
+        row,
+        <NodeList
+          entries={entriesFor(cat, subs[0]?.[0] ?? 'General')}
+          browse={subs[0]?.[0] === 'Drawing Tools'}
+          onChoose={choose}
+          onToggleHidden={onToggleHidden}
+        />,
+        296,
+        'node-list'
+      );
+  };
   useLayoutEffect(() => {
-    // Hovering a type switch opens its choices, not a text editing session.
-    if (!search.current?.closest('[data-menu-level]:not([data-menu-level="0"])'))
-      search.current?.focus({ preventScroll: true });
+    search.current?.focus({ preventScroll: true });
+    // Pre-open the branch for the surface this library was opened from.
+    const wanted =
+      lens === 'Material'
+        ? 'Material'
+        : lens === 'Compositing'
+          ? 'Video & Image'
+          : lens === 'Geometry'
+            ? 'Create'
+            : lens === 'Audio'
+              ? 'Audio'
+              : 'Input';
+    const row = root.current?.querySelector<HTMLElement>(`[aria-label="${wanted}"]`);
+    if (row) openBranch(row, buildCategory(wanted));
+    // Mount only: branches are built from the opening options.
   }, []);
   return (
     <div
+      ref={root}
       className={s.library}
       onKeyDown={(e) => {
+        // While typing in search, Enter/Arrows jump into the results.
+        // Everywhere else the app menu keys rove focus between rows.
+        if (!(e.target instanceof HTMLInputElement)) return;
         if (e.key === 'Escape') {
           closePop();
           e.stopPropagation();
           e.preventDefault();
-          return;
+        } else if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          e.stopPropagation();
+          const rows = root.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
+          const row =
+            e.key === 'ArrowUp' ? rows?.[rows.length - 1] : rows?.[0];
+          if (e.key === 'Enter') row?.click();
+          else row?.focus();
         }
-        if (e.target instanceof HTMLSelectElement) return;
-        if (!['Enter', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.key === 'Enter') {
-          if (kind) choose(kind);
-          return;
-        }
-        if (!results.length) return;
-        const i = (active + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length;
-        setActive(i);
-        list.current?.children[i]?.scrollIntoView({ block: 'nearest' });
       }}
     >
-      <div className={s.body}>
-        <div className={s.groups} role="menu" aria-label="Node categories">
-        <div className={cx('searchbox', s.search)}>
-          <Icon name="Search" />
-          <input
-            ref={search}
-            type="search"
-            value={query}
-            placeholder="Search nodes…"
-            aria-label="Search nodes"
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActive(0);
-              if (list.current) list.current.scrollTop = 0;
+      <div className={cx('searchbox', s.search)}>
+        <Icon name="Search" />
+        <input
+          ref={search}
+          type="search"
+          value={query}
+          placeholder="Search nodes…"
+          aria-label="Search nodes"
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {lens !== 'Complete' ? (
+          <button
+            className={s.scope}
+            type="button"
+            aria-label="Browse all node modes"
+            aria-pressed={all}
+            onClick={() => {
+              setAll(!all);
+              setQuery('');
             }}
-          />
-          {lens !== 'Complete' ? (
-            <button
-              className={s.scope}
-              type="button"
-              aria-label="Browse all node modes"
-              aria-pressed={all}
-              onClick={() => {
-                setAll(!all);
-                setQuery('');
-                setActive(0);
-              }}
-            >
-              {all || term ? 'All modes' : lens}
-            </button>
-          ) : (
-            !term && <kbd>Shift A</kbd>
-          )}
-          {hiddenCount > 0 && onToggleHidden && (
-            <button
-              className={s.browse}
-              type="button"
-              aria-label={showHiddenNow ? 'Hide hidden custom nodes' : `Show ${hiddenCount} hidden custom nodes`}
-              title={showHiddenNow ? 'Hide hidden custom nodes' : `Show hidden (${hiddenCount})`}
-              aria-pressed={showHiddenNow}
-              onClick={() => setShowHiddenNow(!showHiddenNow)}
-            >
-              <Icon name={showHiddenNow ? 'Eye' : 'EyeOff'} size={16} />
-            </button>
-          )}
-          {openLibrary && (
-            <button
-              className={s.browse}
-              type="button"
-              aria-label="Custom node library"
-              title="Custom node library"
-              onClick={() => {
-                closePop();
-                openLibrary();
-              }}
-            >
-              <Icon name="Component" size={16} />
-            </button>
-          )}
-        </div>
-          <div className={s.groupList}>
-          {names.map((name) => {
-            const [icon, bg] = tag(name);
-            return (
-              <button
-                key={name}
-                type="button"
-                role="menuitem"
-                aria-label={name}
-                aria-pressed={!term && name === category}
-                className={cx(!term && name === category && s.current)}
-                onClick={() => pickCategory(name)}
-                onPointerMove={(e) => {
-                  if (e.pointerType === 'mouse' && !e.buttons) hoverCategory(name);
-                }}
-              >
-                <span style={{ background: bg }}>
-                  <Icon name={icon} size={13} />
-                </span>
-                {name}
-                <small aria-hidden="true">{counts.get(name)}</small>
-                <i className={s.chev} aria-hidden="true">
-                  <Icon name="ChevronRight" size={12} />
-                </i>
-              </button>
-            );
-          })}
-          </div>
-        </div>
-        {subs.length > 1 && (
-        <div className={s.subs} role="menu" aria-label="Node subcategories">
-          {subs.map((name) => (
-            <button
-              key={name}
-              type="button"
-              role="menuitem"
-              aria-label={name}
-              aria-pressed={!term && name === subcategory}
-              className={cx(!term && name === subcategory && s.current)}
-              onClick={() => pickSub(name)}
-              onPointerMove={(e) => {
-                if (e.pointerType === 'mouse' && !e.buttons) hoverSub(name);
-              }}
-            >
-              {name}
-              <small aria-hidden="true">{subCounts.get(name)}</small>
-              <i className={s.chev} aria-hidden="true">
-                <Icon name="ChevronRight" size={12} />
-              </i>
-            </button>
-          ))}
-        </div>
+          >
+            {all || term ? 'All modes' : lens}
+          </button>
+        ) : (
+          !term && <kbd>Shift A</kbd>
         )}
-        <div className={s.stack}>
-          {browse && (
-            <div className={s.filters}>
-              <div>
-                {['All', 'Vector', 'Pixel'].map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    aria-pressed={m === mode}
-                    onClick={() => {
-                      setMode(m);
-                      setFamily('');
-                      setActive(0);
-                      if (list.current) list.current.scrollTop = 0;
-                    }}
-                  >
-                    {m}
-                    <small>
-                      {m === 'All'
-                        ? tools.length
-                        : tools.filter((d) => (m === 'Vector' ? d.vector : d.pixel)).length}
-                    </small>
-                  </button>
-                ))}
-              </div>
-              <select
-                aria-label="Drawing family"
-                value={family}
-                onChange={(e) => {
-                  setFamily(e.target.value);
-                  setActive(0);
-                  if (list.current) list.current.scrollTop = 0;
-                  e.currentTarget.blur();
-                }}
-              >
-                <option value="">All tool families</option>
-                {families.map((f) => (
-                  <option key={f}>{f}</option>
-                ))}
-              </select>
-            </div>
-          )}
-          <div ref={list} className={s.choices}>
-            {results.map((k, i) => {
-              const spec = describeChoice(k),
-                drawing = tool(k);
-              const tipText =
-                (drawing && familyName(k) ? familyName(k) + ' · ' : '') + spec.description;
-              return (
-                <button
-                  {...tip(tipText)}
-                  role="menuitem"
-                  type="button"
-                  key={typeof k === 'string' ? k : k.id}
-                  data-kind={typeof k === 'string' ? k : 'component'}
-                  data-custom={typeof k === 'string' ? undefined : k.id}
-                  data-family={familyName(k)}
-                  aria-label={drawing ? spec.title + ' Tool' : spec.title}
-                  className={cx(kind === k && s.current)}
-                  style={styleVars({ '--category': tag(spec.category)[1] })}
-                  onMouseMove={() => setActive(i)}
-                  onClick={() => choose(k)}
-                >
-                  <Icon name={spec.icon} size={15} />
-                  <span>{spec.title}</span>
-                  {typeof k !== 'string' && (
-                    <i className={s.custom} title="Custom node" data-custom-icon="">
-                      <Icon name="Component" size={14} />
-                    </i>
-                  )}
-                  {!!term && drawing && <small aria-hidden="true">Draw</small>}
-                  {typeof k !== 'string' && onToggleHidden && (
-                    <span
-                      role="button"
-                      tabIndex={-1}
-                      aria-label={k.hidden ? `Show ${k.name} in library` : `Hide ${k.name} from library`}
-                      title={k.hidden ? 'Show in library' : 'Hide from library'}
-                      className={s.eye}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        e.preventDefault();
-                        onToggleHidden(k);
-                      }}
-                      onMouseDown={(e) => e.stopPropagation()}
-                    >
-                      <Icon name={k.hidden ? 'EyeOff' : 'Eye'} size={13} />
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-            {!results.length && <p>No matching nodes</p>}
-          </div>
-        </div>
+        {hiddenCount > 0 && onToggleHidden && (
+          <button
+            className={s.browse}
+            type="button"
+            aria-label={showHiddenNow ? 'Hide hidden custom nodes' : `Show ${hiddenCount} hidden custom nodes`}
+            title={showHiddenNow ? 'Hide hidden custom nodes' : `Show hidden (${hiddenCount})`}
+            aria-pressed={showHiddenNow}
+            onClick={() => setShowHiddenNow(!showHiddenNow)}
+          >
+            <Icon name={showHiddenNow ? 'Eye' : 'EyeOff'} size={16} />
+          </button>
+        )}
+        {openLibrary && (
+          <button
+            className={s.browse}
+            type="button"
+            aria-label="Custom node library"
+            title="Custom node library"
+            onClick={() => {
+              closePop();
+              openLibrary();
+            }}
+          >
+            <Icon name="Component" size={16} />
+          </button>
+        )}
       </div>
+      {term ? (
+        <NodeList entries={results} searchMode onChoose={choose} onToggleHidden={onToggleHidden} />
+      ) : (
+        names.map((name) => {
+          const [icon, bg] = tag(name);
+          return (
+            <MenuItem
+              key={name}
+              className={s.row}
+              build={buildCategory(name)}
+              aria-label={name}
+            >
+              <span className={s.chip} style={{ background: bg }}>
+                <Icon name={icon} size={13} />
+              </span>
+              <span className={s.rowName}>{name}</span>
+              <small className={s.count}>{counts.get(name)}</small>
+            </MenuItem>
+          );
+        })
+      )}
     </div>
   );
 }
@@ -530,7 +517,7 @@ export function nodeLibrary(
   filter?: Props['filter'],
   more: Omit<Props, 'onAdd' | 'filter'> = {}
 ) {
-  pop(at, <NodeLibrary {...more} key={Date.now()} onAdd={onAdd} filter={filter} />, 640, 'add-nodes', s.menu);
+  pop(at, <NodeLibrary {...more} key={Date.now()} onAdd={onAdd} filter={filter} />, 248, 'add-nodes');
 }
 export function nodeGuide() {
   const mouse = nodeButtons();
