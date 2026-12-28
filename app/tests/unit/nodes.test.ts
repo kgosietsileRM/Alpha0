@@ -203,6 +203,36 @@ describe('input constants and gizmos', () => {
   });
 });
 
+describe('gizmo animation', () => {
+  it('interpolates keyframed gizmo channels and validates key storage', () => {
+    const { node, at, graph } = fixture();
+    const xy = node('gizmoXY', { y: 5 });
+    xy.keys = {
+      x: [
+        { f: 0, v: 0, e: 'Linear' },
+        { f: 48, v: 100, e: 'Linear' },
+      ],
+    };
+    const dial = node('gizmoDial', { min: 0, max: 100 });
+    dial.keys = {
+      value: [
+        { f: 0, v: 0, e: 'Linear' },
+        { f: 48, v: 100, e: 'Linear' },
+      ],
+    };
+    validateGraph(graph);
+    expect(at(0).values.get(xy.id)).toMatchObject({ x: 0, y: 5 });
+    expect(at(24).values.get(xy.id)).toMatchObject({ x: 50 });
+    expect(at(48).values.get(xy.id)).toMatchObject({ x: 100 });
+    expect(at(24).values.get(dial.id)).toMatchObject({ value: 50 });
+    const bad = node('gizmoXY');
+    bad.keys = { pose: [{ f: 0, v: 1, e: 'Linear' }] };
+    expect(() => validateGraph(graph)).toThrow('Invalid node graph');
+    delete bad.keys;
+    validateGraph(graph);
+  });
+});
+
 describe('dynamic inputs', () => {
   it('grows join-family inputs and evaluates every wired port', () => {
     const { l, node, wire, at, graph } = fixture();

@@ -13,7 +13,7 @@ import { compileExpr } from './expressions';
 import { clamp, last, mix, mod, num, seedRand } from './math';
 import { precedingIndex } from './tracks';
 import { cachedRaw } from './timelineCache';
-import type { Easing, Layer, PropertyTrack, Scene, Skeleton2 } from './types';
+import type { Easing, Keyframe, Layer, PropertyTrack, Scene, Skeleton2 } from './types';
 
 function bezier(a: number, b: number, t: number) {
   return 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t;
@@ -207,4 +207,25 @@ export function baseValue(
     report?.(error instanceof Error ? error.message : 'Invalid expression');
   }
   return clamp(v, -1e7, 1e7);
+}
+
+/** Sample a node-value keyframe track: clamped at the ends, smoothstep
+ * when either neighbouring key asks for easing, linear otherwise. */
+export function keyValue(keys: Keyframe[] | undefined, f: number, fallback: number) {
+  if (!keys?.length) return fallback;
+  const sorted = [...keys].sort((a, b) => a.f - b.f),
+    first = sorted[0]!,
+    last = sorted[sorted.length - 1]!;
+  if (f <= first.f) return first.v;
+  if (f >= last.f) return last.v;
+  for (let i = 1; i < sorted.length; i++) {
+    const b = sorted[i]!,
+      a = sorted[i - 1]!;
+    if (f <= b.f) {
+      const t = (f - a.f) / Math.max(1, b.f - a.f),
+        u = a.e === 'Ease In Out' || b.e === 'Ease In Out' || a.e === 'Smooth' || b.e === 'Smooth' ? smoothStep(t) : t;
+      return a.v + (b.v - a.v) * u;
+    }
+  }
+  return fallback;
 }

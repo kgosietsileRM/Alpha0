@@ -848,3 +848,41 @@
   color: #fff;
   background: #ffffff14;
 }
+
+.gizmoKeys {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--muted, #8a93a6);
+  font-family: var(--mono);
+}
+.gizmoKeys > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.gizmoKey {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  color: #6b7280;
+  padding: 0;
+}
+.gizmoKey:hover:not(:disabled) {
+  color: #ffb03a;
+  background: #ffffff14;
+}
+.gizmoKey.keyed {
+  color: #ffb03a;
+}
+.gizmoKey.keyAt svg {
+  fill: #ffb03a;
+}
+.gizmoKey:disabled {
+  opacity: 0.4;
+}

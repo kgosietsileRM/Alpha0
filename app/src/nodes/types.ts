@@ -1,6 +1,6 @@
 import type { Set3, Surface3 } from '@/space/data';
 import type { Force, Fluid, Volume, Raster } from './fields';
-import type { Box, Point } from '@/model/types';
+import type { Box, Keyframe, Point } from '@/model/types';
 import type { NodeKind } from './catalog';
 
 /** Only this small data model lives in the project. No canvases, callbacks or handles. */
@@ -65,6 +65,8 @@ export interface GraphNode {
   component?: NodeFace;
   /** Internal mirror of the definition's slots. Refreshed by bindTypes, never trusted on load. */
   slots?: Port[];
+  /** Keyframed numeric port values (gizmo animation), each list sorted by frame. Applied by the evaluator when the port is unwired. */
+  keys?: Partial<Record<string, Keyframe[]>>;
   /** Extra generated inputs for dynamic-input nodes (see dynamicInputs in catalog). Count only; specFor generates the ports. */
   dyn?: number;
   pipe?: PortType;

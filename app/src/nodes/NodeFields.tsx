@@ -352,6 +352,20 @@ export function nodeFields(props: FieldProps) {
       }
     }
     if (typeof v === 'number') v = fieldNumber(n, key, v);
+    // A keyframed channel edits its key at the current frame instead of the
+    // static value, so gizmo drags and numeric fields animate in place.
+    if (typeof v === 'number' && n.keys?.[key]?.length && !connected(key)) {
+      const f = readUI().frame;
+      edit((t) => {
+        const keys = { ...(t.keys ?? {}) },
+          cur = (keys[key] ?? []).filter((q) => q.f !== f);
+        cur.push({ f, v: v as number, e: 'Ease In Out' });
+        cur.sort((a, b) => a.f - b.f);
+        keys[key] = cur;
+        t.keys = keys;
+      });
+      return;
+    }
     if (v === graphDocument(group.id)?.nodeGraph.nodes.find((t) => t.id === n.id)?.values[key]) return;
     if (ink && key === 'style') props.onPage(v === 'As is' ? 'Transform' : 'Quick');
     edit((t) => {
@@ -454,6 +468,64 @@ export function nodeFields(props: FieldProps) {
       return Number.isFinite(v) ? v : fallback;
     };
     const round1 = (v: number) => Math.round(v * 10) / 10;
+    const frame = readUI().frame;
+    /** Effective value at the current frame: evaluated input signal (wired,
+     * keyframed or static) when present, else the stored value. */
+    const eff = (key: string, fallback = 0) => {
+      const v = inputs?.[key];
+      return typeof v === 'number' && Number.isFinite(v) ? v : num(key, fallback);
+    };
+    const toggleKey = (key: string) => {
+      if (group.lock || connected(key)) return;
+      edit((t) => {
+        const keys = { ...(t.keys ?? {}) },
+          cur = [...(keys[key] ?? [])],
+          at = cur.find((q) => q.f === frame);
+        if (at) {
+          const rest = cur.filter((q) => q.f !== frame);
+          if (rest.length) keys[key] = rest;
+          else {
+            delete keys[key];
+            t.values[key] = at.v;
+          }
+        } else {
+          cur.push({ f: frame, v: round1(eff(key)), e: 'Ease In Out' });
+          cur.sort((a, b) => a.f - b.f);
+          keys[key] = cur;
+        }
+        if (Object.keys(keys).length) t.keys = keys;
+        else delete t.keys;
+      });
+    };
+    const keyRow = (channels: [string, string][]) => (
+      <div className={s.gizmoKeys}>
+        {channels.map(([key, label]) => {
+          const list = n.keys?.[key],
+            at = !!list?.some((q) => q.f === frame);
+          return (
+            <span key={key}>
+              <button
+                type="button"
+                className={s.gizmoKey + (list?.length ? ' ' + s.keyed : '') + (at ? ' ' + s.keyAt : '')}
+                disabled={group.lock || connected(key)}
+                aria-pressed={!!list?.length}
+                {...tip(
+                  connected(key)
+                    ? `${label} is wired`
+                    : at
+                      ? `Remove ${label} key at frame ${frame}`
+                      : `Set ${label} key at frame ${frame}`
+                )}
+                onClick={() => toggleKey(key)}
+              >
+                <Icon name="Diamond" size={11} />
+              </button>
+              {label} {round1(eff(key))}
+            </span>
+          );
+        })}
+      </div>
+    );
     const drag = (set: (nx: number, ny: number) => void) => {
       const at = (e: PointerEvent<HTMLDivElement>): [number, number] => {
         const r = e.currentTarget.getBoundingClientRect();
@@ -481,11 +553,11 @@ export function nodeFields(props: FieldProps) {
         aria-label={spec.title + ' · ' + c.title}
         aria-valuemin={-100}
         aria-valuemax={100}
-        aria-valuenow={Math.round(num('x'))}
+        aria-valuenow={Math.round(eff('x'))}
         data-setting={c.id}
         {...drag((nx, ny) => setXY(nx * 100, ny * 100))}
       >
-        <i style={{ left: `${clamp(50 + num('x') / 2, 0, 100)}%`, top: `${clamp(50 - num('y') / 2, 0, 100)}%` }} />
+        <i style={{ left: `${clamp(50 + eff('x') / 2, 0, 100)}%`, top: `${clamp(50 - eff('y') / 2, 0, 100)}%` }} />
       </div>
     );
     const pose = (x: number, y: number) => {
@@ -495,7 +567,7 @@ export function nodeFields(props: FieldProps) {
     if (n.kind === 'gizmoDial' || n.kind === 'gizmoLinear') {
       const lo = Math.min(num('min'), num('max')),
         hi = Math.max(num('min'), num('max')),
-        frac = hi > lo ? Math.max(0, Math.min(1, (num('value') - lo) / (hi - lo))) : 0;
+        frac = hi > lo ? Math.max(0, Math.min(1, (eff('value') - lo) / (hi - lo))) : 0;
       if (n.kind === 'gizmoLinear')
         return (
           <div className={s.gizmo}>
@@ -505,13 +577,13 @@ export function nodeFields(props: FieldProps) {
               aria-label={spec.title + ' · ' + c.title}
               aria-valuemin={lo}
               aria-valuemax={hi}
-              aria-valuenow={round1(num('value'))}
+              aria-valuenow={round1(eff('value'))}
               data-setting={c.id}
               {...drag((nx) => change('value', round1(lo + ((nx + 1) / 2) * (hi - lo))))}
             >
               <i style={{ left: `${frac * 100}%` }} />
             </div>
-            <small className={s.gizmoRead}>{round1(num('value'))}</small>
+            {keyRow([['value', 'Value']])}
           </div>
         );
       return (
@@ -522,7 +594,7 @@ export function nodeFields(props: FieldProps) {
             aria-label={spec.title + ' · ' + c.title}
             aria-valuemin={lo}
             aria-valuemax={hi}
-            aria-valuenow={round1(num('value'))}
+            aria-valuenow={round1(eff('value'))}
             data-setting={c.id}
             {...drag((nx, ny) => {
               const a = Math.max(-135, Math.min(135, (Math.atan2(nx, ny) * 180) / Math.PI));
@@ -531,7 +603,7 @@ export function nodeFields(props: FieldProps) {
           >
             <i style={{ transform: `rotate(${-135 + frac * 270}deg)` }} />
           </div>
-          <small className={s.gizmoRead}>{round1(num('value'))}</small>
+          <small className={s.gizmoRead}>{round1(eff('value'))}</small>
         </div>
       );
     }
@@ -546,16 +618,18 @@ export function nodeFields(props: FieldProps) {
               min={-100}
               max={100}
               step={0.5}
-              value={num('z')}
+              value={eff('z')}
               disabled={locked}
               aria-label={spec.title + ' · Z'}
               data-setting="z"
               onChange={(e) => change('z', Number(e.target.value))}
             />
           </label>
-          <small className={s.gizmoRead}>
-            X {round1(num('x'))} · Y {round1(num('y'))} · Z {round1(num('z'))}
-          </small>
+          {keyRow([
+            ['x', 'X'],
+            ['y', 'Y'],
+            ['z', 'Z'],
+          ])}
         </div>
       );
     if (n.kind === 'gizmoTransform')
@@ -569,24 +643,27 @@ export function nodeFields(props: FieldProps) {
               min={0.05}
               max={3}
               step={0.01}
-              value={num('scale', 1)}
+              value={eff('scale', 1)}
               disabled={locked}
               aria-label={spec.title + ' · Scale'}
               data-setting="scale"
               onChange={(e) => change('scale', Number(e.target.value))}
             />
           </label>
-          <small className={s.gizmoRead}>
-            X {round1(num('x'))} · Y {round1(num('y'))} · Angle {round1(num('angle'))}°
-          </small>
+          {keyRow([
+            ['x', 'X'],
+            ['y', 'Y'],
+            ['angle', 'Angle'],
+          ])}
         </div>
       );
     return (
       <div className={s.gizmo}>
         {pad(pose)}
-        <small className={s.gizmoRead}>
-          X {round1(num('x'))} · Y {round1(num('y'))}
-        </small>
+        {keyRow([
+          ['x', 'X'],
+          ['y', 'Y'],
+        ])}
       </div>
     );
   }
@@ -1053,4 +1130,13 @@ export function nodeFields(props: FieldProps) {
     addDynamicInput,
     removeDynamicInput,
   };
+}
+
+/** Standalone gizmo widget (pad/dial with keyframe diamonds) for embedding a
+ * gizmo node's controls outside its own card — the inspector's Gizmos
+ * section and the graph-level gizmo list. */
+export function GizmoControl(props: FieldProps) {
+  const { control, spec } = nodeFields(props);
+  const pose = spec.controls.find((c) => c.id === 'pose');
+  return pose ? <>{control(pose)}</> : null;
 }

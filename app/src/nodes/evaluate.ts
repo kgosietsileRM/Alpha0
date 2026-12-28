@@ -68,6 +68,7 @@ import {
   geometryMeasure,
   geoBounds,
 } from './vectorFx';
+import { keyValue } from '@/model/interpolate';
 import { scalarNode } from './signals';
 import type {
   Geometry,
@@ -274,6 +275,10 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     for (const p of spec.inputs) {
       const link = wires?.get(p.id);
       const literal = config[p.id] ?? p.initial;
+      const keyed =
+        !link && !assigned?.has(p.id) && n.keys?.[p.id]?.length
+          ? keyValue(n.keys[p.id], f, Number.NaN)
+          : undefined;
       let data = link
         ? out.values.get(link.from)?.[link.output]
         : (assigned?.get(p.id) ??
@@ -281,7 +286,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
             ? n.component && literal
               ? { type: 'layer' as const, id: String(literal), channel: '' }
               : undefined
-            : (literal ?? defaultFrame(p.id, f, sc))));
+            : (keyed ?? literal ?? defaultFrame(p.id, f, sc))));
       if (!link && data === undefined && (p.type === 'vec2' || p.type === 'vec3')) {
         const axes = p.axes ?? [0, 0, 0];
         data =

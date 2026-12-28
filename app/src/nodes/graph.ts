@@ -297,6 +297,29 @@ export function validateGraph(g: NodeGraph) {
       const v = n.values[c.id];
       if (v !== undefined && (typeof v !== 'string' || (c.options && !c.options.includes(v)))) fail();
     }
+    if (n.keys !== undefined) {
+      if (!n.keys || typeof n.keys !== 'object' || Array.isArray(n.keys)) fail();
+      for (const [k, list] of Object.entries(n.keys)) {
+        const port = spec.inputs.find((p) => p.id === k);
+        if (
+          !port ||
+          !['value', 'boolean', 'field'].includes(port.type) ||
+          !Array.isArray(list) ||
+          !list.length ||
+          list.length > 512 ||
+          list.some(
+            (q, i) =>
+              !q ||
+              !Number.isInteger(q.f) ||
+              q.f < 0 ||
+              q.f > 1e6 ||
+              !Number.isFinite(q.v) ||
+              (i > 0 && q.f <= list[i - 1]!.f)
+          )
+        )
+          fail();
+      }
+    }
     for (const input of spec.inputs) {
       const v = n.values[input.id];
       if (input.type === 'vec2' || input.type === 'vec3') {

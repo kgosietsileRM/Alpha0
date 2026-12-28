@@ -1,14 +1,15 @@
 import { stagePoint } from '@/app/canvas';
 import { graphEdit } from '@/commands/nodes';
+import { sceneFrame } from './runtime';
 import { clamp } from '@/model/math';
 import type { Scene } from '@/model/types';
 import { useSpace } from '@/space/Viewports';
-import { selectScene, useEditor } from '@/state/editor';
+import { readUI, selectScene, useEditor } from '@/state/editor';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { Icon, tip } from '@/components/controls';
 import { specFor } from './catalog';
 import { isGraph, type GraphLayer } from './graph';
-import type { GraphNode } from './types';
+import type { GraphNode, Signals } from './types';
 import s from './StageGizmos.module.css';
 
 const POINT_KINDS = new Set(['gizmoXY', 'gizmoXYZ', 'gizmoTransform']);
@@ -38,11 +39,29 @@ function collect(sc: Scene, kinds: Set<string>): GizmoRef[] {
   return out;
 }
 
+/** Writes go to the key at the current frame when the channel is keyframed,
+ * so dragging a handle on stage animates the gizmo in place. */
 function setValues(owner: string, id: string, patch: Record<string, number>) {
   graphEdit(owner, (g) => {
     const t = g.nodes.find((n) => n.id === id);
-    if (t) Object.assign(t.values, patch);
+    if (!t) return;
+    const f = readUI().frame;
+    for (const [k, v] of Object.entries(patch)) {
+      if (t.keys?.[k]?.length) {
+        const cur = t.keys[k]!.filter((q) => q.f !== f);
+        cur.push({ f, v, e: 'Ease In Out' });
+        cur.sort((a, b) => a.f - b.f);
+        t.keys = { ...t.keys, [k]: cur };
+      } else t.values[k] = v;
+    }
   });
+}
+
+/** Effective evaluated value at the current frame (wired, keyframed or
+ * static), falling back to the stored value. */
+function effOf(signal: Signals | undefined, node: GraphNode, key: string, fallback = 0) {
+  const v = signal?.[key];
+  return typeof v === 'number' && Number.isFinite(v) ? v : num(node, key, fallback);
 }
 
 function wired(ref: GizmoRef, input: string) {
@@ -52,12 +71,12 @@ function wired(ref: GizmoRef, input: string) {
 /** Draggable canvas points for XY / XYZ / Transform gizmos. The handle sits
  * at the node's X/Y in scene coordinates inside the paper, so it tracks
  * zoom, pan and view rotation with the artwork. */
-function PointGizmo({ gizmo, sc }: { gizmo: GizmoRef; sc: Scene }) {
+function PointGizmo({ gizmo, sc, signal }: { gizmo: GizmoRef; sc: Scene; signal?: Signals }) {
   const { owner, node } = gizmo,
     spec = specFor(node),
     title = node.label || spec.title,
-    x = num(node, 'x'),
-    y = num(node, 'y'),
+    x = effOf(signal, node, 'x'),
+    y = effOf(signal, node, 'y'),
     locked = !!owner.lock,
     canDrag = !locked && !wired(gizmo, 'x') && !wired(gizmo, 'y');
   const put = (e: ReactPointerEvent<HTMLElement>) => {
@@ -74,7 +93,7 @@ function PointGizmo({ gizmo, sc }: { gizmo: GizmoRef; sc: Scene }) {
         {title}{' '}
         <small>
           {round1(x)}, {round1(y)}
-          {node.kind === 'gizmoXYZ' ? `, ${round1(num(node, 'z'))}` : ''}
+          {node.kind === 'gizmoXYZ' ? `, ${round1(effOf(signal, node, 'z'))}` : ''}
         </small>
       </span>
       <button
@@ -109,7 +128,7 @@ function PointGizmo({ gizmo, sc }: { gizmo: GizmoRef; sc: Scene }) {
             min={-100}
             max={100}
             step={0.5}
-            value={num(node, 'z')}
+            value={effOf(signal, node, 'z')}
             disabled={locked || wired(gizmo, 'z')}
             aria-label={`${title} Z`}
             onChange={(e) => setValues(owner.id, node.id, { z: Number(e.target.value) })}
@@ -125,7 +144,7 @@ function PointGizmo({ gizmo, sc }: { gizmo: GizmoRef; sc: Scene }) {
               min={-180}
               max={180}
               step={1}
-              value={num(node, 'angle')}
+              value={effOf(signal, node, 'angle')}
               disabled={locked || wired(gizmo, 'angle')}
               aria-label={`${title} angle`}
               onChange={(e) => setValues(owner.id, node.id, { angle: Number(e.target.value) })}
@@ -138,7 +157,7 @@ function PointGizmo({ gizmo, sc }: { gizmo: GizmoRef; sc: Scene }) {
               min={0.05}
               max={3}
               step={0.01}
-              value={num(node, 'scale', 1)}
+              value={effOf(signal, node, 'scale', 1)}
               disabled={locked || wired(gizmo, 'scale')}
               aria-label={`${title} scale`}
               onChange={(e) => setValues(owner.id, node.id, { scale: Number(e.target.value) })}
@@ -150,7 +169,7 @@ function PointGizmo({ gizmo, sc }: { gizmo: GizmoRef; sc: Scene }) {
   );
 }
 
-function BarGizmo({ gizmo }: { gizmo: GizmoRef }) {
+function BarGizmo({ gizmo, signal }: { gizmo: GizmoRef; signal?: Signals }) {
   const { owner, node } = gizmo,
     spec = specFor(node),
     title = node.label || spec.title,
@@ -158,7 +177,7 @@ function BarGizmo({ gizmo }: { gizmo: GizmoRef }) {
     canDrag = !locked && !wired(gizmo, 'value'),
     lo = Math.min(num(node, 'min'), num(node, 'max')),
     hi = Math.max(num(node, 'min'), num(node, 'max')),
-    value = num(node, 'value'),
+    value = effOf(signal, node, 'value'),
     frac = hi > lo ? clamp((value - lo) / (hi - lo), 0, 1) : 0,
     set = (v: number) => setValues(owner.id, node.id, { value: round1(v) }),
     tipText = canDrag ? `Drag to set ${title}` : wired(gizmo, 'value') ? `${title} value is wired` : `${title} graph is locked`;
@@ -237,12 +256,19 @@ function BarGizmo({ gizmo }: { gizmo: GizmoRef }) {
 export function StageGizmoPoints() {
   const space = useSpace(),
     sc = useEditor(selectScene),
-    gizmos = collect(sc, POINT_KINDS);
+    gizmos = collect(sc, POINT_KINDS),
+    frame = useEditor((st) => st.ui.frame),
+    evaluated = sceneFrame(sc, frame);
   if (space || !gizmos.length) return null;
   return (
     <>
       {gizmos.map((gizmo) => (
-        <PointGizmo key={gizmo.owner.id + ':' + gizmo.node.id} gizmo={gizmo} sc={sc} />
+        <PointGizmo
+          key={gizmo.owner.id + ':' + gizmo.node.id}
+          gizmo={gizmo}
+          sc={sc}
+          signal={evaluated.graphs.get(gizmo.owner.id)?.values.get(gizmo.node.id)}
+        />
       ))}
     </>
   );
@@ -253,13 +279,19 @@ export function StageGizmoPoints() {
 export function StageGizmoControls() {
   const space = useSpace(),
     sc = useEditor(selectScene),
-    gizmos = collect(sc, BAR_KINDS);
+    gizmos = collect(sc, BAR_KINDS),
+    frame = useEditor((st) => st.ui.frame),
+    evaluated = sceneFrame(sc, frame);
   if (space || !gizmos.length) return null;
   return (
     <div className={s.bar} data-stage-gizmos="">
       <Icon name="Gauge" size={14} />
       {gizmos.map((gizmo) => (
-        <BarGizmo key={gizmo.owner.id + ':' + gizmo.node.id} gizmo={gizmo} />
+        <BarGizmo
+          key={gizmo.owner.id + ':' + gizmo.node.id}
+          gizmo={gizmo}
+          signal={evaluated.graphs.get(gizmo.owner.id)?.values.get(gizmo.node.id)}
+        />
       ))}
     </div>
   );

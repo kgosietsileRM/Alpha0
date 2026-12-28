@@ -9,7 +9,7 @@ import { run } from '@/commands/registry';
 import { SpaceProbe } from './SpaceProbe';
 import { Icon, cx, styleVars, tip } from '@/components/controls';
 import type { ReactNode } from 'react';
-import { FileControls, display, nodeFields, type FieldProps } from './NodeFields';
+import { FileControls, GizmoControl, display, nodeFields, type FieldProps } from './NodeFields';
 import { actionMenu, type MenuAction } from './NodeLibrary';
 import { SourcePaint } from './PaintFields';
 import { activePaintPort, propertyPages } from './appearance';
@@ -59,6 +59,9 @@ export function NodeProperties(props: Props) {
   const n = selected.length === 1 ? selected[0] : undefined;
   const nodes = selected.length ? selected : group.nodeGraph.nodes;
   const panel = props.tools && (!selected.length || (n && isBoundary(n)));
+  const gizmoNodes = panel
+    ? []
+    : group.nodeGraph.nodes.filter((x) => specFor(x).controls.some((c) => c.id === 'pose'));
   return (
     <aside id="node-properties" className={s.panel} aria-label="Node Properties" data-property-for={n?.id}>
       <div className={s.head}>
@@ -82,6 +85,17 @@ export function NodeProperties(props: Props) {
             </small>
           </div>
           {props.multi}
+          {!panel && gizmoNodes.length > 0 && (
+            <section className={s.gizmos} aria-label="Graph gizmos">
+              <h4>Gizmos</h4>
+              {gizmoNodes.map((gn) => (
+                <div key={gn.id} className={s.gizmoItem}>
+                  <span>{gn.label || specFor(gn).title}</span>
+                  <GizmoControl {...props} n={gn} />
+                </div>
+              ))}
+            </section>
+          )}
           {(panel ? group.nodeGraph.nodes : nodes).map((item) => (
             <button
               className={s.choose}
@@ -131,6 +145,7 @@ function Inspector(props: Props & { n: GraphNode }) {
   const drawing = drawingSpec(n.kind);
   const mesh = graph.cloth.get(n.id);
   const port = (id: string): Socket => ({ id: n.id, port: id, side: 'in' });
+  const gizmoPose = spec.controls.find((c) => c.id === 'pose');
   function connections(el: HTMLElement, p: Port) {
     const target = port(p.id);
     const actions: (string | MenuAction)[] = [
@@ -489,7 +504,11 @@ function Inspector(props: Props & { n: GraphNode }) {
           paint()
         ) : (
           <>
-            {section('Settings', spec.controls.map(property))}
+            {section('Gizmos', gizmoPose ? [<div key="pose">{control(gizmoPose)}</div>] : [])}
+            {section(
+              'Settings',
+              spec.controls.filter((c) => c !== gizmoPose).map(property)
+            )}
             {section('Inputs', [
               ...spec.inputs.map(input),
               ...(dynMeta
