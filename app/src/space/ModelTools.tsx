@@ -21,7 +21,7 @@ import { pickBone } from './selection';
 import { ScenePreview, Slider } from './StudioDialogs';
 import d from './Dialog.module.css';
 import s from './Inspector.module.css';
-import { Checkbox, ColorField, Select } from '@/components/FormControls';
+import { Checkbox, ColorField, Select, TextInput } from '@/components/FormControls';
 
 type Props = { l: Layer; asset: Asset3 };
 type Slots = Record<string, Swatch3>;
@@ -236,18 +236,18 @@ function NumberInput({
   return (
     <label className={d.opt}>
       <span>{label}</span>
-      <input
+      <TextInput
         required
         type="number"
         step="any"
         min={min}
         max={1e6}
         name={name}
-        value={raw ?? rnd(value, 4)}
+        value={String(raw ?? rnd(value, 4))}
         onBlur={() => edit(undefined)}
-        onChange={(e) => {
-          edit(e.currentTarget.value);
-          if (Number.isFinite(e.currentTarget.valueAsNumber)) set(e.currentTarget.valueAsNumber);
+        onChange={(v) => {
+          edit(v);
+          if (v.trim() && Number.isFinite(Number(v))) set(Number(v));
         }}
       />
     </label>
@@ -400,13 +400,12 @@ export function BoneFinder({
       <div className={s.boneBar}>
         <label className="searchbox">
           <Icon name="Search" size={13} />
-          <input
-            aria-label="Find bone"
-            type="search"
+          <TextInput
+            ariaLabel="Find bone"
             value={search}
             placeholder="Find a bone…"
             autoComplete="off"
-            onChange={(e) => filter(e.currentTarget.value)}
+            onChange={filter}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && matches.length) {
                 pickBone(l.id, matches[0].i);

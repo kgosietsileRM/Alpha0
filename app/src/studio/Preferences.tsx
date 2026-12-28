@@ -441,13 +441,12 @@ function SettingsPage({ page }: { page: string }) {
         <aside>
           <div className={s.search}>
             <Icon name="Search" />
-            <input
-              type="search"
-              data-focus=""
+            <TextInput
+              dataFocus
               placeholder="Search settings"
-              aria-label="Search settings"
+              ariaLabel="Search settings"
               value={q}
-              onChange={(e) => search(e.target.value)}
+              onChange={search}
             />
           </div>
           <nav aria-label="Preference categories">

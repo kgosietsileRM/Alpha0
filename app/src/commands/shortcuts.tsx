@@ -14,6 +14,7 @@ import { FX, modes } from '@/model/constants';
 import { patchUI, readUI, useEditor } from '@/state/editor';
 import { useLayoutEffect, useState } from 'react';
 import { mainMenu, newItems, spaceMenuRows } from './menus';
+import { TextInput } from '@/components/FormControls';
 
 export function hotList(overrides = readUI().shortcutMap) {
   return [
@@ -131,14 +132,13 @@ function CommandSearch({ palette, rows }: { palette: boolean; rows: string[][] }
     <>
       <div className={cx('searchbox', formStyles.commandBar)}>
         <Icon name="Search" />
-        <input
-          type="search"
+        <TextInput
           placeholder="Type a command…"
           id="hot-search"
-          data-focus
+          dataFocus
           autoComplete="off"
           value={query}
-          aria-label="Find a command"
+          ariaLabel="Find a command"
           aria-controls="hot-list"
           aria-activedescendant={current == null ? undefined : 'command-' + current}
           onKeyDown={(ev) => {
@@ -153,8 +153,8 @@ function CommandSearch({ palette, rows }: { palette: boolean; rows: string[][] }
               choose((choice + (ev.key === 'ArrowDown' ? 1 : -1) + n) % n);
             }
           }}
-          onChange={(ev) => {
-            setQuery(ev.currentTarget.value);
+          onChange={(v) => {
+            setQuery(v);
             choose(0);
           }}
         />

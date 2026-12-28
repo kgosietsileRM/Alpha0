@@ -14,6 +14,7 @@ import {
 } from '@/state/userProfiles';
 import { say } from '@/app/overlays';
 import s from './UserManager.module.css';
+import { TextInput } from '@/components/FormControls';
 
 function UserAvatar({ user }: { user: AppUser }) {
   if (user.avatar)
@@ -162,15 +163,14 @@ export function UserManagerBody({ embedded = false, onClose }: { embedded?: bool
           submitNew();
         }}
       >
-        <input
+        <TextInput
           className={s.nameInput}
-          type="text"
-          aria-label="New user name"
+          ariaLabel="New user name"
           placeholder="Name for the new user"
           maxLength={42}
           autoComplete="off"
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={setName}
         />
         <button type="submit" className={s.addBtn} disabled={!name.trim()}>
           <Icon name="UserPlus" size={15} />

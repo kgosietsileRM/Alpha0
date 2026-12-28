@@ -31,7 +31,7 @@ import { fitWindow } from './windows';
 import type { Box, Size } from '@/desk/layout';
 import s from './ToolBuilder.module.css';
 import h from '@/components/Header.module.css';
-import { Select } from '@/components/FormControls';
+import { Select, TextInput } from '@/components/FormControls';
 
 type Destination = Area | 'Remove';
 type Send = (id: string, target: Destination, index: number, from?: Area) => void;
@@ -455,9 +455,9 @@ export function ToolBuilder({
                   </button>
                   <Icon name={row?.icon ?? tools[id][1]} size={14} />
                   {rename === id ? (
-                    <input
+                    <TextInput
                       autoFocus
-                      aria-label="Command label"
+                      ariaLabel="Command label"
                       maxLength={40}
                       defaultValue={title}
                       onBlur={(e) => {
@@ -528,12 +528,11 @@ export function ToolBuilder({
         </div>
         {!locked && (
           <div className={s.pool}>
-            <input
-              type="search"
-              aria-label="Find toolbar command"
+            <TextInput
+              ariaLabel="Find toolbar command"
               value={filter}
               placeholder="Find tools…"
-              onChange={(e) => search(e.target.value)}
+              onChange={search}
             />
             <div>
               {!options.length && <small>No matching tools</small>}

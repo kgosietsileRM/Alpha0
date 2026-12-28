@@ -13,6 +13,7 @@ import { grades, type Grade } from './looks';
 import { Library, tintSphere, type Tile } from './Library';
 import { finishGrade, removeFinish, saveFinish, useShelf } from './collection';
 import s from './Library.module.css';
+import { TextInput } from '@/components/FormControls';
 
 export const names = [...recipes, ...swatches];
 const categories: Record<Recipe | Swatch, string> = {
@@ -117,13 +118,12 @@ export function MapsLibrary({
       tools={
         material ? (
           <>
-            <input
-              type="text"
-              aria-label="Material copy name"
+            <TextInput
+              ariaLabel="Material copy name"
               value={name}
               maxLength={96}
               placeholder="Name a copy"
-              onChange={(e) => rename(e.target.value)}
+              onChange={rename}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') save();
               }}
@@ -204,13 +204,12 @@ export function FinishLibrary({
       back={back}
       tools={
         <>
-          <input
-            type="text"
-            aria-label="Finish preset name"
+          <TextInput
+            ariaLabel="Finish preset name"
             value={name}
             placeholder="Name this finish"
             maxLength={48}
-            onChange={(e) => rename(e.target.value)}
+            onChange={rename}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !exists) save();
             }}

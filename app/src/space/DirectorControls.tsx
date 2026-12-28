@@ -7,7 +7,7 @@ import type { SavedAngle, RouteSpec } from './angles';
 import type { Cut } from './editorial';
 import { Proof } from './DirectorProof';
 import s from './Director.module.css';
-import { Range, Select } from '@/components/FormControls';
+import { Range, Select, TextInput } from '@/components/FormControls';
 
 export function Action({
   icon,
@@ -92,16 +92,15 @@ export function NumberBox({
   return (
     <label className={compact ? s.number : s.field}>
       {compact ? 'F' : label}
-      <input
-        aria-label={label}
+      <TextInput
+        ariaLabel={label}
         type="number"
         step={1}
         min={min}
         max={max}
-        value={writing ?? value}
-        onClick={(e) => e.currentTarget.select()}
-        onChange={(e) => {
-          const text = e.currentTarget.value;
+        value={String(writing ?? value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(text) => {
           type(text);
           if (text !== '' && +text >= min && +text <= max) put(+text);
         }}

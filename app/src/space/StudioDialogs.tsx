@@ -15,7 +15,7 @@ import { engineName } from './paint';
 import { focalDistance, modes, settings, type RenderMode, type SpaceSettings } from './data';
 import { starter } from './starter';
 import s from './Dialog.module.css';
-import { Checkbox, Range, Select as FormSelect } from '@/components/FormControls';
+import { Checkbox, Range, Select as FormSelect, TextInput } from '@/components/FormControls';
 
 /** Local, disposable render. It never seeks the timeline, touches the live
  * scene, or replaces the selection when cancelling a dialog. */
@@ -275,9 +275,9 @@ export function DepthSetup({ sc, all, selected }: { sc: Scene; all: Layer[]; sel
                   />
                   <span className={s.ell}>{l.name}</span>
                 </label>
-                <input
+                <TextInput
                   name={'depth_' + l.id}
-                  aria-label={'Depth of ' + l.name}
+                  ariaLabel={'Depth of ' + l.name}
                   type="number"
                   disabled={!card}
                   required
@@ -285,8 +285,8 @@ export function DepthSetup({ sc, all, selected }: { sc: Scene; all: Layer[]; sel
                   max={1e7}
                   step="any"
                   data-custom={edited || undefined}
-                  value={custom[l.id] ?? z}
-                  onChange={(e) => override({ ...custom, [l.id]: e.currentTarget.value })}
+                  value={String(custom[l.id] ?? z)}
+                  onChange={(v) => override({ ...custom, [l.id]: v })}
                 />
                 <button
                   type="button"

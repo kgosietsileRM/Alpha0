@@ -4,7 +4,7 @@ import { star, useShelf } from './collection';
 import { clamp } from '@/model/math';
 import type { Grade } from './looks';
 import s from './Library.module.css';
-import { Select } from '@/components/FormControls';
+import { Select, TextInput } from '@/components/FormControls';
 
 export type Tile = {
   key: string;
@@ -229,12 +229,11 @@ export function Library({
         </div>
         <label className={s.search}>
           <Icon name="Search" size={14} />
-          <input
-            type="search"
-            aria-label="Search materials"
+          <TextInput
+            ariaLabel="Search materials"
             placeholder="Search materials"
             value={term}
-            onChange={(e) => search(e.target.value)}
+            onChange={search}
             onKeyDown={(e) => {
               if (e.key === 'Escape' && term) {
                 e.stopPropagation();

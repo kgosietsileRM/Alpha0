@@ -42,7 +42,7 @@ import {
 } from './arrangement';
 import { Materials } from '@/surface/Materials';
 import s from './Workbench.module.css';
-import { Checkbox } from '@/components/FormControls';
+import { Checkbox, TextInput } from '@/components/FormControls';
 function task(u: ReturnType<typeof readUI>, spatial: boolean): Stage {
   if (u.mode === 'nodes') return 'Nodes';
   if (u.mode === 'edit') return 'Edit';
@@ -206,12 +206,11 @@ function Selection() {
   const [q, set] = useState('');
   return (
     <div className={s.selection}>
-      <input
-        type="search"
-        aria-label="Find a scene layer"
+      <TextInput
+        ariaLabel="Find a scene layer"
         placeholder="Filter layers"
         value={q}
-        onChange={(e) => set(e.target.value)}
+        onChange={set}
       />
       {sc.layers
         .filter((l) => l.name.toLowerCase().includes(q.toLowerCase()))
@@ -566,14 +565,13 @@ function LayoutManager() {
         </label>
       )}
       <div className={s.save}>
-        <input
-          type="text"
+        <TextInput
           maxLength={42}
-          data-focus=""
-          aria-label="Workspace name"
+          dataFocus
+          ariaLabel="Workspace name"
           placeholder="Name this arrangement"
           value={name}
-          onChange={(e) => set(e.target.value)}
+          onChange={set}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
               e.stopPropagation();

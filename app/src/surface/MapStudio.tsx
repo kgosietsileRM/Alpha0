@@ -37,7 +37,7 @@ import { Proof } from './Proof';
 import { B, InspectorFields } from './StudioFields';
 import { exportMap, bakeCard } from './bake';
 import s from './Studio.module.css';
-import { Select } from '@/components/FormControls';
+import { Select, TextInput } from '@/components/FormControls';
 
 const label: Record<MapID, string> = {
   base: 'Base color',
@@ -639,9 +639,8 @@ function Work({
               ? 'Live · shared by ' + count + ' layers'
               : 'Live · edits saved to project'}
         </div>
-        <input
-          aria-label="Material name"
-          type="text"
+        <TextInput
+          ariaLabel="Material name"
           maxLength={96}
           key={m.name}
           defaultValue={m.name}

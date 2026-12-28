@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon, tip } from '@/components/controls';
 import { directoryPickerSupported, useAssetFolders, type AssetFolder } from './assetFolders';
 import s from './AssetFolders.module.css';
+import { TextInput } from '@/components/FormControls';
 
 function statusText(folder: AssetFolder, files: number, status?: string): string {
   const base =
@@ -95,11 +96,11 @@ export function AssetFoldersEditor({ message }: { message: (text: string) => voi
             <div key={folder.id} className={s.row}>
               <Icon name="FolderOpen" size={16} />
               <div className={s.info}>
-                <input
-                  aria-label={'Name for folder ' + folder.label}
+                <TextInput
+                  ariaLabel={'Name for folder ' + folder.label}
                   value={folder.label}
                   maxLength={120}
-                  onChange={(e) => renameFolder(folder.id, e.currentTarget.value)}
+                  onChange={(v) => renameFolder(folder.id, v)}
                 />
                 <small>{folder.path || 'Local folder'}</small>
                 {!!scan?.error && scan.status !== 'permission' && (

@@ -31,7 +31,7 @@ import {
   zToSlider,
   zoomTo,
 } from './viewport';
-import { Range } from '@/components/FormControls';
+import { Range, TextInput } from '@/components/FormControls';
 
 const Edit = lazy(() => import('@/reel/Edit').then(({ Edit }) => ({ default: Edit })));
 const NodeEditor = lazy(() =>
@@ -293,13 +293,13 @@ function LayerHeader() {
     return (
       <div className="searchbox">
         <Icon name="Search" size={15} />
-        <input
+        <TextInput
           id="l-query"
-          aria-label="Search layers"
+          ariaLabel="Search layers"
           placeholder="Search layers"
           value={layerQ}
-          onChange={(e) => {
-            patchUI({ layerQ: e.currentTarget.value });
+          onChange={(v) => {
+            patchUI({ layerQ: v });
             measureRows();
           }}
         />

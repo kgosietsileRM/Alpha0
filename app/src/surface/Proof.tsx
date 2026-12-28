@@ -24,7 +24,7 @@ import { read, sourceAt, type Study, type View } from './studio';
 import { channels, type Dab, type Material } from './model';
 import { B } from './StudioFields';
 import s from './Studio.module.css';
-import { Range } from '@/components/FormControls';
+import { Range, TextInput } from '@/components/FormControls';
 
 function renderProof(p: Study, m: Material, rig: Rig, measure: (pixels: Uint8ClampedArray) => void) {
   const { view, l, sc, f, channel: k } = p;
@@ -423,13 +423,13 @@ export function Proof({ p, original, cancel }: { p: Study; original: Material; c
         <B icon="StepBack" text="Preview previous frame" disabled={!f} click={() => go(f - 1)} />
         <label className={s.frame}>
           <Icon name="Clapperboard" size={13} />
-          <input
-            aria-label="Preview frame"
+          <TextInput
+            ariaLabel="Preview frame"
             min={0}
             max={sc.n - 1}
             type="number"
-            value={f}
-            onChange={(e) => go(clamp(Math.round(+e.target.value), 0, sc.n - 1))}
+            value={String(f)}
+            onChange={(v) => go(clamp(Math.round(+v), 0, sc.n - 1))}
           />
         </label>
         <B icon="StepForward" text="Preview next frame" disabled={f === sc.n - 1} click={() => go(f + 1)} />

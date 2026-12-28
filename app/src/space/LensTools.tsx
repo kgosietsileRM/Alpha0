@@ -15,7 +15,7 @@ import { surfaceAt, type Pane } from './guides';
 import { ScenePreview } from './StudioDialogs';
 import { update, useWork } from './work';
 import s from './Viewports.module.css';
-import { Select } from '@/components/FormControls';
+import { Select, TextInput } from '@/components/FormControls';
 
 const prompts: Record<Optic, string> = {
   'Pick focus': 'Tap a surface for manual focus',
@@ -54,16 +54,15 @@ function Stepper({
   return (
     <label className={s.lensValue}>
       {label}
-      <input
-        aria-label={label}
+      <TextInput
+        ariaLabel={label}
         type="number"
-        value={raw ?? value}
+        value={String(raw ?? value)}
         min={min}
         max={max}
         step={1}
-        onClick={(e) => e.currentTarget.select()}
-        onChange={(e) => {
-          const val = e.currentTarget.value;
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(val) => {
           type(val);
           if (val) put(clamp(Math.round(+val), min, max));
         }}

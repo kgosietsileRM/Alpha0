@@ -39,7 +39,7 @@ import { Action, Hint, Choice, NumberBox, Interval, Reel, Transport } from './Di
 import { Compare, Proof, Screening } from './DirectorProof';
 import { scoutView } from './work';
 import s from './Director.module.css';
-import { Checkbox, Range, Select } from '@/components/FormControls';
+import { Checkbox, Range, Select, TextInput } from '@/components/FormControls';
 
 const tabs = ['Shots', 'Saved views', 'Sequence', 'Record'] as const;
 type Tab = (typeof tabs)[number];
@@ -104,11 +104,10 @@ function ViewName({ view, rename }: { view: SavedAngle; rename: (v: string) => v
   return (
     <label className={s.field}>
       View name
-      <input
-        type="text"
+      <TextInput
         value={name}
         maxLength={60}
-        onChange={(e) => write(e.currentTarget.value)}
+        onChange={(v) => write(v)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
