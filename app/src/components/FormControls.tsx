@@ -550,6 +550,7 @@ export function ColorField({
   onCancel,
   disabled,
   ariaLabel,
+  className,
   swatches = PREDEFINED_PRESETS.flatMap((p) => p.colors),
 }: {
   name?: string;
@@ -561,6 +562,7 @@ export function ColorField({
   onCancel?: () => void;
   disabled?: boolean;
   ariaLabel?: string;
+  className?: string;
   swatches?: string[];
 }) {
   const [open, setOpen] = useState(false);
@@ -630,7 +632,7 @@ export function ColorField({
     }
   };
   return (
-    <div ref={ref} className={s.wrap}>
+    <div ref={ref} className={`${s.wrap} ${className || ''}`}>
       {name && <input ref={hiddenRef} type="hidden" name={name} value={value} />}
       <button
         type="button"

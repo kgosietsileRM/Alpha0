@@ -39,6 +39,7 @@ import { Action, Hint, Choice, NumberBox, Interval, Reel, Transport } from './Di
 import { Compare, Proof, Screening } from './DirectorProof';
 import { scoutView } from './work';
 import s from './Director.module.css';
+import { Checkbox, Range, Select } from '@/components/FormControls';
 
 const tabs = ['Shots', 'Saved views', 'Sequence', 'Record'] as const;
 type Tab = (typeof tabs)[number];
@@ -566,13 +567,13 @@ function Director({ original, start }: { original: Scene; start: Tab }) {
               </div>
               <label className={s.field}>
                 First incoming frame
-                <input
-                  type="range"
-                  aria-label="Move cut"
+                <Range
+                  className={s.fieldRange}
+                  ariaLabel="Move cut"
                   min={left.a + 1}
                   max={right.b - 1}
                   value={when}
-                  onChange={(e) => trim({ ...roll, target: +e.currentTarget.value })}
+                  onChange={(v) => trim({ ...roll, target: v })}
                 />
               </label>
               <div className={s.row}>
@@ -799,27 +800,25 @@ function Director({ original, start }: { original: Scene; start: Tab }) {
                   {subjects.length > 0 && (
                     <label className={s.field}>
                       Aim at
-                      <select
-                        aria-label="Aim at"
+                      <Select
+                        className={s.fieldSelect}
+                        ariaLabel="Aim at"
                         value={settings.target ?? ''}
-                        onChange={(e) => rangeChange({ target: e.currentTarget.value })}
-                      >
-                        <option value="">Saved angles</option>
-                        {subjects.map((l) => (
-                          <option key={l.id} value={l.id}>
-                            {l.name}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(v) => rangeChange({ target: v })}
+                        options={[
+                          { value: '', label: 'Saved angles' },
+                          ...subjects.map((l) => ({ value: l.id, label: l.name })),
+                        ]}
+                      />
                     </label>
                   )}
                   {settings.target && (
                     <div className={s.row}>
                       <label className={s.reverse}>
-                        <input
-                          type="checkbox"
+                        <Checkbox
+                          ariaLabel="Track focus"
                           checked={!!settings.follow}
-                          onChange={() => rangeChange({ follow: !settings.follow })}
+                          onChange={(v) => rangeChange({ follow: v })}
                         />
                         Track focus
                       </label>
@@ -835,10 +834,10 @@ function Director({ original, start }: { original: Scene; start: Tab }) {
                     </div>
                   )}
                   <label className={s.reverse}>
-                    <input
-                      type="checkbox"
+                    <Checkbox
+                      ariaLabel="Reverse order"
                       checked={reverse}
-                      onChange={() => rangeChange({ reverse: !reverse })}
+                      onChange={(v) => rangeChange({ reverse: v })}
                     />
                     Reverse order
                   </label>

@@ -67,7 +67,7 @@
   gap: 18px;
   min-width: 0;
 }
-.opt select,
+.opt .fieldSelect > button,
 .opt > input {
   height: 34px;
   background-color: #191a1f;
@@ -93,7 +93,7 @@
   font-size: 11px;
   gap: 9px;
 }
-.slider input[type='range'] {
+.slider .fieldRange {
   flex: 1;
   min-width: 24px;
   width: auto;
@@ -362,4 +362,9 @@
 .link input {
   margin-top: 2px;
   flex: none;
+}
+
+.opt .fieldSelect {
+  flex: 1;
+  min-width: 0;
 }

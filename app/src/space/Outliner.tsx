@@ -10,6 +10,7 @@ import { run } from '@/commands/registry';
 import { activeShot, objectTree, objectFilters, type ObjectFilter } from './editing';
 import { useWork } from './work';
 import s from './Outliner.module.css';
+import { Select } from '@/components/FormControls';
 
 const roleIcons = {
   Control: 'Crosshair',
@@ -56,15 +57,13 @@ export function Outliner({ search }: { search: string }) {
   return (
     <>
       <div className={s.filters}>
-        <select
-          aria-label="Filter scene objects"
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="Filter scene objects"
           value={filter}
-          onChange={(e) => useWork.setState({ filter: e.currentTarget.value as ObjectFilter })}
-        >
-          {objectFilters.map((t) => (
-            <option key={t}>{t}</option>
-          ))}
-        </select>
+          onChange={(v) => useWork.setState({ filter: v as ObjectFilter })}
+          options={objectFilters.map((t) => ({ value: t, label: t }))}
+        />
         <span>{rows.length}</span>
         <button
           type="button"

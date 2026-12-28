@@ -7,6 +7,7 @@ import type { SavedAngle, RouteSpec } from './angles';
 import type { Cut } from './editorial';
 import { Proof } from './DirectorProof';
 import s from './Director.module.css';
+import { Range, Select } from '@/components/FormControls';
 
 export function Action({
   icon,
@@ -58,11 +59,13 @@ export function Choice({
   return (
     <label className={s.field}>
       {label}
-      <select aria-label={label} value={value} onChange={(e) => change(e.currentTarget.value)}>
-        {options.map((x) => (
-          <option key={x}>{x}</option>
-        ))}
-      </select>
+      <Select
+        className={s.fieldSelect}
+        ariaLabel={label}
+        value={value}
+        onChange={change}
+        options={options.map((x) => ({ value: x, label: x }))}
+      />
     </label>
   );
 }
@@ -324,14 +327,14 @@ export function Transport({
           <b style={{ left: (100 * a) / n + '%', width: (100 * (b - a)) / n + '%' }} />
           <i style={{ left: ((frame + 0.5) * 100) / n + '%' }} />
         </div>
-        <input
-          type="range"
-          aria-label="Review frame"
+        <Range
+          className={s.fieldRange}
+          ariaLabel="Review frame"
           min={0}
           max={n - 1}
           value={frame}
           step={1}
-          onChange={(e) => go(+e.currentTarget.value)}
+          onChange={go}
         />
       </div>
       <div className={s.transport}>

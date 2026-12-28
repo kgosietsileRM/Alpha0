@@ -88,7 +88,7 @@
   color: #f6f7fd;
   box-shadow: 0 1px 2px #0003;
 }
-.shade {
+.shade > button {
   font-size: var(--sm);
   min-width: 92px;
   height: 24px;
@@ -269,7 +269,7 @@
 .pill {
   left: 7px;
 }
-.pill select {
+.pill .fieldSelect > button {
   font-size: 11px;
   line-height: 1;
   color: #e2e6ee;
@@ -278,9 +278,6 @@
   padding-left: 7px;
   border: 0;
   cursor: var(--cur-pointer, pointer);
-}
-.pill select option {
-  background: #20232a;
 }
 .nav,
 .shot {
@@ -356,7 +353,7 @@
     gap: 2px;
     padding-inline: 5px;
   }
-  .shade {
+  .shade > button {
     min-width: 80px;
     max-width: 90px;
   }
@@ -446,7 +443,7 @@
   border-left: 1px solid #434550;
   margin: 0 3px;
 }
-.bar .shade {
+.bar .shade > button {
   min-width: 90px;
   font-size: 11px;
 }
@@ -515,7 +512,7 @@
   opacity: 1;
   pointer-events: auto;
 }
-.pill select {
+.pill .fieldSelect > button {
   padding-right: 20px;
 }
 .nav button:not(:first-child) {
@@ -612,7 +609,7 @@
   .bar .lighting {
     display: flex;
   }
-  .bar .shade {
+  .bar .shade > button {
     font-size: 11px;
     width: 90px;
   }
@@ -641,7 +638,7 @@
   .bar .basis {
     display: none;
   }
-  .bar .shade {
+  .bar .shade > button {
     min-width: 75px;
     max-width: 85px;
   }
@@ -668,7 +665,7 @@
   .enlarge {
     width: 18px;
   }
-  .pill select {
+  .pill .fieldSelect > button {
     font-size: 10px;
     max-width: 93px;
   }
@@ -680,7 +677,7 @@
   .nav[data-quiet] button {
     min-width: 36px;
   }
-  .pill select,
+  .pill .fieldSelect > button,
   .nav button {
     min-height: 29px;
   }
@@ -688,7 +685,7 @@
     min-width: 29px;
   }
   .bar .add,
-  .bar .shade {
+  .bar .shade > button {
     height: 28px;
   }
   .begin button {
@@ -853,14 +850,14 @@
   line-height: 1.4;
   color: #dee3f1;
 }
-.lensRibbon select,
+.lensRibbon .fieldSelect > button,
 .lensRibbon .lensValue input {
   height: 24px;
   background-color: #161a21;
   font-size: 11px;
   padding-left: 6px;
 }
-.lensRibbon select {
+.lensRibbon .fieldSelect > button {
   width: 105px;
   padding-right: 14px;
 }
@@ -989,7 +986,7 @@
   .lensRibbon[data-rack] .enableDof {
     display: none;
   }
-  .lensRibbon select {
+  .lensRibbon .fieldSelect > button {
     width: 98px;
     background-position: right 4px center;
   }
@@ -1002,7 +999,7 @@
     padding-inline: 4px;
     gap: 3px;
   }
-  .lensRibbon select {
+  .lensRibbon .fieldSelect > button {
     width: 90px;
   }
   .lensRibbon .lensValue input {
@@ -1019,7 +1016,7 @@
 }
 @media (pointer: coarse) {
   .lensRibbon button,
-  .lensRibbon select {
+  .lensRibbon .fieldSelect > button {
     height: 28px;
   }
 }
@@ -1036,7 +1033,7 @@
   .pill {
     left: 6px;
   }
-  .pill select {
+  .pill .fieldSelect > button {
     max-width: 90px;
     padding-left: 4px;
     padding-right: 15px;
@@ -1060,4 +1057,9 @@
   .shotNav {
     max-width: calc(100% - 16px);
   }
+}
+
+.fieldSelect {
+  flex: 1;
+  min-width: 0;
 }
