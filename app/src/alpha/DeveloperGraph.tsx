@@ -33,6 +33,7 @@ import {
   type DataLink,
 } from './pluginData';
 import s from './DeveloperGraph.module.css';
+import { Checkbox, Select, TextArea, TextInput } from '@/components/FormControls';
 
 type Position = { x: number; y: number };
 type Document = {
@@ -1343,12 +1344,11 @@ export function DeveloperGraph() {
                       <>
                         <label>
                           Label
-                          <input
-                            aria-label={`${node.kind} label`}
+                          <TextInput
+                            ariaLabel={`${node.kind} label`}
                             value={node.text}
                             maxLength={400}
-                            onChange={(e) => {
-                              const text = e.target.value;
+                            onChange={(text) => {
                               change((g) => ({
                                 ...g,
                                 nodes: g.nodes.map((n) => (n.id === node.id ? { ...n, text } : n)),
@@ -1360,12 +1360,13 @@ export function DeveloperGraph() {
                           (['min', 'max', 'step', 'initial'] as const).map((key) => (
                             <label key={key}>
                               {key[0].toUpperCase() + key.slice(1)}
-                              <input
+                              <TextInput
                                 type="number"
-                                aria-label={`${node.kind === 'slider' ? 'Slider' : 'Number field'} ${key}`}
-                                value={typeof node[key] === 'number' ? node[key] : 0}
-                                onChange={(e) => {
-                                  const value = e.target.valueAsNumber;
+                                ariaLabel={`${node.kind === 'slider' ? 'Slider' : 'Number field'} ${key}`}
+                                value={String(typeof node[key] === 'number' ? node[key] : 0)}
+                                onChange={(v) => {
+                                  if (!v.trim()) return;
+                                  const value = Number(v);
                                   if (!Number.isFinite(value)) return;
                                   change((g) => ({
                                     ...g,
@@ -1379,11 +1380,10 @@ export function DeveloperGraph() {
                           ))}
                         {node.kind === 'toggle' && (
                           <label className={s.check}>
-                            <input
-                              type="checkbox"
+                            <Checkbox
+                              ariaLabel="Initially on"
                               checked={!!node.initial}
-                              onChange={(e) => {
-                                const initial = e.target.checked;
+                              onChange={(initial) => {
                                 change((g) => ({
                                   ...g,
                                   nodes: g.nodes.map((n) => (n.id === node.id ? { ...n, initial } : n)),
@@ -1397,11 +1397,12 @@ export function DeveloperGraph() {
                     ) : node.kind === 'action' ? (
                       <label>
                         Built-in action
-                        <select
-                          aria-label="Action command"
+                        <Select
+                          className={s.fieldSelect}
+                          ariaLabel="Action command"
                           value={node.action}
-                          onChange={(e) => {
-                            const action = e.target.value as PluginAction;
+                          onChange={(v) => {
+                            const action = v as PluginAction;
                             change((g) => ({
                               ...g,
                               actions: g.actions.map((n) =>
@@ -1409,22 +1410,17 @@ export function DeveloperGraph() {
                               ),
                             }));
                           }}
-                        >
-                          {Object.entries(actionLabels).map(([k, v]) => (
-                            <option key={k} value={k}>
-                              {v}
-                            </option>
-                          ))}
-                        </select>
+                          options={Object.entries(actionLabels).map(([k, v]) => ({ value: k, label: v }))}
+                        />
                       </label>
                     ) : node.kind === 'setVariable' ? (
                       <label>
                         Variable
-                        <select
-                          aria-label="Set variable target"
+                        <Select
+                          className={s.fieldSelect}
+                          ariaLabel="Set variable target"
                           value={node.variable}
-                          onChange={(e) => {
-                            const variable = e.target.value;
+                          onChange={(variable) => {
                             change((g) => ({
                               ...g,
                               actions: g.actions.map((n) =>
@@ -1432,24 +1428,19 @@ export function DeveloperGraph() {
                               ),
                             }));
                           }}
-                        >
-                          {availableVariables
+                          options={availableVariables
                             .filter((v) => typeof v.value === node.valueType)
-                            .map((v) => (
-                              <option key={v.id} value={v.id}>
-                                {v.name}
-                              </option>
-                            ))}
-                        </select>
+                            .map((v) => ({ value: v.id, label: v.name }))}
+                        />
                       </label>
                     ) : node.kind === 'invoke' ? (
                       <label>
                         Graph page
-                        <select
-                          aria-label="Invoke page target"
+                        <Select
+                          className={s.fieldSelect}
+                          ariaLabel="Invoke page target"
                           value={node.page}
-                          onChange={(e) => {
-                            const page = e.target.value;
+                          onChange={(page) => {
                             change((g) => ({
                               ...g,
                               actions: g.actions.map((n) =>
@@ -1457,26 +1448,21 @@ export function DeveloperGraph() {
                               ),
                             }));
                           }}
-                        >
-                          {currentPages(doc)
+                          options={currentPages(doc)
                             .filter((p) => p.id !== 'main' && p.id !== (doc.activePage ?? 'main'))
-                            .map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name}
-                              </option>
-                            ))}
-                        </select>
+                            .map((p) => ({ value: p.id, label: p.name }))}
+                        />
                       </label>
                     ) : node.kind === 'sequence' ? (
                       <div>Runs First, then Second.</div>
                     ) : (
                       <label>
                         Read toggle
-                        <select
-                          aria-label="Branch toggle"
+                        <Select
+                          className={s.fieldSelect}
+                          ariaLabel="Branch toggle"
                           value={node.input}
-                          onChange={(e) => {
-                            const input = e.target.value;
+                          onChange={(input) => {
                             change((g) => ({
                               ...g,
                               actions: g.actions.map((n) =>
@@ -1484,15 +1470,10 @@ export function DeveloperGraph() {
                               ),
                             }));
                           }}
-                        >
-                          {graph.nodes
+                          options={graph.nodes
                             .filter((n) => n.kind === 'toggle')
-                            .map((n) => (
-                              <option value={n.id} key={n.id}>
-                                {n.text}
-                              </option>
-                            ))}
-                        </select>
+                            .map((n) => ({ value: n.id, label: n.text }))}
+                        />
                       </label>
                     )}
                   </div>
@@ -1681,11 +1662,11 @@ export function DeveloperGraph() {
                     {node.kind === 'getVariable' && (
                       <label>
                         Variable
-                        <select
-                          aria-label="Get variable target"
+                        <Select
+                          className={s.fieldSelect}
+                          ariaLabel="Get variable target"
                           value={node.variable}
-                          onChange={(e) => {
-                            const variable = e.target.value;
+                          onChange={(variable) => {
                             change((g) => ({
                               ...g,
                               dataNodes: g.dataNodes?.map((n) =>
@@ -1693,26 +1674,20 @@ export function DeveloperGraph() {
                               ),
                             }));
                           }}
-                        >
-                          {availableVariables
+                          options={availableVariables
                             .filter((v) => typeof v.value === node.valueType)
-                            .map((v) => (
-                              <option key={v.id} value={v.id}>
-                                {v.name}
-                              </option>
-                            ))}
-                        </select>
+                            .map((v) => ({ value: v.id, label: v.name }))}
+                        />
                       </label>
                     )}
                     {node.kind === 'string' && (
                       <label>
                         Text
-                        <input
-                          aria-label="Text constant value"
+                        <TextInput
+                          ariaLabel="Text constant value"
                           value={node.value}
                           maxLength={400}
-                          onChange={(e) => {
-                            const value = e.target.value;
+                          onChange={(value) => {
                             change((g) => ({
                               ...g,
                               dataNodes: g.dataNodes?.map((n) =>
@@ -1726,12 +1701,13 @@ export function DeveloperGraph() {
                     {node.kind === 'number' && (
                       <label>
                         Number
-                        <input
+                        <TextInput
                           type="number"
-                          aria-label="Number value"
-                          value={node.value}
-                          onChange={(e) => {
-                            const value = e.target.valueAsNumber;
+                          ariaLabel="Number value"
+                          value={String(node.value)}
+                          onChange={(v) => {
+                            if (!v.trim()) return;
+                            const value = Number(v);
                             if (!Number.isFinite(value)) return;
                             change((g) => ({
                               ...g,
@@ -1745,12 +1721,10 @@ export function DeveloperGraph() {
                     )}
                     {node.kind === 'boolean' && (
                       <label className={s.check}>
-                        <input
-                          type="checkbox"
-                          aria-label="Boolean value"
+                        <Checkbox
+                          ariaLabel="Boolean value"
                           checked={node.value}
-                          onChange={(e) => {
-                            const value = e.target.checked;
+                          onChange={(value) => {
                             change((g) => ({
                               ...g,
                               dataNodes: g.dataNodes?.map((n) =>
@@ -1765,11 +1739,11 @@ export function DeveloperGraph() {
                     {(node.kind === 'math' || node.kind === 'compare' || node.kind === 'logic') && (
                       <label>
                         Operation
-                        <select
-                          aria-label={`${node.kind} operation`}
+                        <Select
+                          className={s.fieldSelect}
+                          ariaLabel={`${node.kind} operation`}
                           value={node.op}
-                          onChange={(e) => {
-                            const op = e.target.value;
+                          onChange={(op) => {
                             change((g) => ({
                               ...g,
                               dataNodes: g.dataNodes?.map((n) =>
@@ -1787,18 +1761,13 @@ export function DeveloperGraph() {
                               }),
                             }));
                           }}
-                        >
-                          {(node.kind === 'math'
+                          options={(node.kind === 'math'
                             ? mathOperations
                             : node.kind === 'compare'
                               ? compareOperations
                               : logicOperations
-                          ).map((op) => (
-                            <option key={op} value={op}>
-                              {op}
-                            </option>
-                          ))}
-                        </select>
+                          ).map((op) => ({ value: op, label: op }))}
+                        />
                       </label>
                     )}
                   </div>
@@ -1879,12 +1848,11 @@ export function DeveloperGraph() {
                 <div className={s.sectionTitle}>GRAPH PAGES</div>
                 <label>
                   Current page name
-                  <input
-                    aria-label="Graph page name"
+                  <TextInput
+                    ariaLabel="Graph page name"
                     maxLength={80}
                     value={currentPages(doc).find((p) => p.id === (doc.activePage ?? 'main'))?.name ?? ''}
-                    onChange={(e) => {
-                      const name = e.target.value;
+                    onChange={(name) => {
                       setDoc((d) => ({
                         ...d,
                         pages: currentPages(d).map((p) =>
@@ -1897,24 +1865,24 @@ export function DeveloperGraph() {
                 {(doc.activePage ?? 'main') !== 'main' && (
                   <label>
                     Page entry
-                    <select
-                      aria-label="Page entry"
+                    <Select
+                      className={s.fieldSelect}
+                      ariaLabel="Page entry"
                       value={currentPages(doc).find((p) => p.id === doc.activePage)?.entry ?? ''}
-                      onChange={(e) => {
-                        const entry = e.target.value;
+                      onChange={(entry) => {
                         setDoc((d) => ({
                           ...d,
                           pages: currentPages(d).map((p) => (p.id === d.activePage ? { ...p, entry } : p)),
                         }));
                       }}
-                    >
-                      <option value="">Choose an execution node</option>
-                      {graph.actions.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.kind === 'action' ? actionLabels[a.action] : a.kind} · {a.id.slice(0, 8)}
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: '', label: 'Choose an execution node' },
+                        ...graph.actions.map((a) => ({
+                          value: a.id,
+                          label: `${a.kind === 'action' ? actionLabels[a.action] : a.kind} · ${a.id.slice(0, 8)}`,
+                        })),
+                      ]}
+                    />
                   </label>
                 )}
                 <button type="button" className="button" onClick={addPage}>
@@ -1974,12 +1942,11 @@ export function DeveloperGraph() {
                   <div key={v.id} className={s.variableCard}>
                     <label>
                       Name
-                      <input
-                        aria-label="Variable name"
+                      <TextInput
+                        ariaLabel="Variable name"
                         maxLength={80}
                         value={v.name}
-                        onChange={(e) => {
-                          const value = e.target.value;
+                        onChange={(value) => {
                           setDoc((d) => ({
                             ...d,
                             variables: (d.variables ?? []).map((x) =>
@@ -1991,11 +1958,11 @@ export function DeveloperGraph() {
                     </label>
                     <label>
                       Scope
-                      <select
-                        aria-label={`Scope for ${v.name}`}
+                      <Select
+                        className={s.fieldSelect}
+                        ariaLabel={`Scope for ${v.name}`}
                         value={v.scope}
-                        onChange={(e) => {
-                          const scope = e.target.value;
+                        onChange={(scope) => {
                           if (variableUsed(v.id)) {
                             setMessage('Remove variable nodes before changing its scope.');
                             return;
@@ -2005,22 +1972,19 @@ export function DeveloperGraph() {
                             variables: (d.variables ?? []).map((x) => (x.id === v.id ? { ...x, scope } : x)),
                           }));
                         }}
-                      >
-                        <option value="global">Plugin-wide</option>
-                        {currentPages(doc).map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} · page
-                          </option>
-                        ))}
-                      </select>
+                      options={[
+                        { value: 'global', label: 'Plugin-wide' },
+                        ...currentPages(doc).map((p) => ({ value: p.id, label: `${p.name} · page` })),
+                      ]}
+                    />
                     </label>
                     <label>
                       Type
-                      <select
-                        aria-label={`Type for ${v.name}`}
+                      <Select
+                        className={s.fieldSelect}
+                        ariaLabel={`Type for ${v.name}`}
                         value={typeof v.value}
-                        onChange={(e) => {
-                          const type = e.target.value;
+                        onChange={(type) => {
                           if (variableUsed(v.id)) {
                             setMessage('Remove variable nodes before changing its type.');
                             return;
@@ -2034,20 +1998,19 @@ export function DeveloperGraph() {
                             ),
                           }));
                         }}
-                      >
-                        <option value="number">Number</option>
-                        <option value="boolean">Boolean</option>
-                        <option value="string">Text</option>
-                      </select>
+                      options={[
+                        { value: 'number', label: 'Number' },
+                        { value: 'boolean', label: 'Boolean' },
+                        { value: 'string', label: 'Text' },
+                      ]}
+                    />
                     </label>
                     {typeof v.value === 'boolean' ? (
                       <label>
-                        <input
-                          type="checkbox"
-                          aria-label={`Value for ${v.name}`}
+                        <Checkbox
+                          ariaLabel={`Value for ${v.name}`}
                           checked={v.value}
-                          onChange={(e) => {
-                            const value = e.target.checked;
+                          onChange={(value) => {
                             setDoc((d) => ({
                               ...d,
                               variables: (d.variables ?? []).map((x) =>
@@ -2061,14 +2024,14 @@ export function DeveloperGraph() {
                     ) : (
                       <label>
                         Default value
-                        <input
+                        <TextInput
                           type={typeof v.value === 'number' ? 'number' : 'text'}
-                          aria-label={`Value for ${v.name}`}
-                          value={v.value}
+                          ariaLabel={`Value for ${v.name}`}
+                          value={String(v.value)}
                           maxLength={400}
-                          onChange={(e) => {
-                            const value =
-                              typeof v.value === 'number' ? e.target.valueAsNumber : e.target.value;
+                          onChange={(raw) => {
+                            if (typeof v.value === 'number' && !raw.trim()) return;
+                            const value = typeof v.value === 'number' ? Number(raw) : raw;
                             if (typeof value === 'number' && !Number.isFinite(value)) return;
                             setDoc((d) => ({
                               ...d,
@@ -2137,12 +2100,11 @@ export function DeveloperGraph() {
                       {'text' in node && (
                         <label>
                           Label
-                          <input
-                            aria-label="Selected node label"
+                          <TextInput
+                            ariaLabel="Selected node label"
                             value={node.text}
                             maxLength={400}
-                            onChange={(e) => {
-                              const text = e.target.value;
+                            onChange={(text) => {
                               change((g) => ({
                                 ...g,
                                 nodes: g.nodes.map((n) => (n.id === node.id ? { ...n, text } : n)),
@@ -2154,11 +2116,12 @@ export function DeveloperGraph() {
                       {node.kind === 'action' && (
                         <label>
                           Built-in action
-                          <select
-                            aria-label="Selected node action"
+                          <Select
+                            className={s.fieldSelect}
+                            ariaLabel="Selected node action"
                             value={node.action}
-                            onChange={(e) => {
-                              const action = e.target.value as PluginAction;
+                            onChange={(v) => {
+                              const action = v as PluginAction;
                               change((g) => ({
                                 ...g,
                                 actions: g.actions.map((n) =>
@@ -2166,23 +2129,18 @@ export function DeveloperGraph() {
                                 ),
                               }));
                             }}
-                          >
-                            {Object.entries(actionLabels).map(([k, v]) => (
-                              <option key={k} value={k}>
-                                {v}
-                              </option>
-                            ))}
-                          </select>
+                            options={Object.entries(actionLabels).map(([k, v]) => ({ value: k, label: v }))}
+                          />
                         </label>
                       )}
                       {(node.kind === 'getVariable' || node.kind === 'setVariable') && (
                         <label>
                           Variable
-                          <select
-                            aria-label="Selected node variable"
+                          <Select
+                            className={s.fieldSelect}
+                            ariaLabel="Selected node variable"
                             value={node.variable}
-                            onChange={(e) => {
-                              const variable = e.target.value;
+                            onChange={(variable) => {
                               change((g) => ({
                                 ...g,
                                 actions: g.actions.map((n) =>
@@ -2193,26 +2151,20 @@ export function DeveloperGraph() {
                                 ),
                               }));
                             }}
-                          >
-                            {availableVariables
+                            options={availableVariables
                               .filter((v) => typeof v.value === node.valueType)
-                              .map((v) => (
-                                <option key={v.id} value={v.id}>
-                                  {v.name}
-                                </option>
-                              ))}
-                          </select>
+                              .map((v) => ({ value: v.id, label: v.name }))}
+                          />
                         </label>
                       )}
                       {node.kind === 'string' && (
                         <label>
                           Text
-                          <input
-                            aria-label="Selected node text value"
+                          <TextInput
+                            ariaLabel="Selected node text value"
                             value={node.value}
                             maxLength={400}
-                            onChange={(e) => {
-                              const value = e.target.value;
+                            onChange={(value) => {
                               change((g) => ({
                                 ...g,
                                 dataNodes: g.dataNodes?.map((n) =>
@@ -2226,12 +2178,13 @@ export function DeveloperGraph() {
                       {node.kind === 'number' && (
                         <label>
                           Value
-                          <input
+                          <TextInput
                             type="number"
-                            aria-label="Selected node value"
-                            value={node.value}
-                            onChange={(e) => {
-                              const value = e.target.valueAsNumber;
+                            ariaLabel="Selected node value"
+                            value={String(node.value)}
+                            onChange={(v) => {
+                              if (!v.trim()) return;
+                              const value = Number(v);
                               if (!Number.isFinite(value)) return;
                               change((g) => ({
                                 ...g,
@@ -2245,12 +2198,10 @@ export function DeveloperGraph() {
                       )}
                       {node.kind === 'boolean' && (
                         <label>
-                          <input
-                            type="checkbox"
-                            aria-label="Selected node value"
+                          <Checkbox
+                            ariaLabel="Selected node value"
                             checked={node.value}
-                            onChange={(e) => {
-                              const value = e.target.checked;
+                            onChange={(value) => {
                               change((g) => ({
                                 ...g,
                                 dataNodes: g.dataNodes?.map((n) =>
@@ -2266,12 +2217,13 @@ export function DeveloperGraph() {
                         (['min', 'max', 'step', 'initial'] as const).map((key) => (
                           <label key={key}>
                             {key[0].toUpperCase() + key.slice(1)}
-                            <input
+                            <TextInput
                               type="number"
-                              aria-label={`Selected node ${key}`}
-                              value={typeof node[key] === 'number' ? node[key] : 0}
-                              onChange={(e) => {
-                                const value = e.target.valueAsNumber;
+                              ariaLabel={`Selected node ${key}`}
+                              value={String(typeof node[key] === 'number' ? node[key] : 0)}
+                              onChange={(v) => {
+                                if (!v.trim()) return;
+                                const value = Number(v);
                                 if (!Number.isFinite(value)) return;
                                 change((g) => ({
                                   ...g,
@@ -2283,12 +2235,10 @@ export function DeveloperGraph() {
                         ))}
                       {node.kind === 'toggle' && (
                         <label>
-                          <input
-                            type="checkbox"
-                            aria-label="Selected node initially on"
+                          <Checkbox
+                            ariaLabel="Selected node initially on"
                             checked={node.initial === true}
-                            onChange={(e) => {
-                              const initial = e.target.checked;
+                            onChange={(initial) => {
                               change((g) => ({
                                 ...g,
                                 nodes: g.nodes.map((n) => (n.id === node.id ? { ...n, initial } : n)),
@@ -2301,11 +2251,11 @@ export function DeveloperGraph() {
                       {(node.kind === 'math' || node.kind === 'logic' || node.kind === 'compare') && (
                         <label>
                           Operation
-                          <select
-                            aria-label="Selected node operation"
+                          <Select
+                            className={s.fieldSelect}
+                            ariaLabel="Selected node operation"
                             value={node.op}
-                            onChange={(e) => {
-                              const op = e.target.value;
+                            onChange={(op) => {
                               change((g) => {
                                 const changed = {
                                   ...g,
@@ -2321,28 +2271,23 @@ export function DeveloperGraph() {
                                 };
                               });
                             }}
-                          >
-                            {(node.kind === 'math'
+                            options={(node.kind === 'math'
                               ? mathOperations
                               : node.kind === 'logic'
                                 ? logicOperations
                                 : compareOperations
-                            ).map((op) => (
-                              <option key={op} value={op}>
-                                {op}
-                              </option>
-                            ))}
-                          </select>
+                            ).map((op) => ({ value: op, label: op }))}
+                          />
                         </label>
                       )}
                       {node.kind === 'branch' && (
                         <label>
                           Read toggle
-                          <select
-                            aria-label="Selected node branch toggle"
+                          <Select
+                            className={s.fieldSelect}
+                            ariaLabel="Selected node branch toggle"
                             value={node.input}
-                            onChange={(e) => {
-                              const input = e.target.value;
+                            onChange={(input) => {
                               change((g) => ({
                                 ...g,
                                 actions: g.actions.map((n) =>
@@ -2350,15 +2295,10 @@ export function DeveloperGraph() {
                                 ),
                               }));
                             }}
-                          >
-                            {graph.nodes
+                            options={graph.nodes
                               .filter((n) => n.kind === 'toggle')
-                              .map((n) => (
-                                <option key={n.id} value={n.id}>
-                                  {n.text}
-                                </option>
-                              ))}
-                          </select>
+                              .map((n) => ({ value: n.id, label: n.text }))}
+                          />
                         </label>
                       )}
                       <small>Sockets are edited directly on the graph.</small>
@@ -2385,38 +2325,38 @@ export function DeveloperGraph() {
                 <div className={s.sectionTitle}>MANIFEST</div>
                 <label>
                   Name
-                  <input
-                    aria-label="Plugin name"
+                  <TextInput
+                    ariaLabel="Plugin name"
                     maxLength={80}
                     value={graph.name}
-                    onChange={(e) => change((g) => ({ ...g, name: e.target.value }))}
+                    onChange={(name) => change((g) => ({ ...g, name }))}
                   />
                 </label>
                 <label>
                   Author
-                  <input
-                    aria-label="Plugin author"
+                  <TextInput
+                    ariaLabel="Plugin author"
                     maxLength={80}
                     value={graph.author}
-                    onChange={(e) => change((g) => ({ ...g, author: e.target.value }))}
+                    onChange={(author) => change((g) => ({ ...g, author }))}
                   />
                 </label>
                 <label>
                   Version
-                  <input
-                    aria-label="Plugin version"
+                  <TextInput
+                    ariaLabel="Plugin version"
                     maxLength={40}
                     value={graph.version}
-                    onChange={(e) => change((g) => ({ ...g, version: e.target.value }))}
+                    onChange={(version) => change((g) => ({ ...g, version }))}
                   />
                 </label>
                 <label>
                   Description
-                  <textarea
-                    aria-label="Plugin description"
+                  <TextArea
+                    ariaLabel="Plugin description"
                     maxLength={400}
                     value={graph.description}
-                    onChange={(e) => change((g) => ({ ...g, description: e.target.value }))}
+                    onChange={(description) => change((g) => ({ ...g, description }))}
                   />
                 </label>
                 <div className={s.sectionTitle}>PANEL PREVIEW</div>
