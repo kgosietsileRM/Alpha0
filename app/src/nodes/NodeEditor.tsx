@@ -1990,7 +1990,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
               </button>
             </div>
           )}
-          <MarkerBands g={g} view={view} size={size} />
+          <MarkerBands g={g} view={view} size={size} board={board} />
           <div
             className={cx(s.world, overview && s.overview)}
             style={styleVars({

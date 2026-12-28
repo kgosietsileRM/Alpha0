@@ -232,7 +232,8 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
 }
 .fieldBandY .fieldBandLabel {
   left: 26px;

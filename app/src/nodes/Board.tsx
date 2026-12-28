@@ -482,6 +482,7 @@ export function boardCommands({
     marker,
     markers,
     markMenu,
+    editMark: (m: GuideMark) => marker(m.axis, m),
     note,
     annotations,
     noteMenu,
@@ -554,27 +555,86 @@ interface MarkProps {
   locked: boolean;
 }
 /** Field-marker span bands. Mounted under the world layer so nodes and
- * cables always paint above the tint; pins live in Markers above. */
-export function MarkerBands({ g, view, size }: { g: NodeGraph; view: View; size: { width: number; height: number } }) {
+ * cables always paint above the tint; pins live in Markers above. Band
+ * name labels clamp to the viewport edge when their field is off-view
+ * (only the name stays floating) and stagger into rows like bookmark
+ * pins when several labels would overlap. Double-click a name to edit. */
+export function MarkerBands({
+  g,
+  view,
+  size,
+  board,
+}: {
+  g: NodeGraph;
+  view: View;
+  size: { width: number; height: number };
+  board: Board;
+}) {
+  const lines: { marker: GuideMark; horizontal: boolean; at: number; size: number }[] = [];
+  for (const m of g.guides ?? []) {
+    if (!m.axis.startsWith('F')) continue;
+    const span = guideSpan(m);
+    if (span.x1 !== undefined && m.axis !== 'FY') {
+      const left = view.x + span.x1 * view.zoom,
+        width = (span.x2! - span.x1) * view.zoom;
+      lines.push({
+        marker: m,
+        horizontal: true,
+        at: clamp(left + width / 2, 56, Math.max(56, size.width - 56)),
+        size: width,
+      });
+    }
+    if (span.y1 !== undefined && m.axis !== 'FX') {
+      const top = view.y + span.y1 * view.zoom,
+        height = (span.y2! - span.y1) * view.zoom;
+      lines.push({
+        marker: m,
+        horizontal: false,
+        at: clamp(top + height / 2, 14, Math.max(14, size.height - 14)),
+        size: height,
+      });
+    }
+  }
+  // Stagger labels into rows (like bookmark pins) when they overlap.
+  const labelAt = new Map<string, number>();
+  for (const horizontal of [true, false]) {
+    const placed: { from: number; to: number; row: number }[] = [];
+    for (const line of lines.filter((l) => l.horizontal === horizontal)) {
+      const half = Math.min(96, line.marker.title.length * 4 + 12) + 4;
+      let row = 0;
+      while (placed.some((p) => p.row === row && line.at + half > p.from && line.at - half < p.to)) row++;
+      placed.push({ from: line.at - half, to: line.at + half, row });
+      labelAt.set(line.marker.id + (line.horizontal ? ':x' : ':y'), Math.min(row, 6));
+    }
+  }
   return (
-    <div className={s.bandLayer} aria-hidden="true">
+    <div className={s.bandLayer}>
       {g.guides?.flatMap((m) => {
         if (!m.axis.startsWith('F')) return [];
         const span = guideSpan(m);
         const out: ReactNode[] = [];
+        const edit = (e: MouseEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+          board.editMark(m);
+        };
         if (span.x1 !== undefined && m.axis !== 'FY') {
           const left = view.x + span.x1 * view.zoom,
-            width = (span.x2! - span.x1) * view.zoom;
-          // The name stays floating at the viewport edge when the band
-          // itself is off-view; only the handles disappear.
-          const labelLeft = clamp(left + width / 2, 56, Math.max(56, size.width - 56)) - left;
+            width = (span.x2! - span.x1) * view.zoom,
+            row = labelAt.get(m.id + ':x') ?? 0;
           out.push(
             <div
               key={m.id + ':bx'}
               className={s.fieldBand}
               style={styleVars({ '--tint': m.color, left, width })}
             >
-              <span className={s.fieldBandLabel} style={{ left: labelLeft }}>
+              <span
+                className={s.fieldBandLabel}
+                style={{ left: clamp(left + width / 2, 56, Math.max(56, size.width - 56)) - left, top: 26 + row * 20 }}
+                {...tip(`${m.title} · Double-click to edit`)}
+                onPointerDown={(e) => e.stopPropagation()}
+                onDoubleClick={edit}
+              >
                 {m.title}
               </span>
             </div>
@@ -582,15 +642,21 @@ export function MarkerBands({ g, view, size }: { g: NodeGraph; view: View; size:
         }
         if (span.y1 !== undefined && m.axis !== 'FX') {
           const top = view.y + span.y1 * view.zoom,
-            height = (span.y2! - span.y1) * view.zoom;
-          const labelTop = clamp(top + height / 2, 14, Math.max(14, size.height - 14)) - top;
+            height = (span.y2! - span.y1) * view.zoom,
+            row = labelAt.get(m.id + ':y') ?? 0;
           out.push(
             <div
               key={m.id + ':by'}
               className={cx(s.fieldBand, s.fieldBandY)}
               style={styleVars({ '--tint': m.color, top, height })}
             >
-              <span className={s.fieldBandLabel} style={{ top: labelTop }}>
+              <span
+                className={s.fieldBandLabel}
+                style={{ top: clamp(top + height / 2, 14, Math.max(14, size.height - 14)) - top, left: 26 + row * 20 }}
+                {...tip(`${m.title} · Double-click to edit`)}
+                onPointerDown={(e) => e.stopPropagation()}
+                onDoubleClick={edit}
+              >
                 {m.title}
               </span>
             </div>
