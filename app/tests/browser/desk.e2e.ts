@@ -1,15 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import {
-  openStudio,
-  go,
-  drag,
-  canvasState,
-  sceneFile,
-  downloadProject,
-  connectSockets,
-  card,
-} from './studio';
+import { openStudio, go, drag, canvasState, sceneFile, downloadProject, connectSockets, card, pickOption, pickRadio, comboValue, sliderNow } from './studio';
 openStudio();
 const ui = (p: Page, name: string) => p.locator(`[aria-label="${name}"]:visible`);
 const pane = (p: Page, name: string) => p.locator(`[data-pane=${name}]`);
@@ -33,7 +24,7 @@ async function clip(p: Page, linked = false) {
   await ui(p, 'Add video').click();
   const w = modal(p);
   await w.locator('[type=file]').setInputFiles(fileURLToPath(new URL('../media/park.webm', import.meta.url)));
-  await w.locator(`[name=mode][value="${linked ? 'Linked rows' : 'Combined'}"]`).check();
+  await pickRadio(w.locator('[name=mode]'), linked ? 'Linked rows' : 'Combined');
   await w.locator('[name=frame]').fill('0');
   await w.locator('[type=submit]').click();
   await expect(w).toBeHidden();
@@ -98,7 +89,7 @@ test('Desk: stage, wipe and channel proofs change only the monitor and disappear
   await drag(p, p.locator('[data-wipe]'), 92, 0);
   expect(Number(await p.locator('[data-wipe]').getAttribute('aria-valuenow'))).toBeGreaterThan(55);
   await p.locator('[data-viewer-mode="Side by side"]').click();
-  await ui(p, 'Viewer channel').selectOption('G');
+  await pickOption(ui(p, 'Viewer channel'), 'G');
   expect(
     await canvas.evaluate((c: HTMLCanvasElement) => {
       const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
@@ -111,7 +102,7 @@ test('Desk: stage, wipe and channel proofs change only the monitor and disappear
   await expect(pane(p, 'rack')).toBeHidden();
   await p.keyboard.press('Escape');
   expect((await sceneFile(p, 'png')).equals(original)).toBe(true);
-  await ui(p, 'Viewer channel').selectOption('RGB');
+  await pickOption(ui(p, 'Viewer channel'), 'RGB');
   await p.locator('[data-viewer-mode=Final]').click();
   await expect.poll(() => canvasState(canvas)).toEqual(final);
   await p.locator('[data-viewer-mode=Wipe]').click();
@@ -124,7 +115,7 @@ test('Desk: stage, wipe and channel proofs change only the monitor and disappear
 test('Desk: reorder a clip stack, key the parameter and edit graph sockets in place', async ({ page: p }) => {
   await clip(p);
   await room(p, 'Effects');
-  const id = await ui(p, 'Effect target').inputValue();
+  const id = await comboValue(ui(p, 'Effect target'));
   await ui(p, 'Pin Color grade').click();
   await ui(p, 'Favorite effects only').click();
   await expect(p.locator('[data-add-fx]')).toHaveCount(1);
@@ -136,7 +127,7 @@ test('Desk: reorder a clip stack, key the parameter and edit graph sockets in pl
   await expect(p.locator('[data-unit-kind]').first()).toHaveAttribute('data-unit-kind', 'avGrain');
   await ui(p, 'Inspect Color grade').click();
   await ui(p, 'Insert Exposure automation key').click();
-  await ui(p, 'Key interpolation').selectOption('Hold');
+  await pickOption(ui(p, 'Key interpolation'), 'Hold');
   await expect(p.locator('[data-automation] [data-point="12"]')).toBeVisible();
   const stamp = await p.locator('#timecode').textContent();
   await p.locator('[data-rack-view=nodes]').click();
@@ -148,7 +139,7 @@ test('Desk: reorder a clip stack, key the parameter and edit graph sockets in pl
   await ui(p, 'Node inspector').click();
   await expect(p.locator('[data-sockets]')).toBeVisible();
   await p.locator('[data-rack-view=stack]').click();
-  await expect(ui(p, 'Effect target')).toHaveValue(id);
+  expect(await comboValue(ui(p, 'Effect target'))).toBe(id);
   await expect(p.locator('#timecode')).toHaveText(stamp!);
   const layer = (await current(p)).layers.find((l) => l.id === id)!;
   const u = layer.reel!.rack![1];
@@ -161,13 +152,13 @@ test('Desk: reorder a clip stack, key the parameter and edit graph sockets in pl
 test('Desk: opening an empty graph is undoable and changes no playhead or selection', async ({ page: p }) => {
   await clip(p);
   await room(p, 'Effects');
-  const id = await ui(p, 'Effect target').inputValue();
+  const id = await comboValue(ui(p, 'Effect target'));
   await p.locator('[data-rack-view=nodes]').click();
   await expect(p.locator('#node-editor [data-node-kind]')).toHaveCount(2);
   await expect(p.locator('[data-live-path=false]')).toBeVisible();
   await p.keyboard.press('Control+z');
   await expect(p.locator('#node-editor')).toHaveCount(0);
-  await expect(ui(p, 'Effect target')).toHaveValue(id);
+  expect(await comboValue(ui(p, 'Effect target'))).toBe(id);
   await expect(p.locator('#timecode')).toHaveText('00:00:00:12');
   await room(p);
   await ui(p, 'Lock clip').click();
@@ -238,9 +229,9 @@ test('Desk: mixer patch points, a relative pan gesture and compact strips agree 
   await room(p, 'Mixer');
   await ui(p, 'Inspect Night drive').click();
   await ui(p, 'Route Night drive to Music').click();
-  await expect(ui(p, 'Route to group')).toHaveValue('music');
+  expect(await comboValue(ui(p, 'Route to group'))).toBe('music');
   await ui(p, 'Enable send Night drive to Room').click();
-  await expect(ui(p, 'Room')).toHaveValue('25');
+  expect(await sliderNow(ui(p, 'Room'))).toBe(25);
   await expect(p.locator('[data-route]')).toHaveCount(2);
   await drag(p, ui(p, 'Pan Night drive'), 0, -35);
   await expect(ui(p, 'Pan')).toHaveValue('42');
@@ -249,7 +240,7 @@ test('Desk: mixer patch points, a relative pan gesture and compact strips agree 
   await ui(p, 'Compact mixer strips').click();
   await expect(p.locator('[data-route]')).toHaveCount(2);
   await ui(p, 'Disable send Night drive to Room').click();
-  await expect(ui(p, 'Room')).toHaveValue('0');
+  expect(await sliderNow(ui(p, 'Room'))).toBe(0);
   await ui(p, 'Expand edit timeline').click();
   await expect(p.locator('[data-edit-scroll]')).toBeVisible();
   await ui(p, 'Compact edit timeline').click();
@@ -270,7 +261,7 @@ test('Desk: audition favorites, set a punch window without arming the mic, and e
   await ui(p, 'Stop Low tide').click();
   await room(p, 'Record');
   await drag(p, p.locator('[data-punch-ruler]'), 121, 0);
-  await expect(ui(p, 'Record mode')).toHaveValue('Punch range');
+  expect(await comboValue(ui(p, 'Record mode'))).toBe('Punch range');
   expect(+(await ui(p, 'Last frame').inputValue())).toBeGreaterThan(
     +(await ui(p, 'First frame').inputValue())
   );
@@ -323,7 +314,7 @@ test('Desk: drag an effect to a clip on the compact timeline and take a detected
   await p.locator('[data-add-fx=avGrain]').dragTo(target);
   await expect(p.locator('[data-unit-kind=avGrain]')).toHaveCount(1);
   await room(p, 'Sync');
-  await ui(p, 'Signal source').selectOption('a');
+  await pickOption(ui(p, 'Signal source'), 'a');
   await ui(p, 'Detect beats').click();
   await ui(p, 'Use detected tempo in Cut').click();
   await expect(p.locator('#reel')).toHaveAttribute('data-view', 'Cut');

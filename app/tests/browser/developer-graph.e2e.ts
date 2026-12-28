@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { setChecked, pickOption } from './studio';
 
 test('visual developer graph connects, rejects cycles and exports an installable panel', async ({ page }) => {
   await page.goto(process.env.KINETIC_URL || process.env.KINETIC_PORTABLE || '/');
@@ -18,10 +19,10 @@ test('visual developer graph connects, rejects cycles and exports an installable
   expect(after!.x).toBeGreaterThan(before!.x + 30);
   await page.getByLabel('Plugin name').fill('Graph tools');
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill('Action');
+  await page.getByRole('textbox', { name: 'Search panel nodes' }).fill('Action');
   await page.getByRole('menuitem', { name: 'Action', exact: true }).click();
   const actions = board.locator('article').filter({ has: page.getByLabel('Action command') });
-  await actions.nth(1).getByLabel('Action command').selectOption('save');
+  await pickOption(actions.nth(1).getByLabel('Action command'), 'save');
   await actions.nth(0).getByLabel('action next output').click();
   await actions
     .nth(1)
@@ -56,7 +57,7 @@ test('visual developer graph connects, rejects cycles and exports an installable
   await page.reload();
   await page.getByRole('button', { name: /Build with nodes/ }).click();
   await expect(page.getByLabel('Plugin name')).toHaveValue('Graph tools');
-  await page.getByLabel('Application mode').selectOption('Marketplace');
+  await pickOption(page.getByLabel('Application mode'), 'Marketplace');
   await page
     .locator('label')
     .filter({ hasText: '+ Add local files' })
@@ -78,7 +79,7 @@ test('Developer canvas supports zoom, panning, framing and drag-to-connect', asy
   await page.getByRole('button', { name: /Build with nodes/ }).click();
   const board = page.getByLabel('Developer node graph');
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill('Action');
+  await page.getByRole('textbox', { name: 'Search panel nodes' }).fill('Action');
   await page.getByRole('menuitem', { name: 'Action', exact: true }).click();
   const actions = board.locator('article').filter({ has: page.getByLabel('Action command') });
   const from = actions.nth(0).getByLabel('action next output');
@@ -114,7 +115,7 @@ test('Developer installs a reviewed graph directly into the local plugin manager
   });
   await page.getByRole('button', { name: 'Install locally' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Plugin installed' })).toBeVisible();
-  await page.getByLabel('Application mode').selectOption('Marketplace');
+  await pickOption(page.getByLabel('Application mode'), 'Marketplace');
   const item = page.locator('article').filter({ hasText: 'Direct-local-plugin.a0x' });
   await expect(item.getByRole('button', { name: 'Uninstall' })).toBeVisible();
   await item.getByRole('button', { name: 'Open panel' }).click();
@@ -128,8 +129,8 @@ test('Developer reopens and updates a local panel without duplicate packages', a
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Install locally' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Plugin installed' })).toBeVisible();
-  await page.getByLabel('Application mode').selectOption('Marketplace');
-  await page.getByLabel('Application mode').selectOption('Developer');
+  await pickOption(page.getByLabel('Application mode'), 'Marketplace');
+  await pickOption(page.getByLabel('Application mode'), 'Developer');
   await page.getByRole('button', { name: 'Local plugins' }).click();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('menuitem', { name: 'Revision-test.a0x · Installed' }).click();
@@ -138,7 +139,7 @@ test('Developer reopens and updates a local panel without duplicate packages', a
   page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Install locally' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Local plugin updated' })).toBeVisible();
-  await page.getByLabel('Application mode').selectOption('Marketplace');
+  await pickOption(page.getByLabel('Application mode'), 'Marketplace');
   const items = page.locator('article').filter({ hasText: 'Revision-test.a0x' });
   await expect(items).toHaveCount(1);
   await items.getByRole('button', { name: 'Open panel' }).click();
@@ -195,7 +196,7 @@ test('Developer panel graph has grouped undo and redo for node moves and edits',
   await page.getByRole('button', { name: 'Redo graph edit' }).click();
   await expect(input).toHaveValue('Renamed');
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill('Slider');
+  await page.getByRole('textbox', { name: 'Search panel nodes' }).fill('Slider');
   await page.getByRole('menuitem', { name: 'Slider', exact: true }).click();
   await expect(board.locator('article').filter({ has: page.getByLabel('slider label') })).toHaveCount(1);
   await page.getByRole('button', { name: 'Undo graph edit' }).click();
@@ -222,7 +223,7 @@ test('Developer wires nested panel layout containers, rejects cycles, and instal
   await page.getByLabel('Plugin name').fill('Nested layout');
   const board = page.getByLabel('Developer node graph');
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill('Row');
+  await page.getByRole('textbox', { name: 'Search panel nodes' }).fill('Row');
   await page.getByRole('menuitem', { name: 'Row', exact: true }).click();
   const row = board.locator('article').filter({ has: page.getByLabel('row label') });
   await board.getByLabel('heading layout output').click();
@@ -239,7 +240,7 @@ test('Developer wires nested panel layout containers, rejects cycles, and instal
     'Export'
   );
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill('Column');
+  await page.getByRole('textbox', { name: 'Search panel nodes' }).fill('Column');
   await page.getByRole('menuitem', { name: 'Column', exact: true }).click();
   const column = board.locator('article').filter({ has: page.getByLabel('column label') });
   await row.getByLabel('row layout output').click();
@@ -253,7 +254,7 @@ test('Developer wires nested panel layout containers, rejects cycles, and instal
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Install locally' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Plugin installed' })).toBeVisible();
-  await page.getByLabel('Application mode').selectOption('Marketplace');
+  await pickOption(page.getByLabel('Application mode'), 'Marketplace');
   const item = page.locator('article').filter({ hasText: 'Nested-layout.a0x' });
   await item.getByRole('button', { name: 'Open panel' }).click();
   await expect(
@@ -279,7 +280,7 @@ test('toggle change events push execution through a branch in preview and instal
   await page.getByRole('button', { name: /Build with nodes/ }).click();
   await page.getByLabel('Plugin name').fill('Change event');
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill('Toggle');
+  await page.getByRole('textbox', { name: 'Search panel nodes' }).fill('Toggle');
   await page.getByRole('menuitem', { name: 'Toggle', exact: true }).click();
   await page.getByLabel('toggle label').fill('Fire export');
   const board = page.getByLabel('Developer node graph');
@@ -290,7 +291,7 @@ test('toggle change events push execution through a branch in preview and instal
     .getByRole('button', { name: /Connect to action/ })
     .click();
   const preview = page.locator('[data-plugin-panel]');
-  await preview.getByLabel('Fire export').check();
+  await setChecked(preview.getByLabel('Fire export'), true);
   await expect(page.getByRole('status').filter({ hasText: 'Would run: Open export' })).toBeVisible();
   page.once('dialog', (d) => {
     expect(d.message()).toContain('Open export');
@@ -298,12 +299,12 @@ test('toggle change events push execution through a branch in preview and instal
   });
   await page.getByRole('button', { name: 'Install locally' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Plugin installed' })).toBeVisible();
-  await page.getByLabel('Application mode').selectOption('Marketplace');
+  await pickOption(page.getByLabel('Application mode'), 'Marketplace');
   await page
     .locator('article')
     .filter({ hasText: 'Change-event.a0x' })
     .getByRole('button', { name: 'Open panel' })
     .click();
-  await page.getByRole('dialog', { name: 'Change event' }).getByLabel('Fire export').check();
+  await setChecked(page.getByRole('dialog', { name: 'Change event' }).getByLabel('Fire export'), true);
   await expect(page.getByRole('dialog', { name: /Export/i })).toBeVisible();
 });

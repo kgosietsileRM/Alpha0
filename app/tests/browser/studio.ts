@@ -88,6 +88,95 @@ export async function pickSettingValue(el: Locator, value: string) {
   await el.locator(':scope > button').click();
   await el.locator(`[role="option"][data-value="${value}"]`).click();
 }
+/** Drive a custom Select through any locator shape older tests used:
+ * the combobox button, a [data-setting] wrapper, or a named mirror. */
+export async function pickOption(el: Locator, value: string | { label: string } | { index: number }) {
+  const page = el.page();
+  const label = typeof value === 'string' ? value : 'label' in value ? value.label : '';
+  let open = false;
+  for (const t of [
+    el.locator('[role="combobox"]'),
+    el,
+    el.locator('xpath=..').locator('[role="combobox"]'),
+  ]) {
+    const first = t.first();
+    if (await first.isVisible().catch(() => false)) {
+      await first.click();
+      open = true;
+      break;
+    }
+  }
+  if (!open) throw new Error(`pickOption: no visible combobox for "${label}"`);
+  if (typeof value === 'object' && 'index' in value) {
+    await page.locator('[role="option"]').nth(value.index).click();
+    return;
+  }
+  if (typeof value === 'string') {
+    const escaped = value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const byValue = page.locator(`[role="option"][data-value="${escaped}"]`);
+    if (await byValue.count()) {
+      await byValue.first().click();
+      return;
+    }
+  }
+  await page.getByRole('option', { name: label }).first().click();
+}
+/** Click a role=radio card in the same group as a named hidden mirror. */
+export async function pickRadio(el: Locator, value: string) {
+  await el
+    .locator('xpath=..')
+    .locator(`[role="radio"][aria-label="${value}"]`)
+    .first()
+    .click();
+}
+/** Current value of a custom Range (role=slider) or Select (data-value). */
+export async function sliderNow(el: Locator) {
+  return Number(await el.getAttribute('aria-valuenow'));
+}
+export async function comboValue(el: Locator) {
+  const direct = await el.first().getAttribute('data-value');
+  if (direct != null) return direct;
+  return (await el.first().locator('xpath=..').getAttribute('data-value')) ?? '';
+}
+/** The role=checkbox button belonging to any older checkbox locator. */
+export function checkboxOf(el: Locator) {
+  return el
+    .locator('xpath=ancestor-or-self::*[./button[@role="checkbox"]]')
+    .locator('[role="checkbox"]');
+}
+/** The combobox button belonging to any older select locator. */
+export function comboboxOf(el: Locator) {
+  return el
+    .locator('xpath=ancestor-or-self::*[./button[@role="combobox"]]')
+    .locator('[role="combobox"]');
+}
+/** Set a custom Range by clicking at the value's fraction of the track. */
+export async function setSlider(el: Locator, value: number) {
+  const min = Number(await el.getAttribute('aria-valuemin')),
+    max = Number(await el.getAttribute('aria-valuemax')),
+    box = await el.boundingBox();
+  if (!box) throw new Error('setSlider: target not visible');
+  const ratio = Math.min(1, Math.max(0, (value - min) / (max - min || 1)));
+  await el.page().mouse.click(box.x + box.width * ratio, box.y + box.height / 2);
+}
+/** Set a custom Checkbox (role=checkbox button) through any older locator. */
+export async function setChecked(el: Locator, want: boolean) {
+  let box: Locator | undefined;
+  for (const t of [
+    el.locator('[role="checkbox"]'),
+    el,
+    el.locator('xpath=..').locator('[role="checkbox"]'),
+  ]) {
+    const first = t.first();
+    if ((await first.getAttribute('role').catch(() => null)) === 'checkbox') {
+      box = first;
+      break;
+    }
+  }
+  if (!box) throw new Error('setChecked: no checkbox found');
+  await expect(box).toBeVisible();
+  if ((await box.getAttribute('aria-checked')) !== String(want)) await box.click();
+}
 export async function changeNumber(field: Locator, n: number) {
   await field.fill(String(n));
   await field.press('Enter');
@@ -165,7 +254,7 @@ export async function canvasState(canvas: Locator) {
 }
 export async function sceneFile(page: Page, format: 'png' | 'wav') {
   await page.keyboard.press('Control+m');
-  await page.locator('[data-export-panel] [name=format]').selectOption(format);
+  await pickOption(page.locator('[data-export-panel] [name=format]'), format);
   return (await saveFile(page, () => page.locator('[data-export-panel] [type=submit]').click())).buffer;
 }
 

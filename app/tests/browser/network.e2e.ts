@@ -1,19 +1,5 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
-import {
-  addNode,
-  canvasState,
-  card,
-  changeNumber,
-  connectSockets,
-  downloadProject,
-  graphMenu,
-  newGraph,
-  inspect,
-  preset,
-  openStudio,
-  saveFile,
-  socket,
-} from './studio';
+import { addNode, canvasState, card, changeNumber, connectSockets, downloadProject, graphMenu, newGraph, inspect, preset, openStudio, saveFile, socket, pickOption } from './studio';
 
 openStudio();
 const button = (p: Page, name: string) => p.locator(`[aria-label="${name}"]:visible`).first();
@@ -75,7 +61,7 @@ test('Network: directional secondary selection, groups, edge guides and annotati
   await newGraph(p);
   await graphMenu(p, 'Node preferences');
   const prefs = p.locator('[data-preferences]');
-  await prefs.getByLabel('Box selection button', { exact: true }).selectOption('Right');
+  await pickOption(prefs.getByLabel('Box selection button', { exact: true }), 'Right');
   await prefs.getByRole('button', { name: 'OK', exact: true }).click();
   await expect(canvas(p)).toHaveAttribute('data-select-button', 'Right');
   const { x, y, width: w, height: h } = await bounds(card(p, 'math'));
@@ -149,7 +135,7 @@ async function makeType(p: Page) {
   await expect(p.locator('[data-slot-new]')).toHaveCount(2);
   await expect(p.locator('[data-wire]')).toHaveCount(1);
   await text(p, 'Node name', 'Phase shift');
-  await button(p, 'Add Node category').selectOption('');
+  await pickOption(button(p, 'Add Node category'), '');
   await text(p, 'Category name', 'Choreography');
   await text(p, 'Node description', 'Offset the signal.');
   await cableDrag(p, socket(p, 'value', 'in', 'number'), socket(p, 'groupInput', 'out', ''));
@@ -366,7 +352,7 @@ test('Network: cancel or commit the 3D finish, compare geometry, open live shade
     '#popover [data-act=space-new]',
   ])
     await p.locator(q).click();
-  await p.locator('#modal [name=start]').selectOption('Studio');
+  await pickOption(p.locator('#modal [name=start]'), 'Studio');
   await accept(p);
   for (const q of [
     '#space-panel [data-act=space-menu]',
@@ -376,7 +362,7 @@ test('Network: cancel or commit the 3D finish, compare geometry, open live shade
     await p.locator(q).click();
   const dock = p.locator('[data-act=dock-panel][data-v=material3]');
   if ((await dock.getAttribute('aria-pressed')) !== 'true') await dock.click();
-  await button(p, '3D renderer').selectOption('Lit');
+  await pickOption(button(p, '3D renderer'), 'Lit');
   const preview = p.locator('#preview'),
     proof = p.locator('[data-material-studio] [data-studio-proof] canvas');
   const start = p.locator('#controls [data-open-finish]');
@@ -392,10 +378,10 @@ test('Network: cancel or commit the 3D finish, compare geometry, open live shade
   expect(await canvasState(preview)).toEqual(base);
   await start.click();
   await p.locator('[data-finish-map=base]').click();
-  await button(p, 'Choose texture source').selectOption('make:Marble');
+  await pickOption(button(p, 'Choose texture source'), 'make:Marble');
   await expect(p.locator('[data-finish-map=normal]')).toContainText('Marble');
   await expect.poll(async () => (await canvasState(proof)).hash).not.toBe(first.hash);
-  await button(p, 'Preview geometry').selectOption('Cube');
+  await pickOption(button(p, 'Preview geometry'), 'Cube');
   await expect.poll(async () => (await canvasState(proof)).visible).not.toBe(first.visible);
   await menu(p, 'Apply material').click();
   await expect.poll(async () => (await canvasState(preview)).hash).not.toBe(base.hash);
@@ -481,7 +467,7 @@ test('Network: opening a textured card targets the linked definition, preserving
     '#popover [data-act=space-new]',
   ])
     await p.locator(q).click();
-  await p.locator('#modal [name=start]').selectOption('Camera only');
+  await pickOption(p.locator('#modal [name=start]'), 'Camera only');
   await accept(p);
   await button(p, 'Materials & maps').click();
   await button(p, 'New fabric sample').click();
@@ -492,7 +478,7 @@ test('Network: opening a textured card targets the linked definition, preserving
   await p.locator('#controls [data-open-finish]').click();
   const initial = await canvasState(canvas);
   await p.locator('[data-finish-map=base]').click();
-  await button(p, 'Choose texture source').selectOption('make:Marble');
+  await pickOption(button(p, 'Choose texture source'), 'make:Marble');
   await menu(p, 'Apply material').click();
   await expect.poll(async () => (await canvasState(canvas)).hash).not.toBe(initial.hash);
   const painted = await canvasState(canvas);

@@ -1,22 +1,6 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import type { NodeGraph } from '@/nodes/types';
-import {
-  openStudio,
-  addNode,
-  canvasState,
-  card,
-  changeNumber,
-  connectSockets,
-  downloadProject,
-  graphMenu,
-  go,
-  newGraph,
-  preset,
-  saveFile,
-  sceneFile,
-  socket,
-  pickSettingValue,
-} from './studio';
+import { openStudio, addNode, canvasState, card, changeNumber, connectSockets, downloadProject, graphMenu, go, newGraph, preset, saveFile, sceneFile, socket, pickSettingValue, comboValue } from './studio';
 
 openStudio();
 const setting = (el: Locator, name: string) => el.locator(`[data-setting="${name}"]`);
@@ -82,7 +66,7 @@ test('geometry: restores As is exactly, preserves live wires across tabs and sav
     out = card(page, 'geometryOut');
   const style = setting(out, 'style'),
     preview = page.locator('#preview');
-  await expect(style).toHaveValue('As is');
+  expect(await comboValue(style)).toBe('As is');
   await expect(out.locator('[data-color-field]')).toHaveCount(0);
   await expect(out.locator('[data-source-paint]')).toContainText('10 px');
   await expect(props.locator('[data-result=geometry] small')).toHaveText('84 pts');
@@ -119,7 +103,7 @@ test('geometry: restores As is exactly, preserves live wires across tabs and sav
   expect((await sceneFile(page, 'png')).equals(first)).toBe(true);
   const { content } = await downloadProject(page);
   await reopen(page, content);
-  await expect(style).toHaveValue('As is');
+  expect(await comboValue(style)).toBe('As is');
   await expect(page.locator('[data-parked]')).toHaveCount(1);
   await pickSettingValue(style, 'Fill & stroke');
   await expect(setting(out, 'color')).toContainText('#1111FF');

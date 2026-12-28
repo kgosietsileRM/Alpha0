@@ -1,4 +1,4 @@
-import { pickSettingValue, portable } from './studio';
+import { pickSettingValue, portable, pickOption, pickRadio } from './studio';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -45,7 +45,7 @@ if (!process.env.KINETIC_URL) {
     await app.locator('#topbar [data-command-tool=studio]').click();
     await button('Maximize window').click();
     await button('Create Denim material').click();
-    await app.locator('[data-material-studio] [aria-label="Map resolution"]').selectOption('128');
+    await pickOption(app.locator('[data-material-studio] [aria-label="Map resolution"]'), '128');
     await button('Add layer mask').click();
     await button('Add gradient mask').click();
     await button('Paint mask').click();
@@ -70,7 +70,7 @@ if (!process.env.KINETIC_URL) {
     await ui('Studio preferences').click();
     const prefs = app.locator('[data-preferences]');
     await prefs.getByRole('button', { name: 'Appearance', exact: true }).click();
-    await prefs.locator('[data-setting=theme]').selectOption('Plum');
+    await pickOption(prefs.locator('[data-setting=theme]'), 'Plum');
     await prefs.getByText('Apply', { exact: true }).click();
     await expect(prefs).toContainText('Applied for this session');
     await prefs.getByText('OK', { exact: true }).click();
@@ -84,7 +84,7 @@ if (!process.env.KINETIC_URL) {
     await page.keyboard.press('Space');
     await app.locator('#tabs [data-v=edit]').click();
     await app.locator('[data-room=Mixer]').click();
-    await ui('Select mixer channel').selectOption({ label: 'Glass keys' });
+    await pickOption(ui('Select mixer channel'), { label: 'Glass keys' });
     await app.locator('[data-slot="1"][data-insert=avEQ] button[aria-label^="Edit "]').click();
     await expect(app.locator('[data-plugin=avEQ]')).toBeVisible();
     await expect(app.locator('[data-spectrum]')).toBeAttached();
@@ -128,14 +128,14 @@ if (!process.env.KINETIC_URL) {
     await form
       .locator('[type=file]')
       .setInputFiles(fileURLToPath(new URL('../media/park.webm', import.meta.url)));
-    await form.locator('[name=mode][value="Linked rows"]').check();
+    await pickRadio(form.locator('[name=mode]'), '"Linked rows"');
     await form.locator('[type=submit]').click();
     await expect(app.locator('#reel [data-clip-id]')).toHaveCount(3);
     await app.locator('[data-room=Effects]').click();
     await app.locator('#reel [data-add-fx=avGrade]').click();
     await expect(app.locator('#reel [data-insert=avGrade]')).toBeVisible();
     await app.locator('[data-room=Sync]').click();
-    await app.locator('#reel [aria-label="Signal source"]').selectOption('a');
+    await pickOption(app.locator('#reel [aria-label="Signal source"]'), 'a');
     await app.locator('#reel [aria-label="Detect beats"]').click();
     await expect(app.locator('#reel [data-cue]').first()).toBeVisible();
     expect(faults).toEqual([]);
@@ -304,7 +304,7 @@ if (!process.env.KINETIC_URL) {
     const picture = () => app.locator('#preview').evaluate((c: HTMLCanvasElement) => c.toDataURL());
     await expect(app.locator('#controls [data-control]')).toHaveCount(5);
     const start = await picture();
-    await app.locator('#controls select[aria-label=Expression]').selectOption({ label: 'Wink' });
+    await pickOption(app.locator('#controls select[aria-label=Expression]'), { label: 'Wink' });
     await expect.poll(async () => (await picture()) !== start).toBe(true);
     await app.locator('#controls [data-act=open-comp]').click();
     await app.locator('#layer-list [data-act=rig-toggle]').click();
@@ -330,7 +330,7 @@ if (!process.env.KINETIC_URL) {
     await expect(grid).toHaveAttribute('data-select-button', 'Left');
     await app.getByLabel('Studio preferences', { exact: true }).click();
     await button('Nodes').click();
-    await prefs.getByLabel('Box selection button', { exact: true }).selectOption('Right');
+    await pickOption(prefs.getByLabel('Box selection button', { exact: true }), 'Right');
     await button('Apply').click();
     await expect(prefs).toContainText('Applied for this session');
     await button('OK').click();

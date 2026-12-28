@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { pickOption, comboValue } from './studio';
 
 const startUrl = process.env.KINETIC_URL || process.env.KINETIC_PORTABLE || '/';
 
@@ -7,15 +8,16 @@ async function createFromWizard(page: Page, name: string, preset: RegExp) {
   const dialog = page.getByRole('region', { name: 'New project' });
   await expect(dialog).toBeVisible();
   const format = dialog.locator('#np-home-format');
-  const options = await format.locator('option').evaluateAll((els) =>
+  await format.locator('[role="combobox"]').click();
+  const options = await dialog.getByRole('option').evaluateAll((els) =>
     els.map((el) => ({
-      value: (el as HTMLOptionElement).value,
-      label: (el as HTMLOptionElement).label,
+      value: el.getAttribute('data-value') ?? '',
+      label: el.textContent ?? '',
     }))
   );
-  const match = options.find((option) => preset.test(option.label));
-  if (!match) throw new Error(`No format matching ${preset}`);
-  await format.selectOption(match.value);
+  const matchIndex = options.findIndex((option) => preset.test(option.label));
+  if (matchIndex < 0) throw new Error(`No format matching ${preset}`);
+  await dialog.getByRole('option').nth(matchIndex).click();
   await dialog.getByLabel('Project name', { exact: true }).fill(name);
   await dialog.getByRole('button', { name: 'Create project', exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -137,7 +139,7 @@ test('New project wizard validates details and creates the configured project', 
   const dialog = page.getByRole('region', { name: 'New project' });
   await expect(dialog).toBeVisible();
 
-  await dialog.locator('#np-home-format').selectOption({ label: 'Full HD · 1920 × 1080 · 16:9' });
+  await pickOption(dialog.locator('#np-home-format'), { label: 'Full HD · 1920 × 1080 · 16:9' });
   await expect(dialog.getByLabel('Project name', { exact: true })).toHaveValue('Untitled');
   await expect(dialog.getByLabel(/^Width/)).toHaveValue('1920');
   await expect(dialog.getByLabel(/^Height/)).toHaveValue('1080');
@@ -154,7 +156,7 @@ test('New project wizard validates details and creates the configured project', 
   await dialog.getByRole('button', { name: 'Create project', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('#studio')).toBeVisible();
-  await expect(page.getByLabel('Application mode')).toHaveValue('Artist');
+  expect(await comboValue(page.getByLabel('Application mode'))).toBe('Artist');
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -187,7 +189,7 @@ test('Recent projects persist across reloads, reopen, remove and clear', async (
 
   await page.getByRole('button', { name: 'Open recent project Morning Board' }).click();
   await expect(page.locator('#studio')).toBeVisible();
-  await expect(page.getByLabel('Application mode')).toHaveValue('Artist');
+  expect(await comboValue(page.getByLabel('Application mode'))).toBe('Artist');
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),

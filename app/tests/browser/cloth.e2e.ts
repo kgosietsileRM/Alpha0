@@ -1,20 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { NodeGraph } from '@/nodes/types';
-import {
-  openStudio,
-  canvasState,
-  card,
-  changeNumber,
-  downloadProject,
-  go,
-  graphMenu,
-  newGraph,
-  preset,
-  saveFile,
-  sceneFile,
-  socket,
-  pickSettingValue,
-} from './studio';
+import { openStudio, canvasState, card, changeNumber, downloadProject, go, graphMenu, newGraph, preset, saveFile, sceneFile, socket, pickSettingValue, pickOption, comboValue } from './studio';
 
 openStudio();
 const panel = (page: Page) => page.locator('#node-properties');
@@ -85,10 +71,10 @@ test('node properties: edits, mutes and connects selected nodes and retains ever
   await card(page, 'math').getByLabel('Collapse node').click();
   await expect(field(card(page, 'math'), 'b')).toHaveCount(0);
   await connect(page, 'b', 'Add compatible node…');
-  await page.locator('#popover [type=search]').fill('Scene Time');
+  await page.locator('#popover input[type=text]').fill('Scene Time');
   await page.locator('#popover [data-kind=time]').click();
   await expect(x).toHaveValue('978');
-  await p.getByLabel('Inspect node').selectOption({ label: 'Math' });
+  await pickOption(p.getByLabel('Inspect node'), { label: 'Math' });
   await expect(inlet(page, 'b')).toContainText('48');
   await go(page, 38);
   await expect(inlet(page, 'b')).toContainText('38');
@@ -108,7 +94,7 @@ test('node properties: edits, mutes and connects selected nodes and retains ever
   await pickSettingValue(field(p, 'style'), 'As is');
   await expect(field(p, 'width')).toHaveCount(0);
   await expect(field(p, 'round')).toHaveValue('30');
-  await p.getByLabel('Inspect node').selectOption({ label: 'Geometry Output' });
+  await pickOption(p.getByLabel('Inspect node'), { label: 'Geometry Output' });
   await expect(p.locator('[data-source-paint]')).toBeVisible();
 });
 
@@ -156,10 +142,10 @@ test('cloth: edits mesh controls, picks only inside the rest contour, drags atom
   await point(page, 0.04, 0.06);
   await expect(tool.getByRole('status')).toHaveText('Outside cloth contour');
   await expect(pins(page)).toHaveCount(0);
-  await expect(field(p, 'pin')).toHaveValue('Top corners');
+  expect(await comboValue(field(p, 'pin'))).toBe('Top corners');
   await point(page, 0.41, 0.29);
   await point(page, 0.65, 0.3);
-  await expect(field(cloth, 'pin')).toHaveValue('Custom');
+  expect(await comboValue(field(cloth, 'pin'))).toBe('Custom');
   await expect(pins(page)).toHaveCount(2);
   const rows = p.locator('[data-pin-row]'),
     original = await rows.allInnerTexts();
@@ -267,9 +253,9 @@ test('cloth: uses the rotated, panned contour and rejects holes when editing or 
   const row = p.locator('[data-pin-row] small');
   await expect(row).toHaveText('120, 0');
   await pick.click();
-  await p.getByLabel('Inspect node').selectOption({ label: 'Hole' });
+  await pickOption(p.getByLabel('Inspect node'), { label: 'Hole' });
   await changeNumber(field(p, 'width'), 340);
-  await p.getByLabel('Inspect node').selectOption({ label: 'Cloth' });
+  await pickOption(p.getByLabel('Inspect node'), { label: 'Cloth' });
   await expect(row).toHaveText('Outside');
   await expect(p).toContainText('outside the current contour');
   await pick.click();
@@ -438,8 +424,8 @@ test('simulation inputs: wires a member as a collider, changes sources, and redi
   await preset(page, 'Firefly enclosure');
   await inspect(page, 'particles');
   const original = await canvasState(preview);
-  await expect(field(p, 'collision')).toHaveValue('Boundary');
-  await expect(field(p, 'emitFrom')).toHaveValue('Outline');
+  expect(await comboValue(field(p, 'collision'))).toBe('Boundary');
+  expect(await comboValue(field(p, 'emitFrom'))).toBe('Outline');
   await unlink(page, 'geometry');
   await pickSettingValue(field(p, 'layer'), 'r');
   await pickSettingValue(field(p, 'emitFrom'), 'Interior');
@@ -475,7 +461,7 @@ test('simulation inputs: wires a member as a collider, changes sources, and redi
   await page.locator('#popover [data-kind=ellipse]').click();
   await expect(socket(page, 'inflow', 'in', 'geometry')).toHaveAttribute('data-wired', 'true');
   expect(await canvasState(smoke)).not.toEqual(dye);
-  await p.getByLabel('Inspect node').selectOption({ label: 'Fluid Solver' });
+  await pickOption(p.getByLabel('Inspect node'), { label: 'Fluid Solver' });
   await connect(page, 'collider', 'Ellipse · Geometry');
   await pickSettingValue(field(p, 'collision'), 'Boundary');
   await expect(inlet(page, 'collider')).toContainText('64 pts');

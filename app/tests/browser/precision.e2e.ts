@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
-import { openStudio, downloadProject, newGraph, card } from './studio';
+import { openStudio, downloadProject, newGraph, card, pickOption } from './studio';
 openStudio();
 test.setTimeout(55000);
 const root = (p: Page) => p.locator('#popover');
@@ -214,7 +214,7 @@ test('Pointers: size, tint, contrast, Cancel, reload, forced colors and System u
   await p.emulateMedia({ forcedColors: 'none' });
   await expect.poll(() => pointer(p)).toBe(changed);
   await prefs(p);
-  await dlg.getByLabel('Cursor style', { exact: true }).selectOption('System');
+  await pickOption(dlg.getByLabel('Cursor style', { exact: true }), 'System');
   await expect.poll(() => pointer(p)).toBe('default');
   await dlg.getByRole('button', { name: 'OK', exact: true }).click();
   await expect.poll(() => pointer(p)).toBe('default');
@@ -227,7 +227,7 @@ test('Pointers: a precision nib switches to a centered reticle, including with a
   expect(pen).toContain('10 10, crosshair');
   await p.setViewportSize({ width: 390, height: 844 });
   const dialog = await prefs(p);
-  await dialog.getByLabel('Cursor style', { exact: true }).selectOption('Reticle');
+  await pickOption(dialog.getByLabel('Cursor style', { exact: true }), 'Reticle');
   await expect.poll(() => pointer(p)).toContain('15 15, crosshair');
   const layout = await dialog
     .locator('article')

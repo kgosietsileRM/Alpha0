@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
-import { card, downloadProject, graphMenu, newGraph, openStudio, saveFile } from './studio';
+import { card, downloadProject, graphMenu, newGraph, openStudio, saveFile, pickOption, comboValue } from './studio';
 
 openStudio();
 const canvas = (p: Page) => p.locator('#node-canvas');
@@ -69,22 +69,22 @@ test('Node mouse: preferences preview, cancel, save, reload, right selection and
   const field = prefs.getByLabel('Box selection button', { exact: true });
   await p.keyboard.press('Control+,');
   await prefs.getByLabel('Search settings').fill('nodes mouse');
-  await expect(field).toHaveValue('Left');
-  await field.selectOption('Right');
+  expect(await comboValue(field)).toBe('Left');
+  await pickOption(field, 'Right');
   await button('Cancel').click();
   await expect(canvas(p)).toHaveAttribute('data-select-button', 'Left');
   await graphMenu(p, 'Node preferences');
   await expect(button('Nodes')).toHaveAttribute('aria-pressed', 'true');
-  await expect(field).toHaveValue('Left');
+  expect(await comboValue(field)).toBe('Left');
   await expect(prefs).toContainText('Left button selects');
-  await field.selectOption('Right');
+  await pickOption(field, 'Right');
   await expect(prefs).toContainText('Right button selects');
   await expect(prefs).toContainText('Left button pans');
   const { buffer } = await saveFile(p, () => button('Export').click());
   expect(JSON.parse(buffer.toString()).settings.nodeSelectButton).toBe('Right');
   await button('Apply').click();
   await expect(canvas(p)).toHaveAttribute('data-select-button', 'Right');
-  await field.selectOption('Left');
+  await pickOption(field, 'Left');
   await button('Cancel').click();
   await expect(canvas(p)).toHaveAttribute('data-select-button', 'Right');
   await graphMenu(p, 'Node graph guide');
@@ -109,9 +109,9 @@ test('Node mouse: preferences preview, cancel, save, reload, right selection and
   await expect(p.locator('#popover')).toBeHidden();
   await p.keyboard.press('Control+,');
   await button('Nodes').click();
-  await expect(field).toHaveValue('Right');
+  expect(await comboValue(field)).toBe('Right');
   await prefs.getByLabel('Reset Box selection button').click();
-  await expect(field).toHaveValue('Left');
+  expect(await comboValue(field)).toBe('Left');
   await button('OK').click();
   await expect(canvas(p)).toHaveAttribute('data-select-button', 'Left');
   await pan(p, 'right');

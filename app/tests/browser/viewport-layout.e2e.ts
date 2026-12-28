@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
-import { openStudio, drag, downloadProject, canvasState } from './studio';
+import { openStudio, drag, downloadProject, canvasState, pickOption } from './studio';
 openStudio();
 const rail = (p: Page, v: string) => p.locator(`[data-viewport-divider=${v}]`);
 const panel = (p: Page) => p.locator('#space-panel');
@@ -94,7 +94,7 @@ test('Viewport dividers: quad junction, independent bars, limits, maximize, cros
   await drag(p, rail(p, 'x'), -41, 0);
   await p.getByLabel('Quad view').click();
   await expect(canvases(p)).toHaveCount(4);
-  await p.getByLabel('Viewport 3').selectOption('Front');
+  await pickOption(p.getByLabel('Viewport 3'), 'Front');
   const h = await height(hit);
   const center = rail(p, 'xy');
   await drag(p, center, 45, -18);

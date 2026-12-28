@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { addNode, canvasState, connectSockets, inspect, newGraph, openStudio } from './studio';
+import { addNode, canvasState, connectSockets, inspect, newGraph, openStudio, pickOption } from './studio';
 
 openStudio();
 
@@ -15,7 +15,7 @@ test('Smart Smear is available as a layer effect with automatic and manual contr
   await expect(panel.getByLabel('Manual direction value')).toBeVisible();
   await expect(panel.getByLabel('Motion following value')).toBeVisible();
   await expect(panel.getByLabel('Trail opacity value')).toBeVisible();
-  await panel.getByLabel('Effect preset').selectOption('Motion only');
+  await pickOption(panel.getByLabel('Effect preset'), 'Motion only');
   await expect(panel.getByLabel('Manual distance value')).toHaveValue('0');
   await expect(panel.getByLabel('Motion following value')).toHaveValue('150');
   const preview = page.locator('#preview');
@@ -44,7 +44,7 @@ test('a connected Smart Smear node processes a moving source', async ({ page }) 
   await addNode(page, 'Layer Ref', 'ref');
   await addNode(page, 'Image Output', 'imageOut');
   const ref = page.locator('[data-node-kind=ref]').last();
-  await ref.locator('select').first().selectOption('r');
+  await pickOption(ref.locator('[role="combobox"]').first(), 'r');
   await ref.locator('[data-socket=out][data-port=image]').click();
   await page.locator('[data-node-kind=avSmartSmear] [data-socket=in][data-port=image]').click();
   await connectSockets(page, 'avSmartSmear', 'image', 'imageOut', 'image');
@@ -55,7 +55,7 @@ test('a connected Smart Smear node processes a moving source', async ({ page }) 
   await page.locator('[data-node-kind=avSmartSmear] header strong').click();
   await page.locator('#node-properties [data-open-effect=avSmartSmear]').click();
   const panel = page.locator('[data-effect-editor]');
-  await panel.getByLabel('Effect preset').selectOption('Motion only');
+  await pickOption(panel.getByLabel('Effect preset'), 'Motion only');
   const preview = page.locator('#preview');
   const moving = await canvasState(preview);
   const proof = panel.locator('canvas[aria-label="Effect output"]');
