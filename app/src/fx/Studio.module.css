@@ -178,20 +178,17 @@
   min-width: 0;
   color: var(--tone);
 }
-.bar select {
-  appearance: auto;
-  background: none;
-  color: #c9d3e1;
+.bar .fieldSelect {
   min-width: 0;
   max-width: 160px;
+}
+.bar .fieldSelect > button {
+  background: none;
+  color: #c9d3e1;
   border: 0;
-  font: 11px var(--ui);
+  font-size: 11px;
   padding: 0;
   height: 21px;
-}
-.bar select option {
-  background: #222730;
-  color: #dbe2ef;
 }
 .pots {
   display: flex;
@@ -242,7 +239,7 @@
     font-size: 9px;
     letter-spacing: 0.04em;
   }
-  .bar select {
+  .bar .fieldSelect {
     max-width: 125px;
   }
   .pots {
@@ -260,7 +257,7 @@
   .bar > span {
     display: none;
   }
-  .bar select {
+  .bar .fieldSelect {
     max-width: 118px;
   }
   .frame > header > svg {

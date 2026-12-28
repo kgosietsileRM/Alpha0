@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type Ref,
 } from 'react';
 import { channels, hex as toHex } from '@/art/color';
 import { clamp } from '@/model/math';
@@ -390,6 +391,7 @@ export function TextInput({
   dataSetting,
   autoComplete,
   spellCheck,
+  inputRef,
 }: {
   name?: string;
   value?: string;
@@ -398,6 +400,7 @@ export function TextInput({
   onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
   autoComplete?: string;
   spellCheck?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
   type?: string;
   disabled?: boolean;
   required?: boolean;
@@ -416,6 +419,7 @@ export function TextInput({
   const controlled = value !== undefined;
   return (
     <input
+      ref={inputRef}
       className={`${s.textInput} ${className || ''}`}
       name={name}
       type={type === 'number' ? 'number' : 'text'}
@@ -458,6 +462,7 @@ export function TextArea({
   dataSetting,
   onBlur,
   onKeyDown,
+  className,
   ...rest
 }: {
   name?: string;
@@ -466,6 +471,7 @@ export function TextArea({
   onChange?: (v: string) => void;
   onBlur?: (e: FocusEvent<HTMLTextAreaElement>) => void;
   onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
+  className?: string;
   rows?: number;
   disabled?: boolean;
   required?: boolean;
@@ -474,12 +480,13 @@ export function TextArea({
   ariaLabel?: string;
   spellCheck?: boolean;
   dataSetting?: string;
+  [key: string]: unknown;
 }) {
   const controlled = value !== undefined;
   return (
     <textarea
       {...rest}
-      className={s.textArea}
+      className={`${s.textArea} ${className || ''}`}
       name={name}
       rows={rows}
       value={controlled ? value : undefined}

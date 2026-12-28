@@ -7,6 +7,7 @@ import { cur } from '@/state/access';
 import { colors, lensFor, pictureTools } from './catalog';
 import ui from '@/components/OverlayHost.module.css';
 import s from './LayerMenu.module.css';
+import { TextInput } from '@/components/FormControls';
 
 const accents: Record<string, string> = { ...colors, Stylize: '#c8aeed', Color: '#a1baff' };
 const normalize = (s: string) =>
@@ -50,14 +51,13 @@ export function LayerMenu() {
     <div className={s.picker}>
       <label className={s.search}>
         <Icon name="Search" size={14} />
-        <input
-          ref={input}
-          type="search"
-          aria-label="Find a layer effect or preset"
+        <TextInput
+          inputRef={input}
+          ariaLabel="Find a layer effect or preset"
           placeholder="Find effect or preset…"
           autoComplete="off"
           value={text}
-          onChange={(e) => set(e.currentTarget.value)}
+          onChange={set}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
             if (e.key === 'Escape' && text) {
