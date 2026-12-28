@@ -333,6 +333,24 @@ export function Header({ timeline }: { timeline: boolean }) {
           <button type="button" className={s.mobileHome} aria-label="Home" onClick={() => go('Home')}>
             <LogoMark />
           </button>
+          <Btn
+            hidden={!prefs.showUndo}
+            act="undo"
+            icon="Undo2"
+            label="Undo|Ctrl Z"
+            size={17}
+            disabled={!canUndo}
+            className={s.mobileHistory}
+          />
+          <Btn
+            hidden={!prefs.showUndo}
+            act="redo"
+            icon="Redo2"
+            label="Redo|Ctrl Shift Z"
+            size={17}
+            disabled={!canRedo}
+            className={s.mobileHistory}
+          />
           <button
             type="button"
             className={s.mobileProjectTitle}
