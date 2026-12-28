@@ -1,6 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { readFile, writeFile } from '@tauri-apps/plugin-fs';
+import { requireBlob } from './blobGuard';
 
 /** A destination is selected before expensive rendering, but written only on success. */
 export type BrowserHandle = {
@@ -51,6 +52,7 @@ export async function chooseDestination(
 }
 
 export async function writeDestination(target: Destination, blob: Blob): Promise<void> {
+  requireBlob(blob, 'Export');
   if (target.kind === 'desktop') {
     await writeFile(target.path, new Uint8Array(await blob.arrayBuffer()));
   } else if (target.kind === 'browser') {
@@ -136,6 +138,7 @@ export async function chooseProjectToOpen(): Promise<
 
 /** Projects are replaced only after a complete sibling file has been synced. */
 export async function writeProjectDestination(target: Destination, blob: Blob): Promise<void> {
+  requireBlob(blob, 'Project');
   if (target.kind !== 'desktop') return writeDestination(target, blob);
   const path = new TextEncoder().encode(target.path);
   if (!path.length || path.length > 65536 || blob.size > 128 * 1024 * 1024)

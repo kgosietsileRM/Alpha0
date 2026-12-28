@@ -16,6 +16,7 @@ import { clearNativeTimelineCache, prewarmNativeTimeline } from './nativeTimelin
 import { paintPreview, renderScene, sources } from '@/engine/compositor';
 import { clearFlowState } from '@/nodes/evaluate';
 import { clearNodeCache, limitNotices, sceneFrame } from '@/nodes/runtime';
+import { requireBlob } from './blobGuard';
 import { renderSamples } from '@/engine/footage';
 import { bundle, canRecord, safeName, projectArchiveBlob } from '@/engine/io';
 import {
@@ -790,7 +791,7 @@ async function renderOutput(v: FormValues, target: Destination) {
     }
     if (!task.cancel) {
       $('export-info').textContent = 'Saving file…';
-      await writeDestination(target, blob!);
+      await writeDestination(target, requireBlob(blob, fmt.toUpperCase()));
       closeDialog();
       say(
         `${target.kind === 'download' ? 'Download started' : 'Export saved'}: ${destinationMessage(target)}`,
