@@ -2,7 +2,6 @@ import { pathsFor } from '@/ink/figures';
 import { flatten } from '@/ink/curves';
 import { clamp, mix } from '@/model/math';
 import { preceding } from '@/model/tracks';
-import { nativeRoundCorners } from '@/engine/nativeGeometry';
 import type { Layer, Point } from '@/model/types';
 import type { Geometry, PathPaint, Polyline } from './types';
 
@@ -62,12 +61,8 @@ export function roundCorners(
   const count = points.length;
   if (radius <= 0 || steps < 1 || count < 3) {
     const result = points.map((p) => [p[0], p[1]] as Point);
-    void nativeRoundCorners(points, closed, radius, steps).then((native) => {
-      if (native) {
-        result.length = 0;
-        for (const p of native) result.push(p);
-      }
-    });
+    // Synchronous ownership (node-plan 1B): `result` is published into
+    // cached geometry on return — never refilled asynchronously.
     return result;
   }
   const rounded: Point[] = [];
@@ -116,12 +111,6 @@ export function roundCorners(
   )
     rounded.pop();
   const result = rounded.length >= 2 ? rounded : points.map((p) => [p[0], p[1]] as Point);
-  void nativeRoundCorners(points, closed, radius, steps).then((native) => {
-    if (native) {
-      result.length = 0;
-      for (const p of native) result.push(p);
-    }
-  });
   return result;
 }
 export function fromLayer(l: Layer, source: string, f: number, read: (key: string) => number) {

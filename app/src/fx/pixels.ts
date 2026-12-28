@@ -1,5 +1,4 @@
 import { clamp, mix, mod } from '@/model/math';
-import { nativeLensPixels } from '@/engine/nativeLens';
 import type { Settings } from '@/reel/types';
 import type { LensKind } from './catalog';
 
@@ -518,13 +517,11 @@ export function processLens(
   scale: number
 ) {
   if (!w || !h || !v.mix) return;
-  // Native Rust path with a TypeScript fallback. Snapshots the original input
-  // before the TS kernels below mutate `data`; when the native command resolves
-  // it overwrites `data` with parity-equivalent pixels. On any failure the TS
-  // result already written to `data` stands.
-  void nativeLensPixels(data, w, h, k, v, frame, scale).then((result) => {
-    if (result) data.set(result);
-  });
+  // Synchronous ownership (node-plan 1B): the kernels below are the result.
+  // `data` is published to compositing/caches on return and must never be
+  // mutated asynchronously afterwards. Awaited native jobs with revision
+  // guards exist in the art tools (pixelEdits.run); this sync pipeline
+  // stays TS-only until an async render-job contract replaces it.
   const before = v.mix < 100 ? new Uint8ClampedArray(data) : undefined;
   const ink = () => color(v.inkHue, v.inkSat / 100, v.inkLight / 100);
   switch (k) {

@@ -70,22 +70,17 @@ describe('native geometry', () => {
   });
 });
 
-describe('roundCorners native overwrite', () => {
-  it('overwrites the result with native points when they resolve', async () => {
-    const nativeResult = [
-      [100, 100],
-      [200, 100],
-      [200, 200],
-      [100, 200],
-    ];
-    native.invoke.mockResolvedValue(responseBuffer(nativeResult));
-    const result = roundCorners(points, true, 10, 4);
-    expect(result.length).toBeGreaterThan(0);
-    await vi.waitFor(() => expect(result).toEqual(nativeResult));
+describe('roundCorners synchronous ownership (plan 1B)', () => {
+  it('never schedules native work or refills the returned array', async () => {
     native.invoke.mockReset();
+    const result = roundCorners(points, true, 10, 4);
+    const snapshot = result.map((p) => [...p]);
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(native.invoke).not.toHaveBeenCalled();
+    expect(result).toEqual(snapshot);
   });
   it('keeps the TypeScript result when native is unavailable', async () => {
-    native.invoke.mockRejectedValueOnce(new Error('offline'));
     const result = roundCorners(points, true, 0, 1);
     expect(result).toEqual(points);
     await Promise.resolve();
