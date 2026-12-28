@@ -5,7 +5,8 @@ import { useLayout } from '@/desk/prefs';
 import { useAuto, shown, ticks, HEIGHT } from '@/desk/automation';
 import { ToggleLane, Envelopes } from '@/desk/AutomationView';
 import { clipMenu, CutNav, Sequence, usePanZoom } from '@/desk/Editing';
-import { Pane, useWork, useNarrow } from '@/desk/Shell';
+import { Pane, useNarrow, useWork } from '@/desk/Shell';
+import { jumpCut } from '@/desk/cutNavigation';
 import { Layers } from '@/desk/Pool';
 import { cx, Icon, styleVars, tip } from '@/components/controls';
 import type { Layer, Scene } from '@/model/types';
@@ -15,7 +16,7 @@ import { sources } from '@/engine/compositor';
 import { go } from '@/engine/transport';
 import { importFiles } from '@/engine/io';
 import { findExternalAsset, insertExternalAsset } from '@/studio/assetFolders';
-import { run } from '@/commands/registry';
+import { register, run } from '@/commands/registry';
 import { Fragment, useLayoutEffect, useState, useRef, type DragEvent } from 'react';
 import { Action, Slider } from './Common';
 import { ClipPanel } from './CutControls';
@@ -27,7 +28,7 @@ import { insertClip, newTrack, roomEnd } from './ops';
 import { extendScene, resizeScene, MAX_FRAMES } from '@/timeline/duration';
 import { placeVideo } from './Place';
 import { mutate } from '@/state/history';
-import { say } from '@/app/overlays';
+import { pop, say } from '@/app/overlays';
 import { dropBuiltIn } from './synth';
 import type { Strip } from './types';
 import s from './Desk.module.css';
@@ -549,6 +550,36 @@ export function BottomZoom() {
     </div>
   );
 }
+function setCutTool(tool: Tool) {
+  desk({ tool });
+  if (tool !== 'Range') patchUI({ range: null });
+}
+
+register({
+  'cut-add': (_, el) =>
+    pop(
+      el,
+      [
+        ['Add video…', 'cut-add-video', 'Film'],
+        ['Add audio file…', 'cut-add-audio', 'AudioLines'],
+      ],
+      192,
+      'cut-add'
+    ),
+  'cut-add-video': () => {
+    const t = tracks(scene()).find((track) => track.id === useDesk.getState().lane);
+    placeVideo({ lane: t?.kind === 'video' ? t.id : undefined });
+  },
+  'cut-add-audio': () => {
+    const t = tracks(scene()).find((track) => track.id === useDesk.getState().lane);
+    addSounds(t?.kind === 'audio' ? t.id : '', readUI().frame);
+  },
+  'cut-tool': (value) => {
+    if (['Move', 'Blade', 'Volume', 'Range'].includes(value)) setCutTool(value as Tool);
+  },
+  'cut-navigation': (value) => jumpCut(Number(value)),
+});
+
 export function Cut() {
   const l = useEditor(selectCurrent),
     sc = useEditor(selectScene),
@@ -556,8 +587,9 @@ export function Cut() {
     snap = useEditor((s) => s.ui.snap),
     range = useEditor((s) => s.ui.range);
   const { tool, size, lane } = useDesk(),
-    t = tracks(sc).find((t) => t.id === lane),
+    t = tracks(sc).find((track) => track.id === lane),
     clip = isClip(l) ? l : undefined;
+  const mobile = useNarrow();
   const { frame, show } = useWork();
   return (
     <>
@@ -569,126 +601,175 @@ export function Cut() {
       <Pane id="layers">
         <Layers />
       </Pane>
-      <Pane id="timeline" tag={sc.name}>
+      <Pane id="timeline" tag={sc.name} hideMobileHeader>
         <div className={s.stack}>
-          <div className={c.toolRow}>
+          <div className={c.toolRow} data-mobile-cut-tools={mobile || undefined}>
             <div className={c.toolbar}>
-              <Action
-                label="Add video"
-                accent
-                icon="Film"
-                onClick={() => placeVideo({ lane: t?.kind === 'video' ? t.id : undefined })}
-              >
-                Video
-              </Action>
-              <Action
-                label="Add audio file"
-                icon="AudioLines"
-                onClick={() => addSounds(t?.kind === 'audio' ? t.id : '', readUI().frame)}
-              >
-                Audio
-              </Action>
-              <div className={s.cutline} />
-              {(Object.entries(tools) as [Tool, string][]).map(([name, icon]) => (
-                <Action
-                  key={name}
-                  label={hints[name]}
-                  icon={icon}
-                  on={tool === name}
-                  data-edit-tool={name}
-                  onClick={() => {
-                    desk({ tool: name });
-                    if (name !== 'Range') patchUI({ range: null });
-                  }}
-                >
-                  {name === 'Volume' ? 'Volume' : undefined}
-                </Action>
-              ))}
-              <div className={s.cutline} />
-              <Action
-                icon="Split"
-                label="Split selected clip at playhead"
-                disabled={!clip || clip.lock}
-                onClick={() => run('split')}
-              >
-                Split
-              </Action>
-              <Action
-                icon="Trash2"
-                label="Delete selected clip"
-                disabled={!clip || clip.lock}
-                onClick={() => {
-                  if (clip) {
-                    selectLayer(clip.id);
-                    run('delete');
-                  }
-                }}
-              />
-              <Action
-                icon="Magnet"
-                label="Snap to markers, cuts, keys and playhead"
-                on={snap}
-                onClick={() => patchUI({ snap: !snap })}
-              />
-              <Action
-                icon="ArrowRightToLine"
-                label="Ripple later clips on this track"
-                on={ripple}
-                onClick={() => patchUI({ ripple: !ripple })}
-              >
-                Ripple
-              </Action>
-              <CutNav />
-              <div className={s.cutline} />
-              <Action
-                icon="SkipForward"
-                label={'Go to end · ' + sc.n + ' frames'}
-                disabled={sc.n <= 1}
-                onClick={() => go(sc.n - 1, false, true)}
-              />
-              <Action
-                label="Extend timeline by 1 second"
-                icon="Plus"
-                disabled={sc.n >= MAX_FRAMES}
-                onClick={() =>
-                  mutate(() => extendScene(sc, Math.max(1, Math.round(sc.fps))), 'Timeline extended')
-                }
-              >
-                +1s
-              </Action>
-              <Action
-                label="Extend timeline by 5 seconds"
-                icon="Expand"
-                disabled={sc.n >= MAX_FRAMES}
-                onClick={() =>
-                  mutate(() => extendScene(sc, Math.max(1, Math.round(5 * sc.fps))), 'Timeline extended')
-                }
-              >
-                +5s
-              </Action>
-              <Action
-                icon="Shrink"
-                label="Trim the end to the last clip"
-                disabled={roomEnd(sc) >= sc.n}
-                onClick={() => {
-                  const end = roomEnd(sc);
-                  mutate(() => resizeScene(sc, end), 'End trimmed to last clip');
-                }}
-              />
-              <span className="flex" />
-              <Action
-                icon="Rows2"
-                label={'Track height · ' + size}
-                onClick={() => desk({ size: size === 86 ? 119 : size === 119 ? 64 : 86 })}
-              />
+              {mobile ? (
+                <>
+                  <div className={c.quickTools} role="group" aria-label="Video & Audio quick tools">
+                    <Action icon="Plus" label="Add media" data-act="cut-add" data-quick-action="add" />
+                    <Action
+                      icon="MousePointer2"
+                      label={hints.Move}
+                      on={tool === 'Move'}
+                      data-edit-tool="Move"
+                      data-quick-action="move"
+                      onClick={() => setCutTool('Move')}
+                    />
+                    <Action
+                      icon="Scissors"
+                      label={hints.Blade}
+                      on={tool === 'Blade'}
+                      data-edit-tool="Blade"
+                      data-quick-action="cut"
+                      onClick={() => setCutTool('Blade')}
+                    />
+                    <Action
+                      icon={tools.Volume}
+                      label={hints.Volume}
+                      on={tool === 'Volume'}
+                      data-edit-tool="Volume"
+                      data-quick-action="volume"
+                      onClick={() => setCutTool('Volume')}
+                    />
+                    <Action
+                      icon={tools.Range}
+                      label={hints.Range}
+                      on={tool === 'Range'}
+                      data-edit-tool="Range"
+                      data-quick-action="range"
+                      onClick={() => setCutTool('Range')}
+                    />
+                    <Action
+                      icon="Magnet"
+                      label="Snap to markers, cuts, keys and playhead"
+                      on={snap}
+                      data-quick-action="snap"
+                      onClick={() => patchUI({ snap: !snap })}
+                    />
+                    <Action
+                      icon="ArrowRightToLine"
+                      label="Ripple later clips on this track"
+                      on={ripple}
+                      data-quick-action="ripple"
+                      onClick={() => patchUI({ ripple: !ripple })}
+                    />
+                  </div>
+                  <span className="flex" />
+                </>
+              ) : (
+                <>
+                  <Action
+                    label="Add video"
+                    accent
+                    icon="Film"
+                    onClick={() => placeVideo({ lane: t?.kind === 'video' ? t.id : undefined })}
+                  >
+                    Video
+                  </Action>
+                  <Action
+                    label="Add audio file"
+                    icon="AudioLines"
+                    onClick={() => addSounds(t?.kind === 'audio' ? t.id : '', readUI().frame)}
+                  >
+                    Audio
+                  </Action>
+                  <div className={s.cutline} />
+                  {(Object.entries(tools) as [Tool, string][]).map(([name, icon]) => (
+                    <Action
+                      key={name}
+                      label={hints[name]}
+                      icon={icon}
+                      on={tool === name}
+                      data-edit-tool={name}
+                      onClick={() => setCutTool(name)}
+                    >
+                      {name === 'Volume' ? 'Volume' : undefined}
+                    </Action>
+                  ))}
+                  <div className={s.cutline} />
+                  <Action
+                    icon="Split"
+                    label="Split selected clip at playhead"
+                    disabled={!clip || clip.lock}
+                    onClick={() => run('split')}
+                  >
+                    Split
+                  </Action>
+                  <Action
+                    icon="Trash2"
+                    label="Delete selected clip"
+                    disabled={!clip || clip.lock}
+                    onClick={() => {
+                      if (clip) {
+                        selectLayer(clip.id);
+                        run('delete');
+                      }
+                    }}
+                  />
+                  <Action
+                    icon="Magnet"
+                    label="Snap to markers, cuts, keys and playhead"
+                    on={snap}
+                    onClick={() => patchUI({ snap: !snap })}
+                  />
+                  <Action
+                    icon="ArrowRightToLine"
+                    label="Ripple later clips on this track"
+                    on={ripple}
+                    onClick={() => patchUI({ ripple: !ripple })}
+                  >
+                    Ripple
+                  </Action>
+                  <CutNav />
+                  <div className={s.cutline} />
+                  <Action
+                    icon="SkipForward"
+                    label={'Go to end · ' + sc.n + ' frames'}
+                    disabled={sc.n <= 1}
+                    onClick={() => go(sc.n - 1, false, true)}
+                  />
+                  <Action
+                    label="Extend timeline by 1 second"
+                    icon="Plus"
+                    disabled={sc.n >= MAX_FRAMES}
+                    onClick={() =>
+                      mutate(() => extendScene(sc, Math.max(1, Math.round(sc.fps))), 'Timeline extended')
+                    }
+                  >
+                    +1s
+                  </Action>
+                  <Action
+                    label="Extend timeline by 5 seconds"
+                    icon="Expand"
+                    disabled={sc.n >= MAX_FRAMES}
+                    onClick={() =>
+                      mutate(() => extendScene(sc, Math.max(1, Math.round(5 * sc.fps))), 'Timeline extended')
+                    }
+                  >
+                    +5s
+                  </Action>
+                  <Action
+                    icon="Shrink"
+                    label="Trim the end to the last clip"
+                    disabled={roomEnd(sc) >= sc.n}
+                    onClick={() => {
+                      const end = roomEnd(sc);
+                      mutate(() => resizeScene(sc, end), 'End trimmed to last clip');
+                    }}
+                  />
+                  <span className="flex" />
+                  <Action
+                    icon="Rows2"
+                    label={'Track height · ' + size}
+                    onClick={() => desk({ size: size === 86 ? 119 : size === 119 ? 64 : 86 })}
+                  />
+                </>
+              )}
             </div>
-            {(!frame.get('clip') || frame.mobile) && (
-              <Action
-                label="Show clip settings"
-                icon="PanelRight"
-                on={!!frame.get('clip')}
-                onClick={() => show('clip')}
-              >
+            {!mobile && !frame.get('clip') && (
+              <Action label="Show clip settings" icon="PanelRight" onClick={() => show('clip')}>
                 Clip
               </Action>
             )}

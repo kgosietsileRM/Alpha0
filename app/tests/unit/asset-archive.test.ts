@@ -22,11 +22,11 @@ describe('asset archive envelope', () => {
     const asset = assetDocument(source, 'main', [group.id]);
     expect(asset.alpha0Asset.selected).toEqual([group.id]);
     expect(asset.alpha0Asset.included).toContain(child.id);
-    expect(decodeAssetArchive(await encodeAssetArchive(asset))).toEqual(asset);
+    expect(await decodeAssetArchive(await encodeAssetArchive(asset))).toEqual(asset);
     const invalid = structuredClone(asset);
     invalid.alpha0Asset.included = [group.id];
     const badBytes = await encodeAssetArchive(invalid);
-    expect(() => decodeAssetArchive(badBytes)).toThrow('Asset is missing child layers');
+    await expect(decodeAssetArchive(badBytes)).rejects.toThrow('Asset is missing child layers');
     expect(source.project.scenes.main.layers).toHaveLength(2);
   });
   it('rejects empty selections, absent IDs, and plain project archives', async () => {
@@ -35,6 +35,6 @@ describe('asset archive envelope', () => {
     expect(() => assetDocument(file, 'main', ['missing'])).toThrow();
     const { encodeProjectArchive } = await import('@/engine/projectArchive');
     const awaited = await encodeProjectArchive(file);
-    expect(() => decodeAssetArchive(awaited)).toThrow('Invalid Alpha0 asset archive');
+    await expect(decodeAssetArchive(awaited)).rejects.toThrow('Invalid Alpha0 asset archive');
   });
 });

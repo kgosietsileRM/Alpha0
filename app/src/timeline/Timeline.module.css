@@ -27,12 +27,70 @@
   justify-content: space-between;
   border-bottom: 1px solid var(--stroke);
 }
+.layer-menu {
+  display: none;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  border-radius: 7px;
+  color: #aeb1bc;
+}
+.layer-menu:hover {
+  color: var(--white);
+  background: #ffffff0a;
+}
+.timeline-scene {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  margin-left: 4px;
+  min-width: 0;
+  max-width: clamp(108px, 15vw, 184px);
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid #3b3d46;
+  border-radius: 6px;
+  color: #c4c6d0;
+  background: #25262c;
+  font-size: 11px;
+}
+.timeline-scene > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.timeline-scene > :global(.ic) {
+  flex: none;
+}
+.timeline-scene > :global(.ic):last-child {
+  color: #a9abb6;
+}
+.timeline-scene:hover {
+  border-color: #5c5f6a;
+  background: #303239;
+  color: var(--white);
+}
 .tabs {
   align-items: stretch;
   display: flex;
   height: 100%;
   gap: clamp(2px, 0.49vw, 9px);
   min-width: 0;
+}
+.mode-tabs {
+  display: contents;
+}
+.tabs .mobile-mode-select {
+  display: none;
+}
+.edit-tools .mobile-timeline-options {
+  display: none;
+}
+.tabs .edit-mode-select {
+  display: none;
 }
 .tabs :global(.tab) {
   width: clamp(31px, 2.61vw, 42px);
@@ -49,10 +107,25 @@
 .tabs :global(.tab):global(.active) {
   background: linear-gradient(0deg, var(--accent-wash), transparent);
 }
-@media (max-width: 735px) {
-  .tabs {
-    gap: 1px;
+@media (max-width: 879px), (max-height: 460px) {
+  .layer-menu,
+  .timeline-scene {
+    display: inline-flex;
   }
+  .timeline-scene {
+    width: 34px;
+    min-width: 34px;
+    max-width: 34px;
+    height: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+  .timeline-scene > span,
+  .timeline-scene > :global(.ic):last-child {
+    display: none;
+  }
+}
+@media (max-width: 735px) {
   .tabs :global(.tab) {
     width: clamp(23px, 7vw, 30px);
   }
@@ -771,6 +844,51 @@
   border-color: var(--hot);
   background: var(--accent-light);
 }
+@media (max-width: 740px) {
+  .end-zone {
+    background: transparent;
+    border-left: 0;
+  }
+  .end-grip {
+    position: relative;
+    z-index: 1;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    margin-left: -22px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: transparent;
+    background: transparent;
+    font-size: 0;
+  }
+  .end-grip > * {
+    display: none;
+  }
+  .end-grip::before {
+    content: '';
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--accent-light);
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 1px #17191e;
+  }
+  .end-grip:hover,
+  .end-grip:focus-visible {
+    border: 0;
+    color: transparent;
+    background: transparent;
+  }
+  .end-grip:hover::before,
+  .end-grip:focus-visible::before {
+    border-color: var(--hot);
+    background: var(--hot);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--hot) 28%, transparent);
+  }
+}
 .tail {
   position: absolute;
   top: var(--ruler);
@@ -824,5 +942,69 @@
 @media (max-width: 358px) {
   .edit-tools:has([data-preview-toggle]) :global(.btn) {
     width: 21px;
+  }
+}
+@media (max-width: 740px) {
+  .modebar {
+    position: relative;
+    padding-inline: 7px;
+  }
+  .modebar > .tabs {
+    position: absolute;
+    z-index: 3;
+    top: 0;
+    left: 50%;
+    width: max-content;
+    transform: translateX(-50%);
+    justify-content: center;
+  }
+  .mode-tabs {
+    display: none;
+  }
+  .tabs .mobile-mode-select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 7px;
+    width: clamp(126px, 42vw, 174px);
+    height: 34px;
+    min-width: 0;
+    padding: 0 8px;
+    border: 1px solid #41434b;
+    border-radius: 7px;
+    color: #e3e4ea;
+    background: #25262c;
+    font-size: 11px;
+  }
+  .mobile-mode-select > span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mobile-mode-select > :global(.ic):last-child {
+    flex: none;
+    color: #a9abb6;
+  }
+  .modebar > .duration {
+    display: none;
+  }
+  .edit-tools {
+    position: relative;
+    z-index: 4;
+    margin-left: auto;
+    margin-right: 0;
+    gap: 0;
+  }
+  .edit-tools > * {
+    display: none !important;
+  }
+  .edit-tools > .mobile-timeline-options {
+    display: inline-flex !important;
+    width: 38px;
+    height: 34px;
+    color: #d1d2da;
   }
 }

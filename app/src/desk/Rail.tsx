@@ -1,29 +1,14 @@
 import { Icon, styleVars, tip } from '@/components/controls';
-import { selectScene, useEditor, readUI } from '@/state/editor';
+import { selectScene, useEditor } from '@/state/editor';
 import { useLayout } from './prefs';
 import { Q, useWork } from './Shell';
 import { scrub } from '@/reel/move';
 import { tracks, ordered } from '@/reel/timing';
 import { TrackArea, dropInto, BottomZoom } from '@/reel/Cut';
 import { showEdit, desk, pickClip } from '@/reel/desk';
-import { go } from '@/engine/transport';
+import { jumpCut } from './cutNavigation';
 import r from './Rail.module.css';
-export function jump(dir: number) {
-  const { project } = useEditor.getState(),
-    { scene, frame } = readUI(),
-    sc = project.scenes[scene];
-  const all = [
-    0,
-    sc.n - 1,
-    ...tracks(sc).flatMap((t) => ordered(sc, t.id).flatMap((l) => [l.in, l.out])),
-    ...sc.markers.map((m) => m.f),
-  ];
-  go(
-    dir > 0
-      ? Math.min(sc.n - 1, ...all.filter((k) => k > frame))
-      : Math.max(0, ...all.filter((k) => k < frame))
-  );
-}
+export { jumpCut as jump } from './cutNavigation';
 export function Rail() {
   const {
     l,
@@ -49,8 +34,8 @@ export function Rail() {
           >
             {!mobile && (l.expanded ? 'Compact' : 'Timeline')}
           </Q>
-          <Q label="Previous edit or cue" icon="ChevronLeft" onClick={() => jump(-1)} />
-          <Q label="Next edit or cue" icon="ChevronRight" onClick={() => jump(1)} />
+          <Q label="Previous edit or cue" icon="ChevronLeft" onClick={() => jumpCut(-1)} />
+          <Q label="Next edit or cue" icon="ChevronRight" onClick={() => jumpCut(1)} />
         </div>
         <div
           className={r.mini}

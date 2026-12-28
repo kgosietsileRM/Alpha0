@@ -17,16 +17,83 @@
   align-items: stretch;
   min-width: 0;
 }
-.views :global(#tabs) {
-  gap: 1px;
+@media (max-width: 879px), (max-height: 460px) {
+  .views :global(#tabs) {
+    gap: 1px;
+  }
+  .views :global(#tabs) > div:first-child {
+    gap: 1px;
+  }
+  .views :global(#tabs .tab) {
+    width: 30px;
+    max-width: calc((100% - 6px) / 7);
+  }
+  .views :global(#tabs .tab .ic) {
+    width: 16px;
+    height: 16px;
+  }
 }
-.views :global(#tabs .tab) {
-  width: 30px;
-  max-width: calc((100% - 6px) / 7);
+.roomTabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 100%;
+  min-width: 0;
 }
-.views :global(#tabs .tab .ic) {
-  width: 16px;
-  height: 16px;
+.roomTabList {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.roomTab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  min-width: 32px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: #aeb1bc;
+  background: transparent;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+.roomTab:hover {
+  color: var(--white);
+  background: #ffffff12;
+}
+.roomTab[aria-selected='true'] {
+  color: var(--accent);
+  background: linear-gradient(0deg, var(--accent-wash), transparent);
+}
+.roomTab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.roomTab:focus-visible {
+  outline: 2px solid var(--accent-light);
+  outline-offset: 1px;
+}
+@media (max-width: 879px), (max-height: 460px) {
+  .roomTabList {
+    gap: 1px;
+  }
+  .roomTab {
+    width: 30px;
+    min-width: 30px;
+  }
 }
 .rooms,
 .controls,
@@ -402,6 +469,25 @@
 .split[aria-orientation='horizontal'] {
   cursor: var(--cur-ns-resize, ns-resize);
 }
+@media (max-width: 879px) {
+  .split::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 40px;
+    height: 2px;
+    border-radius: 2px;
+    background: #767b89;
+    opacity: 0.72;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  .split[aria-orientation='vertical']::after {
+    width: 2px;
+    height: 40px;
+  }
+}
 .split:hover,
 .split:focus-visible {
   background: #ff87558c;
@@ -688,8 +774,32 @@
 }
 @media (max-width: 740px) {
   .bar {
+    position: relative;
     grid-template-columns: 1fr auto;
     gap: 0;
+  }
+  .views {
+    position: absolute;
+    z-index: 3;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 50%;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .views :global(#tabs) {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: max-content;
+    height: 100%;
+    transform: translateX(-50%);
+    pointer-events: auto;
+  }
+  .controls {
+    position: relative;
+    z-index: 4;
   }
   .rooms button {
     font-size: 10px;
@@ -715,5 +825,77 @@
   }
   .views :global(#tabs .tab) {
     width: 24px;
+  }
+}
+@media (max-width: 740px) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 100%;
+    align-items: center;
+    gap: 4px;
+    padding-inline: 7px;
+  }
+  .views {
+    position: relative;
+    z-index: 3;
+    align-items: center;
+    top: auto;
+    right: auto;
+    left: auto;
+    width: auto;
+    height: 100%;
+    justify-content: flex-start;
+    gap: 4px;
+    pointer-events: auto;
+  }
+  .views :global(#tabs) {
+    position: relative;
+    top: auto;
+    left: auto;
+    width: auto;
+    height: 100%;
+    transform: none;
+    pointer-events: auto;
+  }
+  .views :global(#tabs .edit-mode-select) {
+    width: clamp(126px, 42vw, 174px);
+    height: 34px;
+  }
+  .controls {
+    grid-column: 2;
+    grid-row: 1;
+    position: relative;
+    z-index: 4;
+  }
+}
+@media (max-width: 879px), (max-height: 460px) {
+  .headerTimelineOptions:global(.btn) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    border-radius: 7px;
+    color: #c6c8d2;
+  }
+  .headerTimelineOptions:global(.btn):hover {
+    color: white;
+    background: #ffffff12;
+  }
+}
+@media (max-width: 380px) {
+  .views {
+    gap: 3px;
+  }
+  .views :global(#tabs .edit-mode-select) {
+    width: clamp(116px, 38vw, 140px);
+  }
+  .roomTabList {
+    gap: 1px;
+  }
+  .roomTab {
+    width: 28px;
+    min-width: 28px;
   }
 }

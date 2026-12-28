@@ -36,10 +36,10 @@ describe('stored archive container', () => {
     expect(Object.keys(decodeStoredZip(bytes))).toEqual(['frames/� 1.txt', 'empty']);
   });
 
-  it('round-trips project media and defaults to the project kind', () => {
+  it('round-trips project media and defaults to the project kind', async () => {
     const doc = sample(),
-      bytes = encodeProjectContainer(doc),
-      decoded = decodeProjectContainer(bytes);
+      bytes = await encodeProjectContainer(doc),
+      decoded = await decodeProjectContainer(bytes);
     expect(decoded.project).toEqual(doc.project);
     expect(decoded.scene).toBe(doc.scene);
     expect(decoded.frame).toBe(doc.frame);
@@ -52,17 +52,17 @@ describe('stored archive container', () => {
     expect(manifest.files.map((f: { id: string }) => f.id)).toEqual(['logo', 'empty']);
   });
 
-  it('marks template containers and never stores inline files in the manifest', () => {
-    const bytes = encodeProjectContainer(sample(), 'template'),
+  it('marks template containers and never stores inline files in the manifest', async () => {
+    const bytes = await encodeProjectContainer(sample(), 'template'),
       raw = strFromU8(unzipSync(bytes)['manifest.json']);
     expect(JSON.parse(raw)).toMatchObject({ format: 'alpha0/project', kind: 'template' });
     expect(raw).not.toContain('base64,');
   });
 
-  it('rejects compression, corruption, duplicates and unsafe names', () => {
+  it('rejects compression, corruption, duplicates and unsafe names', async () => {
     const deflated = zipSync({ 'manifest.json': new TextEncoder().encode('{}') }, { level: 6 });
     expect(() => decodeStoredZip(deflated)).toThrow(/encoding/);
-    const bytes = encodeProjectContainer(sample()),
+    const bytes = await encodeProjectContainer(sample()),
       damaged = bytes.slice();
     const marker = [137, 80, 78, 71];
     let at = -1;
@@ -73,7 +73,7 @@ describe('stored archive container', () => {
       }
     expect(at).toBeGreaterThan(0);
     damaged[at] ^= 1;
-    expect(() => decodeProjectContainer(damaged)).toThrow(/checksum/);
+    await expect(decodeProjectContainer(damaged)).rejects.toThrow(/checksum/);
     expect(() =>
       encodeStoredZip([
         { name: 'x', data: new Uint8Array([1]) },
@@ -86,14 +86,19 @@ describe('stored archive container', () => {
     ).toThrow(/name/);
   });
 
-  it('rejects undeclared entries and truncated containers', () => {
+  it('rejects undeclared entries and truncated containers', async () => {
     const doc = sample(),
       zip = encodeStoredZip([
-        { name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(JSON.parse(strFromU8(unzipSync(encodeProjectContainer(doc))['manifest.json'])))) },
+        {
+          name: 'manifest.json',
+          data: new TextEncoder().encode(
+            JSON.stringify(JSON.parse(strFromU8(unzipSync(await encodeProjectContainer(doc))['manifest.json'])))
+          ),
+        },
         { name: 'extra.bin', data: new Uint8Array([1]) },
       ]);
-    expect(() => decodeProjectContainer(zip)).toThrow(/undeclared|missing/);
-    const bytes = encodeProjectContainer(doc);
-    expect(() => decodeProjectContainer(bytes.subarray(0, bytes.length - 1))).toThrow();
+    await expect(decodeProjectContainer(zip)).rejects.toThrow(/undeclared|missing/);
+    const bytes = await encodeProjectContainer(doc);
+    await expect(decodeProjectContainer(bytes.subarray(0, bytes.length - 1))).rejects.toThrow();
   });
 });

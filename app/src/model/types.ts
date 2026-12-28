@@ -345,12 +345,15 @@ export interface Project {
   effectPresets?: (EffectSettings & { id: string; name: string })[];
   poses: Record<string, { id: string; name: string; channels: Record<string, number> }[]>;
 }
+export type AppMode = 'Artist' | 'Writer' | 'Marketplace' | 'Developer';
 export interface ProjectFile {
   project: Project;
   scene: string;
   frame: number;
   time: number;
   files: Record<string, string>;
+  /** The Alpha mode the project was last saved in. Missing on older files. */
+  mode?: AppMode;
 }
 export interface CelRef {
   l: string;

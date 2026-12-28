@@ -323,6 +323,17 @@
 .asset-tab:global(.picked) svg {
   color: var(--accent);
 }
+@media (max-width: 740px) {
+  .asset-tabs {
+    gap: 3px;
+  }
+  .asset-tab {
+    gap: 5px;
+    min-height: 38px;
+    padding: 5px 8px;
+    border-radius: 9px;
+  }
+}
 .group > summary,
 .folder-group > summary {
   display: flex;
@@ -380,6 +391,35 @@
 }
 .unused {
   opacity: 0.72;
+}
+@media (max-width: 740px) {
+  .library-head {
+    gap: 3px;
+  }
+  .library-head > :global(.btn) {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+    border-radius: 8px;
+  }
+  .library-head > :global(.btn) > :global(.ic) {
+    width: 20px;
+    height: 20px;
+  }
+  .asset-tabs {
+    gap: 2px;
+  }
+  .asset-tab {
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    padding: 4px;
+  }
+  .asset-tab > :global(.ic) {
+    width: 19px;
+    height: 19px;
+  }
 }
 .unused .thumb {
   filter: saturate(0.55);

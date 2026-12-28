@@ -10,7 +10,7 @@ import { useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { LOGO_PATH, LOGO_VIEWBOX } from '@/logo';
 import s from './Header.module.css';
-import { Btn, Chevron, Divider, Icon, cmd, tip } from './controls';
+import { Btn, Chevron, Divider, Icon, cmd, cx, tip } from './controls';
 import { WindowControls } from './WindowControls';
 
 const WRITER_TABS: { id: WriterTab; icon: string }[] = [
@@ -142,7 +142,7 @@ export function Header({ timeline }: { timeline: boolean }) {
     );
   }
   return (
-    <header id="topbar" className={s.topbar} data-tauri-drag-region>
+    <header id="topbar" className={cx(s.topbar, page === 'Artist' && s.artistbar)} data-tauri-drag-region>
       <button
         className={s.brand}
         data-act="brand"
@@ -216,9 +216,10 @@ export function Header({ timeline }: { timeline: boolean }) {
           aria-label="Home"
           title="Start screen"
           onClick={() => go('Home')}
-          className="btn"
+          className={`btn ${s.projectHome}`}
         >
-          <Icon name="House" size={17} />
+          <Icon name="House" size={17} className={s.projectHomeIcon} />
+          <LogoMark />
         </button>
         <button className={s.projectTitle} {...cmd('menu', 'Project')} {...tip('Project menu')}>
           <span>{name}</span>
@@ -327,6 +328,65 @@ export function Header({ timeline }: { timeline: boolean }) {
           />
         )}
       </div>
+      {page === 'Artist' && (
+        <div className={s.mobileArtistHeader} data-mobile-header="">
+          <button type="button" className={s.mobileHome} aria-label="Home" onClick={() => go('Home')}>
+            <LogoMark />
+          </button>
+          <Btn
+            hidden={!prefs.showUndo}
+            act="undo"
+            icon="Undo2"
+            label="Undo|Ctrl Z"
+            size={17}
+            disabled={!canUndo}
+            className={s.mobileHistory}
+          />
+          <Btn
+            hidden={!prefs.showUndo}
+            act="redo"
+            icon="Redo2"
+            label="Redo|Ctrl Shift Z"
+            size={17}
+            disabled={!canRedo}
+            className={s.mobileHistory}
+          />
+          <button
+            type="button"
+            className={s.mobileProjectTitle}
+            {...cmd('menu', 'Project')}
+            {...tip('Project menu')}
+          >
+            <span>{name}</span>
+            <Chevron />
+          </button>
+          <Btn
+            act="save"
+            icon="Save"
+            label={dirty ? 'Save project changes' : 'Save project'}
+            className={s.mobileSave}
+            data-dirty={dirty || undefined}
+          />
+          <Btn
+            act="options"
+            value="prefs"
+            icon="Settings"
+            label="Studio preferences"
+            size={19}
+            className={s.mobileSettings}
+            data-mobile-action="settings"
+          />
+          <button
+            type="button"
+            className={s.mobileMore}
+            data-act="brand"
+            aria-haspopup="menu"
+            {...tip('Application menu')}
+          >
+            <Icon name="Ellipsis" size={20} />
+          </button>
+        </div>
+      )}
       <WindowControls />
     </header>
   );

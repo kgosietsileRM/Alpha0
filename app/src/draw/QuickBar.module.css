@@ -405,3 +405,36 @@
     max-width: 86px;
   }
 }
+@media (max-width: 740px) {
+  .bar.mobile {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    flex: 1 1 0;
+    overflow: hidden;
+    gap: 2px;
+  }
+  .bar.mobile > .tool {
+    display: none;
+  }
+  .bar.mobile > .utilities {
+    flex: none;
+    gap: 1px;
+    padding-left: 2px;
+  }
+  .bar.mobile .presets {
+    display: none;
+  }
+  .bar.mobile > .strip {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .bar.mobile .track {
+    height: 32px;
+  }
+  .bar.mobile .page {
+    top: 3px;
+  }
+}

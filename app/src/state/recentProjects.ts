@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ProjectFile } from '@/model/types';
+import type { AppMode, ProjectFile } from '@/model/types';
 import type { BrowserHandle } from '@/engine/saveFile';
 
 export interface RecentProjectMeta {
@@ -13,6 +13,8 @@ export interface RecentProjectMeta {
   frames: number;
   media: number;
   scenes: number;
+  /** The Alpha mode the project was last saved in. */
+  mode?: AppMode;
   thumbnail?: string;
 }
 
@@ -138,6 +140,8 @@ function metaFrom(
     frames: Number.isFinite(scene?.n) ? Math.round(scene.n) : 0,
     media: project.media?.length ?? 0,
     scenes: Object.keys(project.scenes ?? {}).length,
+    ...(file.mode ? { mode: file.mode } : {}),
+    ...(existing?.mode && !file.mode ? { mode: existing.mode } : {}),
     ...(thumbnail ? { thumbnail } : existing?.thumbnail ? { thumbnail: existing.thumbnail } : {}),
   };
 }

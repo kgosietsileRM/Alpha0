@@ -33,7 +33,7 @@ const values = {
   inkLight: 13,
 };
 
-function image(_w = 2, _h = 2) {
+function image() {
   return new Uint8ClampedArray([10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255, 100, 110, 120, 255]);
 }
 

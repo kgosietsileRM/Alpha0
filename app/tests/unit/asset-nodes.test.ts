@@ -260,7 +260,7 @@ describe('node asset .aa0 round trips', () => {
     const doc = simpleAssetDocument(copy({ project: p, scene: 'main', frame: 0, time: 0, files: {} }), 'main', [
       group.id,
     ]);
-    const decoded = decodeAssetArchive(await encodeAssetArchive(doc));
+    const decoded = await decodeAssetArchive(await encodeAssetArchive(doc));
     let n = 0;
     const imported = simpleAssetScene(decoded, () => 'fresh' + ++n, new Map([['vid', 'new-vid']]));
     const graph = imported.layers.find((l) => l.nodeGraph)!.nodeGraph!;

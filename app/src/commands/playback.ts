@@ -13,6 +13,8 @@ import { audioGain } from '@/engine/audio';
 import { invalidate, paintOverlay, paintPreview, sceneSize } from '@/engine/compositor';
 import { db, scheduleSave, store } from '@/engine/io';
 import { go, jump, pause, play, syncTransport } from '@/engine/transport';
+import { modes } from '@/model/constants';
+import { kit } from '@/studio/personal';
 import { type Tool } from '@/model/types';
 import { clock, cur, parseFrame, scene } from '@/state/access';
 import { editor, patchUI, readUI, resetSelection } from '@/state/editor';
@@ -262,6 +264,17 @@ register({
       measureTimeline();
     }
   },
+  'timeline-views': (_, el) =>
+    pop(
+      at(el),
+      kit()
+        .views.filter((id) => Object.hasOwn(modes, id))
+        .map((id) => {
+          const [name, icon] = modes[id as keyof typeof modes];
+          return [name, 'mode', icon, '', id, readUI().mode === id];
+        }),
+      220
+    ),
   mode: (v) => {
     // Only an explicit view choice should reveal the panel. Drawing commands
     // can change modes internally without interrupting the larger canvas.
