@@ -6,7 +6,7 @@ import type { GraphMode, NodeType, NodeSpec } from './types';
 import { drawingSpec } from './draw/catalog';
 import { closePop, modal, pop } from '@/app/overlays';
 import type { Anchor } from '@/commands/registry';
-import { Icon, cx, styleVars } from '@/components/controls';
+import { Icon, cx, styleVars, tip } from '@/components/controls';
 import formStyles from '@/components/Fields.module.css';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { catalog, categories, nodeKinds, subcategoryFor, type NodeKind } from './catalog';
@@ -472,8 +472,11 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
             {results.map((k, i) => {
               const spec = describeChoice(k),
                 drawing = tool(k);
+              const tipText =
+                (drawing && familyName(k) ? familyName(k) + ' · ' : '') + spec.description;
               return (
                 <button
+                  {...tip(tipText)}
                   role="menuitem"
                   type="button"
                   key={typeof k === 'string' ? k : k.id}
@@ -517,13 +520,6 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
             {!results.length && <p>No matching nodes</p>}
           </div>
         </div>
-      </div>
-      <div className={s.description}>
-        <Icon name="Info" size={14} />
-        <span>
-          {kind && tool(kind) && <b>{familyName(kind)} · </b>}
-          {kind ? describeChoice(kind).description : 'Try a name like Math or Scene Time.'}
-        </span>
       </div>
     </div>
   );
