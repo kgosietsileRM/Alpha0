@@ -42,12 +42,24 @@ export interface Menu {
   id: string;
   className: string;
 }
+export type MobileFileSaveResult = 'shared' | 'downloaded' | 'kept' | 'cancelled';
+export interface MobileFileSaveRequest {
+  id: number;
+  name: string;
+  size: number;
+  share?: () => Promise<void>;
+  download: () => void;
+  keepInApp?: () => Promise<void>;
+  keepInAppLabel?: string;
+  resolve: (result: MobileFileSaveResult) => void;
+}
 interface OverlayState {
   dialog: Dialog | null;
   menu: Menu | null;
   branches: Menu[];
   toast: { message: string; icon: string } | null;
   tooltip: { message: string; source: HTMLElement } | null;
+  mobileFileSave: MobileFileSaveRequest | null;
 }
 export const useOverlays = create<OverlayState>(() => ({
   dialog: null,
@@ -55,6 +67,7 @@ export const useOverlays = create<OverlayState>(() => ({
   branches: [],
   toast: null,
   tooltip: null,
+  mobileFileSave: null,
 }));
 export const overlays = useOverlays.getState;
 const update = useOverlays.setState;
@@ -155,10 +168,28 @@ export function modal(title: string, body: ReactNode, options: DialogOptions = {
   clearTimeout(toastTimer);
   update({ toast: null, dialog: { id: ++sequence, title, body, options } });
 }
+export function openMobileFileSaveSheet(
+  request: Omit<MobileFileSaveRequest, 'id' | 'resolve'>
+): Promise<MobileFileSaveResult> {
+  closePop();
+  const active = overlays().mobileFileSave;
+  if (active) closeMobileFileSaveSheet(active.id, 'cancelled');
+  return new Promise((resolve) => {
+    update({ mobileFileSave: { ...request, id: ++sequence, resolve } });
+  });
+}
+export function closeMobileFileSaveSheet(id: number, result: MobileFileSaveResult = 'cancelled') {
+  const active = overlays().mobileFileSave;
+  if (!active || active.id !== id) return;
+  update({ mobileFileSave: null });
+  active.resolve(result);
+}
 export function disposeOverlays() {
   clearTimeout(toastTimer);
   hideTip();
   closeDialog();
   closePop();
+  const fileSave = overlays().mobileFileSave;
+  if (fileSave) closeMobileFileSaveSheet(fileSave.id, 'cancelled');
   update({ toast: null });
 }

@@ -218,17 +218,23 @@ export function hydrateRecentProjects(): Promise<void> {
   });
 }
 
-export function rememberRecentProject(file: ProjectFile, association: RecentAssociation = {}): Promise<void> {
-  if (!file?.project?.uid) return Promise.resolve();
+export function saveRecentProjectSnapshot(
+  file: ProjectFile,
+  association: RecentAssociation = {}
+): Promise<void> {
+  if (!file?.project?.uid) return Promise.reject(Error('Project data is unavailable'));
   // Snapshot the plain project data before the queue so later edits cannot change it.
   const snapshot = structuredClone(file);
   return enqueue(async () => {
-    try {
-      const db = await openDb();
-      await writeRecent(db, snapshot, association);
-    } catch (error) {
-      useRecentProjects.setState({ error: message(error, 'Could not update recent projects') });
-    }
+    const db = await openDb();
+    await writeRecent(db, snapshot, association);
+  });
+}
+
+export function rememberRecentProject(file: ProjectFile, association: RecentAssociation = {}): Promise<void> {
+  if (!file?.project?.uid) return Promise.resolve();
+  return saveRecentProjectSnapshot(file, association).catch((error) => {
+    useRecentProjects.setState({ error: message(error, 'Could not update recent projects') });
   });
 }
 
