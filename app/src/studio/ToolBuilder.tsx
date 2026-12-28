@@ -31,6 +31,7 @@ import { fitWindow } from './windows';
 import type { Box, Size } from '@/desk/layout';
 import s from './ToolBuilder.module.css';
 import h from '@/components/Header.module.css';
+import { Select } from '@/components/FormControls';
 
 type Destination = Area | 'Remove';
 type Send = (id: string, target: Destination, index: number, from?: Area) => void;
@@ -377,18 +378,16 @@ export function ToolBuilder({
       </div>
       <div className={s.strip}>
         {area === 'Menus' ? (
-          <select
-            aria-label="Menu to customize"
+          <Select
+            className={s.fieldSelect}
+            ariaLabel="Menu to customize"
             value={menu}
-            onChange={(e) => {
-              pick(e.target.value);
+            onChange={(v) => {
+              pick(v);
               edit('');
             }}
-          >
-            {menuNames.map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
+            options={menuNames.map((n) => ({ value: n, label: n }))}
+          />
         ) : area === 'Header' ? (
           <button
             type="button"

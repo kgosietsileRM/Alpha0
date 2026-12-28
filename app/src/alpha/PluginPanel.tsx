@@ -11,6 +11,7 @@ import {
 } from './plugins';
 import { dataReader } from './pluginData';
 import s from './PluginPanel.module.css';
+import { Checkbox } from '@/components/FormControls';
 
 export function PluginPanel({
   plugin,
@@ -90,12 +91,11 @@ export function PluginPanel({
       <p key={node.id}>{label(node)}</p>
     ) : node.kind === 'toggle' ? (
       <label key={node.id} className={s.toggle}>
-        <input
-          type="checkbox"
+        <Checkbox
+          ariaLabel={label(node)}
           checked={controlled?.[node.id] ?? values[node.id] ?? node.initial === true}
           disabled={disabledToggles?.has(node.id)}
-          onChange={(e) => {
-            const checked = e.target.checked;
+          onChange={(checked) => {
             setValues((old) => ({ ...old, [node.id]: checked }));
             onToggle?.(node.id, checked);
             trigger(node.id, { ...values, ...controlled, [node.id]: checked });

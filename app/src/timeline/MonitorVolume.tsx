@@ -3,6 +3,7 @@ import { Icon, tip } from '@/components/controls';
 import { audioGain } from '@/engine/audio';
 import { patchUI, readUI, useEditor } from '@/state/editor';
 import s from './MonitorVolume.module.css';
+import { Range } from '@/components/FormControls';
 
 /** Momentary monitor mute; the exported audio mix is unaffected. */
 export function MonitorVolume() {
@@ -105,14 +106,14 @@ export function MonitorVolume() {
       {(holding || open) && (
         <div className={s.popover}>
           <span>Monitor</span>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.01"
+          <Range
+            className={s.fieldRange}
+            min={0}
+            max={1}
+            step={0.01}
             value={volume}
-            aria-label="Monitor volume"
-            onChange={(e) => update(readUI().mute, +e.currentTarget.value)}
+            ariaLabel="Monitor volume"
+            onChange={(v) => update(readUI().mute, v)}
           />
           <output>{Math.round(volume * 100)}%</output>
         </div>

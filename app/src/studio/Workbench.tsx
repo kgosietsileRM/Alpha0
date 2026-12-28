@@ -42,6 +42,7 @@ import {
 } from './arrangement';
 import { Materials } from '@/surface/Materials';
 import s from './Workbench.module.css';
+import { Checkbox } from '@/components/FormControls';
 function task(u: ReturnType<typeof readUI>, spatial: boolean): Stage {
   if (u.mode === 'nodes') return 'Nodes';
   if (u.mode === 'edit') return 'Edit';
@@ -552,8 +553,8 @@ function LayoutManager() {
       </div>
       {settings().organization === 'Shared + overrides' && (
         <label>
-          <input
-            type="checkbox"
+          <Checkbox
+            ariaLabel={`Use separate arrangement for ${a.stage}`}
             checked={custom}
             onChange={() => {
               putPanes({
