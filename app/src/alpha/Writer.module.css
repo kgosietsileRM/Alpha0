@@ -2521,8 +2521,7 @@ label.dockName {
   white-space: pre;
   overflow-x: auto;
 }
-.richEditor[data-empty="true"]::before {
-  content: attr(data-placeholder);
+.richPlaceholder {
   position: absolute;
   top: 2px;
   left: 2px;

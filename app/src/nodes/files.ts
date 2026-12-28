@@ -9,7 +9,12 @@ import { paintPicture } from '@/engine/compositor';
 import { exportDialog, getExportAudioWav } from '@/engine/export';
 import { renderSamples } from '@/engine/footage';
 import { importFiles, safeName } from '@/engine/io';
-import { chooseDestination, writeDestination, destinationMessage } from '@/engine/saveFile';
+import {
+  chooseDestination,
+  writeDestination,
+  destinationResultMessage,
+  type DestinationWriteResult,
+} from '@/engine/saveFile';
 import { inChildTree } from '@/engine/shapes';
 import { pause } from '@/engine/transport';
 import { copy, uid } from '@/model/math';
@@ -39,11 +44,11 @@ export async function saveNodes(group: GraphLayer) {
       graph: group.nodeGraph,
       bindings: members(scene(), group.id.split(':')[0]).map(({ id, name, type }) => ({ id, name, type })),
     };
-    await writeDestination(target, new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-    say(
-      (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
-      'FileDown'
+    const result = await writeDestination(
+      target,
+      new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
     );
+    if (result !== 'cancelled') say(destinationResultMessage(target, result), 'FileDown');
   } catch (e) {
     say('Could not export node graph: ' + String(e), 'CircleAlert');
   }
@@ -185,6 +190,7 @@ export async function writeFile(view: GraphLayer, node: GraphNode) {
     const mime = port === 'image' ? 'image/png' : port === 'audio' ? 'audio/wav' : 'text/csv';
     const target = await chooseDestination(filename, ext, mime, 'Node output');
     if (!target) return;
+    let result: DestinationWriteResult;
     if (port === 'image') {
       const p = asPicture(input(frame)?.image);
       if (!p?.parts.length) return say('No image at this socket', 'Info');
@@ -194,12 +200,12 @@ export async function writeFile(view: GraphLayer, node: GraphNode) {
       paintPicture(canvas, p, group, sc, frame, { output: true, videoFrames });
       const data = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!data) throw Error('Image encoding failed');
-      await writeDestination(target, data);
+      result = await writeDestination(target, data);
     } else if (port === 'audio') {
       if ((sc.work[1] - sc.work[0]) / sc.fps > 600)
         return say('Choose a shorter work area (up to 10 minutes)', 'Info');
       const bytes = await getExportAudioWav(sc, sc.work[0], sc.work[1], { group: groupId, node: path });
-      await writeDestination(target, new Blob([bytes], { type: 'audio/wav' }));
+      result = await writeDestination(target, new Blob([bytes], { type: 'audio/wav' }));
     } else {
       const rows = ['frame,value'];
       for (let i = sc.work[0]; i < sc.work[1]; i++) {
@@ -207,12 +213,9 @@ export async function writeFile(view: GraphLayer, node: GraphNode) {
         if (typeof v !== 'number') throw Error('Missing number');
         rows.push(`${i},${v}`);
       }
-      await writeDestination(target, new Blob([rows.join('\n')], { type: 'text/csv' }));
+      result = await writeDestination(target, new Blob([rows.join('\n')], { type: 'text/csv' }));
     }
-    say(
-      (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
-      'FileDown'
-    );
+    if (result !== 'cancelled') say(destinationResultMessage(target, result), 'FileDown');
   } catch {
     say('Could not render this connection', 'CircleAlert');
   }

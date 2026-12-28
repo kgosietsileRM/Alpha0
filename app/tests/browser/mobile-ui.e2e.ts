@@ -615,3 +615,182 @@ test('Mobile controls are isolated from the desktop workspace', async ({ page })
   await expect(page.locator('#transport [data-act=play]')).toBeVisible();
   await expect(page.locator('#appbuttons [data-act=undo]')).toBeVisible();
 });
+
+test('Mobile keyboard reflows the workspace and scrolls a focused field without leaving its panel', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => {
+    const app = document.getElementById('app');
+    if (!app) throw new Error('App frame is missing');
+    const scroller = document.createElement('div');
+    scroller.id = 'keyboard-scroll-fixture';
+    Object.assign(scroller.style, {
+      position: 'absolute',
+      left: '24px',
+      right: '24px',
+      bottom: '4px',
+      height: '128px',
+      overflowY: 'auto',
+      padding: '8px',
+      background: '#25262d',
+      zIndex: '30',
+    });
+    const filler = document.createElement('div');
+    filler.style.height = '260px';
+    const field = document.createElement('input');
+    field.type = 'text';
+    field.setAttribute('aria-label', 'Bottom note');
+    field.style.cssText = 'display:block;width:100%;height:44px;background:#101114;';
+    scroller.append(filler, field);
+    app.append(scroller);
+    field.focus();
+  });
+  await page.setViewportSize({ width: 390, height: 420 });
+
+  const app = page.locator('#app');
+  const field = page.locator('#keyboard-scroll-fixture input');
+  await expect(app).toHaveAttribute('data-keyboard-open', 'true');
+  await expect(field).toBeFocused();
+  await expect(page.locator('[data-keyboard-edit-sheet]')).toHaveCount(0);
+  const visibility = await page.evaluate(() => {
+    const field = document.querySelector<HTMLInputElement>('#keyboard-scroll-fixture input')!;
+    const nav = document.querySelector<HTMLElement>('[aria-label="Mobile studio navigation"]')!;
+    const viewport = window.visualViewport;
+    const rect = field.getBoundingClientRect();
+    const navRect = nav.getBoundingClientRect();
+    const top = viewport?.offsetTop ?? 0;
+    const bottom = top + (viewport?.height ?? window.innerHeight);
+    return {
+      fieldTop: rect.top,
+      fieldBottom: rect.bottom,
+      navBottom: navRect.bottom,
+      viewportTop: top,
+      viewportBottom: bottom,
+      scrollTop: document.getElementById('keyboard-scroll-fixture')!.scrollTop,
+    };
+  });
+  expect(visibility.fieldTop).toBeGreaterThanOrEqual(visibility.viewportTop - 1);
+  expect(visibility.fieldBottom).toBeLessThanOrEqual(visibility.viewportBottom + 1);
+  expect(visibility.navBottom).toBeLessThanOrEqual(visibility.viewportBottom + 1);
+  expect(visibility.scrollTop).toBeGreaterThan(0);
+});
+
+test('Mobile project saving can keep a reopenable copy in Alpha0', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined });
+    Object.defineProperty(navigator, 'userAgentData', { configurable: true, value: { mobile: true } });
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: undefined });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+  });
+
+  await page.locator('#topbar [data-mobile-header] [data-act=save]').click();
+  const sheet = page.getByRole('dialog', { name: 'Save file' });
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText('.a0');
+  await sheet.getByRole('button', { name: 'Keep in Alpha0', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator('#toast')).toContainText('Saved in Alpha0 on this device');
+
+  await page.locator('#topbar [data-mobile-header] button[aria-label="Home"]').click();
+  const recent = page.getByRole('button', { name: /^Open recent project / }).first();
+  await expect(recent).toBeVisible();
+  await recent.click();
+  await expect(page.locator('#studio')).toBeVisible();
+  await expect(page.locator('#stage')).toHaveAttribute('aria-busy', 'false');
+});
+
+test('Mobile exports offer the native share sheet with a direct download fallback', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => {
+    const state = window as Window & { mobileSharedFile?: { name: string; type: string } };
+    Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined });
+    Object.defineProperty(navigator, 'userAgentData', { configurable: true, value: { mobile: true } });
+    Object.defineProperty(navigator, 'canShare', {
+      configurable: true,
+      value: (data: ShareData) => !!data.files?.length,
+    });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: ShareData) => {
+        const file = data.files?.[0];
+        if (file) state.mobileSharedFile = { name: file.name, type: file.type };
+      },
+    });
+  });
+
+  await page.keyboard.press('Control+,');
+  const preferences = page.locator('[data-preferences]');
+  await preferences.getByRole('button', { name: 'Advanced', exact: true }).click();
+  const panel = preferences.locator('[data-runtime-ops]');
+  await panel.getByRole('button', { name: 'Export support report' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Save file' });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Share / save to…' })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Share / save to…' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator('#toast')).toContainText('Shared Alpha0-runtime-diagnostics-');
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as Window & { mobileSharedFile?: { name: string } }).mobileSharedFile?.name)
+    )
+    .toMatch(/\.json$/);
+
+  await panel.getByRole('button', { name: 'Export support report' }).click();
+  const fallback = page.getByRole('dialog', { name: 'Save file' });
+  await expect(fallback).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    fallback.getByRole('button', { name: 'Download file', exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.json$/);
+  await preferences.getByRole('button', { name: 'Cancel', exact: true }).click();
+});
+
+test('Mobile keyboard opens a focused edit sheet only when inline scrolling cannot reveal the field', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => {
+    const app = document.getElementById('app');
+    if (!app) throw new Error('App frame is missing');
+    const field = document.createElement('input');
+    field.id = 'keyboard-fallback-fixture';
+    field.type = 'text';
+    field.setAttribute('aria-label', 'Project title');
+    field.style.cssText = 'position:fixed;top:780px;left:20px;width:240px;height:38px;';
+    app.append(field);
+    field.focus();
+  });
+  await page.setViewportSize({ width: 390, height: 420 });
+
+  const sheet = page.locator('[data-keyboard-edit-sheet]');
+  await expect(sheet).toBeVisible();
+  const editor = sheet.getByRole('textbox', { name: 'Project title' });
+  const done = sheet.getByRole('button', { name: 'Done' });
+  await expect(editor).toBeFocused();
+  await editor.press('Tab');
+  await expect(done).toBeFocused();
+  await done.press('Shift+Tab');
+  await expect(editor).toBeFocused();
+  const bounds = await page.evaluate(() => {
+    const sheet = document.querySelector<HTMLElement>('[data-keyboard-edit-sheet]')!;
+    const rect = sheet.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const top = viewport?.offsetTop ?? 0;
+    return {
+      top: rect.top,
+      bottom: rect.bottom,
+      viewportTop: top,
+      viewportBottom: top + (viewport?.height ?? innerHeight),
+    };
+  });
+  expect(bounds.top).toBeGreaterThanOrEqual(bounds.viewportTop - 1);
+  expect(bounds.bottom).toBeLessThanOrEqual(bounds.viewportBottom + 1);
+
+  await editor.fill('Visible project title');
+  await expect(page.locator('#keyboard-fallback-fixture')).toHaveValue('Visible project title');
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(sheet).toHaveCount(0);
+});

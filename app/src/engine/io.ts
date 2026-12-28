@@ -7,7 +7,7 @@ import {
   readProjectAt,
   writeProjectDestination,
   writeDestination,
-  destinationMessage,
+  destinationResultMessage,
   type Destination,
 } from './saveFile';
 import { useAlpha, isAlphaMode, type AlphaMode } from '@/alpha/state';
@@ -53,7 +53,12 @@ import { type LayerType, type MediaItem, type Project, type ProjectFile } from '
 import { media, scene } from '@/state/access';
 import { editor, patchUI, readUI, useEditor, workingProject } from '@/state/editor';
 import { mutate } from '@/state/history';
-import { getRecentSnapshot, rememberExistingProject, rememberRecentProject } from '@/state/recentProjects';
+import {
+  getRecentSnapshot,
+  rememberExistingProject,
+  rememberRecentProject,
+  saveRecentProjectSnapshot,
+} from '@/state/recentProjects';
 import { getProjectTemplateSnapshot, rememberProjectTemplate } from '@/state/projectTemplates';
 import { encodeProjectContainer } from './archiveContainer';
 import { defaults, type EditorUI } from '@/state/view';
@@ -222,8 +227,8 @@ async function exportAssetLayers(
       say('The project changed while preparing the asset. Please export again.', 'Info');
       return;
     }
-    await writeDestination(target, new Blob([bytes], { type: 'application/zip' }));
-    say('Asset exported: ' + destinationMessage(target), 'FileDown');
+    const result = await writeDestination(target, new Blob([bytes], { type: 'application/zip' }));
+    if (result !== 'cancelled') say(destinationResultMessage(target, result, 'Asset exported'), 'FileDown');
   } catch (error) {
     say('Could not export asset: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
   }
@@ -672,15 +677,17 @@ export function safeName(str: string) {
 }
 
 export function download(blob: Blob, name: string) {
-  let a = document.createElement('a'),
-    url = URL.createObjectURL(blob);
-  a.href = url;
-  a.download = name;
-  a.rel = 'noopener';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  const target = { kind: 'download' as const, name };
+  void writeDestination(target, blob)
+    .then((result) => {
+      if (result !== 'cancelled') say(destinationResultMessage(target, result), 'FileDown');
+    })
+    .catch((error) =>
+      say(
+        'Could not download file: ' + (error instanceof Error ? error.message : String(error)),
+        'CircleAlert'
+      )
+    );
 }
 
 let projectSavePending = false;
@@ -737,25 +744,47 @@ export async function saveProject(saveAs = false): Promise<boolean> {
       say('The project changed while preparing the archive. Please save again.', 'Info');
       return false;
     }
-    await writeProjectDestination(target, packaged.blob);
-    if (target.kind !== 'download' && workingProject().uid === projectId) {
+    const keepInAlpha0 = async () => {
+      if (workingProject().uid !== projectId || editor().revision !== revision || editor().pending)
+        throw Error('The project changed before its local copy could be saved.');
+      await saveRecentProjectSnapshot(packaged.data, {
+        dirty: false,
+        thumbnail: renderProjectThumbnail(),
+      });
+    };
+    const result =
+      target.kind === 'download'
+        ? await writeProjectDestination(target, packaged.blob, {
+            keepInApp: keepInAlpha0,
+            keepInAppLabel: 'Keep in Alpha0',
+          })
+        : await writeProjectDestination(target, packaged.blob);
+    if (result === 'cancelled') return false;
+    const unchanged =
+      workingProject().uid === projectId && editor().revision === revision && !editor().pending;
+    if (result === 'kept') {
+      if (saveAs && unchanged) projectFile = undefined;
+      if (unchanged) useEditor.setState({ dirty: false });
+      say(destinationResultMessage(target, result, 'Project saved'), 'FileDown');
+      return unchanged;
+    }
+    if (target.kind !== 'download' && unchanged) {
       projectFile = { uid: projectId, target };
       if (target.kind === 'desktop') desktopRecent.set(projectId, target);
       else desktopRecent.delete(projectId);
-    }
+    } else if (saveAs && target.kind === 'download' && unchanged) projectFile = undefined;
     void rememberRecentProject(packaged.data, {
       handle: target.kind === 'browser' ? target.handle : undefined,
-      dirty: target.kind === 'download',
+      dirty: false,
       thumbnail: renderProjectThumbnail(),
     });
-    if (target.kind !== 'download' && workingProject().uid === projectId && editor().revision === revision)
-      useEditor.setState({ dirty: false });
+    if (unchanged) useEditor.setState({ dirty: false });
     const linked = packaged.data.project.media.filter((m) => m.linked).length;
     say(
-      `${target.kind === 'download' ? 'Download started' : 'Project saved'}: ${destinationMessage(target)}${linked ? ` · Keep ${linked} linked ${linked === 1 ? 'file' : 'files'} separately` : ''}`,
+      `${destinationResultMessage(target, result, 'Project saved')}${linked ? ` · Keep ${linked} linked ${linked === 1 ? 'file' : 'files'} separately` : ''}`,
       'FileDown'
     );
-    return target.kind !== 'download' && workingProject().uid === projectId && editor().revision === revision;
+    return unchanged;
   } catch (error) {
     say('Could not save project: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
     return false;
@@ -885,11 +914,13 @@ export async function exportStoredTemplate(id: string): Promise<boolean> {
       return false;
     }
     const name = safeName(snapshot.data.project.name || 'Template') + '.a0t';
-    await writeProjectDestination(
-      { kind: 'download', name },
+    const target = { kind: 'download' as const, name };
+    const result = await writeProjectDestination(
+      target,
       new Blob([await encodeProjectContainer(snapshot.data, 'template')], { type: 'application/zip' })
     );
-    say('Download started: ' + name, 'FileDown');
+    if (result === 'cancelled') return false;
+    say(destinationResultMessage(target, result, 'Template exported'), 'FileDown');
     return true;
   } catch (error) {
     say(error instanceof Error ? error.message : 'Could not export the template', 'CircleAlert');

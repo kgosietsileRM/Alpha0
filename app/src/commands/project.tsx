@@ -1,5 +1,5 @@
 import { confirmProjectTransition } from '@/engine/projectGuard';
-import { chooseDestination, writeProjectDestination, destinationMessage } from '@/engine/saveFile';
+import { chooseDestination, writeProjectDestination, destinationResultMessage } from '@/engine/saveFile';
 import { uses as graphDocuments } from '@/nodes/modules';
 import { mapStudio } from '@/surface/MapStudio';
 import { createPatch } from '@/surface/Materials';
@@ -50,6 +50,7 @@ import {
   exportLibraryAsset,
   rememberDemoProject,
   safeName,
+  renderProjectThumbnail,
   recovery,
   restoreWorkspace,
   saveProject,
@@ -63,6 +64,7 @@ import { openNewProjectWizard } from '@/alpha/NewProjectWizard';
 import { copy, last, uid } from '@/model/math';
 import { L, cur, media, scene } from '@/state/access';
 import { editor, patchUI, readUI, selectLayer, workingProject } from '@/state/editor';
+import { rememberProjectTemplate } from '@/state/projectTemplates';
 import { assertEditable, historyStep, mutate } from '@/state/history';
 import { defaults, timelineVisible, type EditorUI } from '@/state/view';
 import { at, mainMenu } from './menus';
@@ -144,14 +146,22 @@ register({
         say('The project changed while choosing a destination. Please export again.', 'Info');
         return;
       }
-      await writeProjectDestination(
+      const doc = bundle();
+      const result = await writeProjectDestination(
         target,
-        new Blob([JSON.stringify(bundle())], { type: 'application/json' })
+        new Blob([JSON.stringify(doc)], { type: 'application/json' }),
+        {
+          keepInAppLabel: 'Save to Templates',
+          keepInApp: async () => {
+            if (workingProject().uid !== projectId || editor().revision !== revision || editor().pending)
+              throw Error('The project changed before its template copy could be saved.');
+            const saved = await rememberProjectTemplate(doc, renderProjectThumbnail());
+            if (!saved) throw Error('Could not save the template to Alpha0 on this device.');
+          },
+        }
       );
-      say(
-        (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
-        'FileDown'
-      );
+      if (result !== 'cancelled')
+        say(destinationResultMessage(target, result, 'Template exported'), 'FileDown');
     } catch (error) {
       say('Could not save template: ' + String(error), 'CircleAlert');
     }
