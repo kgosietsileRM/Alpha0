@@ -22,6 +22,10 @@ export interface PaintOptions {
   renderer3?: RenderMode;
   capture3?: (stage: Stage) => void;
   only?: string[] | null;
+  /** Internal group-isolation recursion, not persisted in projects. */
+  groupEffects?: boolean;
+  skipGroups?: string[];
+  groupOpacityStop?: string;
   output?: boolean;
   proof?: boolean;
   noSky?: boolean;

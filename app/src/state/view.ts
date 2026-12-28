@@ -57,6 +57,7 @@ export interface EditorUI extends Selection {
   brushOpacity: number;
   shape?: string;
   grid: boolean;
+  rulers: boolean;
   safe: boolean;
   bg: boolean;
   handles: boolean;
@@ -185,6 +186,7 @@ export const defaults: EditorUI = {
   options2: initial,
   brushOpacity: 100,
   grid: false,
+  rulers: false,
   safe: false,
   bg: false,
   handles: false,

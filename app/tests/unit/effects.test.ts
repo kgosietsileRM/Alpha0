@@ -54,12 +54,12 @@ function process(kind: SoundKind, signal: Float32Array, settings: Settings = {},
 
 describe('FX catalog and storage', () => {
   it('shares socket IDs, defaults, bounds and patches across the racks and graph', () => {
-    expect(pictures).toHaveLength(15);
+    expect(pictures).toHaveLength(16);
     expect(sounds).toHaveLength(13);
-    expect(Object.keys(FX)).toHaveLength(34);
-    expect(kinds.filter((k) => processors[k].type === 'image')).toHaveLength(36);
+    expect(Object.keys(FX)).toHaveLength(35);
+    expect(kinds.filter((k) => processors[k].type === 'image')).toHaveLength(37);
     expect(kinds.filter((k) => processors[k].type === 'audio')).toHaveLength(24);
-    expect(Object.keys(mediaNodes)).toHaveLength(62);
+    expect(Object.keys(mediaNodes)).toHaveLength(63);
     for (const k of [...pictures, ...sounds]) {
       const spec = tools[k],
         params = spec.params;
@@ -131,6 +131,25 @@ describe('Picture kernels', () => {
         0.05
       );
     }
+  });
+  it('smears opposite motion while preserving the current silhouette and transparent RGB', () => {
+    const source = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < source.length; i += 4) source[i + 1] = 255;
+    const center = (31 * W + 50) * 4;
+    source.set([240, 0, 43, 255], center);
+    const unit = testPass('avSmartSmear', { length: 0, autoMotion: 100, trailOpacity: 100 });
+    const staticImage = new Uint8ClampedArray(source);
+    processPixels(staticImage, W, H, unit, 20, 1);
+    expect(staticImage).toEqual(source);
+    const moving = new Uint8ClampedArray(source);
+    processPixels(moving, W, H, { ...unit, values: { ...unit.values, motionX: 12, motionY: 0 } }, 20, 1);
+    expect([...moving.slice(center, center + 4)]).toEqual([240, 0, 43, 255]);
+    expect(moving[center - 4 * 4 + 3]).toBeGreaterThan(0);
+    expect(moving[center + 4 * 4 + 3]).toBe(0);
+    expect(moving[center - 4 * 4 + 1]).toBe(0);
+    const disabled = new Uint8ClampedArray(source);
+    processPixels(disabled, W, H, { ...unit, values: { ...unit.values, motionX: 12, autoMotion: 0 } }, 20, 1);
+    expect(disabled).toEqual(source);
   });
   it('does not sample hidden RGB into a streak, create dark fringes or expand bevel and shadow alpha', () => {
     const source = new Uint8ClampedArray(W * H * 4);

@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from 'react';
 import { enterScene } from '@/commands/forms';
+import { saveProject } from '@/engine/io';
 import { Icon } from '@/components/controls';
 import { uid } from '@/model/math';
 import type { StoryComment, StoryDocument } from '@/model/types';
@@ -912,6 +913,7 @@ const RichEditor = forwardRef<
   const builtTextRef = useRef<string | null>(null);
   const appliedTextRef = useRef<string | null>(null);
   const cacheRef = useRef<ReactNode>(null);
+  const revisionRef = useRef(0);
   const pendingSelRef = useRef<{ a: number; b: number; at: number } | null>(null);
   const lastSelRef = useRef<[number, number]>([0, 0]);
   const paintTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -1199,6 +1201,7 @@ const RichEditor = forwardRef<
   if (cacheRef.current !== null && ownTextRef.current === props.text && builtTextRef.current !== null) {
     nodes = cacheRef.current;
   } else {
+    if (builtTextRef.current !== null) revisionRef.current++;
     nodes = buildNodes(props.text);
     cacheRef.current = nodes;
     builtTextRef.current = props.text;
@@ -1239,6 +1242,7 @@ const RichEditor = forwardRef<
 
   return (
     <div
+      key={revisionRef.current}
       ref={rootRef}
       id={props.id}
       className={`${s.richEditor} ${props.source === 'script' ? s.richScript : s.richNotes}`}
@@ -1249,6 +1253,7 @@ const RichEditor = forwardRef<
       suppressContentEditableWarning
       spellCheck
       data-empty={props.text === '' ? 'true' : undefined}
+      data-placeholder={props.placeholder}
       style={{
         fontSize: `calc((var(--font) + 0.5px) * ${props.zoom})`,
         fontFamily: props.fontFamily,
@@ -1265,11 +1270,6 @@ const RichEditor = forwardRef<
       }
       onBlur={() => props.onBlur?.()}
     >
-      {props.text === '' && props.placeholder ? (
-        <div data-glyph className={s.richPlaceholder} aria-hidden="true">
-          {props.placeholder}
-        </div>
-      ) : null}
       {nodes}
     </div>
   );
@@ -1950,7 +1950,11 @@ export function Writer() {
         }
       }
       if (command && !e.altKey) {
-        if (key === 'z' && !e.shiftKey) {
+        if (key === 's' && !e.shiftKey) {
+          e.preventDefault();
+          finish();
+          void saveProject();
+        } else if (key === 'z' && !e.shiftKey) {
           e.preventDefault();
           finish();
           setSelBar(null);

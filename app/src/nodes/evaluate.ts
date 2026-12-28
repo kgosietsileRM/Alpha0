@@ -1,3 +1,5 @@
+import { classicEffectType } from './layerEffects';
+import { FX } from '@/model/constants';
 import { shaderNodes } from '@/surface/shaderNodes';
 import { shaderFlow, type TileReader } from '@/surface/shaderFlow';
 import { fieldNodes } from './fieldCatalog';
@@ -543,13 +545,31 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return input[k];
       });
       Object.assign(input, unit.values);
-      const apply = <T extends PicturePart | SoundPart>(p: T) => ({
-        ...p,
-        rack: clip?.off || (clip && target?.bypass) ? p.rack : [...(p.rack ?? []), unit].slice(0, 32),
-      });
+      const enabled = !(clip?.off || (clip && target?.bypass));
       if (type === 'audio')
-        return sounds().length ? { audio: audio(sounds().map(apply)) } : warn('Connect audio or Clip input');
-      return parts().length ? { image: picture(parts().map(apply)) } : warn('Connect an image or Clip input');
+        return sounds().length
+          ? {
+              audio: audio(
+                sounds().map((p) => ({
+                  ...p,
+                  rack: enabled ? [...(p.rack ?? []), unit].slice(0, 32) : p.rack,
+                }))
+              ),
+            }
+          : warn('Connect audio or Clip input');
+      return parts().length
+        ? {
+            image: picture(
+              parts().map((p) => ({
+                ...p,
+                rack: enabled ? [...(p.rack ?? []), unit].slice(0, 32) : p.rack,
+                operations: enabled
+                  ? [...(p.operations ?? []), { kind: 'processor' as const, pass: unit }].slice(0, 32)
+                  : p.operations,
+              }))
+            ),
+          }
+        : warn('Connect an image or Clip input');
     }
     if (subcategoryFor(n.kind) === '2D Rig') {
       const mask = sampler.mask;
@@ -996,6 +1016,39 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         out.images.push(image);
         return {};
       }
+      case 'layerEffect': {
+        const type = classicEffectType(String(config.effect));
+        if (!type) return warn('Choose an available layer effect');
+        const [, , min, max] = FX[type];
+        const details = Object.fromEntries(
+          [
+            'direction',
+            'softness',
+            'frequency',
+            'period',
+            'phase',
+            'radius',
+            'centerX',
+            'centerY',
+            'axisY',
+          ].map((key) => [key, x(key)])
+        );
+        const effect = { id: n.id, type, color: color('color'), vertical: config.mirrorAxis === 'Vertical' };
+        const op = {
+          kind: 'layerEffect' as const,
+          effect,
+          amount: clamp(x('amount'), min, max),
+          mix: clamp(x('mix') / 100, 0, 1),
+          details,
+        };
+        return parts().length
+          ? {
+              image: picture(
+                parts().map((p) => ({ ...p, operations: [...(p.operations ?? []), op].slice(0, 32) }))
+              ),
+            }
+          : warn('Connect an image');
+      }
       case 'filter':
         return {
           image: picture(
@@ -1004,6 +1057,10 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
               filters: [...(p.filters || []), { name: String(config.filter), amount: x('amount') }].slice(
                 -12
               ),
+              operations: [
+                ...(p.operations ?? []),
+                { kind: 'filter' as const, name: String(config.filter), amount: x('amount') },
+              ].slice(0, 32),
             }))
           ),
         };

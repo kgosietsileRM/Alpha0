@@ -9,7 +9,7 @@ import { scene } from '@/state/access';
 import { editor, readUI } from '@/state/editor';
 import { gridPoint, targetSize } from './contact';
 import { grips } from './box';
-import { magnet, type Magnet, type Pin } from './magnet';
+import { boundsMagnet, guideMagnet, magnet, type Magnet, type Pin } from './magnet';
 
 // Not part of a project, history, sampler, or export. In particular a pointer
 // move only re-renders the tiny moving cross, never the viewer or timeline.
@@ -62,7 +62,8 @@ export function snapScene(p: Point, e: PointerEvent, except?: Point, pins?: Pin[
   // An actual anchor wins over the general grid. Escape the magnets by
   // holding Ctrl/Command, including when the pen hovers without contact.
   let snap = a.snapNearby
-    ? magnet(p, pins ?? magnets(sc, frame), targetSize(7) / zoom(), sc.w, sc.h, except, fixedAxis)
+    ? (guideMagnet(p, sc.guides ?? [], targetSize(7) / zoom(), fixedAxis) ??
+      magnet(p, pins ?? magnets(sc, frame), targetSize(7) / zoom(), sc.w, sc.h, except, fixedAxis))
     : undefined;
   if (!snap && a.snapPoints) {
     const point = gridPoint(p, a.snapStep);
@@ -103,6 +104,11 @@ export function moveTargets(layers: Layer[], sc: Scene) {
   const basis = axes(primary, sc);
   if (!basis) return { roots };
   const pivot = basis.to([val(primary, 'ax', frame, sc), val(primary, 'ay', frame, sc)]);
+  const bounds = grips(
+    (primary.plane?.corners ?? corners(selectionBounds(primary, sc, frame))).map(basis.to),
+    1
+  ).slice(0, 8);
+  bounds.push([(bounds[0][0] + bounds[2][0]) / 2, (bounds[0][1] + bounds[2][1]) / 2]);
   let pins: Pin[] | undefined;
   const align = (delta: Point, e: PointerEvent, fixedAxis?: 0 | 1): Point => {
     if (!pins && art.snapNearby) {
@@ -117,6 +123,22 @@ export function moveTargets(layers: Layer[], sc: Scene) {
         }
       }
       pins = magnets(sc, frame).filter((pin) => !pin.owner || !masked.has(pin.owner));
+    }
+    if (art.snapNearby && pins && !e.ctrlKey && !e.metaKey) {
+      const match = boundsMagnet(
+        bounds.map(([x, y]) => [x + delta[0], y + delta[1]]),
+        pins,
+        sc.guides ?? [],
+        targetSize(7) / zoom(),
+        sc.w,
+        sc.h,
+        fixedAxis
+      );
+      if (match) {
+        if (e.type === 'pointerup' || !art.feedback) clearCue();
+        else useCue.setState({ snap: match.cue });
+        return [delta[0] + match.offset[0], delta[1] + match.offset[1]];
+      }
     }
     const q = snapScene([pivot[0] + delta[0], pivot[1] + delta[1]], e, undefined, pins, fixedAxis);
     return [q[0] - pivot[0], q[1] - pivot[1]];

@@ -65,6 +65,7 @@ function panels(l?: Layer, character = false) {
   if (canRig(l)) list.push('bone2');
   list.push('easing');
   if (drawn(l)) list.push('composite', 'fx', 'masks');
+  else if (l.type === 'group') list.push('composite', 'fx');
   if (!o && l.type !== 'audio') list.push('rig');
   if (l.type === 'comp') list.push('instance');
   return [...list, 'timing', 'expressions'];

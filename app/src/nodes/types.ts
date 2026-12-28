@@ -239,7 +239,19 @@ export interface DrawingPass {
   sources: Record<string, Picture>;
   render: (frame: DrawingFrame) => void;
 }
+export type ImageOperation =
+  | { kind: 'processor'; pass: import('@/reel/types').Pass }
+  | { kind: 'filter'; name: string; amount: number }
+  | {
+      kind: 'layerEffect';
+      effect: import('@/model/types').Effect;
+      amount: number;
+      mix: number;
+      details: Record<string, number>;
+    };
+
 export interface PicturePart {
+  operations?: ImageOperation[];
   surf?: import('@/surface/model').SurfacePass;
   rack?: import('@/reel/types').Pass[];
   dry?: boolean;

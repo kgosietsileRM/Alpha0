@@ -29,7 +29,7 @@ const dry = (p: Page) => canvasState(editor(p).locator('canvas[aria-label="Effec
 async function layer(p: Page, id: string) {
   await inspect(p, 'fx');
   await p.locator('#controls [data-act=add-effect]').click();
-  await expect(p.locator('#popover [data-act=fx-add]')).toHaveCount(34);
+  await expect(p.locator('#popover [data-act=fx-add]')).toHaveCount(35);
   await p.locator(`#popover [data-act=fx-add][data-v=${id}]`).click();
 }
 async function clip(p: Page) {
@@ -115,7 +115,7 @@ test('FX: inline picture settings, keyframes and connected node edits survive an
 }) => {
   await clip(p);
   await click(rack(p), 'Picture effects');
-  await expect(p.locator('[data-add-fx]')).toHaveCount(23);
+  await expect(p.locator('[data-add-fx]')).toHaveCount(24);
   const original = await sceneFile(p, 'png');
   await p.locator('[data-add-fx=avTwirl]').click();
   await open(p, 'avTwirl');
@@ -359,7 +359,7 @@ test('FX: searchable layer menu handles categories, keyboard selection, project 
   await find.fill('illustration');
   await expect(rows).toHaveCount(5);
   await find.press('Escape');
-  await expect(rows).toHaveCount(34);
+  await expect(rows).toHaveCount(35);
   await find.fill('Bulge and pinch');
   await expect(rows).toHaveCount(1);
   await find.press('ArrowDown');

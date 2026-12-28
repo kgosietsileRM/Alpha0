@@ -670,6 +670,7 @@ function simpleAssetPart(
   if (sc.mix && (options.preserveSceneMetadata || layers.some(isClip)))
     scene.mix = assetMixer(sc, included, !!options.preserveSceneMetadata).strips;
   if (options.preserveSceneMetadata) {
+    if (sc.guides !== undefined) scene.guides = structuredClone(sc.guides);
     scene.notes = structuredClone(sc.notes);
     if (sc.desk !== undefined) scene.desk = structuredClone(sc.desk);
     if (sc.views !== undefined) scene.views = structuredClone(sc.views);
@@ -810,6 +811,7 @@ export function simpleAssetDocument(
           copy.work = [...scene.work];
           copy.markers = structuredClone(scene.markers);
           if (scene.mix !== undefined) copy.mix = assetMixer(scene, new Set(), true).strips;
+          if (scene.guides !== undefined) copy.guides = structuredClone(scene.guides);
           copy.notes = structuredClone(scene.notes);
           if (scene.desk !== undefined) copy.desk = structuredClone(scene.desk);
           if (scene.views !== undefined) copy.views = structuredClone(scene.views);
@@ -1326,6 +1328,7 @@ export function simpleAssetScene(
         : {}),
       ...(strip.rack ? { rack: strip.rack.map((unit) => ({ ...structuredClone(unit), id: makeId() })) } : {}),
     }));
+  if (source.guides !== undefined) scene.guides = source.guides.map((guide) => ({ ...guide, id: makeId() }));
   scene.notes = structuredClone(source.notes);
   if (source.desk !== undefined) scene.desk = structuredClone(source.desk);
   if (source.views !== undefined)

@@ -6,6 +6,7 @@ import { scheduleSave } from '@/engine/io';
 import { checkTransport } from '@/engine/transport';
 import type { Layer } from '@/model/types';
 import { cur } from './access';
+import { flushDrafts } from './drafts';
 import { editor, type Checkpoint } from './editor';
 
 // The editor has one writable document. Only synchronous mutations made
@@ -88,6 +89,7 @@ export function mutate(edit: () => unknown, message?: string, redraw = true) {
   if (!writing) commit(message, redraw);
 }
 export function historyStep(undo = true) {
+  flushDrafts();
   active?.finish();
   if (editor().pending) return;
   if (!editor().travel(undo)) return say(undo ? 'Nothing to undo' : 'Nothing to redo', 'History');

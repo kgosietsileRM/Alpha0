@@ -1,6 +1,7 @@
 import { SnapCue } from '@/draw/SnapCue';
 import { clearCue } from '@/draw/snap';
 import { Selection } from '@/draw/Selection';
+import { Rulers } from '@/draw/Rulers';
 import { SurfaceHandles } from '@/surface/tools';
 import { rigCursor } from '@/flat/rigCursor';
 import { QuickBar } from '@/draw/QuickBar';
@@ -262,6 +263,7 @@ function Stage({ failed }: { failed: boolean }) {
         {!space && <Selection />}
         <canvas id="overlay" className={s.overlay} />
         {!space && <SnapCue />}
+        {!space && <Rulers />}
         <SurfaceHandles />
         <StageGizmoPoints />
         {rig && <i key={rig} id="rig-halo" aria-hidden="true" className={s.rigHalo} hidden />}

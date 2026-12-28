@@ -545,6 +545,19 @@ describe('procedural, timing and media signals', () => {
     expect(localTime(l, 30, sc)).toBe(20);
     expect(sceneFrame(sc, 30).images.size).toBe(0);
   });
+  it('preserves the order and settings of classic effects and image filters in the graph', () => {
+    const { l, node, wire, at } = fixture('image');
+    const src = node('ref', { layer: l.id });
+    const filter = node('filter', { amount: 12 });
+    const effect = node('layerEffect', { effect: 'Glow', amount: 30, mix: 50, color: '#123456' });
+    const output = node('imageOut');
+    wire(src, 'image', filter, 'image');
+    wire(filter, 'image', effect, 'image');
+    wire(effect, 'image', output, 'image');
+    const ops = at(0).images[0].parts[0].operations!;
+    expect(ops.map((op) => op.kind)).toEqual(['filter', 'layerEffect']);
+    expect(ops[1]).toMatchObject({ effect: { type: 'glow', color: '#123456' }, amount: 30, mix: 0.5 });
+  });
   it('routes stereo audio once, applies gain and pan, and supports a separate file tap', () => {
     const { sc, group, l, node, wire } = fixture('audio');
     l.src = 'test-samples';

@@ -25,6 +25,7 @@
 .line {
   stroke: currentColor;
   stroke-width: 1.18;
+  stroke-dasharray: 5 3;
 }
 .grip {
   stroke: var(--edge);

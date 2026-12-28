@@ -91,6 +91,10 @@ export async function addNode(page: Page, name: string, kind: string) {
   await page.keyboard.press('Shift+a');
   await page.locator('#popover [type=search]').fill(name);
   await page.locator(`#popover [data-kind=${kind}]`).click();
+  const box = await page.locator('#node-canvas').boundingBox();
+  if (!box) throw Error('Node canvas not visible');
+  const placed = await page.locator('[data-node-kind]').count();
+  await page.locator('#node-canvas').click({ position: { x: Math.min(box.width - 60, 180 + (placed % 3) * 220), y: 80 + (Math.floor(placed / 3) % 2) * 200 } });
   await expect(card(page, kind)).toBeVisible();
 }
 export async function graphMenu(page: Page, name: string) {

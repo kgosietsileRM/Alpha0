@@ -285,10 +285,16 @@ export interface Marker {
 }
 export type NoteField = 'dialogue' | 'phoneme' | 'action' | 'notes';
 export type FrameNotes = Partial<Record<NoteField, string>>;
+export interface SceneGuide {
+  id: string;
+  axis: 'x' | 'y';
+  position: number;
+}
 export interface Scene {
   /** Transient per-instance asset property values, attached only to the
    * frame-local clone rendered for one composition instance. Never saved. */
   assetValues?: Record<string, number | string>;
+  guides?: SceneGuide[];
   /** An imported reusable composition: present in the project, but not an active scene. */
   libraryOnly?: boolean;
   mix?: import('@/reel/types').Strip[];

@@ -640,13 +640,14 @@ function LayerSettings({ layer: l }: LayerProps) {
       {l.drawGroup && <DrawPanel layer={l} />}
       {isCel(l) && <Drawing layer={l} />}
       {['shape', 'text', 'solid', 'guide'].includes(l.type) && <Appearance layer={l} />}
-      {drawn(l) && (
-        <>
-          <Compositing layer={l} />
-          <Effects layer={l} />
-          <Masks layer={l} />
-        </>
+      {drawn(l) && <Compositing layer={l} />}
+      {l.type === 'group' && (
+        <Section id="composite" title="Group compositing">
+          <Choice layer={l} field="blend" label="Blend mode" items={Object.keys(blends)} />
+        </Section>
       )}
+      {(drawn(l) || l.type === 'group') && <Effects layer={l} />}
+      {drawn(l) && <Masks layer={l} />}
       {canRig(l) && <BonePanel layer={l} />}
       {!l.space && l.type !== 'audio' && <Rig layer={l} />}
       <Timing layer={l} />
