@@ -302,6 +302,57 @@ export const arrayGenNodes = {
     [],
     'Circle'
   ),
+  gridMesh: spec(
+    'Create',
+    'Grid Mesh',
+    'Structured triangulated grid, optionally sine-displaced across its width.',
+    sectioned(
+      [
+        int('cols', 'Columns', 8),
+        int('rows', 'Rows', 6),
+        num('width', 'Width px', 400),
+        num('height', 'Height px', 300),
+        num('wave', 'Wave px', 12),
+        num('wavelength', 'Wavelength px', 160),
+        num('x', 'X'),
+        num('y', 'Y'),
+      ],
+      'Grid'
+    ),
+    [geo],
+    [],
+    'LayoutGrid'
+  ),
+  lissajousGeo: spec(
+    'Create',
+    'Lissajous',
+    'Lissajous parametric curve from two frequency ratios.',
+    sectioned([num('a', 'Frequency A', 3), num('b', 'Frequency B', 2), num('size', 'Size px', 120), deg('phase', 'Phase °'), num('x', 'Centre X'), num('y', 'Centre Y')], 'Lissajous'),
+    [geo],
+    [],
+    'AudioWaveform'
+  ),
+  roseGeo: spec(
+    'Create',
+    'Rose',
+    'Rose (rhodonea) curve with the given petal count.',
+    sectioned([num('petals', 'Petals', 3), num('radius', 'Radius px', 120), num('x', 'Centre X'), num('y', 'Centre Y')], 'Rose'),
+    [geo],
+    [],
+    'Flower2'
+  ),
+  randomWalkGeo: spec(
+    'Create',
+    'Random Walk',
+    'Seeded random walk polyline with a heading spread per step.',
+    sectioned(
+      [int('steps', 'Steps', 120), num('stepLength', 'Step length px', 10), num('spread', 'Spread °', 70), num('seed', 'Seed', 1), num('x', 'Start X'), num('y', 'Start Y')],
+      'Walk'
+    ),
+    [geo],
+    [],
+    'Route'
+  ),
 };
 
 /** Geometry measurement. */

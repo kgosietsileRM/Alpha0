@@ -1816,3 +1816,405 @@ export function ringsGeometry(cx: number, cy: number, count: number, startRadius
   }
   return geometry(out);
 }
+
+/** Crosshatch fill: the hatch pattern in two perpendicular directions. */
+export function crosshatchGeometry(src: Geometry, spacing: number, degrees: number) {
+  return geometry([...hatchFill(src, spacing, degrees).paths, ...hatchFill(src, spacing, degrees + 90).paths]);
+}
+/** Concentric filled surfaces stepping inward, faintest at the deepest step. */
+export function layeredFillGeometry(src: Geometry, fill: string, count: number, spacing: number) {
+  const n = Math.round(clamp(count, 1, 16));
+  const out: Polyline[] = [];
+  for (let i = n; i >= 1; i--) {
+    for (const path of offsetPaths(src, i * spacing).paths) {
+      if (!path.closed) continue;
+      out.push({
+        ...path,
+        paint: {
+          ...path.paint,
+          fill,
+          fillOpacity: (path.paint?.fillOpacity ?? 1) * (0.25 + 0.75 * (i / n)),
+          strokeOpacity: 0,
+        },
+      });
+    }
+  }
+  return geometry(out.length ? out : src.paths);
+}
+/** Voronoi cells (the Delaunay dual) clipped to the stream bounds plus padding. */
+export function voronoiGeometry(src: Geometry, pad: number) {
+  const pts = src.paths.flatMap((p) => p.points);
+  if (pts.length < 2) return src;
+  const b = geoBounds(src),
+    box: Point[] = [
+      [b.x - pad, b.y - pad],
+      [b.x + b.width + pad, b.y - pad],
+      [b.x + b.width + pad, b.y + b.height + pad],
+      [b.x - pad, b.y + b.height + pad],
+    ],
+    del = Delaunator.from(pts),
+    nbrs = new Map<number, Set<number>>();
+  const link = (i: number, j: number) => {
+    if (!nbrs.has(i)) nbrs.set(i, new Set());
+    nbrs.get(i)!.add(j);
+  };
+  for (let t = 0; t < del.triangles.length; t += 3) {
+    const i = del.triangles[t],
+      j = del.triangles[t + 1],
+      k = del.triangles[t + 2];
+    link(i, j);
+    link(j, i);
+    link(j, k);
+    link(k, j);
+    link(k, i);
+    link(i, k);
+  }
+  const clipBisector = (poly: Point[], a: Point, other: Point): Point[] => {
+    const mid: Point = [(a[0] + other[0]) / 2, (a[1] + other[1]) / 2],
+      dir: Point = [other[0] - a[0], other[1] - a[1]],
+      side = (p: Point) => (p[0] - mid[0]) * dir[0] + (p[1] - mid[1]) * dir[1],
+      out: Point[] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const cur = poly[i],
+        prev = poly[(i - 1 + poly.length) % poly.length],
+        ci = side(cur) <= 1e-9,
+        pi = side(prev) <= 1e-9;
+      if (ci !== pi) {
+        const dc = side(cur),
+          dp = side(prev),
+          t = dp / ((dp - dc) || 1e-9);
+        out.push([prev[0] + (cur[0] - prev[0]) * t, prev[1] + (cur[1] - prev[1]) * t]);
+      }
+      if (ci) out.push(cur);
+    }
+    return out;
+  };
+  const paint = src.paths[0]?.paint,
+    out: Polyline[] = [];
+  pts.forEach((p, i) => {
+    let cell = box;
+    for (const j of nbrs.get(i) ?? []) {
+      cell = clipBisector(cell, p, pts[j]);
+      if (!cell.length) break;
+    }
+    if (cell.length >= 3) out.push({ points: cell, closed: true, ...(paint ? { paint } : {}) });
+  });
+  return geometry(out);
+}
+/** Structured triangulated grid, optionally sine-displaced across its width. */
+export function gridMeshGeometry(
+  cols: number,
+  rows: number,
+  width: number,
+  height: number,
+  wave: number,
+  wavelength: number,
+  x: number,
+  y: number
+) {
+  const cN = Math.round(clamp(cols, 1, 64)),
+    rN = Math.round(clamp(rows, 1, 64)),
+    pt = (i: number, j: number): Point => {
+      const px = x + (width * i) / cN,
+        py = y + (height * j) / rN;
+      return [px, py + wave * Math.sin((2 * Math.PI * px) / Math.max(1, wavelength))];
+    },
+    out: Polyline[] = [];
+  for (let j = 0; j < rN; j++)
+    for (let i = 0; i < cN; i++) {
+      const a = pt(i, j),
+        b = pt(i + 1, j),
+        c = pt(i + 1, j + 1),
+        d = pt(i, j + 1);
+      out.push({ points: [a, b, c], closed: true }, { points: [a, c, d], closed: true });
+    }
+  return geometry(out);
+}
+/** The dual graph: lines joining neighbouring triangle centroids. */
+export function meshDualGeometry(src: Geometry) {
+  const tris = src.paths.filter((p) => p.closed && p.points.length === 3),
+    edges = new Map<string, { a: Point; b: Point; owners: number[] }>();
+  tris.forEach((p, ti) => {
+    for (let i = 0; i < 3; i++) {
+      const a = p.points[i],
+        b = p.points[(i + 1) % 3],
+        k = edgeKey(a, b),
+        hit = edges.get(k);
+      if (hit) hit.owners.push(ti);
+      else edges.set(k, { a, b, owners: [ti] });
+    }
+  });
+  const out: Polyline[] = [];
+  for (const e of edges.values()) {
+    if (e.owners.length === 2) {
+      out.push({ points: [centroid(tris[e.owners[0]].points), centroid(tris[e.owners[1]].points)], closed: false });
+    } else if (e.owners.length === 1) {
+      const mid: Point = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2];
+      out.push({ points: [centroid(tris[e.owners[0]].points), mid], closed: false });
+    }
+  }
+  return geometry(out);
+}
+/** Triangulate possibly concave outlines, keeping faces inside the ring. */
+export function polygonTriangulateGeometry(src: Geometry) {
+  const out: Polyline[] = [];
+  for (const path of src.paths) {
+    if (!path.closed || path.points.length < 3) {
+      out.push(path);
+      continue;
+    }
+    const ring = ringPoints(path),
+      pts = [...ring, centroid(ring)];
+    let made = 0;
+    if (pts.length >= 3) {
+      const del = Delaunator.from(pts);
+      for (let i = 0; i < del.triangles.length; i += 3) {
+        const tri = [pts[del.triangles[i]], pts[del.triangles[i + 1]], pts[del.triangles[i + 2]]];
+        if (tri.some((p) => !p)) continue;
+        const tc = centroid(tri);
+        if (pointInRing(tc[0], tc[1], ring)) {
+          out.push({ ...path, points: tri, closed: true });
+          made++;
+        }
+      }
+    }
+    if (!made) out.push(...triangulate(geometry([path])).paths);
+  }
+  return geometry(out);
+}
+/** A small cross marker at every triangle centroid. */
+export function meshCentroidsGeometry(src: Geometry, size: number) {
+  const s = Math.max(0.5, size) / 2;
+  const out: Polyline[] = [];
+  for (const path of src.paths) {
+    if (path.points.length < 3) continue;
+    const c = centroid(path.points),
+      paint = path.paint ? { paint: path.paint } : {};
+    out.push(
+      { points: [[c[0] - s, c[1]], [c[0] + s, c[1]]], closed: false, ...paint },
+      { points: [[c[0], c[1] - s], [c[0], c[1] + s]], closed: false, ...paint }
+    );
+  }
+  return geometry(out.length ? out : src.paths);
+}
+/** Instances along a path, flipping every other stamp. */
+export function instancesAlternatingGeometry(src: Geometry, along: Geometry, count: number, align: boolean) {
+  const path = along.paths[0];
+  if (!path) return geometry([]);
+  const b = geoBounds(src),
+    c: Point = [b.x + b.width / 2, b.y + b.height / 2],
+    n = Math.round(clamp(count, 1, 512)),
+    out: Polyline[] = [];
+  for (let i = 0; i < n; i++) {
+    const spot = pointAt(path, n === 1 ? 0 : i / (n - 1)),
+      flip = i % 2 === 1 ? -1 : 1;
+    for (const p of src.paths) {
+      out.push({
+        ...p,
+        points: p.points.map(([x, y]): Point => {
+          const q = rotate([(x - c[0]) * flip, y - c[1]], [0, 0], align ? spot.angle : 0);
+          return [q[0] + spot.at[0], q[1] + spot.at[1]];
+        }),
+      });
+    }
+    if (out.length > 128) break;
+  }
+  return geometry(out);
+}
+/** Instances orbiting a centre, alternate stamps mirrored. */
+export function mirroredRingGeometry(src: Geometry, count: number, radius: number, cx: number, cy: number) {
+  const b = geoBounds(src),
+    c: Point = [b.x + b.width / 2, b.y + b.height / 2],
+    n = Math.round(clamp(count, 1, 512)),
+    out: Polyline[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i * Math.PI * 2) / n,
+      at: Point = [cx + Math.cos(a) * radius, cy + Math.sin(a) * radius],
+      flip = i % 2 === 1 ? -1 : 1;
+    for (const p of src.paths) {
+      out.push({
+        ...p,
+        points: p.points.map(([x, y]): Point => {
+          const q = rotate([(x - c[0]) * flip, y - c[1]], [0, 0], a);
+          return [q[0] + at[0], q[1] + at[1]];
+        }),
+      });
+    }
+    if (out.length > 128) break;
+  }
+  return geometry(out);
+}
+/** Copies stepping away while shrinking toward the source centre: a tapered stack. */
+export function instanceExtrudeGeometry(src: Geometry, copies: number, dx: number, dy: number, shrink: number) {
+  const b = geoBounds(src),
+    c: Point = [b.x + b.width / 2, b.y + b.height / 2],
+    n = Math.round(clamp(copies, 0, 64)),
+    out: Polyline[] = [...src.paths];
+  for (let i = 1; i <= n; i++) {
+    const k = Math.max(0.05, 1 - (shrink / 100) * i);
+    for (const p of src.paths) {
+      out.push({
+        ...p,
+        points: p.points.map(([x, y]): Point => [c[0] + dx * i + (x - c[0]) * k, c[1] + dy * i + (y - c[1]) * k]),
+      });
+    }
+  }
+  return geometry(out);
+}
+/** Draw one continuous line through every path, bridging between them. */
+export function bridgePathsGeometry(src: Geometry) {
+  const pts: Point[] = [];
+  let paint: PathPaint | undefined;
+  for (const path of src.paths) {
+    if (!paint) paint = path.paint;
+    const ring = path.closed ? ringPoints(path) : path.points;
+    for (const p of ring) {
+      const last = pts[pts.length - 1];
+      if (!last || last[0] !== p[0] || last[1] !== p[1]) pts.push(p);
+    }
+  }
+  return pts.length > 1 ? geometry([{ points: pts, closed: false, ...(paint ? { paint } : {}) }]) : src;
+}
+/** Extend open path ends along their tangents; negative trims inward. */
+export function extendPathsGeometry(src: Geometry, amount: number) {
+  if (!amount) return src;
+  const shiftEnd = (end: Point, neighbour: Point, amt: number): Point => {
+    const dx = end[0] - neighbour[0],
+      dy = end[1] - neighbour[1],
+      l = Math.hypot(dx, dy) || 1;
+    return [end[0] + (dx / l) * amt, end[1] + (dy / l) * amt];
+  };
+  return geometry(
+    src.paths.map((path) => {
+      if (path.closed || path.points.length < 2) return path;
+      const pts = [...path.points],
+        first = pts[0],
+        second = pts[1],
+        last = pts[pts.length - 1],
+        prev = pts[pts.length - 2],
+        lenF = Math.hypot(first[0] - second[0], first[1] - second[1]),
+        lenL = Math.hypot(last[0] - prev[0], last[1] - prev[1]);
+      pts[0] =
+        amount >= 0
+          ? shiftEnd(first, second, amount)
+          : shiftEnd(first, second, -Math.min(-amount, lenF * 0.9));
+      pts[pts.length - 1] =
+        amount >= 0 ? shiftEnd(last, prev, amount) : shiftEnd(last, prev, -Math.min(-amount, lenL * 0.9));
+      return { ...path, points: pts };
+    })
+  );
+}
+/** Clip every path to a rectangle; runs outside are cut away. */
+export function clipBoxGeometry(src: Geometry, x: number, y: number, width: number, height: number) {
+  const x0 = x,
+    y0 = y,
+    x1 = x + width,
+    y1 = y + height;
+  const clipSeg = (a: Point, b: Point): Point[] | null => {
+    let t0 = 0,
+      t1 = 1;
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1],
+      ps = [-dx, dx, -dy, dy],
+      qs = [a[0] - x0, x1 - a[0], a[1] - y0, y1 - a[1]];
+    for (let i = 0; i < 4; i++) {
+      if (Math.abs(ps[i]) < 1e-12) {
+        if (qs[i] < 0) return null;
+      } else {
+        const r = qs[i] / ps[i];
+        if (ps[i] < 0) {
+          if (r > t1) return null;
+          t0 = Math.max(t0, r);
+        } else {
+          if (r < t0) return null;
+          t1 = Math.min(t1, r);
+        }
+      }
+    }
+    return t1 < t0
+      ? null
+      : [
+          [a[0] + dx * t0, a[1] + dy * t0],
+          [a[0] + dx * t1, a[1] + dy * t1],
+        ];
+  };
+  const out: Polyline[] = [];
+  for (const path of src.paths) {
+    const pts = path.points,
+      m = path.closed ? pts.length : pts.length - 1;
+    let run: Point[] = [];
+    const flush = () => {
+      if (run.length > 1) out.push({ ...path, closed: false, points: run });
+      run = [];
+    };
+    for (let i = 0; i < m; i++) {
+      const seg = clipSeg(pts[i], pts[(i + 1) % pts.length]);
+      if (!seg) {
+        flush();
+        continue;
+      }
+      const lastPt = run[run.length - 1];
+      if (lastPt && Math.hypot(lastPt[0] - seg[0][0], lastPt[1] - seg[0][1]) > 1e-6) flush();
+      if (!run.length) run.push(seg[0]);
+      run.push(seg[1]);
+    }
+    flush();
+  }
+  return geometry(out.length ? out : src.paths);
+}
+/** Replace the stream with its bounding rectangle outline. */
+export function boundsPathGeometry(src: Geometry, pad: number) {
+  const b = geoBounds(src),
+    paint = src.paths[0]?.paint;
+  return geometry([
+    {
+      points: [
+        [b.x - pad, b.y - pad],
+        [b.x + b.width + pad, b.y - pad],
+        [b.x + b.width + pad, b.y + b.height + pad],
+        [b.x - pad, b.y + b.height + pad],
+      ],
+      closed: true,
+      ...(paint ? { paint } : {}),
+    },
+  ]);
+}
+/** Lissajous parametric curve. */
+export function lissajousGeometry(a: number, b: number, size: number, phase: number, cx: number, cy: number) {
+  const pts: Point[] = [],
+    ph = radians(phase),
+    steps = 360;
+  for (let i = 0; i <= steps; i++) {
+    const t = (i * Math.PI * 2) / steps;
+    pts.push([cx + size * Math.sin(a * t + ph), cy + size * Math.sin(b * t)]);
+  }
+  return geometry([{ points: pts, closed: false }]);
+}
+/** Rose (rhodonea) curve with the given petal count. */
+export function roseGeometry(petals: number, radius: number, x: number, y: number) {
+  const k = Math.max(0.5, petals),
+    pts: Point[] = [],
+    steps = 720;
+  for (let i = 0; i <= steps; i++) {
+    const t = (i * Math.PI * 2) / steps,
+      r = radius * Math.cos(k * t);
+    pts.push([x + r * Math.cos(t), y + r * Math.sin(t)]);
+  }
+  return geometry([{ points: pts, closed: true }]);
+}
+/** Seeded random walk polyline. */
+export function randomWalkGeometry(steps: number, stepLength: number, spread: number, seed: number, x: number, y: number) {
+  const rand = seedRand(Math.round(seed)),
+    pts: Point[] = [[x, y]],
+    n = Math.round(clamp(steps, 1, 2048));
+  let px = x,
+    py = y,
+    ang = -Math.PI / 2;
+  for (let i = 0; i < n; i++) {
+    ang += (rand() * 2 - 1) * radians(spread);
+    px += stepLength * Math.cos(ang);
+    py += stepLength * Math.sin(ang);
+    pts.push([px, py]);
+  }
+  return geometry([{ points: pts, closed: false }]);
+}

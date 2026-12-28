@@ -114,6 +114,23 @@ import {
   bezierGeometry,
   roundedRectGeometry,
   ringsGeometry,
+  crosshatchGeometry,
+  layeredFillGeometry,
+  voronoiGeometry,
+  gridMeshGeometry,
+  meshDualGeometry,
+  polygonTriangulateGeometry,
+  meshCentroidsGeometry,
+  instancesAlternatingGeometry,
+  mirroredRingGeometry,
+  instanceExtrudeGeometry,
+  bridgePathsGeometry,
+  extendPathsGeometry,
+  clipBoxGeometry,
+  boundsPathGeometry,
+  lissajousGeometry,
+  roseGeometry,
+  randomWalkGeometry,
 } from './vectorFx';
 import { keyValue } from '@/model/interpolate';
 import { scalarNode } from './signals';
@@ -1412,6 +1429,34 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return { geometry: splineThroughGeometry(path(), x('samples')) };
       case 'closePaths':
         return { geometry: closePathsGeometry(path()) };
+      case 'crosshatch':
+        return { geometry: crosshatchGeometry(path(), x('spacing'), x('angle')) };
+      case 'layeredFill':
+        return { geometry: layeredFillGeometry(path(), color('fill'), x('count'), x('spacing')) };
+      case 'voronoiCells':
+        return { geometry: voronoiGeometry(path(), x('pad')) };
+      case 'meshDual':
+        return { geometry: meshDualGeometry(path()) };
+      case 'polygonTriangulate':
+        return { geometry: polygonTriangulateGeometry(path()) };
+      case 'meshCentroids':
+        return { geometry: meshCentroidsGeometry(path(), x('size')) };
+      case 'instancesAlternating':
+        return {
+          geometry: instancesAlternatingGeometry(path(), path('along'), x('count'), config.align !== 'Keep rotation'),
+        };
+      case 'mirroredRing':
+        return { geometry: mirroredRingGeometry(path(), x('count'), x('radius'), x('x'), x('y')) };
+      case 'instanceExtrude':
+        return { geometry: instanceExtrudeGeometry(path(), x('copies'), x('x'), x('y'), x('shrink')) };
+      case 'bridgePaths':
+        return { geometry: bridgePathsGeometry(path()) };
+      case 'extendPaths':
+        return { geometry: extendPathsGeometry(path(), x('amount')) };
+      case 'clipBox':
+        return { geometry: clipBoxGeometry(path(), x('x'), x('y'), x('width'), x('height')) };
+      case 'boundsPath':
+        return { geometry: boundsPathGeometry(path(), x('pad')) };
       case 'dashSplit':
         return { geometry: dashSplit(path(), x('dash'), x('gap'), x('offset')) };
       case 'hatchFill':
@@ -1456,6 +1501,18 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return { geometry: roundedRectGeometry(x('x'), x('y'), x('width'), x('height'), x('radius')) };
       case 'ringsGeo':
         return { geometry: ringsGeometry(x('x'), x('y'), x('count'), x('startRadius'), x('step'), x('squash') / 100) };
+      case 'gridMesh':
+        return {
+          geometry: gridMeshGeometry(x('cols'), x('rows'), x('width'), x('height'), x('wave'), x('wavelength'), x('x'), x('y')),
+        };
+      case 'lissajousGeo':
+        return { geometry: lissajousGeometry(x('a'), x('b'), x('size'), x('phase'), x('x'), x('y')) };
+      case 'roseGeo':
+        return { geometry: roseGeometry(x('petals'), x('radius'), x('x'), x('y')) };
+      case 'randomWalkGeo':
+        return {
+          geometry: randomWalkGeometry(x('steps'), x('stepLength'), x('spread'), x('seed'), x('x'), x('y')),
+        };
       case 'areaOf': {
         const m = geometryMeasure(path());
         return { area: m.area, perimeter: m.perimeter, centroidX: m.centroid[0], centroidY: m.centroid[1] };

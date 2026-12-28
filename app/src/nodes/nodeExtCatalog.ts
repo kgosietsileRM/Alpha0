@@ -850,6 +850,126 @@ export const vectorFxNodes = {
     [],
     'Square'
   ),
+  crosshatch: spec(
+    'Vector FX',
+    'Crosshatch Fill',
+    'The hatch pattern in two perpendicular directions inside closed outlines.',
+    fxPorts([num('spacing', 'Spacing', 12, 'px'), deg('angle', 'Angle °', 45)]),
+    fxOut,
+    [],
+    'Grid3x3'
+  ),
+  layeredFill: spec(
+    'Vector FX',
+    'Layered Fill',
+    'Concentric filled surfaces stepping inward, faintest at the deepest step.',
+    fxPorts([color('fill', 'Fill', '#3b82f6'), int('count', 'Layers', 6), num('spacing', 'Spacing', 8, 'px')]),
+    fxOut,
+    [],
+    'Layers'
+  ),
+  voronoiCells: spec(
+    'Vector FX',
+    'Voronoi Cells',
+    'Voronoi cells of every point in the stream, clipped to the stream bounds.',
+    fxPorts([num('pad', 'Bounds pad', 0, 'px')]),
+    fxOut,
+    [],
+    'Hexagon'
+  ),
+  meshDual: spec(
+    'Vector FX',
+    'Mesh Dual',
+    'Lines joining neighbouring triangle centroids, out to boundary midpoints.',
+    fxPorts([]),
+    fxOut,
+    [],
+    'Component'
+  ),
+  polygonTriangulate: spec(
+    'Vector FX',
+    'Polygon Triangulate',
+    'Triangulate possibly concave outlines, keeping faces inside the ring.',
+    fxPorts([]),
+    fxOut,
+    [],
+    'Triangle'
+  ),
+  meshCentroids: spec(
+    'Vector FX',
+    'Mesh Centroids',
+    'A small cross marker at every triangle centroid.',
+    fxPorts([num('size', 'Marker size', 8, 'px')]),
+    fxOut,
+    [],
+    'Focus'
+  ),
+  instancesAlternating: spec(
+    'Vector FX',
+    'Alternating Instances',
+    'Instances along a path, flipping every other stamp.',
+    [
+      ...sectioned([geo, socket('along', 'Along', 'geometry')], 'Source'),
+      ...sectioned([int('count', 'Count', 8)], 'Placement'),
+    ],
+    fxOut,
+    [option('align', 'Rotation', ['Align to path', 'Keep rotation'])],
+    'Boxes'
+  ),
+  mirroredRing: spec(
+    'Vector FX',
+    'Mirrored Ring',
+    'Instances orbiting a centre, alternate stamps mirrored.',
+    fxPorts([int('count', 'Count', 8), num('radius', 'Radius', 120, 'px'), num('x', 'Centre X'), num('y', 'Centre Y')]),
+    fxOut,
+    [],
+    'Columns2'
+  ),
+  instanceExtrude: spec(
+    'Vector FX',
+    'Instance Extrude',
+    'Copies stepping away while shrinking toward the source centre: a tapered stack.',
+    fxPorts([int('copies', 'Copies', 5), num('x', 'Step X', 12, 'px'), num('y', 'Step Y', 12, 'px'), num('shrink', 'Shrink', 12, '%')]),
+    fxOut,
+    [],
+    'Copy'
+  ),
+  bridgePaths: spec(
+    'Vector FX',
+    'Bridge Paths',
+    'One continuous line through every path, bridging between them as drawn.',
+    fxPorts([]),
+    fxOut,
+    [],
+    'Route'
+  ),
+  extendPaths: spec(
+    'Vector FX',
+    'Extend Paths',
+    'Extend open path ends along their tangents; a negative amount trims inward.',
+    fxPorts([num('amount', 'Extend', 20, 'px')]),
+    fxOut,
+    [],
+    'ArrowUpRight'
+  ),
+  clipBox: spec(
+    'Vector FX',
+    'Clip to Box',
+    'Clip every path to a rectangle; runs outside are cut away.',
+    fxPorts([num('x', 'X'), num('y', 'Y'), num('width', 'Width', 300, 'px'), num('height', 'Height', 200, 'px')]),
+    fxOut,
+    [],
+    'Crop'
+  ),
+  boundsPath: spec(
+    'Vector FX',
+    'Bounding Box Path',
+    'Replace the stream with its padded bounding rectangle outline.',
+    fxPorts([num('pad', 'Padding', 0, 'px')]),
+    fxOut,
+    [],
+    'Frame'
+  ),
 };
 
 /** Array and instance placement for vector geometry. */
