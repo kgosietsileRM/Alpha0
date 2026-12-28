@@ -14,6 +14,7 @@ import { inserts, branches } from '@/reel/routes';
 import { channels, options, proof, proofState, useProof, type Channel } from './proof';
 import { Q } from './Shell';
 import g from './Viewer.module.css';
+import { Select } from '@/components/FormControls';
 const icons = ['Monitor', 'Layers2', 'SquareSplitHorizontal', 'Columns2'];
 function zoomTo(n: number, at?: { x: number; y: number }) {
   const { zoom, x, y } = proofState(),
@@ -222,36 +223,27 @@ export function Viewer() {
         )}
         <div className={g.tail}>
           <label className={g.channel} data-ch={v.channel}>
-            <select
-              aria-label="Viewer channel"
+            <Select
+              className={g.fieldSelect}
+              ariaLabel="Viewer channel"
               value={v.channel}
-              onChange={(e) => {
-                proof({ channel: e.target.value as Channel });
-                e.currentTarget.blur();
-              }}
-            >
-              {channels.map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
-            <Icon name="ChevronDown" size={11} />
+              onChange={(val) => proof({ channel: val as Channel })}
+              options={channels.map((k) => ({ value: k, label: k }))}
+            />
           </label>
           <label className={g.zoom}>
-            <select
-              aria-label="Viewer magnification"
-              value={v.zoom}
-              onChange={(e) => {
-                zoomTo(+e.target.value);
-                e.currentTarget.blur();
-              }}
-            >
-              {[...new Set([1, 0.25, 0.5, 0.75, 1.5, 2, 3, 4, 8, 1 / fit, v.zoom])].map((k) => (
-                <option key={k} value={k}>
-                  {k === 1 ? 'Fit' : k === 1 / fit ? '1:1' : Math.round(k * 100) + '%'}
-                </option>
-              ))}
-            </select>
-            <Icon name="ChevronDown" size={11} />
+            <Select
+              className={g.fieldSelect}
+              ariaLabel="Viewer magnification"
+              value={String(v.zoom)}
+              onChange={(val) => zoomTo(+val)}
+              options={[...new Set([1, 0.25, 0.5, 0.75, 1.5, 2, 3, 4, 8, 1 / fit, v.zoom])].map(
+                (k) => ({
+                  value: String(k),
+                  label: k === 1 ? 'Fit' : k === 1 / fit ? '1:1' : Math.round(k * 100) + '%',
+                })
+              )}
+            />
           </label>
           <div className={g.extra}>
             <Q

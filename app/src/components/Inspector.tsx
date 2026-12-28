@@ -30,10 +30,10 @@ import { readUI, selectScene, useEditor, editFrame } from '@/state/editor';
 import { editLayer } from '@/state/history';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { Easing } from './Easing';
-import { Options } from './Fields';
 import s from './Inspector.module.css';
 import { Choice, Info, Property, Section, Toggle } from './PropertyFields';
 import { Btn, Chevron, Icon, LinkButton, Spacer, cmd, cx, tip } from './controls';
+import { Select, TextArea } from '@/components/FormControls';
 
 interface LayerProps {
   layer: Layer;
@@ -154,23 +154,21 @@ function Drawing({ layer: l }: { layer: DrawingLayer }) {
       )}
       {!(l.inkPath && l.drawings[drawing]?.strokes[0]?.art) && <BrushSettings />}
       <Info label="Exposure">
-        <select
-          aria-label="Current drawing"
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="Current drawing"
           data-cel-select=""
-          value={drawing}
+          value={String(drawing)}
           disabled={l.lock}
-          onChange={(e) => {
-            const next = +e.currentTarget.value;
+          onChange={(v) => {
+            const next = +v;
             editLayer((l) => putCel(l, readUI().frame, next));
           }}
-        >
-          <option value={0}>Blank</option>
-          {Object.keys(l.drawings).map((n) => (
-            <option value={n} key={n}>
-              Drawing {pad(n)}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: '0', label: 'Blank' },
+            ...Object.keys(l.drawings).map((n) => ({ value: n, label: 'Drawing ' + pad(n) })),
+          ]}
+        />
       </Info>
       <div className={s.actionline}>
         <LinkButton act="cel" icon="Pencil" value="new">
@@ -191,15 +189,14 @@ function TextProperties({ layer: l }: LayerProps) {
   const edit = useParameter();
   return (
     <>
-      <textarea
+      <TextArea
         rows={2}
         data-layer="text"
         aria-label="Text"
         disabled={l.lock}
         value={input ?? l.text ?? ''}
         data-live-field=""
-        onChange={(e) => {
-          const v = e.target.value;
+        onChange={(v) => {
           setInput(v);
           edit.preview(() =>
             editLayer((t) => {
@@ -419,21 +416,22 @@ function Masks({ layer: l }: LayerProps) {
               <b>{mask.kind}</b>
               <Btn act="mask-edit" icon="Trash2" label="Delete mask" value={mask.id + ':delete'} size={14} />
             </div>
-            <select
+            <Select
               data-mask={mask.id}
-              aria-label="Mask operation"
+              ariaLabel="Mask operation"
               value={mask.mode}
               disabled={l.lock}
-              onChange={(e) => {
-                const mode = e.currentTarget.value;
+              onChange={(mode) => {
                 editLayer((target) => {
                   const item = target.masks.find((x) => x.id === mask.id);
                   if (item) item.mode = mode;
                 });
               }}
-            >
-              <Options list={['Add', 'Subtract', 'Intersect', 'Difference']} />
-            </select>
+              options={['Add', 'Subtract', 'Intersect', 'Difference'].map((m) => ({
+                value: m,
+                label: m,
+              }))}
+            />
             <MaskTools layer={l} item={mask} index={i} />
             {Object.entries(fields).map(([k, label]) => (
               <Property

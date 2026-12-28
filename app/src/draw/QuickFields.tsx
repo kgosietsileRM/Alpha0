@@ -9,6 +9,7 @@ import type { Tool } from '@/model/types';
 import { patchUI, readUI, selectScene, useEditor } from '@/state/editor';
 import { fieldSpec, setQuick, type Key } from './quick';
 import s from './QuickBar.module.css';
+import { Select } from '@/components/FormControls';
 
 /** A single row sized by the canvas panel rather than the browser. Arrow
  * buttons page by whole fields. Swiping and tabbing use native scrolling. */
@@ -341,22 +342,13 @@ export function Field({ name, tool, value }: { name: Key; tool: Tool; value: num
         'tone',
         'sampleSize',
       ].includes(name) && <small>{short}</small>}
-      <span>{display(String(value))}</span>
-      <Icon name="ChevronDown" size={11} />
-      <select
-        aria-label={label}
-        value={value}
-        onChange={(e) => {
-          update(name === 'sampleSize' ? Number(e.currentTarget.value) : e.currentTarget.value);
-          e.currentTarget.blur();
-        }}
-      >
-        {list.map((k) => (
-          <option key={k} value={k}>
-            {display(k)}
-          </option>
-        ))}
-      </select>
+      <Select
+        className={s.fieldSelect}
+        ariaLabel={label}
+        value={String(value)}
+        onChange={(v) => update(name === 'sampleSize' ? Number(v) : v)}
+        options={list.map((k) => ({ value: k, label: display(k) }))}
+      />
     </label>
   );
 }

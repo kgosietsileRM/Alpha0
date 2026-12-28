@@ -250,7 +250,7 @@
   font-size: var(--sm);
   color: #bec2ce;
 }
-.pick select {
+.pick .fieldSelect {
   width: 49%;
   flex: none;
 }

@@ -15,6 +15,7 @@
   font-size: 12.5px;
 }
 .beats > label,
+.beats > span,
 .beats > button {
   display: flex;
   gap: 8px;

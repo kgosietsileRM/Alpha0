@@ -31,6 +31,7 @@ import { MonitorVolume } from '@/timeline/MonitorVolume';
 import { patchUI, selectScene, useEditor, useView } from '@/state/editor';
 import s from './Monitor.module.css';
 import { Btn, Chevron, Divider, Icon, cmd, cx, tip } from './controls';
+import { Range, Select } from '@/components/FormControls';
 
 function MobileQuickTools({ tool }: { tool: string }) {
   const mode = useView((ui) => ui.artMode);
@@ -502,15 +503,17 @@ function FullscreenPlayback({ onExit }: { onExit: () => void }) {
           <label className={s.fullscreenSelect}>
             <Icon name="RotateCw" size={15} />
             <span>Orientation</span>
-            <select
-              aria-label="Playback orientation"
+            <Select
+              className={s.fieldSelect}
+              ariaLabel="Playback orientation"
               value={orientation}
-              onChange={(event) => changeOrientation(event.currentTarget.value as PlaybackOrientation)}
-            >
-              <option value="auto">Auto</option>
-              <option value="landscape">Landscape</option>
-              <option value="portrait">Portrait</option>
-            </select>
+              onChange={(v) => changeOrientation(v as PlaybackOrientation)}
+              options={[
+                { value: 'auto', label: 'Auto' },
+                { value: 'landscape', label: 'Landscape' },
+                { value: 'portrait', label: 'Portrait' },
+              ]}
+            />
           </label>
           <button
             type="button"
@@ -525,18 +528,14 @@ function FullscreenPlayback({ onExit }: { onExit: () => void }) {
       <footer className={s.fullscreenControls} role="group" aria-label="Fullscreen playback controls">
         <div className={s.fullscreenSeek}>
           <output aria-label="Current playback time">{clock(current, sc)}</output>
-          <input
-            type="range"
-            className="rail"
-            aria-label="Full-screen playback position"
+          <Range
+            ariaLabel="Full-screen playback position"
+            valueText={`Frame ${current}, ${clock(current, sc)}`}
             min={start}
             max={end - 1}
             step={1}
             value={current}
-            aria-valuetext={`Frame ${current}, ${clock(current, sc)}`}
-            onPointerDown={() => pause()}
-            onChange={(event) => {
-              const next = Number(event.currentTarget.value);
+            onChange={(next) => {
               pause();
               go(next, true, true);
             }}
@@ -560,35 +559,36 @@ function FullscreenPlayback({ onExit }: { onExit: () => void }) {
         <div className={s.fullscreenOptions}>
           <label className={s.fullscreenSelect}>
             <span>Loop</span>
-            <select
-              aria-label="Playback loop"
+            <Select
+              className={s.fieldSelect}
+              ariaLabel="Playback loop"
               value={loop}
-              onChange={(event) => {
-                patchUI({ loop: event.currentTarget.value as typeof loop });
+              onChange={(v) => {
+                patchUI({ loop: v as typeof loop });
                 syncTransport();
               }}
-            >
-              <option value="loop">Loop</option>
-              <option value="once">Play once</option>
-              <option value="ping">Ping-pong</option>
-            </select>
+              options={[
+                { value: 'loop', label: 'Loop' },
+                { value: 'once', label: 'Play once' },
+                { value: 'ping', label: 'Ping-pong' },
+              ]}
+            />
           </label>
           <label className={s.fullscreenSelect}>
             <span>Speed</span>
-            <select
-              aria-label="Playback speed"
-              value={speed}
-              onChange={(event) => {
-                patchUI({ speed: Number(event.currentTarget.value) });
+            <Select
+              className={s.fieldSelect}
+              ariaLabel="Playback speed"
+              value={String(speed)}
+              onChange={(v) => {
+                patchUI({ speed: Number(v) });
                 syncTransport();
               }}
-            >
-              {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4].map((rate) => (
-                <option value={rate} key={rate}>
-                  {rate}×
-                </option>
-              ))}
-            </select>
+              options={[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4].map((rate) => ({
+                value: String(rate),
+                label: rate + '×',
+              }))}
+            />
           </label>
           <Btn act="reverse" icon="Rewind" label="Play backwards" active={direction < 0} size={17} />
           <Btn

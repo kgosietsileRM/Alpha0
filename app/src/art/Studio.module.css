@@ -163,16 +163,12 @@
   font-size: 12px;
   color: #d4d6e0;
 }
-.pick select {
+.pick .fieldSelect {
   width: 49%;
   min-width: 0;
-  background: #15161b;
-  border: 1px solid #3b3d48;
-  color: #fff;
-  font: inherit;
-  border-radius: 5px;
+}
+.pick .fieldSelect > button {
   height: 27px;
-  padding-inline: 5px;
 }
 .colorRamp {
   height: 10px;

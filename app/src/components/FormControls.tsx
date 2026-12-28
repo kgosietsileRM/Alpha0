@@ -70,6 +70,7 @@ export function Select({
   className,
   dataSetting,
   dataTip,
+  ...rest
 }: {
   name?: string;
   value?: string;
@@ -83,6 +84,7 @@ export function Select({
   className?: string;
   dataSetting?: string;
   dataTip?: string;
+  [key: string]: unknown;
 }) {
   const [inner, setInner] = useState(defaultValue);
   const value = controlled ?? inner;
@@ -120,7 +122,7 @@ export function Select({
     }
   };
   return (
-    <div ref={ref} className={`${s.wrap} ${className || ''}`} data-setting={dataSetting} data-value={value} data-tip={dataTip}>
+    <div ref={ref} {...rest} className={`${s.wrap} ${className || ''}`} data-setting={dataSetting} data-value={value} data-tip={dataTip}>
       {name && <input ref={hiddenRef} type="hidden" name={name} value={value} required={required} />}
       <button
         type="button"
@@ -386,12 +388,16 @@ export function TextInput({
   onBlur,
   onKeyDown,
   dataSetting,
+  autoComplete,
+  spellCheck,
 }: {
   name?: string;
   value?: string;
   defaultValue?: string;
   onChange?: (v: string) => void;
   onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
+  autoComplete?: string;
+  spellCheck?: boolean;
   type?: string;
   disabled?: boolean;
   required?: boolean;
@@ -428,6 +434,8 @@ export function TextInput({
       autoFocus={autoFocus}
       data-focus={autoFocus || undefined}
       data-setting={dataSetting}
+      autoComplete={autoComplete}
+      spellCheck={spellCheck}
       onBlur={onBlur}
       onKeyDown={onKeyDown}
       onChange={onChange ? (e) => onChange(e.target.value) : undefined}
@@ -448,11 +456,16 @@ export function TextArea({
   ariaLabel,
   spellCheck,
   dataSetting,
+  onBlur,
+  onKeyDown,
+  ...rest
 }: {
   name?: string;
   value?: string;
   defaultValue?: string;
   onChange?: (v: string) => void;
+  onBlur?: (e: FocusEvent<HTMLTextAreaElement>) => void;
+  onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
   rows?: number;
   disabled?: boolean;
   required?: boolean;
@@ -465,6 +478,7 @@ export function TextArea({
   const controlled = value !== undefined;
   return (
     <textarea
+      {...rest}
       className={s.textArea}
       name={name}
       rows={rows}
@@ -477,6 +491,8 @@ export function TextArea({
       data-setting={dataSetting}
       aria-label={ariaLabel}
       spellCheck={spellCheck}
+      onBlur={onBlur}
+      onKeyDown={onKeyDown}
       onChange={onChange ? (e) => onChange(e.target.value) : undefined}
     />
   );

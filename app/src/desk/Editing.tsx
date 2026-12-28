@@ -23,6 +23,7 @@ import { at } from '@/commands/menus';
 import { jumpCut } from './cutNavigation';
 import s from '@/reel/Desk.module.css';
 import a from './Editing.module.css';
+import { Checkbox, TextInput } from '@/components/FormControls';
 function BeatOptions() {
   const { tempo, origin } = useAuto(),
     guides = useLayout((s) => s.guides);
@@ -35,20 +36,25 @@ function BeatOptions() {
   return (
     <div className={a.beats}>
       <h4>Beat guides</h4>
-      <label>
-        <input type="checkbox" checked={guides} onChange={() => pref({ guides: !guides })} />
-        Show cues and grid lines
-      </label>
+      <span>
+        <Checkbox
+          ariaLabel="Show cues and grid lines"
+          checked={guides}
+          onChange={(v) => pref({ guides: v })}
+        >
+          Show cues and grid lines
+        </Checkbox>
+      </span>
       <hr />
       <label>
         Tempo{' '}
-        <input
+        <TextInput
           type="number"
           min="20"
           max="500"
-          aria-label="Guide tempo"
-          value={bpm || ''}
-          onChange={(e) => set(+e.target.value)}
+          ariaLabel="Guide tempo"
+          value={bpm ? String(bpm) : ''}
+          onChange={(v) => set(+v)}
         />{' '}
         BPM
       </label>
