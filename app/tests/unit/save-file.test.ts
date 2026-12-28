@@ -52,7 +52,7 @@ describe('choosing and writing output files', () => {
     expect(await chooseDestination('scene.mp4', 'mp4', 'video/mp4', 'MP4 video')).toBeNull();
     expect(native.write).not.toHaveBeenCalled();
     native.write.mockRejectedValue(new Error('permission denied'));
-    await expect(writeDestination({ kind: 'desktop', path: '/x' }, new Blob([]))).rejects.toThrow(
+    await expect(writeDestination({ kind: 'desktop', path: '/x' }, new Blob(['x']))).rejects.toThrow(
       'permission denied'
     );
   });
@@ -101,7 +101,7 @@ describe('choosing and writing output files', () => {
         }),
       },
     };
-    await expect(writeDestination(target, new Blob([]))).rejects.toThrow('disk full');
+    await expect(writeDestination(target, new Blob(['x']))).rejects.toThrow('disk full');
     expect(abort).toHaveBeenCalledOnce();
     const fallback = await chooseDestination('scene.png', 'png', 'image/png', 'PNG image');
     expect(fallback).toEqual({ kind: 'download', name: 'scene.png' });

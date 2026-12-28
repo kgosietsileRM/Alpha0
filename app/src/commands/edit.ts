@@ -1,6 +1,7 @@
 import { isClip, pair, sourceAt } from '@/reel/timing';
 import { companions, splitMedia, closeRemoved } from '@/reel/ops';
 import { placeVideo } from '@/reel/Place';
+import { isSvgMedia, placeSvgMedia } from '@/engine/io';
 import { remapArt } from '@/puppet/author';
 import { poseTime, retimePuppet } from '@/puppet/time';
 import { syncInstance } from '@/flat/assets';
@@ -135,6 +136,17 @@ export function insertAsset(id: string, f = readUI().frame, at?: string) {
     return;
   }
   if (m.type === 'video') return placeVideo({ frame: f, at, asset: m.id });
+  if (isSvgMedia(m)) {
+    // SVG media (stock art, library imports) lands as editable vectors;
+    // only an unparseable file falls back to a picture layer.
+    void placeSvgMedia(m, f, at).then((placed) => {
+      if (!placed) mutate(() => layerFromMedia(m, f, at), 'Added ' + m.name);
+      const selected = cur();
+      if (selected) scrollToLayer(selected.id);
+      closeDrawer();
+    });
+    return;
+  }
   mutate(() => layerFromMedia(m, f, at), 'Added ' + m.name);
   const selected = cur();
   if (selected) scrollToLayer(selected.id);

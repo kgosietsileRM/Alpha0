@@ -1,6 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { readFile, writeFile } from '@tauri-apps/plugin-fs';
+import { requireBlob } from './blobGuard';
 import { openMobileFileSaveSheet, type MobileFileSaveResult } from '@/app/overlays';
 
 /** A destination is selected before expensive rendering, but written only on success. */
@@ -101,6 +102,7 @@ export async function writeDestination(
   blob: Blob,
   options: DestinationWriteOptions = {}
 ): Promise<DestinationWriteResult> {
+  requireBlob(blob, 'Export');
   if (target.kind === 'desktop') {
     await writeFile(target.path, new Uint8Array(await blob.arrayBuffer()));
     return 'saved';
@@ -220,6 +222,7 @@ export async function writeProjectDestination(
   blob: Blob,
   options: DestinationWriteOptions = {}
 ): Promise<DestinationWriteResult> {
+  requireBlob(blob, 'Project');
   if (target.kind !== 'desktop') return writeDestination(target, blob, options);
   const path = new TextEncoder().encode(target.path);
   if (!path.length || path.length > 65536 || blob.size > 128 * 1024 * 1024)

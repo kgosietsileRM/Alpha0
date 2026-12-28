@@ -521,3 +521,32 @@ test.describe('touch 2D rails', () => {
     await expect(popup.locator('[type=submit]')).toBeInViewport();
   });
 });
+
+test('SVG files import as editable vectors, including beside other media', async ({ page }) => {
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">' +
+    '<g transform="translate(10 10) scale(2)"><rect x="0" y="0" width="20" height="10" fill="#ff0000" stroke="#00ff00" stroke-width="3"/></g>' +
+    '<path d="M0 50 L40 50" stroke="#0000ff" stroke-width="2" fill="none"/></svg>';
+  const badge = { name: 'Badge.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) };
+  await page.locator('#fileInput').setInputFiles(badge);
+  await expect(page.locator('#toast')).toContainText('editable');
+  await expect(row(page, 'SVG fill')).toBeVisible();
+  await expect(row(page, 'SVG stroke')).toHaveCount(2);
+  const strokes = (await layers(page)).flatMap((l) => l.drawings?.[1]?.strokes ?? []);
+  // The rect stroke doubles with its group scale; the path stroke is untouched.
+  expect(strokes.some((s) => Math.abs(s.w - 6) < 1e-9)).toBe(true);
+  expect(strokes.some((s) => Math.abs(s.w - 2) < 1e-9)).toBe(true);
+  // A sibling raster imports as media beside the vectorized SVG.
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+    'base64'
+  );
+  await page.locator('#fileInput').setInputFiles([
+    { name: 'Shapes.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) },
+    { name: 'dot.png', mimeType: 'image/png', buffer: png },
+  ]);
+  await expect(page.locator('#toast')).toContainText('editable');
+  const { file } = await downloadProject(page);
+  expect(file.project.media.some((m) => m.name === 'dot.png')).toBe(true);
+  expect(file.project.media.some((m) => /\.svg$/i.test(m.name))).toBe(false);
+});

@@ -13,6 +13,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --maxWorkers=1",
+    "bench:nodes": "vitest bench run tests/bench/node-graphs.bench.ts",
     "build": "pnpm typecheck && vite build",
     "build:portable": "pnpm typecheck && vite build --mode portable --outDir dist/portable",
     "preview": "vite preview",

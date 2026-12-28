@@ -79,20 +79,18 @@ describe('native grade pixels', () => {
   });
 });
 
-describe('processPixels native overwrite', () => {
-  it('overwrites the buffer with native pixels when they resolve', async () => {
-    const data = image();
-    const flipped = new Uint8ClampedArray(data.map((v) => 255 - v));
-    native.invoke.mockResolvedValue(flipped.buffer);
-    processPixels(data, 2, 2, { kind: 'avGrade', values } as any, 1, 1);
-    // TS implementation runs synchronously and mutates data first.
-    expect(data.length).toBe(16);
-    // Native overwrites with its result once the command resolves.
-    await vi.waitFor(() => expect(Array.from(data)).toEqual(Array.from(flipped)));
+describe('processPixels synchronous ownership (plan 1B)', () => {
+  it('never schedules native work or mutates the buffer after return', async () => {
     native.invoke.mockReset();
+    const data = image();
+    processPixels(data, 2, 2, { kind: 'avGrade', values } as any, 1, 1);
+    const returned = new Uint8ClampedArray(data);
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(native.invoke).not.toHaveBeenCalled();
+    expect(data).toEqual(returned);
   });
   it('keeps the TypeScript result when native is unavailable', async () => {
-    native.invoke.mockRejectedValueOnce(new Error('offline'));
     const data = image();
     processPixels(data, 2, 2, { kind: 'avGrade', values } as any, 1, 1);
     // TS path ran synchronously; data is a valid Uint8ClampedArray of full length.

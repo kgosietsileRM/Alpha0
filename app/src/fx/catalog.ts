@@ -307,6 +307,27 @@ export const pictureTools = {
     {
       'Motion only': { length: 0, autoMotion: 150, trailOpacity: 70 },
       'Graphic smear': { length: 64, smearAngle: 0, autoMotion: 0, trailOpacity: 90 },
+      'Whip pan': { length: 0, smearAngle: 0, autoMotion: 240, trailOpacity: 45 },
+      'Cartoon smear': { length: 120, smearAngle: 0, autoMotion: 0, trailOpacity: 100 },
+      'Soft trail': { length: 28, autoMotion: 60, trailOpacity: 50 },
+    }
+  ),
+  avRadialSmear: picture(
+    'radialSmear',
+    'Cinematic',
+    'Radial Smear',
+    'Sunrise',
+    'Streak the silhouette outward from a centre — or inward with a negative distance — for speed lines with no single direction.',
+    {
+      length: ['Distance', -200, 200, 48, 'px'],
+      centerX: ['Centre X', 0, 100, 50, '%'],
+      centerY: ['Centre Y', 0, 100, 50, '%'],
+      trailOpacity: ['Trail opacity', 0, 100, 65, '%'],
+    },
+    {
+      'Speed burst': { length: 130, trailOpacity: 80 },
+      Collapse: { length: -110, trailOpacity: 85 },
+      'Soft rays': { length: 64, trailOpacity: 40 },
     }
   ),
   avDirectionalBlur: picture(

@@ -14,6 +14,9 @@ import { audibles, audioPlay, getAudio, mixAudio, stopSound, type NodeAudioTap }
 import { renderAudioMix } from '@/engine/nativeMix';
 import { clearNativeTimelineCache, prewarmNativeTimeline } from './nativeTimeline';
 import { paintPreview, renderScene, sources } from '@/engine/compositor';
+import { clearFlowState } from '@/nodes/evaluate';
+import { clearNodeCache, limitNotices, sceneFrame } from '@/nodes/runtime';
+import { requireBlob } from './blobGuard';
 import { renderSamples } from '@/engine/footage';
 import { bundle, canRecord, safeName, projectArchiveBlob, renderProjectThumbnail } from '@/engine/io';
 import {
@@ -151,7 +154,7 @@ function ExportFields({ sc, formats, initial }: { sc: Scene; formats: string[][]
         <div className={formStyles.summary} data-export-info="">
           {resolution && (
             <strong>
-              {width} × {height}
+              {width} × {height} export
             </strong>
           )}
           {animated && (
@@ -409,9 +412,10 @@ function ExportWindow() {
     });
     for (const checkbox of form.querySelectorAll<HTMLInputElement>('input[type=checkbox]'))
       if (checkbox.name) values[checkbox.name] = checkbox.checked ? '1' : '';
+    const renderable = !['project', 'template', 'script', 'sheet'].includes(values.format);
     const offline = offlineMedia();
     if (
-      !['project', 'template', 'script', 'sheet'].includes(values.format) &&
+      renderable &&
       offline.length &&
       !(await confirmAction(
         'Offline media',
@@ -420,6 +424,23 @@ function ExportWindow() {
       ))
     )
       return;
+    if (renderable) {
+      // Preflight (plan 2A): evaluate the export's first frame and surface
+      // limit truncations before rendering, matching the offline-media
+      // warning above. renderOutput clears flow state and the node cache,
+      // so this evidence pass cannot leak preview state into the render.
+      const [from] = outputRange(sc, readUI().frame, values.range, +values.from, +values.to);
+      const limits = limitNotices(sceneFrame(sc, from));
+      if (
+        limits.length &&
+        !(await confirmAction(
+          'Export limits reached',
+          `Engine limits will truncate part of this export: ${limits.join(' · ')}. Render anyway?`,
+          'Render anyway'
+        ))
+      )
+        return;
+    }
     const spec = exportFileSpec(values, sc.n, readUI().frame);
     const revision = editor().revision,
       projectId = workingProject().uid,
@@ -577,6 +598,12 @@ const canvasBlob = (c: HTMLCanvasElement, type = 'image/png', quality?: number) 
     c.toBlob((b) => (b ? res(b) : rej(Error('Image encoding failed'))), type, quality)
   );
 async function renderOutput(v: FormValues, target: Destination) {
+  // Exports replay stateful graphs from clean state (plan 1A): preview
+  // history at the range boundary must not leak into the render. The node
+  // cache goes too: the export preflight evaluated the first frame under
+  // preview state, and that cached evidence must not be painted.
+  clearFlowState();
+  clearNodeCache();
   let sc = scene(),
     [a, b] = outputRange(sc, readUI().frame, v.range, +v.from, +v.to),
     n = b - a,
@@ -794,7 +821,7 @@ async function renderOutput(v: FormValues, target: Destination) {
     if (!task.cancel) {
       outputReady = true;
       $('export-info').textContent = 'Choose how to save the file…';
-      const result = await writeDestination(target, blob!);
+      const result = await writeDestination(target, requireBlob(blob, fmt.toUpperCase()));
       closeDialog();
       if (result !== 'cancelled') say(destinationResultMessage(target, result), 'FileDown');
     }
