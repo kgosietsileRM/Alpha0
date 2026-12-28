@@ -1,5 +1,5 @@
 import type { PointerEvent, MouseEvent, ReactNode } from 'react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { gesture } from '@/app/gesture';
 import { modal, say } from '@/app/overlays';
 import { colorField, field, help, numField, toggleField, two } from '@/components/Fields';
@@ -564,12 +564,22 @@ export function MarkerBands({
   view,
   size,
   board,
+  jump,
 }: {
   g: NodeGraph;
   view: View;
   size: { width: number; height: number };
   board: Board;
+  jump: (m: GuideMark) => void;
 }) {
+  // Single click brings the field into view; double-click edits. The
+  // jump waits out the double-click window so editing does not jump.
+  const pending = useRef<number>(undefined);
+  useEffect(() => () => clearTimeout(pending.current), []);
+  const press = (m: GuideMark) => {
+    clearTimeout(pending.current);
+    pending.current = window.setTimeout(() => jump(m), 260);
+  };
   const lines: { marker: GuideMark; horizontal: boolean; at: number; size: number }[] = [];
   for (const m of g.guides ?? []) {
     if (!m.axis.startsWith('F')) continue;
@@ -616,6 +626,7 @@ export function MarkerBands({
         const edit = (e: MouseEvent) => {
           e.preventDefault();
           e.stopPropagation();
+          clearTimeout(pending.current);
           board.editMark(m);
         };
         if (span.x1 !== undefined && m.axis !== 'FY') {
@@ -631,8 +642,9 @@ export function MarkerBands({
               <span
                 className={s.fieldBandLabel}
                 style={{ left: clamp(left + width / 2, 56, Math.max(56, size.width - 56)) - left, top: 26 + row * 20 }}
-                {...tip(`${m.title} · Double-click to edit`)}
+                {...tip(`${m.title} · Click to show field · Double-click to edit`)}
                 onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => press(m)}
                 onDoubleClick={edit}
               >
                 {m.title}
@@ -653,8 +665,9 @@ export function MarkerBands({
               <span
                 className={s.fieldBandLabel}
                 style={{ top: clamp(top + height / 2, 14, Math.max(14, size.height - 14)) - top, left: 26 + row * 20 }}
-                {...tip(`${m.title} · Double-click to edit`)}
+                {...tip(`${m.title} · Click to show field · Double-click to edit`)}
                 onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => press(m)}
                 onDoubleClick={edit}
               >
                 {m.title}

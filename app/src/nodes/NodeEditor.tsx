@@ -34,6 +34,7 @@ import { Trail, useDirectory, customCommands, type Directory, CustomControls } f
 import { instance, innerSignals, nodeName } from './modules';
 import { shownIn, modes, modeIcons, shiftNotes, chain, bounds, release } from './network';
 import type { GraphMode, GuideMark, NodeType } from './types';
+import { guideSpan } from './types';
 import { settings, useConfig } from '@/studio/settings';
 import { NodeDock } from '@/studio/Workbench';
 import { createPortal } from 'react-dom';
@@ -299,11 +300,36 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     if (!el) return;
     autoFit.current = false;
     setFocused(undefined);
-    setView((v) => ({
-      ...v,
-      x: m.axis === 'Y' ? v.x : el.clientWidth / 2 - m.x * v.zoom,
-      y: m.axis === 'X' ? v.y : el.clientHeight / 2 - m.y * v.zoom,
-    }));
+    setView((v) => {
+      // Field spans fit into view: zoom out only as far as needed to show
+      // the whole band, centered on it; bookmarks keep the old centering.
+      if (m.axis.startsWith('F')) {
+        const span = guideSpan(m);
+        let zoom = v.zoom,
+          cx = m.x,
+          cy = m.y;
+        if (span.x1 !== undefined && m.axis !== 'FY') {
+          cx = (span.x1 + span.x2!) / 2;
+          zoom = Math.min(zoom, Math.max(0, el.clientWidth - 160) / Math.max(1, span.x2! - span.x1));
+        }
+        if (span.y1 !== undefined && m.axis !== 'FX') {
+          cy = (span.y1 + span.y2!) / 2;
+          zoom = Math.min(zoom, Math.max(0, el.clientHeight - 160) / Math.max(1, span.y2! - span.y1));
+        }
+        zoom = clamp(zoom, 0.08, 2.5);
+        return {
+          ...v,
+          zoom,
+          x: el.clientWidth / 2 - cx * zoom,
+          y: el.clientHeight / 2 - cy * zoom,
+        };
+      }
+      return {
+        ...v,
+        x: m.axis === 'Y' ? v.x : el.clientWidth / 2 - m.x * v.zoom,
+        y: m.axis === 'X' ? v.y : el.clientHeight / 2 - m.y * v.zoom,
+      };
+    });
   }
   const fitAll = useCallback((exact = true) => {
     const el = canvas.current;
@@ -1990,7 +2016,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
               </button>
             </div>
           )}
-          <MarkerBands g={g} view={view} size={size} board={board} />
+          <MarkerBands g={g} view={view} size={size} board={board} jump={jump} />
           <div
             className={cx(s.world, overview && s.overview)}
             style={styleVars({
