@@ -24,6 +24,7 @@ import { read, sourceAt, type Study, type View } from './studio';
 import { channels, type Dab, type Material } from './model';
 import { B } from './StudioFields';
 import s from './Studio.module.css';
+import { Range } from '@/components/FormControls';
 
 function renderProof(p: Study, m: Material, rig: Rig, measure: (pixels: Uint8ClampedArray) => void) {
   const { view, l, sc, f, channel: k } = p;
@@ -355,13 +356,13 @@ export function Proof({ p, original, cancel }: { p: Study; original: Material; c
         {before ? (
           <div className={s.compare}>
             Before{' '}
-            <input
-              type="range"
+            <Range
+              className={s.fieldRange}
               min={0}
               max={100}
               value={ratio}
-              aria-label="Before and after split"
-              onChange={(e) => wipe(+e.target.value)}
+              ariaLabel="Before and after split"
+              onChange={wipe}
             />{' '}
             After
           </div>

@@ -58,6 +58,7 @@ import { bindMaterial } from './uv';
 import { useBrush, brush, paintPad } from './tools';
 import common from '@/reel/Desk.module.css';
 import s from './Materials.module.css';
+import { Select } from '@/components/FormControls';
 const labels = ['Color', 'Opacity', 'Normal', 'Bump', 'Rough', 'Metal', 'AO', 'Emit'];
 const srcList = [...sources];
 function lookup(id: string) {
@@ -300,11 +301,13 @@ function Choice({
 }) {
   return (
     <Row name={name}>
-      <select aria-label={name} value={value} onChange={(e) => set(e.target.value)}>
-        {options.map((id) => (
-          <option key={id}>{id}</option>
-        ))}
-      </select>
+      <Select
+        className={s.fieldSelect}
+        ariaLabel={name}
+        value={value}
+        onChange={set}
+        options={options.map((id) => ({ value: id, label: id }))}
+      />
     </Row>
   );
 }
@@ -508,20 +511,18 @@ function MediaChoice({ m, k, stamp }: { m: Material; k: MapID; stamp?: boolean }
   const change = (id: string) => (stamp ? brush({ ref: id }) : editMap(m, k, { ref: id, src: 'Image' }));
   return (
     <div className={s.line}>
-      <select
-        aria-label={stamp ? 'Stamp image' : 'Map image'}
+      <Select
+        className={s.fieldSelect}
+        ariaLabel={stamp ? 'Stamp image' : 'Map image'}
         value={(stamp ? ref : m.maps[k].ref) ?? ''}
-        onChange={(e) => change(e.target.value)}
-      >
-        <option value="">Choose image</option>
-        {media
-          .filter((v) => v.type === 'image')
-          .map((v) => (
-            <option value={v.id} key={v.id}>
-              {v.name}
-            </option>
-          ))}
-      </select>
+        onChange={change}
+        options={[
+          { value: '', label: 'Choose image' },
+          ...media
+            .filter((v) => v.type === 'image')
+            .map((v) => ({ value: v.id, label: v.name })),
+        ]}
+      />
       <Action icon="FolderOpen" label="Import map image" onClick={() => file.current?.click()} />
       <input
         hidden
@@ -576,39 +577,33 @@ function Maps({ m, l, sc }: { m: Material; l: Layer; sc: Scene }) {
               <i />
             </button>
           </div>
-          <select
+          <Select
+            className={s.fieldSelect}
             value={a.src}
-            aria-label="Map source"
-            onChange={(e) => {
-              const src = e.target.value as MapLayer['src'];
-              set({ src, ref: undefined });
-            }}
-          >
-            {srcList.map((v) => (
-              <option key={v} value={v}>
-                {v === 'Artwork' ? (k === 'base' ? 'Original artwork' : 'Paint only') : v}
-              </option>
-            ))}
-          </select>
+            ariaLabel="Map source"
+            onChange={(v) => set({ src: v as MapLayer['src'], ref: undefined })}
+            options={srcList.map((v) => ({
+              value: v,
+              label: v === 'Artwork' ? (k === 'base' ? 'Original artwork' : 'Paint only') : v,
+            }))}
+          />
         </div>
       </div>
       {a.src === 'Image' && <MediaChoice m={m} k={k} />}
       {(sceneSource || layerSource) && (
-        <select
-          aria-label={sceneSource ? 'Live composition' : 'Live layer'}
+        <Select
+          className={s.fieldSelect}
+          ariaLabel={sceneSource ? 'Live composition' : 'Live layer'}
           value={a.ref ?? ''}
-          onChange={(e) => set({ ref: e.target.value })}
-        >
-          <option value="">Choose {a.src.toLowerCase()}</option>
-          {(sceneSource
-            ? Object.values(p.scenes).filter((t) => t.id !== sc.id)
-            : sc.layers.filter((t) => accepts(t) && t.id !== l.id)
-          ).map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => set({ ref: v })}
+          options={[
+            { value: '', label: `Choose ${a.src.toLowerCase()}` },
+            ...(sceneSource
+              ? Object.values(p.scenes).filter((t) => t.id !== sc.id)
+              : sc.layers.filter((t) => accepts(t) && t.id !== l.id)
+            ).map((t) => ({ value: t.id, label: t.name })),
+          ]}
+        />
       )}
       {(a.src === 'Color' || procedural) && (
         <div className={s.line}>
@@ -924,18 +919,16 @@ function Lighting({ l, m, sc }: { l: Layer; m?: Material; sc: Scene }) {
         set={(v) => binding(l, { receiver: v as Binding['receiver'], light: b.light ?? lamps[0]?.id })}
       />
       {b.receiver === 'Only' && (
-        <select
-          aria-label="Light to receive"
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="Light to receive"
           value={b.light ?? ''}
-          onChange={(e) => binding(l, { light: e.target.value })}
-        >
-          <option value="">Select light</option>
-          {lamps.map((q) => (
-            <option value={q.id} key={q.id}>
-              {q.name}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => binding(l, { light: v })}
+          options={[
+            { value: '', label: 'Select light' },
+            ...lamps.map((q) => ({ value: q.id, label: q.name })),
+          ]}
+        />
       )}
       <Choice
         name="Shading"
@@ -1030,18 +1023,18 @@ export function Materials() {
     <div className={cx(common.inlineBox, s.body)} data-material-panel="">
       <div className={s.selector}>
         <Icon name={l?.light2 ? 'Sun' : 'SwatchBook'} size={15} />
-        <select aria-label="Surface target" value={l?.id ?? ''} onChange={(e) => select(e.target.value)}>
-          <option value="" disabled>
-            Select artwork
-          </option>
-          {sc.layers
-            .filter((t) => hasFinish(t) || t.light2)
-            .map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-        </select>
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="Surface target"
+          value={l?.id ?? ''}
+          onChange={select}
+          options={[
+            { value: '', label: 'Select artwork', disabled: true },
+            ...sc.layers
+              .filter((t) => hasFinish(t) || t.light2)
+              .map((t) => ({ value: t.id, label: t.name })),
+          ]}
+        />
         <Action
           label="Material actions"
           small

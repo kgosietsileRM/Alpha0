@@ -61,12 +61,12 @@
   width: 100%;
   min-width: 0;
 }
-.library .strip :is(input, select) {
+.library .strip :is(input, .fieldSelect > button) {
   background-color: var(--well);
   height: 31px;
   border-radius: 6px;
 }
-.library .strip select {
+.library .strip .fieldSelect > button {
   width: 139px;
 }
 .library .scroll {
@@ -321,7 +321,7 @@
     padding-inline: 6px;
     min-width: 25px;
   }
-  .library .strip select {
+  .library .strip .fieldSelect > button {
     width: 118px;
   }
 }
@@ -374,4 +374,9 @@
   .card .pick {
     padding-bottom: 4px;
   }
+}
+
+.library .strip .fieldSelect {
+  flex: 1;
+  min-width: 0;
 }

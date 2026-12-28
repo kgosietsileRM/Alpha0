@@ -37,6 +37,7 @@ import { Proof } from './Proof';
 import { B, InspectorFields } from './StudioFields';
 import { exportMap, bakeCard } from './bake';
 import s from './Studio.module.css';
+import { Select } from '@/components/FormControls';
 
 const label: Record<MapID, string> = {
   base: 'Base color',
@@ -84,69 +85,48 @@ function Target({ l, sc, m, pinned, pin }: { l?: Layer; sc: Scene; m?: Material 
         disabled={!l}
         click={() => pin(pinned ? undefined : l?.id)}
       />
-      <select
-        aria-label="Material target"
+      <Select
+        className={s.fieldSelect}
+        ariaLabel="Material target"
         disabled={!sc.layers.some(hasFinish)}
         value={l?.id ?? ''}
-        onChange={(e) => {
-          const item = sc.layers.find((t) => t.id === e.target.value);
+        onChange={(v) => {
+          const item = sc.layers.find((t) => t.id === v);
           if (item?.space && !accepts(item)) return surfaceStudio(item);
-          if (pinned) pin(e.target.value);
-          selectLayer(e.target.value);
+          if (pinned) pin(v);
+          selectLayer(v);
           refresh();
         }}
-      >
-        <option disabled value="">
-          Select artwork
-        </option>
-        {sc.layers.filter(accepts).map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.name}
-            {t.lock ? ' · Locked' : ''}
-          </option>
-        ))}
-        {sc.layers.some((t) => t.space && !accepts(t) && hasFinish(t)) && (
-          <optgroup label="Open 3D shader">
-            {sc.layers
-              .filter((t) => t.space && !accepts(t) && hasFinish(t))
-              .map((t) => (
-                <option key={t.id} value={t.id} disabled={t.lock}>
-                  {t.name}
-                  {t.lock ? ' · Locked' : ''}
-                </option>
-              ))}
-          </optgroup>
-        )}
-      </select>
+        options={[
+          { value: '', label: 'Select artwork', disabled: true },
+          ...sc.layers.filter(accepts).map((t) => ({
+            value: t.id,
+            label: t.name + (t.lock ? ' · Locked' : ''),
+          })),
+          ...sc.layers
+            .filter((t) => t.space && !accepts(t) && hasFinish(t))
+            .map((t) => ({
+              value: t.id,
+              label: t.name + (t.lock ? ' · Locked' : ''),
+              disabled: !!t.lock,
+            })),
+        ]}
+      />
       {l && (
         <>
           <Icon name="ChevronRight" size={14} />
-          <select
-            aria-label="Assign material"
+          <Select
+            className={s.fieldSelect}
+            ariaLabel="Assign material"
             disabled={l.lock}
             value={m?.id ?? ''}
-            onChange={(e) => pick(e.target.value)}
-          >
-            <option value="" disabled>
-              Pick a material
-            </option>
-            {!!list?.length && (
-              <optgroup label="Project materials">
-                {list.map((q) => (
-                  <option key={q.id} value={q.id}>
-                    {q.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            <optgroup label="New from preset">
-              {names.map((t) => (
-                <option key={t} value={'new:' + t}>
-                  {t}
-                </option>
-              ))}
-            </optgroup>
-          </select>
+            onChange={pick}
+            options={[
+              { value: '', label: 'Pick a material', disabled: true },
+              ...(list ?? []).map((q) => ({ value: q.id, label: q.name })),
+              ...names.map((t) => ({ value: 'new:' + t, label: t })),
+            ]}
+          />
         </>
       )}
     </div>
@@ -336,17 +316,16 @@ function Stack({
         </B>
       </div>
       <div className={s.add}>
-        <select
-          aria-label="New layer source"
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="New layer source"
           value={source}
-          onChange={(e) => pick(e.target.value as TextureSource['src'])}
-        >
-          {sources.map((src) => (
-            <option key={src} value={src}>
-              {src === 'Artwork' ? 'Paint only' : src}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => pick(v as TextureSource['src'])}
+          options={sources.map((src) => ({
+            value: src,
+            label: src === 'Artwork' ? 'Paint only' : src,
+          }))}
+        />
         <B text="Add texture layer" icon="Plus" disabled={full} click={() => add(source)}>
           Layer
         </B>
@@ -623,18 +602,13 @@ function Work({
           {count} {count === 1 ? 'user' : 'users'}
         </span>
         <span className="flex" />
-        <select
+        <Select
           className={s.pixels}
-          aria-label="Map resolution"
-          value={m.size}
-          onChange={(e) => edit((a) => (a.size = +e.target.value))}
-        >
-          {[128, 256, 512, 1024].map((x) => (
-            <option key={x} value={x}>
-              {x} px
-            </option>
-          ))}
-        </select>
+          ariaLabel="Map resolution"
+          value={String(m.size)}
+          onChange={(v) => edit((a) => (a.size = +v))}
+          options={[128, 256, 512, 1024].map((x) => ({ value: String(x), label: `${x} px` }))}
+        />
         <History />
       </div>
       {browse && <MapsLibrary material={material} assign={assign} l={l} sc={sc} f={f} back={closeLibrary} />}

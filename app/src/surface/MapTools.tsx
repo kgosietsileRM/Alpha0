@@ -4,6 +4,7 @@ import { labelFor, passes, regular, type Lab, type RangeInfo } from './channels'
 import { channels, ids } from './model';
 import type { Study } from './studio';
 import s from './Studio.module.css';
+import { Range, Select } from '@/components/FormControls';
 function Distribution({ stats }: { stats: RangeInfo }) {
   const height = Math.max(...stats.bins, 1);
   return (
@@ -47,58 +48,52 @@ export function MapTools({ p }: { p: Study }) {
         {lab.pass !== 'ORM' && (
           <label className={s.pair}>
             Source
-            <select
-              aria-label="Map tool source"
+            <Select
+              className={s.fieldSelect}
+              ariaLabel="Map tool source"
               value={channel}
-              onChange={(e) => p.selectMap(e.target.value as typeof channel)}
-            >
-              {ids.map((k) => (
-                <option key={k} value={k}>
-                  {channels[k]}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => p.selectMap(v as typeof channel)}
+              options={ids.map((k) => ({ value: k, label: channels[k] }))}
+            />
           </label>
         )}
         <label className={s.pair}>
           Output
-          <select
-            aria-label="Map tool output"
+          <Select
+            className={s.fieldSelect}
+            ariaLabel="Map tool output"
             value={lab.pass}
-            onChange={(e) => preview({ pass: e.target.value as Lab['pass'] })}
-          >
-            {passes.map((v) => (
-              <option key={v} value={v}>
-                {labelFor(v)}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => preview({ pass: v as Lab['pass'] })}
+            options={passes.map((v) => ({ value: v, label: labelFor(v) }))}
+          />
         </label>
         {lab.pass === 'Normal' ? (
           <>
             <label className={s.slider}>
               <span>Relief</span>
-              <input
-                type="range"
-                aria-label="Normal relief"
+              <Range
+                className={s.fieldRange}
+                ariaLabel="Normal relief"
                 min={-10}
                 max={10}
                 step={0.1}
                 value={lab.relief}
-                onChange={(e) => preview({ relief: +e.target.value })}
+                onChange={(v) => preview({ relief: v })}
               />
               <output>{lab.relief.toFixed(1)}</output>
             </label>
             <label className={s.pair}>
               Tangent
-              <select
-                aria-label="Normal convention"
+              <Select
+                className={s.fieldSelect}
+                ariaLabel="Normal convention"
                 value={lab.directX ? 'DX' : 'GL'}
-                onChange={(e) => preview({ directX: e.target.value === 'DX' })}
-              >
-                <option value="GL">OpenGL · Y+</option>
-                <option value="DX">DirectX · Y−</option>
-              </select>
+                onChange={(v) => preview({ directX: v === 'DX' })}
+                options={[
+                  { value: 'GL', label: 'OpenGL · Y+' },
+                  { value: 'DX', label: 'DirectX · Y−' },
+                ]}
+              />
             </label>
             <p>Uses luminance as height and wraps at tile edges. Negative relief inverts the slope.</p>
           </>

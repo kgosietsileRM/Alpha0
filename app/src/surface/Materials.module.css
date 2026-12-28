@@ -51,7 +51,7 @@
   background: none;
   border: 0;
 }
-.body select,
+.body .fieldSelect > button,
 .body input[type='text'] {
   height: 26px;
   min-width: 0;
@@ -65,16 +65,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.body select {
+.body .fieldSelect > button {
   padding-right: 23px;
 }
-.body .selector select {
+.body .selector .fieldSelect > button {
   border-color: transparent;
   background-color: transparent;
   font-weight: 550;
   padding-left: 2px;
 }
-.body select:focus,
+.body .fieldSelect > button:focus-visible,
 .body input[type='text']:focus {
   border-color: var(--accent);
 }
@@ -487,4 +487,9 @@
 }
 .body .nodes:hover {
   background: #73caae1a;
+}
+
+.body .fieldSelect {
+  flex: 1;
+  min-width: 0;
 }

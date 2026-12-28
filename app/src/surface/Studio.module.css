@@ -35,7 +35,7 @@
   color: var(--accent-light);
   background-color: var(--accent-wash);
 }
-.body :is(input, select),
+.body :is(input, .fieldSelect > button),
 .body .fieldSelect > button {
   height: 29px;
   border-radius: var(--chip);
@@ -44,11 +44,12 @@
   border-color: var(--ridge);
   color: var(--white);
 }
-.body :is(input, select):focus,
+.body :is(input, .fieldSelect > button):focus,
 .body .fieldSelect > button:focus-visible {
   border-color: var(--accent);
 }
-.body input[type='range'] {
+.body input[type='range'],
+.body .fieldRange {
   accent-color: var(--accent);
   background: none;
   height: 23px;
@@ -595,7 +596,7 @@
 .group h4 {
   margin: 1px 0;
 }
-.group :is(select, input),
+.group :is(.fieldSelect > button, input),
 .group .fieldSelect {
   min-width: 0;
 }
