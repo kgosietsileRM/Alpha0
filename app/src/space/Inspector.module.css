@@ -112,7 +112,7 @@
   height: 26px;
   flex: none;
 }
-.boneBar select {
+.boneBar .fieldSelect {
   flex: 1;
   min-width: 0;
 }
@@ -208,4 +208,9 @@
   .action {
     min-height: 30px;
   }
+}
+
+.fieldSelect {
+  flex: 1;
+  min-width: 0;
 }

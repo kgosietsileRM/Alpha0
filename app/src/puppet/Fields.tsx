@@ -1,4 +1,5 @@
-import { LiveNumber, useRange } from '@/components/LiveFields';
+import { LiveNumber, LiveRange } from '@/components/LiveFields';
+import { Checkbox, Select } from '@/components/FormControls';
 import type { ReactNode } from 'react';
 import { Icon, cx } from '@/components/controls';
 import { rnd } from '@/model/math';
@@ -120,16 +121,11 @@ export function Check({
   set: (v: boolean) => void;
 }) {
   return (
-    <label className={s.check}>
-      <input
-        type="checkbox"
-        checked={!!on}
-        aria-label={label}
-        disabled={disabled}
-        onChange={(e) => set(e.target.checked)}
-      />
-      {label}
-    </label>
+    <span className={s.check}>
+      <Checkbox ariaLabel={label} checked={!!on} disabled={disabled} onChange={set}>
+        {label}
+      </Checkbox>
+    </span>
   );
 }
 export function Pick<T extends string>({
@@ -144,11 +140,13 @@ export function Pick<T extends string>({
   set: (v: T) => void;
 }) {
   return (
-    <select value={value} aria-label={name} onChange={(e) => set(e.target.value as T)}>
-      {items.map((t) => (
-        <option key={t}>{t}</option>
-      ))}
-    </select>
+    <Select
+      className={s.fieldSelect}
+      value={value}
+      ariaLabel={name}
+      options={items.map((t) => ({ value: t, label: t }))}
+      onChange={(v) => set(v as T)}
+    />
   );
 }
 export function Choice<T extends string>({
@@ -191,10 +189,17 @@ export function Range({
   step?: number;
   set: (n: number) => void;
 }) {
-  const control = useRange(n, set);
   return (
     <Row label={label}>
-      <input aria-label={name} type="range" min={min} max={max} step={step} {...control} />
+      <LiveRange
+        ariaLabel={name}
+        min={min}
+        max={max}
+        step={step}
+        value={n}
+        set={set}
+        className={s.sliderRange}
+      />
       <output>{max === 1 ? Math.round(n * 100) + '%' : rnd(n)}</output>
     </Row>
   );

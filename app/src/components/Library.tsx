@@ -38,6 +38,7 @@ import AssetPreview, { useAssetPreview, type PreviewTarget } from './AssetPrevie
 import { AudioFileRow, MediaSoundRow, SoundsBrowser, SoundDesignFloat } from '@/reel/Sounds';
 import s from './Library.module.css';
 import { Btn, Icon, Spacer, cmd, cx, tip } from './controls';
+import { TextInput } from '@/components/FormControls';
 
 export function assetDescription(item: MediaItem) {
   if (!item.scene && !item.builtin && !sources[item.id]) return 'Missing · Relink file';
@@ -988,12 +989,11 @@ export function Library({ embedded = false }: { embedded?: boolean }) {
       <div id="search-assets" className={s.searchAssets}>
         <div className="searchbox">
           <Icon name="Search" size={15} />
-          <input
+          <TextInput
             id="a-query"
-            aria-label={placeholder}
-            type="search"
+            ariaLabel={placeholder}
             value={assetQ}
-            onChange={(e) => patchUI({ assetQ: e.currentTarget.value })}
+            onChange={(v) => patchUI({ assetQ: v })}
             placeholder={placeholder}
             autoComplete="off"
             spellCheck={false}

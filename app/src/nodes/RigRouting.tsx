@@ -8,6 +8,7 @@ import type { FieldProps } from './NodeFields';
 import { asRig } from './rigFlow';
 import { graphName, problemSource, routeFor, rigMember, rigDestinations } from './rigRoute';
 import s from './RigProbe.module.css';
+import { Select } from '@/components/FormControls';
 
 export interface RigProps extends Pick<FieldProps, 'n' | 'graph' | 'members' | 'group'> {
   onChoose: (node: GraphNode) => void;
@@ -95,18 +96,14 @@ export function RigRouting({ n, graph, group, members, onChoose, onRoute, onInse
             {dest ? (
               <>
                 {!source && (
-                  <select
-                    aria-label="Rig destination"
+                  <Select
+                    className={s.fieldSelect}
+                    ariaLabel="Rig destination"
                     value={dest.id}
                     disabled={group.lock}
-                    onChange={(ev) => setChoice(ev.currentTarget.value)}
-                  >
-                    {candidates.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setChoice}
+                    options={candidates.map((t) => ({ value: t.id, label: t.name }))}
+                  />
                 )}
                 <button
                   type="button"

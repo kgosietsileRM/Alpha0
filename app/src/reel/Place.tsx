@@ -1,6 +1,7 @@
 import { modal, say, closeDialog } from '@/app/overlays';
 import { closeDrawer } from '@/app/workspace';
 import { Icon } from '@/components/controls';
+import { Checkbox, Select, TextInput } from '@/components/FormControls';
 import { sources } from '@/engine/compositor';
 import { importFiles, setRelink, EMBED_MB } from '@/engine/io';
 import { go } from '@/engine/transport';
@@ -70,22 +71,23 @@ function VideoChoice({ initial: r }: { initial: Request }) {
       <div className={s.head}>
         <label>
           Project video
-          <select
-            aria-label="Project video"
+          <Select
+            className={s.fieldSelect}
+            ariaLabel="Project video"
             name="asset"
             value={id}
             disabled={busy}
-            onChange={(e) => select(e.target.value)}
+            onChange={select}
             required
-          >
-            <option value="">Choose an asset…</option>
-            {media.map((v) => (
-              <option key={v.id} value={v.id} disabled={!sources[v.id]?.video}>
-                {v.name}
-                {!sources[v.id]?.video ? ' · offline' : ''}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: 'Choose an asset…' },
+              ...media.map((v) => ({
+                value: v.id,
+                label: v.name + (!sources[v.id]?.video ? ' · offline' : ''),
+                disabled: !sources[v.id]?.video,
+              })),
+            ]}
+          />
         </label>
         <button type="button" className="button" disabled={busy} onClick={() => input.current?.click()}>
           <Icon name="FolderOpen" size={15} />
@@ -139,21 +141,29 @@ function VideoChoice({ initial: r }: { initial: Request }) {
             <>
               {sound ? (
                 <div className={s.modes}>
+                  <input type="hidden" name="mode" value={value} />
                   {(Object.keys(modes) as Placement[]).map((k) => (
-                    <label key={k} data-on={k === value}>
-                      <input
-                        type="radio"
-                        name="mode"
-                        value={k}
-                        checked={k === value}
-                        onChange={() => setMode(k)}
-                      />
+                    <div
+                      key={k}
+                      role="radio"
+                      tabIndex={0}
+                      aria-checked={k === value}
+                      aria-label={k}
+                      data-on={k === value}
+                      onClick={() => setMode(k)}
+                      onKeyDown={(e) => {
+                        if (e.key === ' ' || e.key === 'Enter') {
+                          e.preventDefault();
+                          setMode(k);
+                        }
+                      }}
+                    >
                       <span>
                         <Icon name={modes[k][0]} size={15} />
                         {k}
                       </span>
                       <small>{modes[k][1]}</small>
-                    </label>
+                    </div>
                   ))}
                 </div>
               ) : (
@@ -162,59 +172,63 @@ function VideoChoice({ initial: r }: { initial: Request }) {
               <div className={s.line}>
                 <label>
                   Track
-                  <select
-                    aria-label="Destination track"
+                  <Select
+                    className={s.fieldSelect}
+                    ariaLabel="Destination track"
                     name="lane"
                     value={lane}
-                    onChange={(e) => setTrack(e.target.value)}
-                  >
-                    <option value="">New {audio ? 'audio' : 'video'} track</option>
-                    {lanes.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setTrack}
+                    options={[
+                      { value: '', label: 'New ' + (audio ? 'audio' : 'video') + ' track' },
+                      ...lanes.map((t) => ({ value: t.id, label: t.name })),
+                    ]}
+                  />
                 </label>
                 <label key={at}>
                   Place at frame
-                  <input
+                  <TextInput
                     type="number"
                     name="frame"
                     min={0}
                     max={MAX_FRAMES - 1}
-                    defaultValue={at}
+                    defaultValue={String(at)}
                     readOnly={!!lane && append}
                     required
                   />
                 </label>
               </div>
               {lane && (
-                <label className={s.check}>
-                  <input type="checkbox" checked={append} onChange={(e) => setAppend(e.target.checked)} />
-                  Append to end of track
-                </label>
+                <span className={s.check}>
+                  <Checkbox
+                    ariaLabel="Append to end of track"
+                    checked={append}
+                    onChange={(v) => setAppend(v)}
+                  >
+                    Append to end of track
+                  </Checkbox>
+                </span>
               )}
               <div className={s.line} key={id}>
                 <label>
                   Source in
-                  <input type="number" name="start" min={0} max={length - 1} defaultValue={0} required />
+                  <TextInput type="number" name="start" min={0} max={length - 1} defaultValue="0" required />
                 </label>
                 <label>
                   Out · exclusive
-                  <input type="number" name="end" min={1} max={length} defaultValue={length} required />
+                  <TextInput type="number" name="end" min={1} max={length} defaultValue={String(length)} required />
                 </label>
               </div>
               {!audio && (
-                <label className={s.check}>
-                  <input
-                    type="checkbox"
+                <span className={s.check}>
+                  <Checkbox
                     name="ref"
+                    ariaLabel="Reference only · exclude picture and sound from export"
                     checked={ref}
-                    onChange={(e) => setRef(e.target.checked)}
-                  />
-                  Reference only · exclude picture and sound from export
-                </label>
+                    onChange={(v) => setRef(v)}
+                  >
+                    Reference only · exclude picture and sound from export
+                  </Checkbox>
+                </span>
               )}
             </>
           )}

@@ -7,7 +7,7 @@ import { ModelTools, BoneFinder, PoseShelf, ClipTools, IKLinks, LinkedRig } from
 import { driven } from '@/nodes/runtime';
 import { scene } from '@/state/access';
 import { Info, Property, Section } from '@/components/PropertyFields';
-import { Options, type Choices } from '@/components/Fields';
+import { type Choices } from '@/components/Fields';
 import { LinkButton, Btn, Icon } from '@/components/controls';
 import { setParent } from '@/engine/compositor';
 import { val } from '@/model/interpolate';
@@ -21,6 +21,7 @@ import { addIK } from './commands';
 import { boneKey, lights, shapes, skies, settings, type Spatial } from './data';
 import { pickBone, useBone } from './selection';
 import s from './Inspector.module.css';
+import { Checkbox, Select as FormSelect } from '@/components/FormControls';
 type Props = { l: Layer };
 function Select({
   name,
@@ -35,16 +36,16 @@ function Select({
 }) {
   return (
     <Info label={name}>
-      <select
-        aria-label={name}
-        value={value}
-        onChange={(ev) => {
-          const v = ev.currentTarget.value;
-          editLayer((l) => set(l, v));
-        }}
-      >
-        <Options list={items} />
-      </select>
+      <FormSelect
+        className={s.fieldSelect}
+        ariaLabel={name}
+        value={String(value)}
+        onChange={(v) => editLayer((l) => set(l, v))}
+        options={items.map((item) => {
+          const [key, label] = Array.isArray(item) ? item : [item, item];
+          return { value: String(key), label: String(label) };
+        })}
+      />
     </Info>
   );
 }
@@ -73,13 +74,10 @@ function Option({
 function Toggle({ l, k, label, init = true }: { l: Layer; k: keyof Spatial; label: string; init?: boolean }) {
   return (
     <label className={s.check}>
-      <input
-        type="checkbox"
+      <Checkbox
+        ariaLabel={label}
         checked={!!(l.space![k] ?? init)}
-        onChange={(ev) => {
-          const v = ev.currentTarget.checked;
-          editLayer((l) => Object.assign(l.space!, { [k]: v }));
-        }}
+        onChange={(v) => editLayer((l) => Object.assign(l.space!, { [k]: v }))}
       />
       {label}
     </label>
@@ -179,9 +177,16 @@ function Bones({ l, asset, refs }: Props & { asset: Asset3; refs: Choices }) {
     <Section id="bones3" title={`Skeleton · ${list.length} bones`}>
       <BoneFinder l={l} asset={asset} index={index} search={search} filter={filter} />
       <Info label="FK bone">
-        <select aria-label="FK bone" value={index} onChange={(e) => pickBone(l.id, +e.currentTarget.value)}>
-          <Options list={[[-1, 'Pick a bone…'], ...list]} />
-        </select>
+        <FormSelect
+          className={s.fieldSelect}
+          ariaLabel="FK bone"
+          value={String(index)}
+          onChange={(v) => pickBone(l.id, +v)}
+          options={[[-1, 'Pick a bone…'], ...list].map(([k, label]) => ({
+            value: String(k),
+            label: String(label),
+          }))}
+        />
       </Info>
       {index < 0 ? (
         <div className={s.help}>

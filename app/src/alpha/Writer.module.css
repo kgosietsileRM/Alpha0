@@ -2550,3 +2550,8 @@ label.dockName {
   color: var(--accent-light);
   text-decoration: underline;
 }
+
+.ribbonSelect > button,
+.sprintSelect > button {
+  height: 100%;
+}

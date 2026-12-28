@@ -31,6 +31,7 @@ import {
   zToSlider,
   zoomTo,
 } from './viewport';
+import { Range, TextInput } from '@/components/FormControls';
 
 const Edit = lazy(() => import('@/reel/Edit').then(({ Edit }) => ({ default: Edit })));
 const NodeEditor = lazy(() =>
@@ -292,13 +293,13 @@ function LayerHeader() {
     return (
       <div className="searchbox">
         <Icon name="Search" size={15} />
-        <input
+        <TextInput
           id="l-query"
-          aria-label="Search layers"
+          ariaLabel="Search layers"
           placeholder="Search layers"
           value={layerQ}
-          onChange={(e) => {
-            patchUI({ layerQ: e.currentTarget.value });
+          onChange={(v) => {
+            patchUI({ layerQ: v });
             measureRows();
           }}
         />
@@ -569,16 +570,15 @@ function TimelineFooter() {
       )}
       <div className={s.zoomControls}>
         <Btn act="zoom" icon="ZoomOut" label="Zoom out|Alt −" value="out" size={15} />
-        <input
-          type="range"
-          className="rail"
+        <Range
           id="timezoom"
-          aria-label="Timeline zoom"
-          min="0"
-          max="100"
+          className="rail"
+          ariaLabel="Timeline zoom"
+          min={0}
+          max={100}
           value={pct}
           style={styleVars({ '--pct': pct + '%' })}
-          onChange={(e) => zoomTo(sliderToZ(+e.currentTarget.value))}
+          onChange={(v) => zoomTo(sliderToZ(v))}
         />
         <Btn act="zoom" icon="ZoomIn" label="Zoom in|=" value="in" size={15} />
         <Divider />

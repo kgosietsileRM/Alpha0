@@ -22,6 +22,7 @@ import { drawingSpec } from './catalog';
 import { handleModel, pointList, type Grip } from './handles';
 import { pictureOf } from './flow';
 import s from './Preview.module.css';
+import { Select } from '@/components/FormControls';
 
 interface ViewProps {
   n: GraphNode;
@@ -386,20 +387,13 @@ export function DrawingPreview(
     <div className={s.top}>
       <strong>{expanded ? spec.title : 'Preview'}</strong>
       {tabs.length > 1 && (
-        <select
-          aria-label="Preview socket"
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="Preview socket"
           value={active.id}
-          onChange={(e) => {
-            setKey(e.target.value);
-            e.currentTarget.blur();
-          }}
-        >
-          {tabs.map((p) => (
-            <option value={p.id} key={p.id}>
-              {p.title}
-            </option>
-          ))}
-        </select>
+          onChange={setKey}
+          options={tabs.map((p) => ({ value: p.id, label: p.title }))}
+        />
       )}
       {handles.sketch && !group.lock && (
         <button

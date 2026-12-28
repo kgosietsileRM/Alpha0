@@ -6,7 +6,7 @@ test('panel graph palette and properties follow Artist keyboard controls', async
   const board = page.getByLabel('Developer node graph');
   await board.focus();
   await page.keyboard.press('Shift+A');
-  const search = page.getByRole('searchbox', { name: 'Search panel nodes' });
+  const search = page.getByRole('textbox', { name: 'Search panel nodes' });
   await expect(search).toBeFocused();
   await search.fill('sequence');
   await expect(page.getByRole('menuitem')).toHaveCount(1);
@@ -18,7 +18,7 @@ test('panel graph palette and properties follow Artist keyboard controls', async
   await page.keyboard.press('n');
   await expect(page.getByRole('tabpanel', { name: 'Selected node properties' })).toBeVisible();
   await page.keyboard.press('Shift+A');
-  await page.getByRole('searchbox', { name: 'Search panel nodes' }).press('Escape');
+  await page.getByRole('textbox', { name: 'Search panel nodes' }).press('Escape');
   await expect(board).toBeFocused();
 });
 
@@ -29,7 +29,7 @@ test('creative graph has matching palette, inspector and zoom controls', async (
   const board = page.getByLabel('Creative developer graph');
   await board.focus();
   await page.keyboard.press('Shift+A');
-  const search = page.getByRole('searchbox', { name: 'Search creative nodes' });
+  const search = page.getByRole('textbox', { name: 'Search creative nodes' });
   await search.fill('Scene Time');
   await expect(page.getByRole('menuitem')).toHaveCount(1);
   await search.press('Enter');
@@ -80,7 +80,7 @@ test('node palette uses Artist category browsing, descriptions and keyboard navi
   await palette.getByRole('button', { name: 'Flow', exact: true }).click();
   await expect(palette.getByRole('menuitem', { name: 'Sequence' })).toBeVisible();
   await expect(palette.getByRole('menuitem', { name: 'Heading' })).toHaveCount(0);
-  const search = palette.getByRole('searchbox', { name: 'Search panel nodes' });
+  const search = palette.getByRole('textbox', { name: 'Search panel nodes' });
   await search.fill('compare');
   await expect(palette.getByRole('menuitem', { name: 'Compare' })).toBeVisible();
   await expect(palette.getByText('Pure typed data evaluated when a connected input is read.')).toBeVisible();

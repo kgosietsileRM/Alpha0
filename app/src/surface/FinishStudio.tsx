@@ -39,6 +39,7 @@ import {
 } from './looks';
 import s from './FinishStudio.module.css';
 import studio from './Studio.module.css';
+import { Checkbox, Select } from '@/components/FormControls';
 
 /** Build a study from existing graph data, or stage a pair of new material nodes.
  * Opening, comparing, changing the map sources and cancelling leave no project edits. */
@@ -261,11 +262,13 @@ function Finish({ session }: { session: Session }) {
     return (
       <label className={s.choice}>
         {label}
-        <select aria-label={label} value={t.values[k]} onChange={(e) => value(t, k, e.target.value)}>
-          {port?.options?.map((o) => (
-            <option key={o}>{o}</option>
-          ))}
-        </select>
+        <Select
+          className={s.fieldSelect}
+          ariaLabel={label}
+          value={String(t.values[k] ?? '')}
+          onChange={(v) => value(t, k, v)}
+          options={(port?.options ?? []).map((o) => ({ value: o, label: o }))}
+        />
       </label>
     );
   }
@@ -382,61 +385,39 @@ function Finish({ session }: { session: Session }) {
     return (
       <>
         <h4>{channels[channel]} map</h4>
-        <select
-          aria-label="Choose texture channel"
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="Choose texture channel"
           value={channel}
-          onChange={(e) => setChannel(e.target.value as MapID)}
-        >
-          {ids.map((k) => (
-            <option key={k} value={k}>
-              {channels[k]}
-            </option>
-          ))}
-        </select>
-        <select aria-label="Choose texture source" value="" onChange={(e) => connectSource(e.target.value)}>
-          <option value="" disabled>
-            {source ? 'Replace · ' + titleFor(channel) : 'Add a source…'}
-          </option>
-          {source && <option value="off:0">Disconnect map</option>}
-          <optgroup label="Procedural">
-            {patterns.map((s) => (
-              <option key={s} value={'make:' + s}>
-                {s}
-              </option>
-            ))}
-          </optgroup>
-          {!!materials?.length && (
-            <optgroup label="Material Studio">
-              {materials.map((m) => (
-                <option key={m.id} value={'lib:' + m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {!!images.length && (
-            <optgroup label="Image assets">
-              {images.map((m) => (
-                <option key={m.id} value={'pic:' + m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {!!sourceOptions.length && (
-            <optgroup label="Graph sockets">
-              {sourceOptions.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.text}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
+          onChange={(v) => setChannel(v as MapID)}
+          options={ids.map((k) => ({ value: k, label: channels[k] }))}
+        />
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="Choose texture source"
+          value=""
+          onChange={connectSource}
+          options={[
+            {
+              value: '',
+              label: source ? 'Replace · ' + titleFor(channel) : 'Add a source…',
+              disabled: true,
+            },
+            ...(source ? [{ value: 'off:0', label: 'Disconnect map' }] : []),
+            ...patterns.map((p) => ({ value: 'make:' + p, label: p })),
+            ...(materials ?? []).map((m) => ({ value: 'lib:' + m.id, label: m.name })),
+            ...images.map((m) => ({ value: 'pic:' + m.id, label: m.name })),
+            ...sourceOptions.map((m) => ({ value: m.id, label: m.text })),
+          ]}
+        />
         <TextureInput slot={channel} busy={staged.busy} load={(files) => load(files, channel)} />
         {channel === 'base' && (
           <label className={s.check}>
-            <input type="checkbox" checked={pair} onChange={(e) => bump(e.target.checked)} />
+            <Checkbox
+              ariaLabel="Generate matching normal & clear tint"
+              checked={pair}
+              onChange={bump}
+            />
             Generate matching normal &amp; clear tint
           </label>
         )}
@@ -563,36 +544,33 @@ function Finish({ session }: { session: Session }) {
         sc &&
         active === session.scene &&
         sc.layers.some((t) => t.id === session.target) ? (
-          <select
+          <Select
             className={s.object}
-            aria-label="3D material target"
+            ariaLabel="3D material target"
             value={session.target}
-            onChange={(e) => {
-              const object = sc.layers.find((t) => t.id === e.target.value);
+            onChange={(v) => {
+              const object = sc.layers.find((t) => t.id === v);
               if (object) surfaceStudio(object);
             }}
-          >
-            {sc.layers
+            options={sc.layers
               .filter((t) => t.space && ['Card', 'Block', 'Model'].includes(t.space.role))
-              .map((t) => (
-                <option key={t.id} value={t.id} disabled={t.lock}>
-                  {t.name}
-                  {t.lock ? ' · Locked' : ''}
-                </option>
-              ))}
-          </select>
+              .map((t) => ({
+                value: t.id,
+                label: t.name + (t.lock ? ' · Locked' : ''),
+                disabled: !!t.lock,
+              }))}
+          />
         ) : (
           <strong>{title}</strong>
         )}
         {out && (
-          <select
-            aria-label="Material routing"
+          <Select
+            className={s.fieldSelect}
+            ariaLabel="Material routing"
             value={String(out.values.route)}
-            onChange={(e) => value(out, 'route', e.target.value)}
-          >
-            <option>Apply to object</option>
-            <option>Original</option>
-          </select>
+            onChange={(v) => value(out, 'route', v)}
+            options={['Apply to object', 'Original'].map((o) => ({ value: o, label: o }))}
+          />
         )}
         <span className="flex" />
         <button
@@ -713,23 +691,19 @@ function Finish({ session }: { session: Session }) {
           {!!materials?.length && (
             <>
               <h4>Link swatch</h4>
-              <select
-                aria-label="Link enabled project maps"
+              <Select
+                className={s.fieldSelect}
+                ariaLabel="Link enabled project maps"
                 value=""
-                onChange={(e) => {
-                  const t = materials.find((t) => t.id === e.target.value);
+                onChange={(v) => {
+                  const t = materials.find((t) => t.id === v);
                   if (t) work((g, n) => useSwatch(g, n, t));
                 }}
-              >
-                <option disabled value="">
-                  All enabled channels…
-                </option>
-                {materials.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: 'All enabled channels…', disabled: true },
+                  ...materials.map((m) => ({ value: m.id, label: m.name })),
+                ]}
+              />
             </>
           )}
         </aside>

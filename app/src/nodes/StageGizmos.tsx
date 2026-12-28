@@ -11,6 +11,7 @@ import { specFor } from './catalog';
 import { isGraph, type GraphLayer } from './graph';
 import type { GraphNode, Signals } from './types';
 import s from './StageGizmos.module.css';
+import { LiveRange } from '@/components/LiveFields';
 
 const POINT_KINDS = new Set(['gizmoXY', 'gizmoXYZ', 'gizmoTransform']);
 const BAR_KINDS = new Set(['gizmoDial', 'gizmoLinear']);
@@ -123,15 +124,15 @@ function PointGizmo({ gizmo, sc, signal }: { gizmo: GizmoRef; sc: Scene; signal?
       {node.kind === 'gizmoXYZ' && (
         <label className={s.mini} onPointerDown={(e) => e.stopPropagation()}>
           Z
-          <input
-            type="range"
+          <LiveRange
+            className={s.fieldRange}
             min={-100}
             max={100}
             step={0.5}
             value={effOf(signal, node, 'z')}
             disabled={locked || wired(gizmo, 'z')}
-            aria-label={`${title} Z`}
-            onChange={(e) => setValues(owner.id, node.id, { z: Number(e.target.value) })}
+            ariaLabel={`${title} Z`}
+            set={(v) => setValues(owner.id, node.id, { z: v })}
           />
         </label>
       )}
@@ -139,28 +140,28 @@ function PointGizmo({ gizmo, sc, signal }: { gizmo: GizmoRef; sc: Scene; signal?
         <div className={s.mini} onPointerDown={(e) => e.stopPropagation()}>
           <label>
             Angle
-            <input
-              type="range"
+            <LiveRange
+              className={s.fieldRange}
               min={-180}
               max={180}
               step={1}
               value={effOf(signal, node, 'angle')}
               disabled={locked || wired(gizmo, 'angle')}
-              aria-label={`${title} angle`}
-              onChange={(e) => setValues(owner.id, node.id, { angle: Number(e.target.value) })}
+              ariaLabel={`${title} angle`}
+              set={(v) => setValues(owner.id, node.id, { angle: v })}
             />
           </label>
           <label>
             Scale
-            <input
-              type="range"
+            <LiveRange
+              className={s.fieldRange}
               min={0.05}
               max={3}
               step={0.01}
               value={effOf(signal, node, 'scale', 1)}
               disabled={locked || wired(gizmo, 'scale')}
-              aria-label={`${title} scale`}
-              onChange={(e) => setValues(owner.id, node.id, { scale: Number(e.target.value) })}
+              ariaLabel={`${title} scale`}
+              set={(v) => setValues(owner.id, node.id, { scale: v })}
             />
           </label>
         </div>

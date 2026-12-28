@@ -97,8 +97,10 @@
   flex: 1;
   min-width: 0;
 }
-.picker select {
+.picker .fieldSelect {
   width: 100%;
+}
+.picker .fieldSelect > button {
   height: 28px;
   min-height: 0;
   color: #e8edf2;
@@ -108,7 +110,7 @@
   font-size: var(--sm);
   font-weight: 550;
 }
-.picker select:focus {
+.picker .fieldSelect > button:focus-visible {
   border-color: #718281;
 }
 .picker > svg {

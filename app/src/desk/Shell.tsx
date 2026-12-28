@@ -47,6 +47,7 @@ import {
 } from './layout';
 import a from './Shell.module.css';
 import s from '@/reel/Desk.module.css';
+import { TextInput } from '@/components/FormControls';
 
 interface Drop {
   p: Panel;
@@ -193,13 +194,12 @@ function Layouts({ close }: { close: () => void }) {
         Saved layouts <span>{local ? 'On this device' : 'Session only'}</span>
       </div>
       <div className={a.saveLayout} role="group" aria-label="Save named layout">
-        <input
-          type="text"
+        <TextInput
           maxLength={42}
           placeholder="Name this layout"
-          aria-label="Layout name"
+          ariaLabel="Layout name"
           value={label}
-          onChange={(e) => change(e.target.value)}
+          onChange={change}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
             e.preventDefault();

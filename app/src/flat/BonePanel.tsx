@@ -18,6 +18,7 @@ import s from './Studio.module.css';
 
 import { rigTools as tools } from './tools';
 import type { BendSide } from './reach';
+import { Checkbox, Select } from '@/components/FormControls';
 export function RigBar() {
   const l = useEditor(selectCurrent),
     ui = useView(({ rigTool, rigLayer, tool, puppet }) => ({ rigTool, rigLayer, tool, trail: puppet.trail }));
@@ -68,13 +69,13 @@ function PartBinding({ layer: l, bone }: { layer: Layer; bone: string }) {
       ))}
       {choices.length ? (
         <div className={s.attach}>
-          <select aria-label="Cutout layer" value={target} onChange={(e) => set(e.target.value)}>
-            {choices.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            className={s.fieldSelect}
+            ariaLabel="Cutout layer"
+            value={target}
+            onChange={set}
+            options={choices.map((t) => ({ value: t.id, label: t.name }))}
+          />
           <LinkButton act="rig-bind" value={target} icon="Link">
             Attach
           </LinkButton>
@@ -89,15 +90,13 @@ function BendSettings() {
   const side = useEditor((s) => s.ui.bendSide);
   return (
     <Info label="IK bend">
-      <select
-        aria-label="IK bend"
+      <Select
+        className={s.fieldSelect}
+        ariaLabel="IK bend"
         value={side}
-        onChange={(e) => patchUI({ bendSide: e.currentTarget.value as BendSide })}
-      >
-        {['Auto', 'Clockwise', 'Counterclockwise'].map((v) => (
-          <option key={v}>{v}</option>
-        ))}
-      </select>
+        onChange={(v) => patchUI({ bendSide: v as BendSide })}
+        options={['Auto', 'Clockwise', 'Counterclockwise'].map((v) => ({ value: v, label: v }))}
+      />
     </Info>
   );
 }
@@ -170,15 +169,15 @@ function RigContent({ layer: l }: { layer: Layer }) {
       {page === 'Joints' && <p className={s.note}>{tools[rigTool][2]}</p>}
       {rigTool === 'rest' && page === 'Joints' && (
         <>
-          <label className={s.check}>
-            <input
-              aria-label="Link touching joints"
-              type="checkbox"
+          <span className={s.check}>
+            <Checkbox
+              ariaLabel="Link touching joints"
               checked={linked}
-              onChange={(e) => settings({ linked: e.currentTarget.checked })}
-            />
-            Link touching joints
-          </label>
+              onChange={(v) => settings({ linked: v })}
+            >
+              Link touching joints
+            </Checkbox>
+          </span>
           <p className={s.note}>
             The guides show the rest skeleton. The circle is the start, the square is the end. Pose keys are
             not changed.
@@ -195,17 +194,13 @@ function RigContent({ layer: l }: { layer: Layer }) {
       ) : (
         <>
           <div className={s.attach}>
-            <select
-              aria-label="Active bone"
+            <Select
+              className={s.fieldSelect}
+              ariaLabel="Active bone"
               value={bone.id}
-              onChange={(e) => run('rig-pick', e.target.value)}
-            >
-              {rig.bones.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => run('rig-pick', v)}
+              options={rig.bones.map((b) => ({ value: b.id, label: b.name }))}
+            />
             <Btn act="rig-rename" label="Rename bone" icon="Pencil" size={14} />
           </div>
           {page === 'Magnets' && (
@@ -241,26 +236,23 @@ function RigContent({ layer: l }: { layer: Layer }) {
                 ))}
               </div>
               <Info label="Parent">
-                <select
-                  aria-label="Parent bone"
+                <Select
+                  className={s.fieldSelect}
+                  ariaLabel="Parent bone"
                   value={bone.parent || ''}
-                  onChange={(e) => {
-                    const parent = e.target.value;
+                  onChange={(parent) => {
                     editLayer((o) => {
                       const b = selectedBone(o, bone.id);
                       if (b && validParent(o.skeleton!, b, parent)) reparentJoint(o, b, parent || undefined);
                     });
                   }}
-                >
-                  <option value="">Root</option>
-                  {rig.bones
-                    .filter((b) => validParent(rig, bone, b.id))
-                    .map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                </select>
+                  options={[
+                    { value: '', label: 'Root' },
+                    ...rig.bones
+                      .filter((b) => validParent(rig, bone, b.id))
+                      .map((b) => ({ value: b.id, label: b.name })),
+                  ]}
+                />
               </Info>
               <Property layer={l} channel={channel(bone)} label="Turn" unit="°" />
               <Property layer={l} channel={channel(bone, 'x')} label="Shift X" unit="px" />
@@ -275,21 +267,20 @@ function RigContent({ layer: l }: { layer: Layer }) {
               </div>
               <BoneTools key={bone.id} layer={l} bone={bone} />
               <JointRules l={l} b={bone} />
-              <label className={s.check}>
-                <input
-                  aria-label="Weighted deformation"
-                  type="checkbox"
+              <span className={s.check}>
+                <Checkbox
+                  ariaLabel="Weighted deformation"
                   checked={rig.skin}
-                  onChange={(e) => {
-                    const enabled = e.target.checked;
+                  onChange={(enabled) => {
                     editLayer((o) => {
                       o.skeleton!.skin = enabled;
                     });
                     if (!enabled && rigTool === 'weights') patchUI({ rigTool: 'pose' });
                   }}
-                />
-                Weighted deformation
-              </label>
+                >
+                  Weighted deformation
+                </Checkbox>
+              </span>
               {rig.skin && (
                 <>
                   <Info label="Radius">

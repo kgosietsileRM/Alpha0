@@ -1,19 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import {
-  canvasState,
-  downloadProject,
-  sceneFile,
-  openStudio,
-  go,
-  card,
-  newGraph,
-  addNode,
-  connectSockets,
-  preset,
-  changeNumber,
-  inspect,
-  drag,
-} from './studio';
+import { canvasState, downloadProject, sceneFile, openStudio, go, card, newGraph, addNode, connectSockets, preset, changeNumber, inspect, drag, pickSettingValue, pickOption, setChecked, sliderNow, comboValue, comboboxOf } from './studio';
 import type { Point, ProjectFile } from '@/model/types';
 import type { GraphNode, Wire } from '@/nodes/types';
 import { submitNewProject } from './project-wizard';
@@ -69,7 +55,7 @@ test('Painted puppet: proof is not a save or export, brush commit is sparse, pos
   expect(data.pins.length).toBe(1);
   expect(data.keys.length).toBe(3);
   const png = await sceneFile(p, 'png');
-  await field(p, 'Weight operation').selectOption('Subtract');
+  await pickOption(field(p, 'Weight operation'), 'Subtract');
   const preview = p.locator('[data-weight-draft]');
   const paint = () => stroke(p, [376, 283], [322, 255]);
   await stroke(p, [376, 283], [322, 255], true);
@@ -132,7 +118,7 @@ test('Painted puppet: pins, subdivision, silhouette and factor preview are rever
   expect(more.pins).toEqual(pinned.pins);
   await p.keyboard.press('Control+z');
   expect(await mesh(p)).toEqual(pinned);
-  await field(p, 'Factor shape').selectOption('Sine');
+  await pickOption(field(p, 'Factor shape'), 'Sine');
   expect((await mesh(p)).factor).toBeUndefined();
   await btn(p, 'Apply factor').click();
   expect((await mesh(p)).factor?.shape).toBe('Sine');
@@ -156,11 +142,11 @@ test('Mechanical arm: locked release, cancelled drags, planted reach, contact bo
   const original = await readRig(p),
     first = await pixels(p);
   const arm = () => stroke(p, [627, 205], [561, 141]);
-  await field(p, 'Locked').check();
+  await setChecked(field(p, 'Locked'), true);
   const frozen = await pixels(p);
   await arm();
   expect(await pixels(p)).toBe(frozen);
-  await field(p, 'Locked').uncheck();
+  await setChecked(field(p, 'Locked'), false);
   await field(p, 'Locked').blur();
   expect(await pixels(p)).toBe(first);
   await stroke(p, [627, 205], [561, 141], true);
@@ -203,12 +189,12 @@ test('Walking character: independent face keys, partial holds, turnaround art, n
   expect(await pixels(p)).not.toBe(before);
   await btn(p, 'Capture view').click();
   await choose(p, 'Close up');
-  await expect(field(p, 'Turnaround view').locator('option:checked')).toHaveText('Close up');
-  await field(p, 'Pack').uncheck();
+  await expect(comboboxOf(field(p, 'Turnaround view'))).toHaveText('Close up');
+  await setChecked(field(p, 'Pack'), false);
   await pageOf(p, 'Parts');
   await btn(p, 'Capture symbol').click();
   await choose(p, 'Swap');
-  await field(p, 'Part symbol').selectOption({ label: 'Swap' });
+  await pickOption(field(p, 'Part symbol'), { label: 'Swap' });
   const design = (await readRig(p)).skeleton!;
   const view = design.views!.at(-1)!;
   expect(view.hidden).toHaveLength(1);
@@ -222,7 +208,7 @@ test('Walking character: independent face keys, partial holds, turnaround art, n
   await btn(p, 'Delete Passing').click();
   await expect(btn(p, 'Passing')).toHaveCount(0);
   await go(p, 8);
-  await field(p, 'Hold new keys').check();
+  await setChecked(field(p, 'Hold new keys'), true);
   await btn(p, 'Key selected').click();
   const rig = await readRig(p),
     entries = Object.entries(rig.props).flatMap(([k, t]) =>
@@ -232,7 +218,7 @@ test('Walking character: independent face keys, partial holds, turnaround art, n
   expect(entries.length).toBeLessThan(15);
   expect(entries.every(([k, e]) => k !== 'j2_face' && e === 'Hold')).toBe(true);
   await expect(p.locator('[data-arc-preview]')).toBeVisible();
-  await field(p, 'Preview on rig').check();
+  await setChecked(field(p, 'Preview on rig'), true);
   const compare = p.locator('canvas[data-arc-monitor]');
   expect((await canvasState(compare)).visible).toBeGreaterThan(10);
   await btn(p, 'Before').click();
@@ -294,7 +280,7 @@ test('2D Rig nodes: library, indexed inputs, isolated joint preview, explicit ar
   await p.keyboard.press('f');
   await connectSockets(p, 'rigPreset2', 'rig', 'rigTurn2', 'rig');
   await card(p, 'rigTurn2').locator('header strong').click();
-  await box.locator('select[data-setting=joint]').selectOption('2');
+  await pickSettingValue(box.locator('[data-setting=joint]'), '2');
   await changeNumber(box.locator('[data-setting=rotation]'), 42);
   await expect(box.locator('[data-rig-probe]')).toContainText('Link 3');
   expect((await sceneFile(p, 'png')).equals(before)).toBe(true);
@@ -337,9 +323,9 @@ test('2D Rig nodes: Rig Output drives editable native bone limits, Protect and O
   expect(driven.equals(before)).toBe(false);
   await p.locator(`#layer-list [data-act=select-layer][data-l="${fish.id}"]`).click();
   await inspect(p, 'bone2');
-  await field(p, 'Active bone').selectOption({ label: 'Tail' });
+  await pickOption(field(p, 'Active bone'), { label: 'Tail' });
   await expect(controls(p)).toContainText('turn is protected');
-  await field(p, 'Joint driver').selectOption('Offset');
+  await pickOption(field(p, 'Joint driver'), 'Offset');
   await expect(controls(p)).toContainText('drag to add a correction');
   const trim = controls(p).locator('[data-num$=_trim]');
   await changeNumber(trim, 18);
@@ -362,11 +348,13 @@ test('Bone authoring: fit the humanoid, set limits, place pivot and centre, then
   await stroke(p, [322, 83], [653, 537]);
   await inspect(p, 'bone2');
   await btn(p, 'Humanoid').click();
-  await expect(field(p, 'Active bone').locator('option')).toHaveCount(15);
+  await field(p, 'Active bone').click();
+  await expect(p.getByRole('option')).toHaveCount(15);
+  await p.keyboard.press('Escape');
   await changeNumber(field(p, 'Minimum angle'), -15);
   await changeNumber(field(p, 'Maximum angle'), 20);
   await changeNumber(controls(p).locator('[data-num$=_turn]').first(), 79);
-  await field(p, 'Rotation swing').selectOption('Soft');
+  await pickOption(field(p, 'Rotation swing'), 'Soft');
   await changeNumber(field(p, 'Joint softness'), 0.33);
   await controls(p).locator('summary').filter({ hasText: 'Pivot, centre' }).click();
   await btn(p, 'Set pivot').click();
@@ -403,7 +391,7 @@ test('Mechanical arm: drag an unreachable diamond back, release a free tip and h
   expect(close.props[x].keys[0].v).toBeLessThan(159);
   await p.keyboard.press('Control+z');
   await p.keyboard.press('Control+z');
-  await field(p, 'Free on mouse-up').check();
+  await setChecked(field(p, 'Free on mouse-up'), true);
   await stroke(p, [622, 206], [529, 257]);
   const free = await readRig(p);
   expect(free.props[arm]).not.toEqual(original.props[arm]);
@@ -412,10 +400,10 @@ test('Mechanical arm: drag an unreachable diamond back, release a free tip and h
   await p.keyboard.press('Control+z');
   const reset = await readRig(p);
   expect(reset.props).toEqual(original.props);
-  await field(p, 'Free on mouse-up').uncheck();
+  await setChecked(field(p, 'Free on mouse-up'), false);
   await go(p, 6);
   await pageOf(p, 'Motion');
-  await field(p, 'Hold new keys').check();
+  await setChecked(field(p, 'Hold new keys'), true);
   await btn(p, 'Key selected contacts').click();
   const keyed = await readRig(p);
   const keys = Object.entries(keyed.props).flatMap(([k, t]) =>
@@ -452,14 +440,14 @@ test('Character art: bitmap alpha, silhouette binding and view-specific replacem
   await pageOf(p, 'Parts');
   await controls(p).locator('[data-act=rig-unbind]').first().click();
   await btn(p, 'Add part').click();
-  await expect(field(p, 'Design part').locator('option:checked')).toContainText('Forearm · Mesh');
+  await expect(comboboxOf(field(p, 'Design part'))).toContainText('Forearm · Mesh');
   await controls(p).locator('summary').filter({ hasText: 'Style & texture' }).click();
-  await field(p, 'Part texture').selectOption({ index: 1 });
+  await pickOption(field(p, 'Part texture'), { index: 1 });
   await changeNumber(field(p, 'Texture angle'), 14);
   await changeNumber(field(p, 'Part opacity'), 87);
   const design = await sceneFile(p, 'png');
   await btn(p, 'Edit skin').click();
-  await expect(field(p, 'Mesh target').locator('option:checked')).toHaveText('Forearm');
+  await expect(comboboxOf(field(p, 'Mesh target'))).toHaveText('Forearm');
   await btn(p, 'Silhouette').click();
   await btn(p, 'Bind mesh').click();
   await btn(p, 'Pin').click();
@@ -477,11 +465,11 @@ test('Character art: bitmap alpha, silhouette binding and view-specific replacem
   await btn(p, 'Capture view').click();
   await choose(p, 'Inspect');
   await pageOf(p, 'Parts');
-  await field(p, 'Design part').selectOption(part.layer);
-  await field(p, 'Symbol source').selectOption({ label: 'Lift column' });
+  await pickOption(field(p, 'Design part'), part.layer);
+  await pickOption(field(p, 'Symbol source'), { label: 'Lift column' });
   await btn(p, 'Capture symbol').click();
   await choose(p, 'Spare');
-  await field(p, 'Part symbol').selectOption({ label: 'Spare' });
+  await pickOption(field(p, 'Part symbol'), { label: 'Spare' });
   await btn(p, 'Edit skin').click();
   await btn(p, 'Bind mesh').click();
   await btn(p, 'Pin').click();
@@ -497,7 +485,7 @@ test('Character art: bitmap alpha, silhouette binding and view-specific replacem
   const last = await sceneFile(p, 'png');
   expect(last.equals(design)).toBe(false);
   await pageOf(p, 'Face');
-  await field(p, 'Turnaround view').selectOption('');
+  await pickOption(field(p, 'Turnaround view'), '');
   await pageOf(p, 'Skin');
   await expect(controls(p)).toContainText('Silhouette skin');
   const stored = await downloadProject(p),
@@ -616,7 +604,7 @@ test('Bone authoring: rest handles move a connected hinge without rewriting pose
   expect(edited.props).toEqual(old.props);
   await p.keyboard.press('Control+z');
   expect((await readRig(p)).skeleton).toEqual(old.skeleton);
-  await field(p, 'Link touching joints').uncheck();
+  await setChecked(field(p, 'Link touching joints'), false);
   await stroke(p, [411, 140], [455, 195]);
   const loose = (await readRig(p)).skeleton!.bones;
   expect(loose[0].b).toEqual(old.skeleton!.bones[0].b);
@@ -636,11 +624,11 @@ test('Painted puppet: weight sampler, movable pins, isolated volume previews and
   await expect(p.locator('#rig-hint')).toContainText('Sample');
   await p.mouse.click(...pos);
   await p.keyboard.up('Alt');
-  await expect(field(p, 'Weight operation')).toHaveValue('Replace');
-  expect(Number(await field(p, 'Replace weight').inputValue())).toBeGreaterThan(0.5);
+  expect(await comboValue(field(p, 'Weight operation'))).toBe('Replace');
+  expect(await sliderNow(field(p, 'Replace weight'))).toBeGreaterThan(0.5);
   await expect(p.locator('[data-weight-draft]')).toHaveCount(0);
   const heat = await overlay(p);
-  await field(p, 'Heatmap').uncheck();
+  await setChecked(field(p, 'Heatmap'), false);
   expect(await overlay(p)).not.toBe(heat);
   await btn(p, 'Pin').click();
   await p.mouse.move(...(await screenPoint(p, [650, 271])));
@@ -665,7 +653,7 @@ test('Painted puppet: weight sampler, movable pins, isolated volume previews and
   await volume.focus();
   await volume.press('Home');
   await volume.blur();
-  await expect(volume).toHaveValue('0');
+  expect(await sliderNow(volume)).toBe(0);
   await expect(p.locator('#timecode')).toHaveText('00:00:00:16');
   expect(await pixels(p)).not.toBe(before);
   expect((await sceneFile(p, 'png')).equals(frame)).toBe(true);
@@ -730,9 +718,9 @@ test('Painted puppet: choose pose transition and close a loop seam without bakin
 }) => {
   await open(p, 'fish');
   await pageOf(p, 'Motion');
-  await field(p, 'Selected pose transition').selectOption({ label: 'Linear' });
+  await pickOption(field(p, 'Selected pose transition'), { label: 'Linear' });
   await changeNumber(field(p, 'Loop end'), 33);
-  await field(p, 'Motion trails').check();
+  await setChecked(field(p, 'Motion trails'), true);
   await field(p, 'Motion trails').blur();
   const meter = p.locator('[data-seam-gap]');
   expect(parseFloat((await meter.textContent())!)).toBeGreaterThan(1);
@@ -768,8 +756,8 @@ test('2D Rig nodes: pick a named link, drag FK, cancel, then connect one explici
   await card(p, 'rigTurn2').locator('header strong').click();
   await expect(box.locator('[data-rig-route]')).toContainText('Preview only');
   await box.locator('[data-probe-bone="2"]').click();
-  await expect(box.locator('[data-setting=joint]')).toHaveValue('2');
-  await expect(box.getByLabel('Preview bone')).toHaveValue('2');
+  expect(await comboValue(box.locator('[data-setting=joint]'))).toBe('2');
+  expect(await comboValue(box.getByLabel('Preview bone'))).toBe('2');
   const handle = box.locator('[data-probe-grip=angle]');
   await handle.scrollIntoViewIfNeeded();
   const q = (await handle.boundingBox())!;
@@ -808,7 +796,9 @@ test('2D Rig nodes: IK grip edits the open axis only, protects the wire and find
   await grip.scrollIntoViewIfNeeded();
   await expect(box.locator('[data-probe-bone="0"]')).toHaveAttribute('aria-disabled', 'true');
   await expect(box).toContainText('Y wired');
-  await expect(box.locator('[data-setting=joint] option[value=\"0\"]')).toBeDisabled();
+  await box.locator('[data-setting=joint]').locator('[role="combobox"]').click();
+  await expect(box.locator('[role="option"][data-value="0"]')).toBeDisabled();
+  await p.keyboard.press('Escape');
   const value = () => box.locator('[data-setting=x]').inputValue();
   const q = await value();
   await drag(p, grip, -24, 21);
@@ -841,7 +831,7 @@ test('Walking character: find the planted step, keep a shin in place on the next
   expect(here[0]).toBeCloseTo(470.818, 2);
   expect(here[1]).toBeCloseTo(498, 2);
   await expect(p.locator('[data-magnet-bar]').filter({ hasText: 'Plant' })).toHaveCount(1);
-  await field(p, 'Locked').check();
+  await setChecked(field(p, 'Locked'), true);
   await expect(byAxis('X')).toBeDisabled();
   await expect(btn(p, 'Release plant')).toBeDisabled();
   await field(p, 'Locked').blur();
@@ -883,7 +873,7 @@ test('2D Rig nodes: drag a pin and brush in the mesh plane, and preview contact 
     else {
       const grip = box.locator('[data-probe-grip=point]');
       await grip.scrollIntoViewIfNeeded();
-      if (id === 'rigWeight2') await box.getByLabel('Preview bone').selectOption('2');
+      if (id === 'rigWeight2') await pickOption(box.getByLabel('Preview bone'), '2');
       await p.keyboard.down('Shift');
       await drag(p, grip, id === 'rigPin2' ? 34 : -22, 18);
       await p.keyboard.up('Shift');

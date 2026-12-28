@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import { canvasState, changeNumber, downloadProject, go, inspect, openStudio, sceneFile } from './studio';
+import { canvasState, changeNumber, downloadProject, go, inspect, openStudio, sceneFile, pickOption, setChecked, pickRadio, comboValue, comboboxOf } from './studio';
 import type { ProjectFile } from '@/model/types';
 
 openStudio();
@@ -10,7 +10,7 @@ const button = (p: Page, name: string) => pane(p).getByRole('button', { name, ex
 const control = (p: Page, name: string) => pane(p).getByLabel(name, { exact: true });
 const value = (p: Page, k: string) => pane(p).locator(`[data-num="${k}"]`).first();
 const act = (p: Page, n: string) => button(p, n).first().click();
-const select = (p: Page, n: string, v: string) => control(p, n).first().selectOption(v);
+const select = (p: Page, n: string, v: string) => pickOption(control(p, n).first(), v);
 const enter = (p: Page, k: string, n: number) => changeNumber(value(p, k), n);
 const key = (p: Page, k: string) => pane(p).locator(`[data-diamond="r:${k}"]`).first().click();
 const hash = async (p: Page) => (await canvasState(p.locator('#preview'))).hash;
@@ -105,10 +105,12 @@ test('Inspector: custom bone chains, linked endpoints, pivots and branch keys su
   await scalar(p, 'Segments', 3);
   await select(p, 'Direction', 'Down');
   await act(p, 'Create 3-bone chain');
-  await expect(control(p, 'Active bone').locator('option')).toHaveCount(3);
-  await control(p, 'Active bone').selectOption({ index: 0 });
+  await control(p, 'Active bone').click();
+  await expect(p.getByRole('option')).toHaveCount(3);
+  await p.keyboard.press('Escape');
+  await pickOption(control(p, 'Active bone'), { index: 0 });
   await more(p, 'Rest geometry');
-  await control(p, 'Move connected endpoints').check();
+  await setChecked(control(p, 'Move connected endpoints'), true);
   await scalar(p, 'Rest length', 72);
   await scalar(p, 'Rest angle', 20);
   await act(p, 'Midpoint');
@@ -135,7 +137,7 @@ test('Inspector: easing mirrors handles and sets extrapolation without altering 
   await select(p, 'Channel', 'x');
   await more(p, 'Bézier handles');
   await act(p, 'Wind up');
-  await control(p, 'Mirror numeric edits').check();
+  await setChecked(control(p, 'Mirror numeric edits'), true);
   await scalar(p, 'X2', 0.78);
   await expect(control(p, 'X1')).toHaveValue('0.22');
   await more(p, 'Outside keyframes');
@@ -167,9 +169,9 @@ test('Inspector: effects render, bypass, preserve keyed mix on duplication, and 
   await expect.poll(() => hash(p)).toBe(base);
   await p.keyboard.press('Control+Shift+z');
   await expect.poll(() => hash(p)).toBe(preview);
-  await control(p, 'Bypass effect stack').check();
+  await setChecked(control(p, 'Bypass effect stack'), true);
   await expect.poll(() => hash(p)).toBe(base);
-  await control(p, 'Bypass effect stack').uncheck();
+  await setChecked(control(p, 'Bypass effect stack'), false);
   await more(p, 'Mix & options');
   const row = byEnd(p, '__mix'),
     mix = await numberKey(row);
@@ -205,14 +207,14 @@ test('Inspector: masks retain independent corner keys, change outline, reorder a
   await key(p, k);
   const picture = await hash(p);
   await act(p, 'Duplicate');
-  const ops = pane(p).locator('select[data-mask]');
+  const ops = pane(p).locator('[data-mask]');
   await expect(ops).toHaveCount(2);
-  await ops.last().selectOption('Difference');
+  await pickOption(ops.last(), 'Difference');
   await button(p, 'Shape & order').last().click();
   await button(p, 'Move up').last().click();
-  await expect(ops.first()).toHaveValue('Difference');
+  expect(await comboValue(ops.first())).toBe('Difference');
   await changeNumber(byEnd(p, 'round'), 19);
-  await control(p, 'Outline').first().selectOption('Ellipse');
+  await pickOption(control(p, 'Outline').first(), 'Ellipse');
   await act(p, '1 : 1');
   const { file, content } = await downloadProject(p);
   const [a, b] = rider(file).masks;
@@ -247,7 +249,7 @@ test('Inspector: compositing samples motion and blends matte levels before inver
   await enter(p, 'matteWhite', 90);
   await enter(p, 'matteSoft', 12);
   await more(p, 'Motion shutter');
-  await control(p, 'Sample motion').check();
+  await setChecked(control(p, 'Sample motion'), true);
   await select(p, 'Samples', '6');
   await enter(p, 'shutter', 240);
   await enter(p, 'phaseBlur', -90);
@@ -302,7 +304,7 @@ test('Inspector: timing moves and stretches existing keys once and freezes the s
   let l = await saved(p);
   expect(l).toMatchObject({ in: 3, out: 159 });
   expect(l.props.x.keys[1].f).toBe(25);
-  await control(p, 'Stretch keys with duration').check();
+  await setChecked(control(p, 'Stretch keys with duration'), true);
   await scalar(p, 'Duration', 78);
   l = await saved(p);
   expect(l).toMatchObject({ in: 3, out: 81, rate: 2 });
@@ -359,7 +361,7 @@ test('Inspector: expressions validate drafts, edit links, disable, copy, bake an
   await expect(text).toHaveValue('frame * 2 + 1');
   await act(p, 'Revert');
   await act(p, 'Link');
-  await p.locator('#modal [name=from]').selectOption('r:rot');
+  await pickOption(p.locator('#modal [name=from]'), 'r:rot');
   await p.locator('#modal [type=submit]').click();
   await more(p, 'Link controls');
   await scalar(p, 'Multiplier', 0.5);
@@ -393,8 +395,8 @@ test('Inspector: linked picture and sound stay aligned, detach explicitly, and r
   await modal
     .locator('[type=file]')
     .setInputFiles(fileURLToPath(new URL('../media/park.webm', import.meta.url)));
-  await expect(modal.locator('[name=asset] option:checked')).toHaveText('park.webm');
-  await modal.locator('[name=mode][value="Linked rows"]').check();
+  await expect(comboboxOf(modal.locator('[name=asset]'))).toHaveText('park.webm');
+  await pickRadio(modal.locator('[name=mode]'), '"Linked rows"');
   await modal.locator('[name=frame]').fill('24');
   await modal.locator('[type=submit]').click();
   await expect(modal).toBeHidden();

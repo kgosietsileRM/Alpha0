@@ -12,6 +12,7 @@ import { LOGO_PATH, LOGO_VIEWBOX } from '@/logo';
 import s from './Header.module.css';
 import { Btn, Chevron, Divider, Icon, cmd, cx, tip } from './controls';
 import { WindowControls } from './WindowControls';
+import { Select } from '@/components/FormControls';
 
 const WRITER_TABS: { id: WriterTab; icon: string }[] = [
   { id: 'Script', icon: 'PenLine' },
@@ -225,20 +226,19 @@ export function Header({ timeline }: { timeline: boolean }) {
           <span>{name}</span>
           <Chevron />
         </button>
-        <select
-          aria-label="Application mode"
+        <Select
+          ariaLabel="Application mode"
           value={page}
-          onChange={(e) => {
-            go(e.target.value as AlphaMode);
+          onChange={(v) => {
+            go(v as AlphaMode);
             window.dispatchEvent(new Event('resize'));
           }}
           className={s.appMode}
-        >
-          <option>Artist</option>
-          <option>Writer</option>
-          <option>Marketplace</option>
-          <option>Developer</option>
-        </select>
+          options={['Artist', 'Writer', 'Marketplace', 'Developer'].map((m) => ({
+            value: m,
+            label: m,
+          }))}
+        />
         {page === 'Writer' && (
           <nav className={s.writerTabs} aria-label="Writer pages">
             {WRITER_TABS.map((item) => (

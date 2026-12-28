@@ -22,6 +22,7 @@ import type { Page } from './options';
 import type { Bone2, Layer } from '@/model/types';
 import { Button, Head, Check, Row, Num, Pair, Choice, Pick, type RigProps } from './Fields';
 import s from './Panel.module.css';
+import { Select } from '@/components/FormControls';
 export function Templates() {
   return (
     <>
@@ -517,19 +518,15 @@ function Contact({ l, b, m }: RigProps & { m: Magnet }) {
               </Row>
               {m.space === 'Bone' && (
                 <Row label="Follow">
-                  <select
-                    aria-label="Follow bone"
+                  <Select
+                    className={s.fieldSelect}
+                    ariaLabel="Follow bone"
                     value={m.follow}
-                    onChange={(e) => changeSpace('Bone', e.target.value)}
-                  >
-                    {r.bones
+                    onChange={(v) => changeSpace('Bone', v)}
+                    options={r.bones
                       .filter((t) => !lineage(r, t.id).includes(b.id))
-                      .map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                  </select>
+                      .map((t) => ({ value: t.id, label: t.name }))}
+                  />
                 </Row>
               )}
             </>

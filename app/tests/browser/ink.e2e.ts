@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { canvasState, changeNumber, downloadProject, go, inspect, openStudio, sceneFile } from './studio';
+import { canvasState, changeNumber, downloadProject, go, inspect, openStudio, sceneFile, setChecked, sliderNow } from './studio';
 import type { Layer, Point } from '@/model/types';
 import type { InkTool } from '@/ink/tools';
 import { submitNewProject } from './project-wizard';
@@ -111,12 +111,12 @@ test('Ink dock: 23 distinct tools, cursor glyphs, shortcut conflicts, rebinding 
   }
   expect(cursors.size).toBe(bindings.length);
   const zoom = p.locator('#timezoom');
-  const z0 = Number(await zoom.inputValue());
+  const z0 = await sliderNow(zoom);
   await key(p, 'Equal');
-  await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(z0);
-  const z1 = Number(await zoom.inputValue());
+  await expect.poll(async () => sliderNow(zoom)).toBeGreaterThan(z0);
+  const z1 = await sliderNow(zoom);
   await key(p, 'Alt+Minus');
-  await expect.poll(async () => Number(await zoom.inputValue())).toBeLessThan(z1);
+  await expect.poll(async () => sliderNow(zoom)).toBeLessThan(z1);
   const sound = p.locator('[data-act=mute] svg').first(),
     initial = await sound.innerHTML();
   await key(p, 'Shift+m');
@@ -262,7 +262,7 @@ test('Line, arc, spiral, rectangular and polar grids: aim, change dimensions, an
   ]);
   await set(p, 'Turns', 8.25);
   await set(p, 'Spacing %', 146);
-  await byName(object(p), 'Clockwise').uncheck();
+  await setChecked(byName(object(p), 'Clockwise'), false);
   await choose(p, 'grid');
   await openOptions(p);
   await set(p, 'Columns', 11, settings(p));
@@ -580,7 +580,7 @@ test('Selection respects the empty middle of an outlined shape instead of blocki
   ]);
   await key(p, 'l');
   await openOptions(p);
-  await byName(settings(p), 'Fill').uncheck();
+  await setChecked(byName(settings(p), 'Fill'), false);
   await done(p);
   await draw(p, [
     [0.15, 0.12],
@@ -819,7 +819,7 @@ test.describe('Touch drawing', () => {
     await bar(p).locator('[data-act=ink-close]').tap();
     await p.locator('[data-act=dock-panel][data-v=drawing]').tap();
     await expect(object(p)).toContainText('Closed path');
-    await byName(object(p), 'Fill').check();
+    await setChecked(byName(object(p), 'Fill'), true);
     await byName(object(p), 'Fill color').fill('#00b386');
     await p.locator('#inspector [data-act=dock-close]').tap();
     await p.setViewportSize({ width: 320, height: 632 });

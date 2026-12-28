@@ -398,3 +398,8 @@
     padding-block: 5px;
   }
 }
+
+.fieldSelect {
+  flex: 1;
+  min-width: 0;
+}

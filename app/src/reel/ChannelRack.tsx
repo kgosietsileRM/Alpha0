@@ -1,6 +1,7 @@
 import { usePatches, writePatches } from '@/fx/presetBank';
 import { isSound, programs as studioPrograms } from '@/fx/catalog';
-import { ProcessorOptions, tags, tint } from '@/fx/Families';
+import { processorOptions, tags, tint } from '@/fx/Families';
+import { Select, TextInput } from '@/components/FormControls';
 import { MenuItem } from '@/components/MenuItem';
 import { validRack } from './guard';
 import { useState, type PointerEvent } from 'react';
@@ -107,12 +108,11 @@ export function PresetMenu({ u, t }: { u: Unit; t: Strip }) {
   };
   return (
     <div className={s.pick}>
-      <input
-        type="search"
-        aria-label="Find a preset"
+      <TextInput
+        ariaLabel="Find a preset"
         autoFocus
         value={q}
-        onChange={(e) => set(e.target.value)}
+        onChange={set}
         placeholder="Search presets"
       />
       {['Default', ...Object.keys(patches[u.kind] ?? {})]
@@ -155,13 +155,12 @@ export function PresetMenu({ u, t }: { u: Unit; t: Strip }) {
         ))}
       <hr />
       <div>
-        <input
-          type="text"
-          aria-label="New processor preset"
+        <TextInput
+          ariaLabel="New processor preset"
           placeholder="Name this sound"
           value={name}
           maxLength={42}
-          onChange={(e) => nameIt(e.target.value)}
+          onChange={nameIt}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -204,13 +203,12 @@ function Chains({ t }: { t: Strip }) {
   return (
     <div className={s.pick}>
       <small>REPLACE CHAIN · {t.name}</small>
-      <input
-        type="search"
+      <TextInput
         autoFocus
-        aria-label="Search chain presets"
+        ariaLabel="Search chain presets"
         placeholder="Find a chain"
         value={q}
-        onChange={(e) => filter(e.target.value)}
+        onChange={filter}
       />
       {['Dialogue', 'Radio', 'Dream'].filter(match).map((n) => (
         <button type="button" key={n} onClick={() => choose(createChain(mixPreset(n)))}>
@@ -241,9 +239,8 @@ function Chains({ t }: { t: Strip }) {
         ))}
       <hr />
       <div>
-        <input
-          type="text"
-          aria-label="New chain name"
+        <TextInput
+          ariaLabel="New chain name"
           placeholder="Name this chain"
           maxLength={42}
           value={name}
@@ -253,7 +250,7 @@ function Chains({ t }: { t: Strip }) {
               write();
             }
           }}
-          onChange={(e) => set(e.target.value)}
+          onChange={set}
         />
         <button type="button" disabled={!name.trim() || !t.rack?.length} onClick={write}>
           Save
@@ -334,13 +331,12 @@ function Picker({
         </>
       ) : (
         <>
-          <input
-            type="search"
+          <TextInput
             autoFocus={!nested}
-            aria-label="Search effects and presets"
+            ariaLabel="Search effects and presets"
             placeholder="Search effects & presets"
             value={q}
-            onChange={(e) => search(e.target.value)}
+            onChange={search}
           />
           {audioKinds
             .filter((k) => match(title(k) + ' ' + tags[k] + ' ' + processors[k].about))
@@ -560,15 +556,16 @@ export function ChannelRack({ t }: { t: Strip }) {
         })}
       </div>
       <div className={s.footer}>
-        <select
-          aria-label="Add audio effect"
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="Add audio effect"
           value=""
           disabled={free < 0}
-          onChange={(e) => put(t, free, e.target.value as Kind)}
-        >
-          <option value="">＋ Quick add…</option>
-          <ProcessorOptions domain="audio" label={title} />
-        </select>
+          onChange={(v) => {
+            if (v) put(t, free, v as Kind);
+          }}
+          options={[{ value: '', label: '＋ Quick add…' }, ...processorOptions('audio', title)]}
+        />
         <button
           type="button"
           {...tip('Add insert slot')}

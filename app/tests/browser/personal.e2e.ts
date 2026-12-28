@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { unzipSync } from 'fflate';
-import { openStudio, canvasState, drag, saveFile, changeNumber, sceneFile, downloadProject } from './studio';
+import { openStudio, canvasState, drag, saveFile, changeNumber, sceneFile, downloadProject, pickOption, comboValue } from './studio';
 openStudio();
 const btn = (a: Locator, name: string) => a.getByRole('button', { name, exact: true });
 const header = (p: Page) => p.locator('#topbar');
@@ -189,11 +189,11 @@ test('Profiles: preview, rollback, star, export, apply, import and restore the s
   await press(p, 'Preview Forest theme');
   await theme('Forest');
   await press(p, 'Pin UI font');
-  await setting(p, 'font').selectOption('Serif');
+  await pickOption(setting(p, 'font'), 'Serif');
   await press(p, 'Starred');
-  await expect(setting(p, 'font')).toHaveValue('Serif');
+  expect(await comboValue(setting(p, 'font'))).toBe('Serif');
   await press(p, 'Changed');
-  await expect(setting(p, 'theme')).toHaveValue('Forest');
+  expect(await comboValue(setting(p, 'theme'))).toBe('Forest');
   await press(p, 'Live preview');
   await theme('Graphite');
   await press(p, 'Live preview');
@@ -202,7 +202,7 @@ test('Profiles: preview, rollback, star, export, apply, import and restore the s
   await theme('Graphite');
   await prefs();
   await press(p, 'Starred');
-  await expect(setting(p, 'font')).toHaveValue('Inter');
+  expect(await comboValue(setting(p, 'font'))).toBe('Inter');
   await press(p, 'Profiles');
   await press(p, 'Motion');
   await theme('Midnight');
@@ -213,7 +213,7 @@ test('Profiles: preview, rollback, star, export, apply, import and restore the s
   await expect(header(p)).toHaveCSS('--accent', '#b9ca60');
   await press(p, 'Workspace');
   await press(p, 'left');
-  await label(p, 'Materials placement').selectOption('right');
+  await pickOption(label(p, 'Materials placement'), 'right');
   await press(p, 'Profiles');
   await label(p, 'Profile name').fill('Ink room');
   await label(p, 'Profile name').press('Enter');
@@ -284,7 +284,7 @@ test('Tools: drag commands to live surfaces, rename and execute menu commands, r
   await btn(editor, 'Rooms').click();
   await btn(editor, 'Move Mixer up').click();
   await btn(editor, 'Menus').click();
-  await editor.locator('[aria-label="Menu to customize"]').selectOption('Project');
+  await pickOption(editor.locator('[aria-label="Menu to customize"]'), 'Project');
   await editor.locator('[data-supply=next]').click();
   await btn(editor, 'Rename command Next frame').click();
   await input.fill('Step one');
@@ -316,16 +316,16 @@ test('Material Studio: channel blends and masks match known pixel values, undo, 
 }) => {
   await mapStudio(p);
   await press(p, 'Create fabric sample');
-  await label(p, 'Map resolution').selectOption('128');
+  await pickOption(label(p, 'Map resolution'), '128');
   await view(p, 'Tile');
-  await label(p, 'Texture source').selectOption('Color');
+  await pickOption(label(p, 'Texture source'), 'Color');
   await color(p, '#808040');
   await expect.poll(() => rgba(p)).toEqual([128, 128, 64, 255]);
-  await label(p, 'New layer source').selectOption('Color');
+  await pickOption(label(p, 'New layer source'), 'Color');
   await press(p, 'Add texture layer');
   await changeNumber(label(p, 'Layer opacity'), 100);
   await color(p, '#8000FF');
-  await label(p, 'Blend mode').selectOption('Multiply');
+  await pickOption(label(p, 'Blend mode'), 'Multiply');
   await expect.poll(() => rgba(p)).toEqual([64, 0, 64, 255]);
   await press(p, 'Add layer mask');
   await press(p, 'Add hide mask');
@@ -363,7 +363,7 @@ test('Material Studio: isolated mask paint, softness, UV, new finish, copy and l
 }) => {
   await mapStudio(p);
   await press(p, 'Create Patina material');
-  await label(p, 'Map resolution').selectOption('128');
+  await pickOption(label(p, 'Map resolution'), '128');
   await press(p, 'Add texture layer');
   await press(p, 'Add layer mask');
   await press(p, 'Add radial mask');
@@ -375,7 +375,7 @@ test('Material Studio: isolated mask paint, softness, UV, new finish, copy and l
   await expect.poll(cursor).toContain('5 26, crosshair');
   await press(p, 'Sample brush color');
   await changeNumber(label(p, 'Softness'), 31);
-  await label(p, 'Symmetry').selectOption('Both');
+  await pickOption(label(p, 'Symmetry'), 'Both');
   await expect.poll(async () => (await rgba(p))[0]).toBeGreaterThan(240);
   await drag(p, proof(p), 82, -34);
   await expect.poll(() => rgba(p)).toEqual([0, 0, 0, 255]);
@@ -392,7 +392,7 @@ test('Material Studio: isolated mask paint, softness, UV, new finish, copy and l
   await press(p, 'Emission channel');
   await press(p, 'Paste map stack');
   await tab(p, 'Finish');
-  await label(p, 'Shading').selectOption('Cel');
+  await pickOption(label(p, 'Shading'), 'Cel');
   await changeNumber(label(p, 'Cel bands'), 5);
   await view(p, 'Sphere');
   const hash = (await canvasState(proof(p))).hash;
@@ -425,16 +425,16 @@ test('Material Studio: an imported image in a mask and a live layer are part of 
 }) => {
   await mapStudio(p);
   await press(p, 'Create fabric sample');
-  await label(p, 'Map resolution').selectOption('128');
+  await pickOption(label(p, 'Map resolution'), '128');
   const { buffer } = await saveFile(p, () => press(p, 'Export composited tile as PNG'));
-  await label(p, 'New layer source').selectOption('Layer');
+  await pickOption(label(p, 'New layer source'), 'Layer');
   await press(p, 'Add texture layer');
-  await label(p, 'Live Layer source').selectOption({ label: 'Rider' });
+  await pickOption(label(p, 'Live Layer source'), { label: 'Rider' });
   await press(p, 'Add layer mask');
   await press(p, 'Add reveal mask');
-  await label(p, 'Mask source').selectOption('Image');
+  await pickOption(label(p, 'Mask source'), 'Image');
   await label(p, 'Import texture file').setInputFiles({ name: 'weave.png', mimeType: 'image/png', buffer });
-  await expect(label(p, 'Texture image')).not.toHaveValue('');
+  expect(await comboValue(label(p, 'Texture image'))).not.toBe('');
   await view(p, 'Source');
   await expect.poll(async () => (await canvasState(proof(p))).visible).toBe(128 * 128);
   await press(p, 'Done');
@@ -444,9 +444,9 @@ test('Material Studio: an imported image in a mask and a live layer are part of 
   expect(file.file.files[layer.mask!.ref!]).toContain('data:image');
   await reopen(p, file.content);
   await mapStudio(p);
-  await label(p, 'Material target').selectOption({ label: 'Fabric sample' });
+  await pickOption(label(p, 'Material target'), { label: 'Fabric sample' });
   await press(p, 'Mask for Layer 1');
-  await expect(label(p, 'Texture image')).toHaveValue(layer.mask!.ref!);
+  expect(await comboValue(label(p, 'Texture image'))).toBe(layer.mask!.ref!);
 });
 
 test('Material Studio: paint on a phone, use the large proof and finish in landscape', async ({
@@ -482,21 +482,21 @@ test('Material Studio: partial alpha is preserved by clipping, and flipped tange
 }) => {
   await mapStudio(p);
   await press(p, 'Create Denim material');
-  await label(p, 'Map resolution').selectOption('128');
+  await pickOption(label(p, 'Map resolution'), '128');
   await view(p, 'Tile');
-  await label(p, 'Texture source').selectOption('Color');
+  await pickOption(label(p, 'Texture source'), 'Color');
   await color(p, '#ff0000');
   await press(p, 'Add layer mask');
   await press(p, 'Add reveal mask');
   await color(p, '#808080');
   await expect.poll(() => rgba(p)).toEqual([255, 0, 0, 128]);
-  await label(p, 'New layer source').selectOption('Color');
+  await pickOption(label(p, 'New layer source'), 'Color');
   await press(p, 'Add texture layer');
   await color(p, '#0000ff');
   await changeNumber(label(p, 'Layer opacity'), 100);
   await press(p, 'Clip to below');
   await expect.poll(() => rgba(p)).toEqual([0, 0, 255, 128]);
-  await label(p, 'Blend mode').selectOption('Multiply');
+  await pickOption(label(p, 'Blend mode'), 'Multiply');
   await expect.poll(() => rgba(p)).toEqual([0, 0, 0, 128]);
   await press(p, 'Normal channel');
   await press(p, 'Add texture layer');
@@ -514,14 +514,14 @@ test('Material Studio: a live layer reference cycle stops, seeks and reopens wit
 }) => {
   await mapStudio(p);
   await press(p, 'Create fabric sample');
-  await label(p, 'Map resolution').selectOption('128');
-  await label(p, 'Texture source').selectOption('Layer');
-  await label(p, 'Live Layer source').selectOption({ label: 'Rider' });
-  await label(p, 'Material target').selectOption({ label: 'Rider' });
+  await pickOption(label(p, 'Map resolution'), '128');
+  await pickOption(label(p, 'Texture source'), 'Layer');
+  await pickOption(label(p, 'Live Layer source'), { label: 'Rider' });
+  await pickOption(label(p, 'Material target'), { label: 'Rider' });
   await press(p, 'Create Ink material');
-  await label(p, 'Map resolution').selectOption('128');
-  await label(p, 'Texture source').selectOption('Layer');
-  await label(p, 'Live Layer source').selectOption({ label: 'Fabric sample' });
+  await pickOption(label(p, 'Map resolution'), '128');
+  await pickOption(label(p, 'Texture source'), 'Layer');
+  await pickOption(label(p, 'Live Layer source'), { label: 'Fabric sample' });
   await press(p, 'Preview next frame');
   await expect(label(p, 'Preview frame')).toHaveValue('49');
   await view(p, 'Tile');
@@ -556,18 +556,18 @@ test('Material Studio: the mapped tile and baked normals agree on reflected repe
     red(unzipSync((await saveFile(p, () => press(p, 'Bake lit-card maps to ZIP'))).buffer)['normal.png']);
   await mapStudio(p);
   await press(p, 'Create fabric sample');
-  await label(p, 'Map resolution').selectOption('128');
+  await pickOption(label(p, 'Map resolution'), '128');
   await tab(p, 'Finish');
   await changeNumber(label(p, 'Roundness'), 0);
   await changeNumber(label(p, 'Bump'), 0);
   await press(p, 'Normal channel');
-  await label(p, 'New layer source').selectOption('Color');
+  await pickOption(label(p, 'New layer source'), 'Color');
   await press(p, 'Add texture layer');
   await changeNumber(label(p, 'Layer opacity'), 100);
   await color(p, '#ff80ff');
   await dlg(p).getByText('Foundation', { exact: true }).first().click();
   await tab(p, 'UV');
-  await label(p, 'Tiling').selectOption('Mirror');
+  await pickOption(label(p, 'Tiling'), 'Mirror');
   await changeNumber(label(p, 'UV scale'), 50);
   await expect.poll(() => rgba(p)).toEqual([255, 128, 255, 255]);
   expect(await tile()).toEqual([1, 255, 1]);

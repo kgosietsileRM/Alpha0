@@ -1,4 +1,4 @@
-import { LiveColor, LiveNumber } from '@/components/LiveFields';
+import { LiveColor, LiveNumber, LiveRange } from '@/components/LiveFields';
 import { ModeSwitch } from '@/art/Mode';
 import { ObjectEditor } from '@/ink/Inspector';
 import { visibleDrawing } from '@/ink/targets';
@@ -17,13 +17,12 @@ export function BrushSettings() {
   const value = useEditor((s) => s.ui.brushOpacity);
   return (
     <Info label="Brush opacity">
-      <input
-        aria-label="Brush opacity"
-        type="range"
-        min="1"
-        max="100"
+      <LiveRange
+        ariaLabel="Brush opacity"
+        min={1}
+        max={100}
         value={value}
-        onChange={(e) => patchUI({ brushOpacity: +e.currentTarget.value })}
+        set={(v) => patchUI({ brushOpacity: v })}
       />
       {value}%
     </Info>

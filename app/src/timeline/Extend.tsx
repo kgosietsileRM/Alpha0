@@ -9,6 +9,7 @@ import { mutate } from '@/state/history';
 import { patchUI } from '@/state/editor';
 import { MAX_FRAMES, extendScene, frameLabel, resizeScene, secondsAt } from './duration';
 import s from './Timeline.module.css';
+import { TextInput } from '@/components/FormControls';
 
 type Unit = 'frames' | 'seconds' | 'add';
 function Duration() {
@@ -32,31 +33,30 @@ function Duration() {
       <div className={form.formRow}>
         <label className={form.formField}>
           Total frames
-          <input
+          <TextInput
             type="number"
             name="frames"
             min={1}
             max={MAX_FRAMES}
             step={1}
             required
-            data-focus
-            value={unit === 'frames' ? raw : valid ? n : ''}
+            dataFocus
+            value={String(unit === 'frames' ? raw : valid ? n : '')}
             onFocus={(e) => e.currentTarget.select()}
-            onChange={(e) => set({ unit: 'frames', raw: e.currentTarget.value })}
+            onChange={(v) => set({ unit: 'frames', raw: v })}
           />
         </label>
         <label className={form.formField}>
           Seconds
-          <input
+          <TextInput
             type="number"
             name="seconds"
             min={0}
             step="any"
             required
-            inputMode="decimal"
-            value={unit === 'seconds' ? raw : seconds}
+            value={String(unit === 'seconds' ? raw : seconds)}
             onFocus={(e) => e.currentTarget.select()}
-            onChange={(e) => set({ unit: 'seconds', raw: e.currentTarget.value })}
+            onChange={(v) => set({ unit: 'seconds', raw: v })}
           />
         </label>
       </div>
@@ -64,15 +64,15 @@ function Duration() {
         <div className={s.addTime}>
           <label className={s.moreTime}>
             Frames to add
-            <input
+            <TextInput
               type="number"
               name="add"
               min={0}
               max={MAX_FRAMES - old}
               step={1}
               placeholder="0"
-              value={unit === 'add' ? raw : valid && n > old ? n - old : ''}
-              onChange={(e) => set({ unit: 'add', raw: e.currentTarget.value })}
+              value={String(unit === 'add' ? raw : valid && n > old ? n - old : '')}
+              onChange={(v) => set({ unit: 'add', raw: v })}
             />
           </label>
           <div className={s.durations}>

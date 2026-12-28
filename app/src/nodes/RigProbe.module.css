@@ -136,11 +136,14 @@
   padding: 6px 8px 2px;
   border-top: 1px solid #31343d;
 }
-.picker select,
-.routes select {
+.picker .fieldSelect,
+.routes .fieldSelect {
   flex: 1;
   min-width: 0;
   max-width: 100%;
+}
+.picker .fieldSelect > button,
+.routes .fieldSelect > button {
   padding: 3px 18px 3px 5px;
   height: 25px;
   font-size: 11px;
@@ -228,7 +231,7 @@
   border: 1px solid #343841;
   border-radius: 5px;
 }
-.route select {
+.route .fieldSelect {
   margin: 0 3px 2px;
 }
 .route > span {

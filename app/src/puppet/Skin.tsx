@@ -20,6 +20,7 @@ import { finishPaint } from './edit';
 import { poseTime } from './time';
 import { type Surface, type Factor, shapes } from './types';
 import s from './Panel.module.css';
+import { Select } from '@/components/FormControls';
 export function SkinPanel({ l, b }: RigProps) {
   const sc = useEditor(selectScene),
     ui = useEditor((st) => st.ui),
@@ -34,21 +35,22 @@ export function SkinPanel({ l, b }: RigProps) {
     <div className={s.section}>
       {!!slots.length && (
         <Row label="Surface">
-          <select
-            aria-label="Mesh target"
+          <Select
+            className={s.fieldSelect}
+            ariaLabel="Mesh target"
             value={part?.layer ?? ''}
-            onChange={(e) => {
-              settings({ layer: e.target.value || undefined, draft: undefined, factor: undefined });
+            onChange={(v) => {
+              settings({ layer: v || undefined, draft: undefined, factor: undefined });
               paintPreview(true);
             }}
-          >
-            <option value="">Whole rig</option>
-            {slots.map((t) => (
-              <option key={t.layer} value={t.layer}>
-                {sc.layers.find((a) => a.id === t.layer)?.name}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: 'Whole rig' },
+              ...slots.map((t) => ({
+                value: t.layer,
+                label: sc.layers.find((a) => a.id === t.layer)?.name ?? '',
+              })),
+            ]}
+          />
         </Row>
       )}
       <SurfaceEditor

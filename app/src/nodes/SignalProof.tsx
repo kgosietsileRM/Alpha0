@@ -20,6 +20,7 @@ import { nodeName } from './modules';
 import { display } from './NodeFields';
 import type { GraphNode, GraphResult, Signal } from './types';
 import s from './SignalProof.module.css';
+import { Range, Select } from '@/components/FormControls';
 
 function show(
   canvas: HTMLCanvasElement,
@@ -421,35 +422,30 @@ export function SignalProof(props: ProofProps) {
       {rotatable && <LightBar light={rig} set={turn} />}
       <div className={s.tools}>
         <i />
-        <select
-          aria-label="Preview socket"
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="Preview socket"
           value={current.id}
-          onChange={(e) => (pick ?? choose)(e.target.selectedIndex)}
-        >
-          {ports.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.title}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => (pick ?? choose)(ports.findIndex((p) => p.id === v))}
+          options={ports.map((p) => ({ value: p.id, label: p.title }))}
+        />
         {hasModel ? (
-          <select
-            aria-label="Preview geometry"
+          <Select
+            className={s.fieldSelect}
+            ariaLabel="Preview geometry"
             value={style}
-            onChange={(e) => {
-              model(e.target.value);
+            onChange={(val) => {
+              model(val);
               if (studio) home();
             }}
-          >
-            {(typeof v === 'object' && v.type === 'surface'
-              ? studio
-                ? ['Sphere', 'Cube', 'Plane', 'Cylinder', 'Torus']
-                : ['Sphere', 'Cube', 'Plane']
-              : ['Plane', 'Sphere']
-            ).map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
+            options={(
+              typeof v === 'object' && v.type === 'surface'
+                ? studio
+                  ? ['Sphere', 'Cube', 'Plane', 'Cylinder', 'Torus']
+                  : ['Sphere', 'Cube', 'Plane']
+                : ['Plane', 'Sphere']
+            ).map((t) => ({ value: t, label: t }))}
+          />
         ) : visual ? (
           <small title={info}>{info}</small>
         ) : (
@@ -459,26 +455,26 @@ export function SignalProof(props: ProofProps) {
       {left ? (
         <label className={s.compare}>
           Before
-          <input
-            type="range"
-            aria-label="Surface comparison"
+          <Range
+            className={s.fieldRange}
+            ariaLabel="Surface comparison"
             min={0}
             max={100}
             value={ratio}
-            onChange={(e) => wipe(+e.target.value)}
+            onChange={wipe}
           />
           Draft
         </label>
       ) : (
         typeof v === 'object' &&
         v.type === 'surface' && (
-          <input
-            aria-label="Rotate surface preview"
-            type="range"
-            min="-180"
-            max="180"
+          <Range
+            className={s.fieldRange}
+            ariaLabel="Rotate surface preview"
+            min={-180}
+            max={180}
             value={rotation}
-            onChange={(e) => spin(+e.target.value)}
+            onChange={spin}
           />
         )
       )}

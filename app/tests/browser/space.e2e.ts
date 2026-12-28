@@ -1,4 +1,4 @@
-import { inspect } from './studio';
+import { inspect, pickOption } from './studio';
 import { test, expect, type Page } from '@playwright/test';
 import {
   addNode,
@@ -27,7 +27,7 @@ async function menu(page: Page, action: string, value?: string) {
 const ok = (p: Page) => p.locator('#modal [type=submit]').click();
 async function shot(p: Page, kind = 'Camera only') {
   await menu(p, 'space-new');
-  await p.locator('#modal [name=start]').selectOption(kind);
+  await pickOption(p.locator('#modal [name=start]'), kind);
   await ok(p);
   await expect(p.locator('#space-panel')).toBeVisible();
 }
@@ -72,7 +72,7 @@ test('3D: nests editable blocking scenes, uses independent working cameras and t
   expect(await hash(page)).toBe(initial);
   await page.getByLabel('Quad view').click();
   await expect(page.locator('#space-panel canvas')).toHaveCount(4);
-  await page.getByLabel('Viewport 3').selectOption('Front');
+  await pickOption(page.getByLabel('Viewport 3'), 'Front');
   await drag(page, 'Front', 36, -7);
   await inspect(page, 'transform3');
   await expect(field(page, 'x')).not.toHaveValue('960');
@@ -117,18 +117,18 @@ test('3D: sets up a multiplane shot while leaving locked and legacy layers intac
   expect(list[0].props.z.keys).toHaveLength(2);
   await rows(page).filter({ hasText: 'Rider' }).click();
   await inspect(page, 'spatial');
-  await page.getByLabel('Billboard', { exact: true }).selectOption('Full');
+  await pickOption(page.getByLabel('Billboard', { exact: true }), 'Full');
   await set(page, 'z', 120);
   await menu(page, 'space-add', 'Camera');
-  await page.getByLabel('Projection', { exact: true }).selectOption('Orthographic');
+  await pickOption(page.getByLabel('Projection', { exact: true }), 'Orthographic');
   await page.locator('#controls [data-act=camera-cut]').click();
   await expect(page.locator('#space-panel [data-shot]')).toContainText('02');
   await go(page, 47);
   await expect(page.locator('#space-panel [data-shot]')).toHaveText('3D Camera');
   await go(page, 48);
   await expect(page.locator('#space-panel [data-shot]')).toContainText('02');
-  await page.getByLabel('Aim mode', { exact: true }).selectOption('Target');
-  await page.getByLabel('Look at', { exact: true }).selectOption('r');
+  await pickOption(page.getByLabel('Aim mode', { exact: true }), 'Target');
+  await pickOption(page.getByLabel('Look at', { exact: true }), 'r');
   const replay = await downloadProject(page);
   expect(replay.file.project.scenes.main.layers[0]).toMatchObject({
     in: 48,
@@ -149,7 +149,7 @@ test('3D: chooses all render modes, environment controls, lens blur, output over
   const renderer = page.getByLabel('3D renderer', { exact: true });
   const images = new Set<number>();
   for (const mode of ['Wireframe', 'Solid', 'Unlit', 'Lit', 'Cinematic']) {
-    await renderer.selectOption(mode);
+    await pickOption(renderer, mode);
     await expect.poll(() => hash(page)).not.toBe([...images].at(-1));
     images.add(await hash(page));
   }
@@ -162,12 +162,12 @@ test('3D: chooses all render modes, environment controls, lens blur, output over
   await set(page, 'focus', 210);
   await set(page, 'dof', 43);
   await page.locator('#space-panel [data-act=space-render]').click();
-  await page.locator('#modal [name=output]').selectOption('Unlit');
-  await page.locator('#modal [name=quality]').selectOption('0.5');
+  await pickOption(page.locator('#modal [name=output]'), 'Unlit');
+  await pickOption(page.locator('#modal [name=quality]'), '0.5');
   await ok(page);
   const raw = await sceneFile(page, 'png');
   await page.keyboard.press('Control+m');
-  await page.locator('#modal [name=renderer3]').selectOption('Cinematic');
+  await pickOption(page.locator('#modal [name=renderer3]'), 'Cinematic');
   const final = await saveFile(page, () => ok(page));
   expect(final.buffer.equals(raw)).toBe(false);
   expect(final.buffer.readUInt32BE(16)).toBe(1920);
@@ -186,18 +186,18 @@ test('3D: imports a textured skinned GLB, blends clips, keys FK, solves IK, atta
   const rise = await hash(page);
   expect(rise).not.toBe(start.hash);
   await inspect(page, 'clip3');
-  await page.getByLabel('Clip B', { exact: true }).selectOption('1');
+  await pickOption(page.getByLabel('Clip B', { exact: true }), '1');
   await set(page, 'clipBlend', 100);
   await expect.poll(() => hash(page)).not.toBe(rise);
   await set(page, 'clipBlend', 50);
   await expect.poll(() => hash(page)).toBe(start.hash);
   await inspect(page, 'bones3');
-  await page.getByLabel('FK bone', { exact: true }).selectOption('1');
+  await pickOption(page.getByLabel('FK bone', { exact: true }), '1');
   await set(page, 'bone1_rot', 30);
   await page.getByRole('button', { name: 'Key pose' }).click();
   const fk = await hash(page);
   expect(fk).not.toBe(start.hash);
-  await page.getByLabel('FK bone', { exact: true }).selectOption('2');
+  await pickOption(page.getByLabel('FK bone', { exact: true }), '2');
   await page.getByRole('button', { name: 'Add IK & pole' }).click();
   await expect(page.locator('#inspector-head')).toContainText('Hand · IK');
   await inspect(page, 'transform3');
@@ -207,8 +207,8 @@ test('3D: imports a textured skinned GLB, blends clips, keys FK, solves IK, atta
   await set(page, 'high3', 48);
   await set(page, 'deep3', 48);
   await inspect(page, 'rig3');
-  await page.getByLabel('3D parent', { exact: true }).selectOption({ label: 'ribbon.glb' });
-  await page.getByLabel('Attach bone', { exact: true }).selectOption('2');
+  await pickOption(page.getByLabel('3D parent', { exact: true }), { label: 'ribbon.glb' });
+  await pickOption(page.getByLabel('Attach bone', { exact: true }), '2');
   await page.locator('#controls [data-act=space-snap]').click();
   await inspect(page, 'transform3');
   await expect(field(page, 'x')).toHaveValue('0');
@@ -240,7 +240,7 @@ test('3D: resolves local glTF buffers and OBJ material textures, loads FBX and n
   await expect(page.locator('#controls')).toContainText('band.gltf · 4 triangles · 3 bones');
   await upload.setInputFiles(obj);
   await expect(page.locator('#controls')).toContainText('prop.obj · 2 triangles');
-  await page.getByLabel('3D renderer', { exact: true }).selectOption('Unlit');
+  await pickOption(page.getByLabel('3D renderer', { exact: true }), 'Unlit');
   const colors = await page.locator('#preview').evaluate((c: HTMLCanvasElement) => {
     const d = c.getContext('2d')!;
     return [0.47, 0.53].map((x) => [...d.getImageData(c.width * x, c.height * 0.4, 1, 1).data]);
@@ -275,7 +275,7 @@ test('3D: builds a joint rig, moves the target, follows a controller, and restor
   expect(a.space?.pole).toBeTruthy();
   await block(page, 'Cylinder');
   await inspect(page, 'rig3');
-  await page.getByLabel('3D parent', { exact: true }).selectOption(b.id);
+  await pickOption(page.getByLabel('3D parent', { exact: true }), b.id);
   await page.locator('#controls [data-act=space-snap]').click();
   const before = await hash(page);
   await rows(page).filter({ hasText: 'Arm · Target' }).click();
@@ -287,8 +287,8 @@ test('3D: builds a joint rig, moves the target, follows a controller, and restor
   await page.locator('#controls [data-field=z] [data-act=key]').click();
   await rows(page).filter({ hasText: 'Cylinder' }).click();
   await inspect(page, 'rig3');
-  await page.getByLabel('Constraint', { exact: true }).selectOption('Follow');
-  await page.getByLabel('Target', { exact: true }).selectOption(a.space!.ikTarget!);
+  await pickOption(page.getByLabel('Constraint', { exact: true }), 'Follow');
+  await pickOption(page.getByLabel('Target', { exact: true }), a.space!.ikTarget!);
   const saved = await downloadProject(page);
   const final = saved.file.project.scenes[saved.file.scene].layers;
   expect(final.find((l) => l.id === a.space!.pole)!.props.z.keys[0].v).toBe(165);
@@ -330,7 +330,7 @@ test('3D: collapses the working layout on a narrow screen without losing its cam
   await page.getByLabel('Quad view').click();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('#space-panel canvas')).toHaveCount(1);
-  await page.getByLabel('Viewport 1').selectOption('Top');
+  await pickOption(page.getByLabel('Viewport 1'), 'Top');
   await block(page, 'Wall');
   await expect(page.locator('#space-panel [data-view=Top]')).toBeVisible();
   const viewport = await page.locator('#space-panel').boundingBox();
@@ -346,8 +346,8 @@ test('3D: drives and bakes an actual block transform from Node Properties', asyn
   await newGraph(page, id);
   await addNode(page, 'Set 3D Property', 'set3D');
   const panel = page.locator('#node-properties');
-  await panel.locator('select[data-setting=layer]').selectOption(id);
-  await panel.locator('select[data-setting=key]').selectOption('ry');
+  await pickOption(panel.locator('[data-setting=layer]'), id);
+  await pickOption(panel.locator('[data-setting=key]'), 'ry');
   await changeNumber(panel.locator('input[data-setting=value]'), 32);
   await page.locator(`[data-member="${id}"] button`).first().click();
   await inspect(page, 'transform3');
@@ -356,7 +356,7 @@ test('3D: drives and bakes an actual block transform from Node Properties', asyn
   await page.getByLabel('Bake to keyframes', { exact: true }).click();
   const modal = page.locator('#modal');
   const option = modal.locator('[name=target] option').filter({ hasText: 'Yaw Y' });
-  await modal.locator('[name=target]').selectOption((await option.getAttribute('value'))!);
+  await pickOption(modal.locator('[name=target]'), (await option.getAttribute('value'))!);
   await modal.locator('[name=start]').fill('0');
   await modal.locator('[name=end]').fill('4');
   await ok(page);
@@ -410,7 +410,7 @@ test('3D: adds an angled light and applies local textures to a primitive and an 
   await page.locator('#mediaInput').setInputFiles(texture);
   await inspect(page, 'material3');
   const picker = page.getByLabel('Color texture', { exact: true });
-  await picker.selectOption({ label: 'colors.png' });
+  await pickOption(picker, { label: 'colors.png' });
   await expect.poll(() => hash(page)).not.toBe(before);
   await menu(page, 'light-menu');
   await page.locator('#popover [data-act=space-light][data-v=Directional]').click();
@@ -421,7 +421,7 @@ test('3D: adds an angled light and applies local textures to a primitive and an 
   await set(page, 'power3', 0);
   await expect.poll(() => hash(page)).not.toBe(lit);
   await menu(page, 'space-add', 'World');
-  await page.getByLabel('Panorama', { exact: true }).selectOption({ label: 'colors.png' });
+  await pickOption(page.getByLabel('Panorama', { exact: true }), { label: 'colors.png' });
   const saved = await downloadProject(page),
     base = await hash(page);
   const media = saved.file.project.media.find((m) => m.name === 'colors.png')!;
@@ -441,7 +441,7 @@ test.describe('touchscreen working views', () => {
     await block(page, 'Box');
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator('#space-panel canvas')).toHaveCount(1);
-    await page.getByLabel('Viewport 1').selectOption('Front');
+    await pickOption(page.getByLabel('Viewport 1'), 'Front');
     const work = page.locator('[data-view=Front] canvas');
     const original = await hash(page),
       initial = await canvasState(work);

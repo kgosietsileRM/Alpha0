@@ -1,7 +1,8 @@
 import { MapTools } from './MapTools';
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import { Icon, tip } from '@/components/controls';
-import { LiveColor, LiveNumber, LiveHex, useRange } from '@/components/LiveFields';
+import { LiveColor, LiveNumber, LiveHex, LiveRange } from '@/components/LiveFields';
+import { Select, TextInput } from '@/components/FormControls';
 import { rnd } from '@/model/math';
 import { importFiles } from '@/engine/io';
 import { say } from '@/app/overlays';
@@ -80,14 +81,22 @@ export function Slider({
   const cancel = useContext(stopPreview);
   const study = cancel && { accept: (n: number) => on(n), cancel };
   const preview = (n: number) => on(n, !!study);
-  const range = useRange(value, preview, { study });
   return (
     <label className={s.slider}>
       <span>
         {label ?? name}
         <small>{unit}</small>
       </span>
-      <input type="range" aria-label={name + ' slider'} min={min} max={max} step={step} {...range} />
+      <LiveRange
+        ariaLabel={name + ' slider'}
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        set={preview}
+        study={study}
+        className={s.sliderRange}
+      />
       <LiveNumber
         min={min}
         max={max}
@@ -132,11 +141,13 @@ function Pick<T extends string>({
   return (
     <label className={s.pair}>
       <span>{name}</span>
-      <select aria-label={name} value={value} onChange={(e) => on(e.target.value as T)}>
-        {options.map((t) => (
-          <option key={t}>{t}</option>
-        ))}
-      </select>
+      <Select
+        className={s.fieldSelect}
+        ariaLabel={name}
+        value={value}
+        options={options.map((t) => ({ value: t, label: t }))}
+        onChange={(v) => on(v as T)}
+      />
     </label>
   );
 }
@@ -147,20 +158,18 @@ function Picture({ p, stamp = false }: { p: Study; stamp?: boolean }) {
   const set = (ref: string) => (stamp ? p.ink({ ref }) : update({ ref }));
   return (
     <div className={s.line}>
-      <select
-        aria-label={stamp ? 'Studio stamp' : 'Texture image'}
+      <Select
+        className={s.fieldSelect}
+        ariaLabel={stamp ? 'Studio stamp' : 'Texture image'}
         value={(stamp ? p.nib.ref : source.ref) ?? ''}
-        onChange={(e) => set(e.target.value)}
-      >
-        <option value="">Choose image</option>
-        {images
-          .filter((m) => m.type === 'image')
-          .map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-      </select>
+        onChange={set}
+        options={[
+          { value: '', label: 'Choose image' },
+          ...images
+            .filter((m) => m.type === 'image')
+            .map((m) => ({ value: m.id, label: m.name })),
+        ]}
+      />
       <B text="Import image" icon="ImagePlus" click={() => input.current?.click()} />
       <input
         type="file"
@@ -210,38 +219,36 @@ function Source({ p }: { p: Study }) {
   const procedural = !['Color', 'Image', 'Artwork', 'Layer', 'Composition'].includes(a.src);
   return (
     <Group name={p.mask ? 'Mask source' : 'Texture source'}>
-      <select
-        aria-label={p.mask ? 'Mask source' : 'Texture source'}
+      <Select
+        className={s.fieldSelect}
+        ariaLabel={p.mask ? 'Mask source' : 'Texture source'}
         value={a.src}
-        onChange={(e) => update({ src: e.target.value as TextureSource['src'], ref: undefined })}
-      >
-        {sources.map((src) => (
-          <option key={src} value={src}>
-            {src === 'Artwork'
+        onChange={(v) => update({ src: v as TextureSource['src'], ref: undefined })}
+        options={sources.map((src) => ({
+          value: src,
+          label:
+            src === 'Artwork'
               ? p.id || p.mask || p.channel !== 'base'
                 ? 'Paint only'
                 : 'Original artwork'
-              : src}
-          </option>
-        ))}
-      </select>
+              : src,
+        }))}
+      />
       {a.src === 'Image' && <Picture p={p} />}
       {(a.src === 'Layer' || a.src === 'Composition') && (
-        <select
-          aria-label={'Live ' + a.src + ' source'}
+        <Select
+          className={s.fieldSelect}
+          ariaLabel={'Live ' + a.src + ' source'}
           value={a.ref ?? ''}
-          onChange={(e) => update({ ref: e.target.value })}
-        >
-          <option value="">Choose {a.src.toLowerCase()}</option>
-          {(a.src === 'Layer'
-            ? p.sc.layers.filter((t) => t.id !== p.l.id && accepts(t))
-            : Object.values(other).filter((t) => t.id !== p.sc.id)
-          ).map((t) => (
-            <option value={t.id} key={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => update({ ref: v })}
+          options={[
+            { value: '', label: 'Choose ' + a.src.toLowerCase() },
+            ...(a.src === 'Layer'
+              ? p.sc.layers.filter((t) => t.id !== p.l.id && accepts(t))
+              : Object.values(other).filter((t) => t.id !== p.sc.id)
+            ).map((t) => ({ value: t.id, label: t.name })),
+          ]}
+        />
       )}
       {a.src === 'Artwork' && <p>Transparent areas show what’s beneath. Use Paint to add marks.</p>}
       {(a.src === 'Color' || procedural) && (
@@ -549,16 +556,18 @@ function UVPanel({ p }: { p: Study }) {
         <>
           <h4>Match channel transforms</h4>
           <div className={s.line}>
-            <select aria-label="Copy UV to" value={to} onChange={(e) => pick(e.target.value)}>
-              <option value="">All other maps</option>
-              {ids
-                .filter((k) => k !== p.channel)
-                .map((k) => (
-                  <option key={k} value={k}>
-                    {channels[k]}
-                  </option>
-                ))}
-            </select>
+            <Select
+              className={s.fieldSelect}
+              ariaLabel="Copy UV to"
+              value={to}
+              onChange={pick}
+              options={[
+                { value: '', label: 'All other maps' },
+                ...ids
+                  .filter((k) => k !== p.channel)
+                  .map((k) => ({ value: k, label: channels[k] })),
+              ]}
+            />
             <B
               text="Copy UV coordinates"
               icon="Copy"
@@ -646,10 +655,9 @@ function LayerPanel({ p }: { p: Study }) {
       <Group name={p.id ? 'Selected layer' : 'Foundation'}>
         {'key' in a ? (
           <>
-            <input
+            <TextInput
               key={a.key + a.name}
-              type="text"
-              aria-label="Texture layer name"
+              ariaLabel="Texture layer name"
               maxLength={64}
               defaultValue={a.name}
               onKeyDown={(e) => {

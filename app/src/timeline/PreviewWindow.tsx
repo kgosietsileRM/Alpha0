@@ -11,6 +11,7 @@ import { clock } from '@/state/access';
 import { useEditor, selectScene } from '@/state/editor';
 import { previewRect, adjustPreview, isRect, pictureSize, type FloatRect } from './previewRect';
 import s from './PreviewWindow.module.css';
+import { Range } from '@/components/FormControls';
 
 // Geometry is local to this device. Never store it in the movie or history.
 const geometryKey = 'timeline-window';
@@ -62,23 +63,22 @@ function PreviewControls() {
     sc = useEditor(selectScene);
   return (
     <>
-      <input
-        type="range"
+      <Range
         className={s.seek}
         style={{
           backgroundImage: `linear-gradient(to right,var(--hot) ${(100 * f) / Math.max(1, sc.n - 1)}%,#444650 0)`,
         }}
-        onPointerUp={(e) => e.currentTarget.blur()}
+        onPointerUp={(e: PointerEvent<HTMLDivElement>) => e.currentTarget.blur()}
         onPointerDown={() => pause()}
-        aria-label="Preview playhead"
+        ariaLabel="Preview playhead"
         min={0}
         max={sc.n - 1}
         step={1}
         value={f}
-        aria-valuetext={`Frame ${f}, ${clock(f, sc)}`}
-        onChange={(e) => {
+        valueText={`Frame ${f}, ${clock(f, sc)}`}
+        onChange={(v) => {
           pause();
-          go(Number(e.currentTarget.value), true, true);
+          go(v, true, true);
         }}
       />
       <div className={s.controls}>

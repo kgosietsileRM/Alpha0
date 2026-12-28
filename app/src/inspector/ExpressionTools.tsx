@@ -11,6 +11,7 @@ import { editLayer } from '@/state/history';
 import { Target, targets } from './AnimationTools';
 import { Action, More, Note, Pick, Row, Scalar, Stat, Switch, type Subject } from './Kit';
 import s from './InspectorTools.module.css';
+import { TextArea } from '@/components/FormControls';
 
 type Channel = Subject & { k: string };
 const starters: Record<string, string> = {
@@ -66,8 +67,8 @@ function Draft({ layer: l, k }: Channel) {
   }
   return (
     <>
-      <textarea
-        aria-label="Inline expression"
+      <TextArea
+        ariaLabel="Inline expression"
         className={s.editor}
         value={text}
         spellCheck={false}
@@ -75,7 +76,7 @@ function Draft({ layer: l, k }: Channel) {
         maxLength={640}
         autoComplete="off"
         placeholder="value + time * 30"
-        onChange={(e) => change(e.target.value)}
+        onChange={change}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.stopPropagation();

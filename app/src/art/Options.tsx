@@ -26,6 +26,7 @@ import { currentDrawing } from './layers';
 import { shapeOf } from './shapes';
 import type { Path } from '@/ink/types';
 import s from './Studio.module.css';
+import { Select } from '@/components/FormControls';
 
 function action(act: string, name: string, icon: string, value = '', disabled = false) {
   return (
@@ -253,15 +254,13 @@ export function ArtOptions({ t }: { t: ArtTool }) {
   const pick = (key: keyof Settings, title: string, choices: readonly string[]) => (
     <label className={s.pick}>
       <span>{title}</span>
-      <select
-        aria-label={title}
+      <Select
+        className={s.fieldSelect}
+        ariaLabel={title}
         value={choices.includes(String(opt[key])) ? String(opt[key]) : choices[0]}
-        onChange={(e) => setting({ [key]: e.target.value })}
-      >
-        {choices.map((a) => (
-          <option key={a}>{a}</option>
-        ))}
-      </select>
+        onChange={(v) => setting({ [key]: v })}
+        options={choices.map((a) => ({ value: a, label: a }))}
+      />
     </label>
   );
   const toggle = (key: keyof Settings, title: string) => (

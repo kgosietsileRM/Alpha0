@@ -15,6 +15,7 @@ import { surfaceAt, type Pane } from './guides';
 import { ScenePreview } from './StudioDialogs';
 import { update, useWork } from './work';
 import s from './Viewports.module.css';
+import { Select, TextInput } from '@/components/FormControls';
 
 const prompts: Record<Optic, string> = {
   'Pick focus': 'Tap a surface for manual focus',
@@ -53,16 +54,15 @@ function Stepper({
   return (
     <label className={s.lensValue}>
       {label}
-      <input
-        aria-label={label}
+      <TextInput
+        ariaLabel={label}
         type="number"
-        value={raw ?? value}
+        value={String(raw ?? value)}
         min={min}
         max={max}
         step={1}
-        onClick={(e) => e.currentTarget.select()}
-        onChange={(e) => {
-          const val = e.currentTarget.value;
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(val) => {
           type(val);
           if (val) put(clamp(Math.round(+val), min, max));
         }}
@@ -78,15 +78,13 @@ export function LensRibbon({ mode, backend }: { mode: string; backend: string })
   const rack = w.optic === 'Rack focus';
   return (
     <div className={s.lensRibbon} data-lens-tools="" data-rack={rack || undefined}>
-      <select
-        aria-label="Focus and depth tool"
+      <Select
+        className={s.fieldSelect}
+        ariaLabel="Focus and depth tool"
         value={w.optic}
-        onChange={(e) => update({ optic: e.currentTarget.value as Optic })}
-      >
-        {opticTools.map((t) => (
-          <option key={t}>{t}</option>
-        ))}
-      </select>
+        onChange={(v) => update({ optic: v as Optic })}
+        options={opticTools.map((t) => ({ value: t, label: t }))}
+      />
       {focus && <Stepper label="Blur" value={w.blur} min={0} max={60} put={(blur) => update({ blur })} />}
       {rack && (
         <Stepper

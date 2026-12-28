@@ -30,6 +30,7 @@ import { engineName, finish, paintStage, keepWork } from './paint';
 import { navigation, workCamera, type Nav } from './pose';
 import { pickBone, useBone } from './selection';
 import s from './Viewports.module.css';
+import { Select } from '@/components/FormControls';
 
 export const useSpace = () => useEditor((state) => enabled(selectScene(state), state.ui.spaceOpen));
 export function DimSwitch() {
@@ -545,19 +546,15 @@ export function SpacePanel() {
           size={15}
         />
         <i className={s.sep} />
-        <select
+        <Select
           className={s.shade}
-          aria-label="3D renderer"
+          ariaLabel="3D renderer"
           value={settings(sc).mode}
-          onChange={(e) => {
-            const v = e.currentTarget.value as RenderMode;
-            mutate(() => (scene().space = { ...scene().space, mode: v }));
-          }}
-        >
-          {modes.map((m) => (
-            <option key={m}>{m}</option>
-          ))}
-        </select>
+          onChange={(v) =>
+            mutate(() => (scene().space = { ...scene().space, mode: v as RenderMode }))
+          }
+          options={modes.map((m) => ({ value: m, label: m }))}
+        />
         <Btn act="space-render" icon="Aperture" label="Render settings" size={15} />
         <Btn act="space-lighting" icon="Sun" label="Lighting studio" size={15} className={s.lighting} />
         <span className="flex" />
@@ -682,21 +679,20 @@ export function SpacePanel() {
                 </div>
               )}
               <div className={s.pill} data-quiet={(view === 'Camera' && work.clean) || undefined}>
-                <select
-                  aria-label={'Viewport ' + (i + 1)}
+                <Select
+                  className={s.fieldSelect}
+                  ariaLabel={'Viewport ' + (i + 1)}
                   value={view}
-                  onChange={(ev) =>
+                  onChange={(val) =>
                     update({
-                      views: work.views.map((v, j) => (j === i ? (ev.currentTarget.value as ViewName) : v)),
+                      views: work.views.map((v, j) => (j === i ? (val as ViewName) : v)),
                     })
                   }
-                >
-                  {views.map((v) => (
-                    <option key={v} value={v}>
-                      {v === 'Camera' ? 'Active camera' : v}
-                    </option>
-                  ))}
-                </select>
+                  options={views.map((v) => ({
+                    value: v,
+                    label: v === 'Camera' ? 'Active camera' : v,
+                  }))}
+                />
                 {!small && work.layout > 1 && (
                   <button
                     className={s.enlarge}

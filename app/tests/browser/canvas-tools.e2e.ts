@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { canvasState, changeNumber, downloadProject, drag, inspect, openStudio, sceneFile } from './studio';
+import { canvasState, changeNumber, downloadProject, drag, inspect, openStudio, sceneFile, pickOption, setChecked, sliderNow, comboValue } from './studio';
 import type { Point } from '@/model/types';
 import { submitNewProject } from './project-wizard';
 
@@ -62,7 +62,7 @@ test('Canvas header: changes from either panel, drag, keyboard, reset and preset
   const diameter = q(p, 'Brush diameter');
   await expect(diameter).toHaveCount(1);
   await changeNumber(diameter, 27);
-  await q(p, 'Brush profile').selectOption('Bristle');
+  await pickOption(q(p, 'Brush profile'), 'Bristle');
   await setting(p).click();
   await expect(palette(p, 'Brush size')).toHaveValue('27');
   await expect(palette(p, 'Bristle brush')).toHaveAttribute('aria-pressed', 'true');
@@ -76,18 +76,18 @@ test('Canvas header: changes from either panel, drag, keyboard, reset and preset
   await expect(diameter).toHaveValue('35');
   await diameter.press('ArrowUp');
   await expect(palette(p, 'Brush size')).toHaveValue('36');
-  await palette(p, 'Response curve').selectOption('Firm');
-  await expect(q(p, 'Response curve')).toHaveValue('Firm');
+  await pickOption(palette(p, 'Response curve'), 'Firm');
+  expect(await comboValue(q(p, 'Response curve'))).toBe('Firm');
   await q(p, 'Tool presets & reset').click();
   await p.locator('#popover [data-act=tool-preset][data-v=save]').click();
   await expect(palette(p, 'Load preset 1')).toBeEnabled();
   await palette(p, 'Reset tool settings').click();
   await expect(diameter).toHaveValue('12');
-  await expect(q(p, 'Response curve')).toHaveValue('Linear');
+  expect(await comboValue(q(p, 'Response curve'))).toBe('Linear');
   await q(p, 'Tool presets & reset').click();
   await p.locator('#popover [data-act=tool-preset][data-v="0"]').click();
   await expect(palette(p, 'Brush size')).toHaveValue('36');
-  await expect(palette(p, 'Response curve')).toHaveValue('Firm');
+  expect(await comboValue(palette(p, 'Response curve'))).toBe('Firm');
   await p.locator('#tool-palette').getByText('Done', { exact: true }).click();
   await expect(p.locator('#appbuttons [data-act=undo]')).toBeDisabled();
   const straight = field(p, 'shift');
@@ -173,7 +173,7 @@ test('Canvas selection: corner, edge, rotation, pivot, cancel, live transforms a
   await p.keyboard.down('Shift');
   await drag(p, pointer(p, 8), 56, 8);
   await p.keyboard.up('Shift');
-  const angle = Number(await q(p, 'Rotation').inputValue());
+  const angle = await sliderNow(q(p, 'Rotation'));
   expect(angle).not.toBe(0);
   expect(angle % 15).toBe(0);
   await undo(p);
@@ -255,9 +255,9 @@ test('Canvas drawing: exact grid preview, anchor-over-grid priority, Ctrl bypass
   await blank(p);
   await pick(p, 'rectangle');
   await setting(p).click();
-  await palette(p, 'Snap to drawing grid').check();
+  await setChecked(palette(p, 'Snap to drawing grid'), true);
   await changeNumber(palette(p, 'Grid spacing'), 20);
-  await palette(p, 'Snap to artwork').check();
+  await setChecked(palette(p, 'Snap to artwork'), true);
   await p.locator('#tool-palette').getByText('Done', { exact: true }).click();
   const point = await at(p);
   const cue = p.locator('[data-snap-to]');
@@ -302,7 +302,7 @@ test('Canvas drawing: constrained shape and straight stroke previews stay separa
 }) => {
   await blank(p);
   await pick(p, 'rounded');
-  await q(p, 'Aspect ratio').selectOption('3 : 2');
+  await pickOption(q(p, 'Aspect ratio'), '3 : 2');
   const point = await at(p),
     sample = async (id: string) => canvasState(p.locator(id));
   await p.mouse.move(...point([64, 40]));

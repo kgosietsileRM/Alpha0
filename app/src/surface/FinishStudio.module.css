@@ -39,7 +39,7 @@
 .top > svg {
   color: var(--jade);
 }
-.top select {
+.top .fieldSelect {
   width: 151px;
 }
 .shell .main {
@@ -208,8 +208,8 @@
 .map svg {
   color: #818699;
 }
-.left select,
-.edit select {
+.left .fieldSelect,
+.edit .fieldSelect {
   width: 100%;
   max-width: 100%;
 }
@@ -230,7 +230,7 @@
   min-height: 27px;
   font-size: 11.5px;
 }
-.choice select {
+.choice .fieldSelect {
   max-width: 55%;
 }
 .edit h4 {
@@ -343,7 +343,7 @@
   .foot small {
     display: none;
   }
-  .top select {
+  .top .fieldSelect {
     width: 130px;
   }
   .shell .edit {
@@ -434,7 +434,7 @@
   .shell .top strong {
     max-width: 25cqw;
   }
-  .shell .top select {
+  .shell .top .fieldSelect {
     width: 111px;
     flex: none;
     font-size: 10.5px;
@@ -486,7 +486,7 @@
   .shell .top strong {
     max-width: 21cqw;
   }
-  .shell .top select {
+  .shell .top .fieldSelect {
     width: 104px;
   }
   .shell .top button {
@@ -543,21 +543,21 @@
     width: 11px;
   }
 }
-.shell .top select.object {
+.shell .top .object {
   flex: 0 1 172px;
   max-width: 24cqw;
   min-width: 0;
   font-weight: 560;
 }
 @container studio (max-width:520px) {
-  .shell .top select.object {
+  .shell .top .object {
     max-width: 25cqw;
     padding-left: 5px;
     padding-right: 15px;
   }
 }
 @container studio (max-width:354px) {
-  .shell .top select[aria-label='Material routing'] {
+  .shell .top .fieldSelect > button[aria-label='Material routing'] {
     width: 91px;
     padding-left: 5px;
   }

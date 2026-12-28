@@ -35,7 +35,8 @@
   color: var(--accent-light);
   background-color: var(--accent-wash);
 }
-.body :is(input, select) {
+.body :is(input, .fieldSelect > button),
+.body .fieldSelect > button {
   height: 29px;
   border-radius: var(--chip);
   font-size: 11.5px;
@@ -43,10 +44,12 @@
   border-color: var(--ridge);
   color: var(--white);
 }
-.body :is(input, select):focus {
+.body :is(input, .fieldSelect > button):focus,
+.body .fieldSelect > button:focus-visible {
   border-color: var(--accent);
 }
-.body input[type='range'] {
+.body input[type='range'],
+.body .fieldRange {
   accent-color: var(--accent);
   background: none;
   height: 23px;
@@ -122,7 +125,7 @@
   gap: 8px;
   border-bottom: 1px solid var(--edge);
 }
-.target select {
+.target .fieldSelect {
   flex: 1 1 auto;
   max-width: clamp(130px, 20cqw, 252px);
   min-width: 0;
@@ -281,7 +284,7 @@
   flex: none;
   gap: 4px;
 }
-.add select {
+.add .fieldSelect {
   flex: 1;
   min-width: 50px;
 }
@@ -593,13 +596,14 @@
 .group h4 {
   margin: 1px 0;
 }
-.group :is(select, input) {
+.group :is(.fieldSelect > button, input),
+.group .fieldSelect {
   min-width: 0;
 }
 .group .line {
   gap: 5px;
 }
-.group .line > select {
+.group .line > .fieldSelect {
   flex: 1;
 }
 .body .group .line > button {
@@ -633,7 +637,7 @@
   width: 56px;
   flex: none;
 }
-.slider input[type='range'] {
+.slider .sliderRange {
   flex: 1;
   min-width: 23px;
 }
@@ -646,7 +650,7 @@
   font-size: 11.5px;
   gap: 9px;
 }
-.pair > select {
+.pair > .fieldSelect {
   max-width: 64%;
   width: 136px;
 }
@@ -774,7 +778,7 @@
   .add button {
     padding-inline: 5px;
   }
-  .target select {
+  .target .fieldSelect {
     max-width: 17cqw;
   }
 }
@@ -822,7 +826,7 @@
   .toolbar {
     padding-inline: 8px;
   }
-  .target select {
+  .target .fieldSelect {
     width: 148px;
     max-width: 25cqw;
   }
@@ -941,7 +945,7 @@
     flex: 1;
     gap: 4px;
   }
-  .target select {
+  .target .fieldSelect {
     width: 100%;
     max-width: none;
     flex: 1;
@@ -1113,7 +1117,7 @@
   .stack .sect h4 {
     font-size: 9px;
   }
-  .stack .add select {
+  .stack .add .fieldSelect > button {
     padding-inline: 4px 16px;
   }
   .pixels {
@@ -1220,7 +1224,7 @@
     width: 18px;
     height: 18px;
   }
-  .target select {
+  .target .fieldSelect {
     max-width: 19cqw;
   }
 }

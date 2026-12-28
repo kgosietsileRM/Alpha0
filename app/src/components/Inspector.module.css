@@ -201,14 +201,14 @@
   flex: 1;
   justify-content: flex-end;
 }
-.inline-value > select {
+.inline-value > .fieldSelect {
   width: 100%;
 }
 .one-field > span {
   width: 34%;
   color: #afb2be;
 }
-.one-field > select,
+.one-field > .fieldSelect,
 .one-field > input {
   flex: 1;
   width: 0;

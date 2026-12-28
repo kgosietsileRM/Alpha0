@@ -14,6 +14,7 @@ import {
   type Ref,
 } from 'react';
 import { Icon, cx, tip } from '@/components/controls';
+import { Select } from '@/components/FormControls';
 import FloatWindow from '@/components/FloatWindow';
 import { audioPeaks, loadAudioBuffer, loadAudioPeaks } from '@/engine/preview';
 import {
@@ -842,11 +843,13 @@ export function SoundsBrowser({ query }: { query: string }) {
   return (
     <div className={b.browser} data-sounds-browser="">
       <div className={b.filter}>
-        <select aria-label="Sort sounds" value={order} onChange={(e) => sort(e.target.value)}>
-          <option>Library</option>
-          <option>Name</option>
-          <option>Duration</option>
-        </select>
+        <Select
+          className={b.fieldSelect}
+          ariaLabel="Sort sounds"
+          value={order}
+          onChange={sort}
+          options={['Library', 'Name', 'Duration'].map((o) => ({ value: o, label: o }))}
+        />
         <Q
           icon="Headphones"
           label="Preview on selection"

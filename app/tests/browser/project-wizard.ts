@@ -14,18 +14,20 @@ export async function submitNewProject(page: Page, options: NewProjectOptions = 
   await expect(dialog).toBeVisible();
   if (options.preset) {
     const format = dialog.locator('#np-format');
-    const values = await format.locator('option').evaluateAll((els) =>
+    await format.locator('[role="combobox"]').click();
+    const values = await dialog.getByRole('option').evaluateAll((els) =>
       els.map((el) => ({
-        value: (el as HTMLOptionElement).value,
-        label: (el as HTMLOptionElement).label,
+        value: el.getAttribute('data-value') ?? '',
+        label: el.textContent ?? '',
       }))
     );
-    const match = values.find((v) =>
+    const matchIndex = values.findIndex((v) =>
       options.preset instanceof RegExp
         ? options.preset.test(v.label)
         : v.label.includes(String(options.preset))
     );
-    if (match) await format.selectOption(match.value);
+    if (matchIndex >= 0) await dialog.getByRole('option').nth(matchIndex).click();
+    else await page.keyboard.press('Escape');
   }
   await expect(dialog.locator('#np-name')).toBeVisible();
   if (options.name !== undefined) await dialog.locator('#np-name').fill(options.name);

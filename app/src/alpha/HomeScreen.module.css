@@ -1254,3 +1254,7 @@
     animation: none;
   }
 }
+
+.sortSelect > button {
+  height: 100%;
+}

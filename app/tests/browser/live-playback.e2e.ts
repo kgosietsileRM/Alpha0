@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import { addNode, card, connectSockets, downloadProject, inspect, newGraph, openStudio } from './studio';
+import { addNode, card, connectSockets, downloadProject, inspect, newGraph, openStudio, pickOption, pickRadio } from './studio';
 
 openStudio();
 test.setTimeout(55000);
@@ -201,7 +201,7 @@ test('Live: decoded video and linked node exposure alter the monitor pixels befo
   await form
     .locator('[type=file]')
     .setInputFiles(fileURLToPath(new URL('../media/park.webm', import.meta.url)));
-  await form.locator('[name=mode][value=Combined]').check();
+  await pickRadio(form.locator('[name=mode]'), 'Combined');
   await form.locator('[name=frame]').fill('0');
   await form.locator('[type=submit]').click();
   await expect(form).toBeHidden();
@@ -376,7 +376,7 @@ test('Live: an active clip waveform follows new audio at 1 fps, with no frame or
   await expect(p.locator('#toast')).toContainText('Opened');
   await p.locator('#layer-list [data-act=select-layer][data-l=a]').click();
   await inspect(p, 'sound');
-  await p.locator('#controls [aria-label="Add audio effect"]').selectOption('avRing');
+  await pickOption(p.locator('#controls [aria-label="Add audio effect"]'), 'avRing');
   await observe(p);
   await p.locator('#transport [data-act=play]').click();
   await p.locator('[data-open-effect=avRing]').click();
@@ -402,7 +402,7 @@ test('Live: a valid inline formula reaches the mix but never leaks into a saved 
   await p.locator('#layer-list [data-act=select-layer][data-l=a]').click();
   await inspect(p, 'expressions');
   const pane = p.locator('#controls');
-  await pane.getByLabel('Channel', { exact: true }).selectOption('level');
+  await pickOption(pane.getByLabel('Channel', { exact: true }), 'level');
   await pane.getByRole('button', { name: 'Inline editor', exact: true }).click();
   const text = pane.getByLabel('Inline expression');
   const level = async () =>

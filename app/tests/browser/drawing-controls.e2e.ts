@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { canvasState, changeNumber, downloadProject, drag, openStudio, sceneFile } from './studio';
+import { canvasState, changeNumber, downloadProject, drag, openStudio, sceneFile, pickOption, setChecked, comboValue } from './studio';
 import type { Point } from '@/model/types';
 import { submitNewProject } from './project-wizard';
 
@@ -49,7 +49,7 @@ const box = async (p: Page) => (await panel(p).boundingBox())!;
 const mode = (p: Page, id: string) => shelf(p).locator(`[data-act=art-mode][data-v=${id}]`).click();
 const byText = (p: Page, v: string) => panel(p).getByText(v, { exact: true });
 const choose = async (p: Page, name: string, v: string) => {
-  await named(p, name).selectOption(v);
+  await pickOption(named(p, name), v);
   await named(p, name).blur();
 };
 
@@ -118,7 +118,7 @@ test('Floating tools: slider sample, hex input and three local preset slots work
     sample = await canvasState(proof);
   await named(p, 'Ink color hex').fill('#13b');
   await named(p, 'Ink color hex').press('Enter');
-  await expect(named(p, 'Ink color')).toHaveValue('#1133bb');
+  await expect(named(p, 'Ink color')).toContainText('#1133BB');
   await changeNumber(named(p, 'Brush size'), 24);
   const slider = named(p, 'Brush size slider');
   await slider.press('ArrowRight');
@@ -131,7 +131,7 @@ test('Floating tools: slider sample, hex input and three local preset slots work
   await expect(named(p, 'Brush size')).toHaveValue('12');
   await named(p, 'Load preset 1').click();
   await expect(named(p, 'Brush size')).toHaveValue('25');
-  await expect(named(p, 'Width input')).toHaveValue('Fixed');
+  expect(await comboValue(named(p, 'Width input'))).toBe('Fixed');
   await pick(p, 'rectangle');
   await expect(named(p, 'Empty preset 1')).toBeDisabled();
   await pick(p, 'paintbrush');
@@ -147,7 +147,7 @@ test('Floating tools: slider sample, hex input and three local preset slots work
   await open(p);
   await named(p, 'Load preset 1').click();
   await expect(named(p, 'Brush size')).toHaveValue('25');
-  await expect(named(p, 'Ink color')).toHaveValue('#1133bb');
+  await expect(named(p, 'Ink color')).toContainText('#1133BB');
 });
 
 test('Floating tools: precise figure size, constrained drawing, snap, style transfer and exclusions from PNG', async ({
@@ -158,7 +158,7 @@ test('Floating tools: precise figure size, constrained drawing, snap, style tran
   await open(p);
   await changeNumber(named(p, 'Tap width'), 120);
   await changeNumber(named(p, 'Tap height'), 60);
-  await named(p, 'Snap to drawing grid').check();
+  await setChecked(named(p, 'Snap to drawing grid'), true);
   await changeNumber(named(p, 'Grid spacing'), 20);
   await mark(p, [214, 126]);
   expect((await last(p)).art?.live).toMatchObject({ width: 120, height: 60 });
@@ -168,7 +168,7 @@ test('Floating tools: precise figure size, constrained drawing, snap, style tran
   await byText(p, 'Apply style & settings to selected shape').click();
   expect((await last(p)).art?.fill).toBe('#65d2a6');
   const file = await sceneFile(p, 'png');
-  await named(p, 'Snap to drawing grid').uncheck();
+  await setChecked(named(p, 'Snap to drawing grid'), false);
   await p.locator('#stage').focus();
   expect((await sceneFile(p, 'png')).equals(file)).toBe(true);
   await panel(p).getByRole('button', { name: 'Shift Constrain' }).click();
@@ -339,7 +339,7 @@ test('Floating tools: real paint preview stays on the guide plane, cancel, blend
   for (const x of [100, 380]) for (const y of [70, 250]) expect((await pixel(p, x, y))[3]).toBe(255);
   await choose(p, 'Mirror across canvas', 'Off');
   await choose(p, 'Blend mode', 'Multiply');
-  await named(p, 'Lock transparency').check();
+  await setChecked(named(p, 'Lock transparency'), true);
   await named(p, 'Use #5478ec').click();
   await mark(p, [100, 60], [100, 170]);
   expect((await pixel(p, 100, 130))[3]).toBe(0);
@@ -371,7 +371,7 @@ test('Floating tools: touch-friendly selection combine, edge operations and mask
   await expect(panel(p)).toContainText('80 × 100 px');
   await byText(p, 'Feather').click();
   const before = await overlay(p);
-  await named(p, 'Show selection tint').check();
+  await setChecked(named(p, 'Show selection tint'), true);
   expect((await overlay(p)).visible).toBeGreaterThan(before.visible);
   await expect(rows(p)).toHaveCount(0);
   await pick(p, 'bucket');
@@ -424,7 +424,7 @@ test('Floating tools: centered fixed-ratio masks constrain the live and final gr
   await pick(p, 'rectSelect');
   await open(p);
   await choose(p, 'Aspect ratio', '1 : 1');
-  await named(p, 'Draw selection from center').check();
+  await setChecked(named(p, 'Draw selection from center'), true);
   await mark(p, [230, 145], [290, 175]);
   await expect(panel(p)).toContainText('120 × 120 px');
   await pick(p, 'bucket');

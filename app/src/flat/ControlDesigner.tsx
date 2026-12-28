@@ -56,12 +56,12 @@ function LayerPicker({
   return (
     <div className={s.picker}>
       <div className={s.pickerBar}>
-        <input
-          aria-label={`Search ${label}`}
+        <TextInput
+          ariaLabel={`Search ${label}`}
           placeholder={`Search ${label}…`}
           value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
+          onChange={(value) => {
+            setQuery(value);
             setPage(0);
           }}
         />

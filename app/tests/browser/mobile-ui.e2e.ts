@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { drag, openStudio } from './studio';
+import { drag, openStudio, comboValue } from './studio';
 
 openStudio();
 
@@ -454,9 +454,9 @@ test('Mobile footer starts full-screen playback with orientation and playback op
 
   const controls = page.locator('#monitor [data-fullscreen-controls]');
   await expect(controls).toBeVisible();
-  await expect(controls.getByLabel('Playback orientation')).toHaveValue('auto');
-  await expect(controls.getByLabel('Playback loop')).toHaveValue('loop');
-  await expect(controls.getByLabel('Playback speed')).toHaveValue('1');
+  expect(await comboValue(controls.getByLabel('Playback orientation'))).toBe('auto');
+  expect(await comboValue(controls.getByLabel('Playback loop'))).toBe('loop');
+  expect(await comboValue(controls.getByLabel('Playback speed'))).toBe('1');
   await expect(controls.getByRole('button', { name: 'Pause playback' })).toBeVisible();
   await expect(controls.getByRole('button', { name: 'Exit full-screen playback' })).toBeVisible();
   await expect(controls.locator('[data-monitor-volume]')).toBeVisible();

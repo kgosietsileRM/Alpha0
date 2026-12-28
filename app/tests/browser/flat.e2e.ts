@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
-import { canvasState, downloadProject, go, inspect, openStudio, sceneFile } from './studio';
+import { canvasState, downloadProject, go, inspect, openStudio, sceneFile, pickOption, setChecked, checkboxOf, comboValue } from './studio';
 import type { Point } from '@/model/types';
 import { submitNewProject } from './project-wizard';
 
@@ -192,8 +192,8 @@ test('Timeline: append frames at the footer, preserve all keys and audio, undo o
   await ok(p);
   await expect(modal(p).locator('[name=add]')).toBeVisible();
   await p.getByLabel('Frames to add').fill('96');
-  await expect(modal(p).locator('[name=art]')).not.toBeChecked();
-  await modal(p).locator('[name=art]').check();
+  await expect(checkboxOf(modal(p).locator('[name=art]'))).not.toBeChecked();
+  await setChecked(modal(p).locator('[name=art]'), true);
   await ok(p);
   await expect(extend).toContainText('240 frames');
   const next = (await downloadProject(p)).file.project.scenes.main;
@@ -205,8 +205,8 @@ test('Timeline: append frames at the footer, preserve all keys and audio, undo o
   await expect(extend).toContainText('144 frames');
   await extend.click();
   await modal(p).getByRole('button', { name: '+1 s', exact: true }).click();
-  await modal(p).locator('[name=art]').uncheck();
-  await modal(p).locator('[name=work]').uncheck();
+  await setChecked(modal(p).locator('[name=art]'), false);
+  await setChecked(modal(p).locator('[name=work]'), false);
   await ok(p);
   const clock = (await downloadProject(p)).file.project.scenes.main;
   expect(clock.n).toBe(168);
@@ -271,7 +271,7 @@ test('2D bones: reach with two joints, seed a rest pose with auto-key, then undo
   await inspect(p, 'bone2');
   await p.locator('#controls [data-act=rig-enable][data-v=chain]').click();
   await tool(p, 'reach').click();
-  await expect(p.getByLabel('IK bend', { exact: true })).toHaveValue('Auto');
+  expect(await comboValue(p.getByLabel('IK bend', { exact: true }))).toBe('Auto');
   await go(p, 18);
   await p.keyboard.press('a');
   const rest = await pixels(p);
@@ -392,25 +392,25 @@ test('Characters: define states, a static accessory and a slider, then animate, 
   await modal(p).getByLabel('State name').fill('Sad');
   await ok(p);
   await design('Switch', 'Hat');
-  const checks = modal(p).locator('[data-designer] input[type=checkbox]');
-  await checks.nth(0).uncheck();
-  await checks.nth(2).check();
-  await checks.last().uncheck();
+  const checks = modal(p).locator('[data-designer] [role="checkbox"]');
+  await setChecked(checks.nth(0), false);
+  await setChecked(checks.nth(2), true);
+  await setChecked(checks.last(), false);
   await ok(p);
   await design('Slider', 'Tilt');
-  await modal(p).getByLabel('Child layer').selectOption({ label: 'Shape 01' });
+  await pickOption(modal(p).getByLabel('Child layer'), { label: 'Shape 01' });
   await ok(p);
   const hat = p.locator('#controls input[aria-label=Hat]'),
-    pose = p.locator('#controls select[aria-label=Pose]'),
+    pose = p.locator('#controls [aria-label="Pose"]'),
     tilt = p.locator('#controls [data-num][aria-label=Tilt]');
   await p.locator('[data-control]').first().locator('[data-act=key]').click();
   await go(p, 18);
-  await pose.selectOption({ label: 'Sad' });
-  await hat.uncheck();
+  await pickOption(pose, { label: 'Sad' });
+  await setChecked(hat, false);
   await number(tilt, 33);
   await action(p, 'asset-copy').click();
   await expect(hat).toBeChecked();
-  await expect(pose).toHaveValue('0');
+  expect(await comboValue(pose)).toBe('0');
   await number(tilt, -60);
   const before = await pixels(p);
   await action(p, 'open-comp').click();
@@ -441,10 +441,10 @@ test('Characters: define states, a static accessory and a slider, then animate, 
   await p.locator(`#layer-list [data-act=select-layer][data-l="${b.id}"]`).click();
   await expect(tilt).toHaveValue('33');
   await expect(hat).not.toBeChecked();
-  await expect(pose).toHaveValue('1');
+  expect(await comboValue(pose)).toBe('1');
   expect((await sceneFile(p, 'png')).equals(png)).toBe(true);
   await go(p, 17);
-  await expect(pose).toHaveValue('0');
+  expect(await comboValue(pose)).toBe('0');
 });
 
 test('Characters: keep an off-center pivot and pick either copy through the transparent source margin', async ({
@@ -484,7 +484,7 @@ test('Pocket pals: animate a real wrist, freeze it separately on each copy and r
   await p.keyboard.press('Control+z');
   await expect.poll(() => pixels(p)).toBe(frame);
   await p.getByRole('button', { name: 'Edit Wave', exact: true }).click();
-  await modal(p).getByLabel('Allow animation').uncheck();
+  await setChecked(modal(p).getByLabel('Allow animation'), false);
   await ok(p);
   const [lead, echo] = await layers(p);
   const k = Object.keys(lead.props).find((k) => lead.props[k].label === 'Wave')!;

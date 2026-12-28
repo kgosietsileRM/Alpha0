@@ -9,7 +9,8 @@ import { indexChoices } from './spatialChoices';
 import { gesture } from '@/app/gesture';
 import { graphEdit } from '@/commands/nodes';
 import { Icon, tip } from '@/components/controls';
-import { LiveColor, LiveNumber, useParameter } from '@/components/LiveFields';
+import { LiveColor, LiveNumber, LiveRange, useParameter } from '@/components/LiveFields';
+import { Checkbox, Select, TextArea, TextInput } from '@/components/FormControls';
 import { L, setValue } from '@/state/access';
 import { val } from '@/model/interpolate';
 import { routed } from '@/reel/guard';
@@ -191,20 +192,15 @@ function ValueField({
       />
       {p.unit && <small className={s.unitTag} aria-label={`unit ${p.unit}`}>{unitSuffix(p.unit)}</small>}
       {p.unit && (
-        <select
+        <Select
           className={s.unitMenu}
-          aria-label={`${title} · unit`}
-          data-setting={p.id + 'Unit'}
+          ariaLabel={`${title} · unit`}
+          dataSetting={p.id + 'Unit'}
           value={p.unit}
           disabled={locked}
-          onChange={(e) => change(p.id + 'Unit', e.target.value)}
-        >
-          {KNOWN_UNITS.map((u) => (
-            <option key={u} value={u}>
-              {u}
-            </option>
-          ))}
-        </select>
+          options={KNOWN_UNITS.map((u) => ({ value: u, label: u }))}
+          onChange={(v) => change(p.id + 'Unit', v)}
+        />
       )}
     </div>
   );
@@ -225,17 +221,15 @@ export function TextField({
   const [text, setText] = useState<string | null>(null);
   const edit = useParameter();
   return (
-    <input
+    <TextInput
       data-live-field=""
-      type="text"
       disabled={locked}
-      data-setting={setting}
+      dataSetting={setting}
       maxLength={setting ? 4096 : 512}
-      aria-label={title}
+      ariaLabel={title}
       placeholder={title}
       value={text ?? value}
-      onChange={(e) => {
-        const v = e.target.value;
+      onChange={(v) => {
         setText(v);
         edit.preview(() => change(v));
       }}
@@ -428,33 +422,41 @@ export function nodeFields(props: FieldProps) {
     return (
       <div className={s.layerSelect}>
         <Icon name={member?.icon || (member ? types[member.type][1] : 'Layers')} size={13} />
-        <select
-          aria-label={`${spec.title} · ${port?.title ?? 'Layer'}`}
-          data-setting="layer"
+        <Select
+          className={s.fieldSelect}
+          ariaLabel={`${spec.title} · ${port?.title ?? 'Layer'}`}
+          dataSetting="layer"
           value={member?.id || ''}
           disabled={group.lock || (!available.length && !(optional && values.layer))}
-          onChange={(e) => {
-            change('layer', e.target.value);
-            e.currentTarget.blur();
-          }}
-        >
-          {optional ? (
-            <option value="">
-              {values.layer && !member ? 'Missing layer' : labeled ? 'None' : `${port.title} · None`}
-            </option>
-          ) : (
-            !member && (
-              <option value="">
-                {!members.length ? 'No member layers' : values.layer ? 'Missing layer' : 'Choose layer…'}
-              </option>
-            )
-          )}
-          {available.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => change('layer', v)}
+          options={[
+            ...(optional
+              ? [
+                  {
+                    value: '',
+                    label:
+                      values.layer && !member
+                        ? 'Missing layer'
+                        : labeled
+                          ? 'None'
+                          : `${port.title} · None`,
+                  },
+                ]
+              : !member
+                ? [
+                    {
+                      value: '',
+                      label: !members.length
+                        ? 'No member layers'
+                        : values.layer
+                          ? 'Missing layer'
+                          : 'Choose layer…',
+                    },
+                  ]
+                : []),
+            ...available.map((l) => ({ value: l.id, label: l.name })),
+          ]}
+        />
       </div>
     );
   }
@@ -613,16 +615,15 @@ export function nodeFields(props: FieldProps) {
           {pad(pose)}
           <label className={s.vecAxis}>
             <b>Z</b>
-            <input
-              type="range"
+            <LiveRange
               min={-100}
               max={100}
               step={0.5}
               value={eff('z')}
               disabled={locked}
-              aria-label={spec.title + ' · Z'}
+              ariaLabel={spec.title + ' · Z'}
               data-setting="z"
-              onChange={(e) => change('z', Number(e.target.value))}
+              set={(v) => change('z', v)}
             />
           </label>
           {keyRow([
@@ -638,16 +639,15 @@ export function nodeFields(props: FieldProps) {
           {pad(pose)}
           <label className={s.vecAxis}>
             <b>Scale</b>
-            <input
-              type="range"
+            <LiveRange
               min={0.05}
               max={3}
               step={0.01}
               value={eff('scale', 1)}
               disabled={locked}
-              aria-label={spec.title + ' · Scale'}
+              ariaLabel={spec.title + ' · Scale'}
               data-setting="scale"
-              onChange={(e) => change('scale', Number(e.target.value))}
+              set={(v) => change('scale', v)}
             />
           </label>
           {keyRow([
@@ -674,25 +674,27 @@ export function nodeFields(props: FieldProps) {
         items = file ? project.media.filter((m) => m.type === 'image') : (project.materials ?? []);
       return (
         <div className={s.layerSelect}>
-          <select
-            data-setting={c.id}
+          <Select
+            className={s.fieldSelect}
+            dataSetting={c.id}
             value={String(n.values[c.id] || '')}
             disabled={group.lock}
-            aria-label={spec.title + ' · ' + c.title}
-            onChange={(e) => change(c.id, e.target.value)}
-          >
-            <option value="">{file ? 'Choose image…' : 'From artwork'}</option>
-            {!!n.values[c.id] && !items.some((t) => t.id === n.values[c.id]) && (
-              <option value={n.values[c.id]} disabled>
-                {file ? 'Missing image' : 'Missing material'}
-              </option>
-            )}
-            {items.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
+            ariaLabel={spec.title + ' · ' + c.title}
+            onChange={(v) => change(c.id, v)}
+            options={[
+              { value: '', label: file ? 'Choose image…' : 'From artwork' },
+              ...(!!n.values[c.id] && !items.some((t) => t.id === n.values[c.id])
+                ? [
+                    {
+                      value: String(n.values[c.id]),
+                      label: file ? 'Missing image' : 'Missing material',
+                      disabled: true,
+                    },
+                  ]
+                : []),
+              ...items.map((m) => ({ value: m.id, label: m.name })),
+            ]}
+          />
           {file && (
             <button
               type="button"
@@ -725,14 +727,16 @@ export function nodeFields(props: FieldProps) {
     let v = String(values[c.id] ?? c.initial);
     if (c.id === 'collision' && objectSignal(inputs?.collider, 'force'))
       return (
-        <select
+        <Select
+          className={s.fieldSelect}
           disabled
-          aria-label={title}
-          data-setting={c.id}
-          data-tip="The connected Collider supplies its own obstacle or bounds settings"
-        >
-          <option value={v}>From Collider</option>
-        </select>
+          ariaLabel={title}
+          dataSetting={c.id}
+          dataTip="The connected Collider supplies its own obstacle or bounds settings"
+          value={v}
+          options={[{ value: v, label: 'From Collider' }]}
+          onChange={() => {}}
+        />
       );
     if (c.type === 'text')
       return <TextField locked={group.lock} value={v} title={c.title} change={(v) => change(c.id, v)} />;
@@ -768,23 +772,16 @@ export function nodeFields(props: FieldProps) {
     const options = c.type === 'property' ? optionLabels(v || ref?.channel || '') : undefined;
     const indices = options?.map((name, i) => `${i}: ${name || 'None'}`).join(' · ');
     return (
-      <select
-        {...(indices ? tip(indices) : {})}
-        data-setting={c.id}
+      <Select
+        className={s.fieldSelect}
+        dataTip={indices || undefined}
+        dataSetting={c.id}
         value={v}
-        aria-label={title}
+        ariaLabel={title}
         disabled={group.lock || (c.type === 'property' && !layer)}
-        onChange={(e) => {
-          change(c.id, e.target.value);
-          e.currentTarget.blur();
-        }}
-      >
-        {choices.map(([key, label]) => (
-          <option key={key} value={key}>
-            {label}
-          </option>
-        ))}
-      </select>
+        onChange={(x) => change(c.id, x)}
+        options={choices.map(([key, label]) => ({ value: key, label }))}
+      />
     );
   }
   function inlet(p: Port, labeled = false) {
@@ -802,20 +799,18 @@ export function nodeFields(props: FieldProps) {
           </>
         );
       return (
-        <select
+        <Select
+          className={s.fieldSelect}
           disabled={group.lock}
-          aria-label={`${spec.title} · ${p.title}`}
-          data-setting={p.id}
-          value={values[p.id] ?? p.initial ?? ''}
-          onChange={(e) => change(p.id, e.target.value)}
-        >
-          <option value="">{p.title}…</option>
-          {members.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-        </select>
+          ariaLabel={`${spec.title} · ${p.title}`}
+          dataSetting={p.id}
+          value={String(values[p.id] ?? p.initial ?? '')}
+          onChange={(x) => change(p.id, x)}
+          options={[
+            { value: '', label: `${p.title}…` },
+            ...members.map((l) => ({ value: l.id, label: l.name })),
+          ]}
+        />
       );
     }
     if (n.kind === 'relay')
@@ -868,32 +863,30 @@ export function nodeFields(props: FieldProps) {
         return (
           <>
             <span>{p.title}</span>
-            <select
-              className={s.indexChoice}
-              data-setting={p.id}
+            <Select
+              className={`${s.fieldSelect} ${s.indexChoice}`}
+              dataSetting={p.id}
               disabled={group.lock}
-              value={values[p.id]}
-              aria-label={`${spec.title} · ${p.title}`}
-              onChange={(e) => {
-                change(p.id, +e.currentTarget.value);
-                e.currentTarget.blur();
-              }}
-            >
-              {index[Number(values[p.id]) + Number(optional)] === undefined && (
-                <option disabled value={values[p.id]}>
-                  Unavailable · {values[p.id]}
-                </option>
-              )}
-              {index.map((t, i) => (
-                <option
-                  key={i}
-                  value={i - Number(optional)}
-                  disabled={!!role && !selectable(n, role, i - Number(optional), inputRig, selectedJoint)}
-                >
-                  {i - Number(optional)}: {t}
-                </option>
-              ))}
-            </select>
+              value={String(values[p.id] ?? '')}
+              ariaLabel={`${spec.title} · ${p.title}`}
+              onChange={(x) => change(p.id, +x)}
+              options={[
+                ...(index[Number(values[p.id]) + Number(optional)] === undefined
+                  ? [
+                      {
+                        value: String(values[p.id]),
+                        label: `Unavailable · ${values[p.id]}`,
+                        disabled: true,
+                      },
+                    ]
+                  : []),
+                ...index.map((t, i) => ({
+                  value: String(i - Number(optional)),
+                  label: `${i - Number(optional)}: ${t}`,
+                  disabled: !!role && !selectable(n, role, i - Number(optional), inputRig, selectedJoint),
+                })),
+              ]}
+            />
           </>
         );
     }
@@ -903,20 +896,15 @@ export function nodeFields(props: FieldProps) {
         return (
           <>
             <span>{p.title}</span>
-            <select
-              className={s.indexChoice}
-              data-setting={p.id}
+            <Select
+              className={`${s.fieldSelect} ${s.indexChoice}`}
+              dataSetting={p.id}
               disabled={group.lock}
-              value={values[p.id]}
-              aria-label={`${spec.title} · ${p.title}`}
-              onChange={(e) => change(p.id, +e.currentTarget.value)}
-            >
-              {named.map(({ index, label }) => (
-                <option key={index} value={index}>
-                  {label}
-                </option>
-              ))}
-            </select>
+              value={String(values[p.id] ?? '')}
+              ariaLabel={`${spec.title} · ${p.title}`}
+              onChange={(x) => change(p.id, +x)}
+              options={named.map(({ index, label }) => ({ value: String(index), label }))}
+            />
           </>
         );
     }
@@ -967,16 +955,17 @@ export function nodeFields(props: FieldProps) {
       );
     if (p.type === 'boolean')
       return (
-        <label className={s.check}>
-          <input
-            data-setting={p.id}
-            type="checkbox"
+        <span className={s.check}>
+          <Checkbox
+            dataSetting={p.id}
+            ariaLabel={`${spec.title} · ${p.title}`}
             checked={!!(values[p.id] ?? p.initial)}
             disabled={group.lock}
-            onChange={(e) => change(p.id, Number(e.target.checked))}
-          />
-          {p.title}
-        </label>
+            onChange={(x) => change(p.id, Number(x))}
+          >
+            {p.title}
+          </Checkbox>
+        </span>
       );
     if ((p.type === 'vec2' || p.type === 'vec3') && p.axes) {
       const axes = p.type === 'vec2' ? ['X', 'Y'] : ['X', 'Y', 'Z'];
@@ -986,17 +975,16 @@ export function nodeFields(props: FieldProps) {
           {axes.map((axis, i) => (
             <label key={axis} className={s.vecAxis}>
               <b>{axis}</b>
-              <input
-                type="text"
+              <TextInput
                 inputMode="decimal"
-                data-setting={p.id + axis}
-                aria-label={`${spec.title} · ${p.title} ${axis}`}
+                dataSetting={p.id + axis}
+                ariaLabel={`${spec.title} · ${p.title} ${axis}`}
                 disabled={group.lock}
                 value={String(values[p.id + axis] ?? p.axes?.[i] ?? 0)}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
+                onChange={(v) => {
+                  const next = Number(v);
                   change(p.id + axis, Number.isFinite(next) ? next : 0);
-                  e.currentTarget.blur();
+                  (document.activeElement as HTMLElement | null)?.blur();
                 }}
               />
             </label>
@@ -1008,23 +996,15 @@ export function nodeFields(props: FieldProps) {
       return (
         <>
           <span>{p.title}</span>
-          <select
-            className={s.indexChoice}
-            data-setting={p.id}
+          <Select
+            className={`${s.fieldSelect} ${s.indexChoice}`}
+            dataSetting={p.id}
             disabled={group.lock}
             value={String(values[p.id] ?? p.initial ?? p.options[0])}
-            aria-label={`${spec.title} · ${p.title}`}
-            onChange={(e) => {
-              change(p.id, e.target.value);
-              e.currentTarget.blur();
-            }}
-          >
-            {p.options.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
+            ariaLabel={`${spec.title} · ${p.title}`}
+            onChange={(x) => change(p.id, x)}
+            options={p.options.map((o) => ({ value: o, label: o }))}
+          />
         </>
       );
     if (p.type === 'collection' && !connected(p.id)) {
@@ -1044,13 +1024,13 @@ export function nodeFields(props: FieldProps) {
       return (
         <div className={s.drawingText}>
           <span>{p.title}</span>
-          <textarea
-            data-setting={p.id}
-            aria-label={`${spec.title} · ${p.title}`}
+          <TextArea
+            dataSetting={p.id}
+            ariaLabel={`${spec.title} · ${p.title}`}
             disabled={group.lock}
             rows={3}
             value={String(values[p.id] ?? p.initial ?? '')}
-            onChange={(e) => change(p.id, e.target.value)}
+            onChange={(v) => change(p.id, v)}
           />
         </div>
       );

@@ -10,6 +10,7 @@ import { MAX_FRAMES } from '@/timeline/duration';
 import { useAlpha } from './state';
 import { useEditor } from '@/state/editor';
 import s from './NewProjectWizard.module.css';
+import { Select, TextInput } from '@/components/FormControls';
 
 interface Preset {
   id: string;
@@ -191,34 +192,34 @@ export function Wizard({ embedded = false, onCancel }: { embedded?: boolean; onC
         <div className={s.fieldGrid}>
           <div className={`${s.field} ${s.wideField}`}>
             <label htmlFor={`${p}format`}>Format</label>
-            <select
+            <Select
               id={`${p}format`}
               name="format"
               className={s.formatSelect}
+              ariaLabel="Format"
               value={preset}
-              onChange={(event) => choosePreset(event.target.value)}
-            >
-              {PRESETS.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name} · {item.w} × {item.h} · {item.ratio}
-                </option>
-              ))}
-              <option value="custom">Custom · set your own size</option>
-            </select>
+              onChange={choosePreset}
+              options={[
+                ...PRESETS.map((item) => ({
+                  value: item.id,
+                  label: `${item.name} · ${item.w} × ${item.h} · ${item.ratio}`,
+                })),
+                { value: 'custom', label: 'Custom · set your own size' },
+              ]}
+            />
           </div>
           <label className={`${s.field} ${s.wideField}`} htmlFor={`${p}name`}>
             <span>Project name</span>
-            <input
-              ref={nameRef}
+            <TextInput
+              inputRef={nameRef}
               id={`${p}name`}
               name="project-name"
-              type="text"
               value={name}
               maxLength={64}
               autoComplete="off"
               spellCheck={false}
-              onChange={(event) => {
-                setName(event.target.value);
+              onChange={(v) => {
+                setName(v);
                 setError('');
               }}
             />
@@ -226,8 +227,8 @@ export function Wizard({ embedded = false, onCancel }: { embedded?: boolean; onC
           <label className={s.field} htmlFor={`${p}width`}>
             <span>Width</span>
             <div className={s.unitInput}>
-              <input
-                ref={widthRef}
+              <TextInput
+                inputRef={widthRef}
                 id={`${p}width`}
                 name="width"
                 type="number"
@@ -235,8 +236,8 @@ export function Wizard({ embedded = false, onCancel }: { embedded?: boolean; onC
                 min={16}
                 max={7680}
                 step={1}
-                value={width}
-                onChange={(event) => changeDimensions(event.target.value, height)}
+                value={String(width)}
+                onChange={(v) => changeDimensions(v, height)}
               />
               <small>px</small>
             </div>
@@ -244,7 +245,7 @@ export function Wizard({ embedded = false, onCancel }: { embedded?: boolean; onC
           <label className={s.field} htmlFor={`${p}height`}>
             <span>Height</span>
             <div className={s.unitInput}>
-              <input
+              <TextInput
                 id={`${p}height`}
                 name="height"
                 type="number"
@@ -252,8 +253,8 @@ export function Wizard({ embedded = false, onCancel }: { embedded?: boolean; onC
                 min={16}
                 max={4320}
                 step={1}
-                value={height}
-                onChange={(event) => changeDimensions(width, event.target.value)}
+                value={String(height)}
+                onChange={(v) => changeDimensions(width, v)}
               />
               <small>px</small>
             </div>
@@ -278,8 +279,8 @@ export function Wizard({ embedded = false, onCancel }: { embedded?: boolean; onC
                 ))}
               </div>
               <div className={`${s.unitInput} ${s.fpsInput}`}>
-                <input
-                  ref={fpsRef}
+                <TextInput
+                  inputRef={fpsRef}
                   id={`${p}fps`}
                   name="fps"
                   type="number"
@@ -287,9 +288,9 @@ export function Wizard({ embedded = false, onCancel }: { embedded?: boolean; onC
                   min={1}
                   max={240}
                   step={0.01}
-                  value={fps}
-                  onChange={(event) => {
-                    setFps(event.target.value);
+                  value={String(fps)}
+                  onChange={(v) => {
+                    setFps(v);
                     setError('');
                   }}
                 />
@@ -301,17 +302,17 @@ export function Wizard({ embedded = false, onCancel }: { embedded?: boolean; onC
             <span>Duration</span>
             <div className={s.durationRow}>
               <div className={s.unitInput}>
-                <input
-                  ref={secondsRef}
+                <TextInput
+                  inputRef={secondsRef}
                   id={`${p}seconds`}
                   name="duration"
                   type="number"
                   inputMode="decimal"
                   min={0.1}
                   step={0.1}
-                  value={seconds}
-                  onChange={(event) => {
-                    setSeconds(event.target.value);
+                  value={String(seconds)}
+                  onChange={(v) => {
+                    setSeconds(v);
                     setError('');
                   }}
                 />

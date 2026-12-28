@@ -30,6 +30,7 @@ import {
 } from './automation';
 import { Q } from './Shell';
 import a from './Automation.module.css';
+import { Select } from '@/components/FormControls';
 function readOnly(l: Layer, sc: Scene, c: Envelope) {
   const t = l.props[c.key];
   return !!(
@@ -287,27 +288,28 @@ function Tools({ l, sc, c, short }: { l: Layer; sc: Scene; c: Envelope; short?: 
         onClick={() => next && go(next.f, false)}
       />
       {!short && (
-        <select
-          aria-label="Key interpolation"
+        <Select
+          className={a.fieldSelect}
+          ariaLabel="Key interpolation"
           value={hit?.e ?? ''}
           disabled={disabled || !hit}
-          onChange={(e) => {
+          onChange={(v) => {
             const target = L(l.id),
               point = target && keyAt(target, c.key, f);
             if (point)
               mutate(() => {
-                point.e = e.target.value;
+                point.e = v;
                 delete point.b;
               });
           }}
-        >
-          <option disabled value="">
-            Ease
-          </option>
-          {(hit && !easing.includes(hit.e) ? [hit.e, ...easing] : easing).map((e) => (
-            <option key={e}>{e}</option>
-          ))}
-        </select>
+          options={[
+            { value: '', label: 'Ease', disabled: true },
+            ...(hit && !easing.includes(hit.e) ? [hit.e, ...easing] : easing).map((e) => ({
+              value: e,
+              label: e,
+            })),
+          ]}
+        />
       )}
     </div>
   );
@@ -335,18 +337,16 @@ export function FxCurve({ l, u, sc }: { l: Layer; u: Unit; sc: Scene }) {
         </output>
       </div>
       <div className={a.picker}>
-        <select
-          aria-label="Automate parameter"
+        <Select
+          className={a.fieldSelect}
+          ariaLabel="Automate parameter"
           value={c.key}
-          onChange={(e) => automate({ property: e.target.value })}
-        >
-          {list.map((p) => (
-            <option key={p.key} value={p.key}>
-              {p.short}
-              {l.props[p.key]?.keys.length ? ' ◆' : ''}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => automate({ property: v })}
+          options={list.map((p) => ({
+            value: p.key,
+            label: p.short + (l.props[p.key]?.keys.length ? ' ◆' : ''),
+          }))}
+        />
         <Tools l={l} c={c} sc={sc} />
       </div>
       <div className={a.wrap}>
@@ -450,17 +450,17 @@ export function Envelopes({
             }
           />
         </div>
-        <select
-          aria-label={'Track automation ' + (i + 1)}
+        <Select
+          className={a.fieldSelect}
+          ariaLabel={'Track automation ' + (i + 1)}
           value={c.key}
-          onChange={(e) => replace(c, e.target.value)}
-        >
-          {list.map((p) => (
-            <option disabled={rows.includes(p) && c !== p} value={p.key} key={p.key}>
-              {p.title}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => replace(c, v)}
+          options={list.map((p) => ({
+            value: p.key,
+            label: p.title,
+            disabled: rows.includes(p) && c !== p,
+          }))}
+        />
         <Tools c={c} l={l} sc={sc} short />
       </div>
       <div className={cx(a.plot, a.lane)} onPointerDown={(e) => scrub(e, px)}>

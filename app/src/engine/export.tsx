@@ -6,7 +6,8 @@ import { exportArchive } from './archive';
 import { modes, type RenderMode } from '@/space/data';
 import { $, makeCanvas, waitFrame } from '@/app/dom';
 import { closeDialog, modal, say, type FormValues } from '@/app/overlays';
-import { Options, field, toggleField, confirmAction } from '@/components/Fields';
+import { field, toggleField, confirmAction } from '@/components/Fields';
+import { Checkbox, Range, Select, TextInput } from '@/components/FormControls';
 import { assets } from '@/space/assets';
 import formStyles from '@/components/Fields.module.css';
 import { audibles, audioPlay, getAudio, mixAudio, stopSound, type NodeAudioTap } from '@/engine/audio';
@@ -122,14 +123,14 @@ function ExportFields({ sc, formats, initial }: { sc: Scene; formats: string[][]
             <button type="button" {...tip('Preview first frame')} onClick={() => scrub(a)}>
               <Icon name="SkipBack" size={12} />
             </button>
-            <input
-              type="range"
+            <Range
               name="frame"
               min={a}
               max={b - 1}
+              step={1}
               value={frame}
-              aria-label={still ? 'Still frame' : 'Export preview frame'}
-              onChange={(e) => scrub(+e.currentTarget.value)}
+              ariaLabel={still ? 'Still frame' : 'Export preview frame'}
+              onChange={scrub}
             />
             <button type="button" {...tip('Preview last frame')} onClick={() => scrub(b - 1)}>
               <Icon name="SkipForward" size={12} />
@@ -207,18 +208,17 @@ function ExportFields({ sc, formats, initial }: { sc: Scene; formats: string[][]
         {field('File name', 'name', safeName(workingProject().name), 'text', { required: true })}
         <label className={formStyles.formField}>
           <span>Format</span>
-          <select
+          <Select
             name="format"
+            dataSetting="format"
             value={format}
-            onChange={(e) => {
-              const next = e.currentTarget.value;
+            onChange={(next) => {
               setFormat(next);
               if (next === 'gif' || format === 'gif') size(next === 'gif' ? 0.25 : 1);
               if (next === 'png' || next === 'jpeg') scrub(now);
             }}
-          >
-            <Options list={formats} />
-          </select>
+            options={formats.map(([key, label]) => ({ value: key, label }))}
+          />
         </label>
         <div id="out-fields" className={formStyles.outFields}>
           {(resolution || animated) && (
@@ -226,22 +226,33 @@ function ExportFields({ sc, formats, initial }: { sc: Scene; formats: string[][]
               {resolution && (
                 <label className={formStyles.formField}>
                   <span>Resolution</span>
-                  <select name="scale" value={scale} onChange={(e) => size(+e.currentTarget.value)}>
-                    <Options
-                      list={[1, 0.75, 0.5, 0.25].map((k) => [k, outputSize(sc, k, video).join(' × ')])}
-                    />
-                  </select>
+                  <Select
+                    name="scale"
+                    dataSetting="scale"
+                    value={String(scale)}
+                    onChange={(v) => size(+v)}
+                    options={[1, 0.75, 0.5, 0.25].map((k) => ({
+                      value: String(k),
+                      label: outputSize(sc, k, video).join(' × '),
+                    }))}
+                  />
                 </label>
               )}
               {animated && (
                 <label className={formStyles.formField}>
                   <span>Range</span>
-                  <select name="range" value={range} onChange={(e) => changeRange(e.currentTarget.value)}>
-                    <option value="work">Work area</option>
-                    <option value="all">Full scene</option>
-                    {!!shotRange && <option value="shot">Current shot</option>}
-                    <option value="custom">Custom frames</option>
-                  </select>
+                  <Select
+                    name="range"
+                    dataSetting="range"
+                    value={range}
+                    onChange={changeRange}
+                    options={[
+                      { value: 'work', label: 'Work area' },
+                      { value: 'all', label: 'Full scene' },
+                      ...(shotRange ? [{ value: 'shot', label: 'Current shot' }] : []),
+                      { value: 'custom', label: 'Custom frames' },
+                    ]}
+                  />
                 </label>
               )}
             </div>
@@ -250,26 +261,26 @@ function ExportFields({ sc, formats, initial }: { sc: Scene; formats: string[][]
             <div className={formStyles.formRow}>
               <label className={formStyles.formField}>
                 <span>First frame</span>
-                <input
+                <TextInput
                   type="number"
                   name="from"
                   value={from}
                   min={0}
                   max={sc.n - 1}
                   required
-                  onChange={(e) => setFrom(e.currentTarget.value)}
+                  onChange={setFrom}
                 />
               </label>
               <label className={formStyles.formField}>
                 <span>Last frame</span>
-                <input
+                <TextInput
                   type="number"
                   name="to"
                   value={to}
                   min={+from || 0}
                   max={sc.n - 1}
                   required
-                  onChange={(e) => setTo(e.currentTarget.value)}
+                  onChange={setTo}
                 />
               </label>
             </div>
@@ -277,46 +288,57 @@ function ExportFields({ sc, formats, initial }: { sc: Scene; formats: string[][]
           {spatial && resolution && (
             <label className={formStyles.formField}>
               <span>3D renderer</span>
-              <select
+              <Select
                 name="renderer3"
                 value={renderer3 ?? ''}
-                onChange={(e) => setRenderer3((e.currentTarget.value || undefined) as RenderMode | undefined)}
-              >
-                <Options list={[['', 'Use scene & node settings'], ...modes]} />
-              </select>
+                onChange={(v) => setRenderer3((v || undefined) as RenderMode | undefined)}
+                options={[
+                  { value: '', label: 'Use scene & node settings' },
+                  ...modes.map((m) => ({ value: m, label: m })),
+                ]}
+              />
             </label>
           )}
           {alpha && (
-            <label className={formStyles.checkField}>
-              <input
+            <span className={formStyles.checkField}>
+              <Checkbox
                 name="noSky"
-                type="checkbox"
                 checked={noSky}
-                onChange={(e) => omit(e.currentTarget.checked)}
-              />
-              Hide 3D skies for transparency
-            </label>
+                ariaLabel="Hide 3D skies for transparency"
+                onChange={omit}
+              >
+                Hide 3D skies for transparency
+              </Checkbox>
+            </span>
           )}
           {video && (
             <label className={formStyles.formField}>
               <span>Video bitrate</span>
-              <select name="bitrate" defaultValue="0">
-                <option value="0">Automatic · based on resolution</option>
-                <option value="4000000">4 Mbps · smaller file</option>
-                <option value="8000000">8 Mbps · standard</option>
-                <option value="16000000">16 Mbps · high</option>
-                <option value="32000000">32 Mbps · maximum</option>
-              </select>
+              <Select
+                name="bitrate"
+                defaultValue="0"
+                options={[
+                  { value: '0', label: 'Automatic · based on resolution' },
+                  { value: '4000000', label: '4 Mbps · smaller file' },
+                  { value: '8000000', label: '8 Mbps · standard' },
+                  { value: '16000000', label: '16 Mbps · high' },
+                  { value: '32000000', label: '32 Mbps · maximum' },
+                ]}
+              />
             </label>
           )}
           {format === 'jpeg' && (
             <label className={formStyles.formField}>
               <span>JPEG quality</span>
-              <select name="quality" defaultValue="0.92">
-                <option value="0.75">Standard · smaller file</option>
-                <option value="0.92">High</option>
-                <option value="0.98">Maximum</option>
-              </select>
+              <Select
+                name="quality"
+                defaultValue="0.92"
+                options={[
+                  { value: '0.75', label: 'Standard · smaller file' },
+                  { value: '0.92', label: 'High' },
+                  { value: '0.98', label: 'Maximum' },
+                ]}
+              />
             </label>
           )}
           {(video || format === 'seq') && toggleField('Include audio', 'sound', true)}

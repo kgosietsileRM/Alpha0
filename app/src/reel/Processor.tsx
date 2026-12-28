@@ -1,5 +1,6 @@
 import { isSound, colors, groups } from '@/fx/catalog';
-import { LiveNumber, useRange, useParameter } from '@/components/LiveFields';
+import { LiveNumber, LiveRange, useParameter } from '@/components/LiveFields';
+import { Select } from '@/components/FormControls';
 import { AudioProof } from '@/fx/AudioProof';
 import { useState, useRef, useLayoutEffect, type PointerEvent } from 'react';
 import { gesture } from '@/app/gesture';
@@ -398,27 +399,15 @@ function Tempo({ u, t, ms }: { u: Unit; t: Strip; ms: number }) {
   return (
     <div className={s.tempo}>
       <span>SYNC</span>
-      <select
-        aria-label="Delay division"
-        value={u.sync ?? 0}
-        onChange={(e) => updateUnit(t, u, { sync: +e.target.value, bpm })}
-      >
-        {[
-          [0, 'Free'],
-          [0.125, '1/32'],
-          [0.25, '1/16'],
-          [1 / 3, '1/8 T'],
-          [0.5, '1/8'],
-          [0.75, '1/8 ·'],
-          [1, '1/4'],
-          [1.5, '1/4 ·'],
-          [2, '1/2'],
-        ].map(([n, l]) => (
-          <option key={n} value={n}>
-            {l}
-          </option>
-        ))}
-      </select>
+      <Select
+        className={s.fieldSelect}
+        ariaLabel="Delay division"
+        value={String(u.sync ?? 0)}
+        onChange={(v) => updateUnit(t, u, { sync: +v, bpm })}
+        options={[
+          [0, 'Free'], [0.125, '1/32'], [0.25, '1/16'], [1 / 3, '1/8 T'], [0.5, '1/8'], [0.75, '1/8 ·'], [1, '1/4'], [1.5, '1/4 ·'], [2, '1/2'],
+        ].map(([n, l]) => ({ value: String(n), label: String(l) }))}
+      />
       <LiveNumber
         aria-label="Delay BPM"
         value={bpm}
@@ -439,7 +428,6 @@ function Tempo({ u, t, ms }: { u: Unit; t: Strip; ms: number }) {
 function Face({ t, u, peaks, dock }: { t: Strip; u: Unit; peaks: Meter; dock: boolean }) {
   const edit = useParameter(),
     wet = u.wet ?? 100,
-    wetProps = useRange(wet, (v) => updateUnit(t, u, { wet: v })),
     a = useInsert(),
     { size, frame } = useWork(),
     k = u.kind,
@@ -599,7 +587,13 @@ function Face({ t, u, peaks, dock }: { t: Strip; u: Unit; peaks: Meter; dock: bo
             <small>Shift · Fine　 Double-click · Reset</small>
             <label>
               Wet
-              <input aria-label="Insert wet mix" type="range" min={0} max={100} {...wetProps} />
+              <LiveRange
+                ariaLabel="Insert wet mix"
+                min={0}
+                max={100}
+                value={wet}
+                set={(v) => updateUnit(t, u, { wet: v })}
+              />
               {wet}%
             </label>
           </footer>

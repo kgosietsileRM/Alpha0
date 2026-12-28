@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openStudio, go, drag, addNode, downloadProject, canvasState, saveFile } from './studio';
+import { openStudio, go, drag, addNode, downloadProject, canvasState, saveFile, pickOption, setChecked, comboValue, sliderNow, comboboxOf } from './studio';
 
 openStudio();
 test.setTimeout(90000);
@@ -15,7 +15,7 @@ const field = (p: Page, name: string) => modal(p).locator(`[name="${name}"]`);
 const scene = (p: Page) => downloadProject(p).then(({ file }) => file.project.scenes[file.scene]);
 const confirm = (p: Page) => modal(p).locator('[type=submit]').click();
 const canvas = (p: Page) => p.locator('[data-view=Camera] canvas');
-const optic = (p: Page) => p.locator('[data-lens-tools] select');
+const optic = (p: Page) => p.locator('[data-lens-tools]').getByLabel('Focus and depth tool');
 const hash = (p: Page) => canvasState(p.locator('#preview')).then((c) => c.hash);
 async function open(p: Page, action: string) {
   if (!(await p.locator('#space-panel').count())) await button(p, 'Open 3D views').click();
@@ -31,13 +31,13 @@ async function courier(p: Page) {
 }
 async function relay(p: Page) {
   await open(p, 'space-graph');
-  await field(p, 'kind').selectOption('relay3');
+  await pickOption(field(p, 'kind'), 'relay3');
   await confirm(p);
   await expect(camera(p)).toHaveText('Low angle');
 }
 async function studio(p: Page) {
   await open(p, 'space-new');
-  await field(p, 'start').selectOption('Studio');
+  await pickOption(field(p, 'start'), 'Studio');
   await confirm(p);
   await open(p, 'block-menu');
   await p.locator('#popover [data-v=Box]').click();
@@ -147,7 +147,7 @@ test('Director: generate an aimed path, sample stops even with coarse keys and r
   await courier(p);
   await p.locator('#space-panel [data-act=space-director]').click();
   await act(p, 'Sequence').click();
-  await director(p).getByLabel('Aim at').selectOption({ label: 'Courier · Flight' });
+  await pickOption(director(p).getByLabel('Aim at'), { label: 'Courier · Flight' });
   await expect(director(p).getByLabel('Track focus')).toBeChecked();
   await set(p, 'Blur (px)', 26);
   await set(p, 'First frame', 12);
@@ -183,10 +183,10 @@ test('Director: bookmark the camera and an orthographic working view, reverse cu
 }) => {
   await studio(p);
   await button(p, 'Save camera view').click();
-  await p.getByLabel('Viewport 2', { exact: true }).selectOption('Front');
+  await pickOption(p.getByLabel('Viewport 2', { exact: true }), 'Front');
   await expect(p.locator('[data-view=Front] canvas')).toBeVisible();
   await button(p, 'Save working view').click();
-  await p.getByLabel('Viewport 2', { exact: true }).selectOption('Perspective');
+  await pickOption(p.getByLabel('Viewport 2', { exact: true }), 'Perspective');
   await button(p, 'Frame selection').first().click();
   await p.keyboard.press('Shift+v');
   await show(p);
@@ -197,8 +197,8 @@ test('Director: bookmark the camera and an orthographic working view, reverse cu
   await act(p, 'Build sequence').click();
   await expect(apply(p)).toBeDisabled();
   await expect(director(p).getByRole('alert')).toContainText('Use Cuts');
-  await director(p).getByLabel('Path', { exact: true }).selectOption('Cuts');
-  await director(p).getByLabel('Reverse order').check();
+  await pickOption(director(p).getByLabel('Path', { exact: true }), 'Cuts');
+  await setChecked(director(p).getByLabel('Reverse order'), true);
   await expect(poster(p, 0)).toContainText('Hero');
   await apply(p).click();
   await apply(p).click();
@@ -259,11 +259,11 @@ test('Director: roll a graph cut, record two takes, leave both ends live, and ex
   await go(p, 62);
   await expect(camera(p)).toHaveText('Take 02 · Overhead');
   await p.keyboard.press('Control+m');
-  await field(p, 'format').selectOption('gif');
-  await field(p, 'range').selectOption('shot');
+  await pickOption(field(p, 'format'), 'gif');
+  await pickOption(field(p, 'range'), 'shot');
   await expect(p.locator('[data-export-shot]')).toHaveText('Take 02 · Overhead');
   await expect(p.locator('[data-export-info]')).toContainText('F 62–69');
-  await field(p, 'scale').selectOption('0.25');
+  await pickOption(field(p, 'scale'), '0.25');
   const exp = await saveFile(p, () => confirm(p));
   expect(exp.name).toMatch(/\.gif$/);
   expect(exp.buffer.subarray(0, 6).toString()).toMatch(/^GIF8/);
@@ -277,26 +277,26 @@ test('Director nodes: named rack subjects, live meter and a saved camera open fr
   await relay(p);
   const panel = p.locator('#node-properties'),
     select = panel.getByLabel('Inspect node');
-  await select.selectOption({ label: 'Rack Focus' });
-  await expect(panel.locator('[data-setting=a] option:checked')).toContainText('Solar ring');
-  await expect(panel.locator('[data-setting=b] option:checked')).toContainText('Blue planet');
-  await select.selectOption({ label: 'Lens Meter' });
+  await pickOption(select, { label: 'Rack Focus' });
+  await expect(comboboxOf(panel.locator('[data-setting=a]'))).toContainText('Solar ring');
+  await expect(comboboxOf(panel.locator('[data-setting=b]'))).toContainText('Blue planet');
+  await pickOption(select, { label: 'Lens Meter' });
   await expect(panel).toContainText('Screen X');
   await expect(panel).toContainText('Focus delta');
   await expect(panel).toContainText('True');
-  await select.selectOption({ label: 'Handheld Camera' });
+  await pickOption(select, { label: 'Handheld Camera' });
   await expect(panel.locator('[data-setting=seed]')).toBeVisible();
   await button(p, 'Save camera view').click();
   await go(p, 88);
   await button(p, 'Save camera view').click();
   await addNode(p, 'Saved Views Camera', 'savedCam3D');
-  await panel.locator('[data-setting=path]').selectOption('Cuts');
+  await pickOption(panel.locator('[data-setting=path]'), 'Cuts');
   await panel.getByRole('button', { name: 'Manage saved views' }).click();
   await expect(director(p)).toHaveAttribute('data-editor-tab', 'Saved views');
   await expect(director(p).locator('[data-reel=views] [data-shot-index]')).toHaveCount(2);
   await set(p, 'View name', 'Crane');
   await apply(p).click();
-  await expect(panel.locator('[data-setting=path]')).toHaveValue('Cuts');
+  expect(await comboValue(panel.locator('[data-setting=path]'))).toBe('Cuts');
   const sc = await scene(p);
   expect(sc.views?.[1].name).toBe('Crane');
 });
@@ -306,7 +306,7 @@ test('Optics: focus on a surface, track bias, key a rack and push a prop without
 }) => {
   await studio(p);
   await p.keyboard.press('Shift+p');
-  await expect(optic(p)).toHaveValue('Pick focus');
+  expect(await comboValue(optic(p))).toBe('Pick focus');
   await canvas(p).hover();
   await expect(p.locator('[data-view=Camera] [data-readout]')).toContainText('Box');
   await canvas(p).click();
@@ -321,20 +321,20 @@ test('Optics: focus on a surface, track bias, key a rack and push a prop without
   await button(p, 'Depth scope · 3D surfaces only').click();
   await expect.poll(() => canvasState(canvas(p))).not.toEqual(paint);
   expect(await hash(p)).toBe(original);
-  await optic(p).selectOption('Track focus');
+  await pickOption(optic(p), 'Track focus');
   await canvas(p).click();
   const track = await findCamera();
   expect(track.space?.focusTarget).toBe((await scene(p)).layers.find((l) => l.name === 'Box')?.id);
   expect(track.props.focusBias.v).toBe(-106);
   await go(p, 10);
-  await optic(p).selectOption('Rack focus');
+  await pickOption(optic(p), 'Rack focus');
   await input(p.locator('[data-lens-tools]').getByLabel('Frames'), 20);
   const r = (await canvas(p).boundingBox())!;
   await canvas(p).click({ position: { x: r.width * 0.5, y: r.height * 0.7 } });
   const rack = await findCamera();
   expect(rack.props.focusBias.keys.map((k) => k.f)).toEqual([10, 30]);
   expect(rack.props.focusBias.keys[1].v).toBeLessThan(-200);
-  await optic(p).selectOption('Push / pull');
+  await pickOption(optic(p), 'Push / pull');
   await expect(button(p, 'Keep screen size')).toHaveAttribute('aria-pressed', 'true');
   await drag(p, canvas(p), 0, -55);
   const box = (await scene(p)).layers.find((l) => l.name === 'Box')!;
@@ -398,7 +398,7 @@ test.describe('mobile camera workflow', () => {
     await apply(p).tap();
     await expect(p.locator('#timecode')).toHaveText('00:00:02:01');
     await p.locator('#space-panel [data-act=space-lens]').tap();
-    await optic(p).selectOption('Measure');
+    await pickOption(optic(p), 'Measure');
     const tools = p.locator('[data-lens-tools]');
     expect(await tools.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
     await canvas(p).tap();
@@ -437,7 +437,7 @@ test('Director: loop the current shot and wipe against the original at exactly t
   expect(await canvasState(ref)).toEqual(original);
   expect(await canvasState(monitor(p))).not.toEqual(original);
   await wipe.press('End');
-  await expect(wipe).toHaveValue('100');
+  expect(await sliderNow(wipe)).toBe(100);
   await act(p, 'Next frame').click();
   await expect(ref).toHaveAttribute('data-frame', '46');
   await review(p, 46);
@@ -449,8 +449,8 @@ test('Optics: the Cinematic shortcut respects explicit graph render settings and
   page: p,
 }) => {
   await open(p, 'space-graph');
-  await field(p, 'kind').selectOption('relay3');
-  await field(p, 'mode').selectOption('Lit');
+  await pickOption(field(p, 'kind'), 'relay3');
+  await pickOption(field(p, 'mode'), 'Lit');
   await confirm(p);
   await expect(camera(p)).toHaveText('Low angle');
   await p.locator('#space-panel [data-act=space-lens]').click();

@@ -199,6 +199,25 @@
 .range:focus-visible .rangeThumb {
   border-color: #ff8358;
 }
+.rangeVertical {
+  width: 28px;
+  height: 100%;
+  min-height: 40px;
+}
+.rangeVertical .rangeTrack {
+  width: 5px;
+  height: 100%;
+}
+.rangeVertical .rangeFill {
+  left: 0;
+  right: 0;
+  width: auto;
+  top: auto;
+  bottom: 0;
+}
+.rangeVertical .rangeThumb {
+  left: 50%;
+}
 /* Text areas */
 .textArea {
   appearance: none;

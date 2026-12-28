@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { strFromU8, unzipSync } from 'fflate';
-import { openStudio } from './studio';
+import { openStudio, pickOption } from './studio';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 openStudio();
 
 test('Writer drafts survive tab changes and support immediate undo and redo', async ({ page }) => {
-  await page.getByLabel('Application mode').selectOption('Writer');
+  await pickOption(page.getByLabel('Application mode'), 'Writer');
   const script = page.locator('#alpha-script');
   await script.click();
   await page.keyboard.type('An immediate draft');
@@ -25,7 +25,7 @@ test('Writer drafts survive tab changes and support immediate undo and redo', as
 });
 
 test('saving immediately includes the current Writer draft', async ({ page }) => {
-  await page.getByLabel('Application mode').selectOption('Writer');
+  await pickOption(page.getByLabel('Application mode'), 'Writer');
   const script = page.locator('#alpha-script');
   await script.click();
   await page.keyboard.type('Saved without waiting for the idle timer');

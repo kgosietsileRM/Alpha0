@@ -21,6 +21,7 @@ import { pickBone } from './selection';
 import { ScenePreview, Slider } from './StudioDialogs';
 import d from './Dialog.module.css';
 import s from './Inspector.module.css';
+import { Checkbox, ColorField, Select, TextInput } from '@/components/FormControls';
 
 type Props = { l: Layer; asset: Asset3 };
 type Slots = Record<string, Swatch3>;
@@ -83,22 +84,22 @@ function MaterialFields({ l, asset, save }: { l: Layer; asset: Asset3; save: (sl
       <div className={d.column}>
         <label className={d.opt}>
           Material slot
-          <select value={index} aria-label="Material slot" onChange={(e) => select(+e.currentTarget.value)}>
-            {asset.surfaces.map((a, i) => (
-              <option key={i} value={i}>
-                {i} · {a.name || 'Material ' + pad(i + 1)}
-                {slots[i] ? ' •' : ''}
-              </option>
-            ))}
-          </select>
+          <Select
+            ariaLabel="Material slot"
+            value={String(index)}
+            onChange={(v) => select(+v)}
+            options={asset.surfaces.map((a, i) => ({
+              value: String(i),
+              label: `${i} · ${a.name || 'Material ' + pad(i + 1)}${slots[i] ? ' •' : ''}`,
+            }))}
+          />
         </label>
         <label className={d.row}>
           Tint{' '}
-          <input
-            type="color"
-            aria-label="Slot tint"
+          <ColorField
+            ariaLabel="Slot tint"
             value={v.color}
-            onInput={(e) => change({ color: e.currentTarget.value })}
+            onChange={(color) => change({ color })}
             className={s.color}
           />
           <span className={s.hex}>{v.color}</span>
@@ -119,10 +120,10 @@ function MaterialFields({ l, asset, save }: { l: Layer; asset: Asset3; save: (sl
         />
         <Slider label="Emission" value={v.glow} change={(glow) => change({ glow })} max={300} suffix="%" />
         <label className={s.check}>
-          <input
-            type="checkbox"
+          <Checkbox
+            ariaLabel="Hide this material"
             checked={!!v.mute}
-            onChange={(e) => change({ mute: e.currentTarget.checked })}
+            onChange={(mute) => change({ mute })}
           />
           Hide this material
         </label>
@@ -235,18 +236,18 @@ function NumberInput({
   return (
     <label className={d.opt}>
       <span>{label}</span>
-      <input
+      <TextInput
         required
         type="number"
         step="any"
         min={min}
         max={1e6}
         name={name}
-        value={raw ?? rnd(value, 4)}
+        value={String(raw ?? rnd(value, 4))}
         onBlur={() => edit(undefined)}
-        onChange={(e) => {
-          edit(e.currentTarget.value);
-          if (Number.isFinite(e.currentTarget.valueAsNumber)) set(e.currentTarget.valueAsNumber);
+        onChange={(v) => {
+          edit(v);
+          if (v.trim() && Number.isFinite(Number(v))) set(Number(v));
         }}
       />
     </label>
@@ -399,13 +400,12 @@ export function BoneFinder({
       <div className={s.boneBar}>
         <label className="searchbox">
           <Icon name="Search" size={13} />
-          <input
-            aria-label="Find bone"
-            type="search"
+          <TextInput
+            ariaLabel="Find bone"
             value={search}
             placeholder="Find a bone…"
             autoComplete="off"
-            onChange={(e) => filter(e.currentTarget.value)}
+            onChange={filter}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && matches.length) {
                 pickBone(l.id, matches[0].i);
@@ -532,17 +532,13 @@ export function PoseShelf({ l, asset }: Props) {
       {poses.length > 0 ? (
         <>
           <div className={s.boneBar}>
-            <select
-              aria-label="Saved FK pose"
-              value={index}
-              onChange={(ev) => select(+ev.currentTarget.value)}
-            >
-              {poses.map((p, i) => (
-                <option key={i} value={i}>
-                  {i + 1} · {p.name}
-                </option>
-              ))}
-            </select>
+            <Select
+              className={s.fieldSelect}
+              ariaLabel="Saved FK pose"
+              value={String(index)}
+              onChange={(v) => select(+v)}
+              options={poses.map((p, i) => ({ value: String(i), label: `${i + 1} · ${p.name}` }))}
+            />
             <button
               type="button"
               {...tip('Remove saved pose')}
@@ -557,7 +553,11 @@ export function PoseShelf({ l, asset }: Props) {
           </div>
           <Slider label="Pose blend" change={amount} value={blend} max={100} suffix="%" />
           <label className={s.check}>
-            <input type="checkbox" checked={mirror} onChange={(e) => reflect(e.currentTarget.checked)} />
+            <Checkbox
+              ariaLabel="Mirror X · swap L/R"
+              checked={mirror}
+              onChange={(v) => reflect(v)}
+            />
             Mirror X · swap L/R
           </label>
           <div className={s.row}>

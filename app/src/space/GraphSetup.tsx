@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { modal } from '@/app/overlays';
 import { closeDrawer } from '@/app/workspace';
 import { register, run } from '@/commands/registry';
-import { help, Options } from '@/components/Fields';
+import { help } from '@/components/Fields';
 import { Icon } from '@/components/controls';
 import type { Layer, Scene } from '@/model/types';
 import {
@@ -20,6 +20,7 @@ import { canCard, modes, type RenderMode } from './data';
 import { ScenePreview, Slider } from './StudioDialogs';
 import { update } from './work';
 import s from './Dialog.module.css';
+import { Select, TextInput } from '@/components/FormControls';
 
 function Setup({ sc, list, choices }: { sc: Scene; list: Layer[]; choices: SpatialRecipe[] }) {
   const [kind, choose] = useState(choices[0]),
@@ -36,13 +37,13 @@ function Setup({ sc, list, choices }: { sc: Scene; list: Layer[]; choices: Spati
       <div className={s.column}>
         <label className={s.opt}>
           Starting graph
-          <select name="kind" value={kind} onChange={(e) => choose(e.currentTarget.value as SpatialRecipe)}>
-            {choices.map((k) => (
-              <option value={k} key={k}>
-                {spatialRecipeInfo(k)[0]}
-              </option>
-            ))}
-          </select>
+          <Select
+            name="kind"
+            ariaLabel="Starting graph"
+            value={kind}
+            onChange={(v) => choose(v as SpatialRecipe)}
+            options={choices.map((k) => ({ value: k, label: spatialRecipeInfo(k)[0] }))}
+          />
         </label>
         <div className={s.hint}>
           <Icon name={icon} size={15} />
@@ -50,12 +51,12 @@ function Setup({ sc, list, choices }: { sc: Scene; list: Layer[]; choices: Spati
         </div>
         <label className={s.opt}>
           Graph name
-          <input
+          <TextInput
             name="name"
             maxLength={66}
             value={name ?? title}
             placeholder={title}
-            onChange={(e) => rename(e.currentTarget.value || '')}
+            onChange={(v) => rename(v || '')}
             onBlur={() => {
               if (!name?.trim()) rename(undefined);
             }}
@@ -63,15 +64,23 @@ function Setup({ sc, list, choices }: { sc: Scene; list: Layer[]; choices: Spati
         </label>
         <label className={s.opt}>
           Render 3D mode
-          <select name="mode" value={custom} onChange={(e) => render(e.currentTarget.value as RenderMode)}>
-            <Options list={['Scene settings', ...modes]} />
-          </select>
+          <Select
+            name="mode"
+            ariaLabel="Render 3D mode"
+            value={custom}
+            onChange={(v) => render(v as RenderMode)}
+            options={['Scene settings', ...modes].map((m) => ({ value: m, label: m }))}
+          />
         </label>
         <label className={s.opt}>
           Stage
-          <select name="stage" value={stage} onChange={(e) => pick(e.currentTarget.value as StageLink)}>
-            <Options list={[...stageLinks]} />
-          </select>
+          <Select
+            name="stage"
+            ariaLabel="Stage"
+            value={stage}
+            onChange={(v) => pick(v as StageLink)}
+            options={stageLinks.map((m) => ({ value: m, label: m }))}
+          />
         </label>
         {stage !== 'Independent' &&
           help(
