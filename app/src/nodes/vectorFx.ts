@@ -1044,3 +1044,285 @@ export function echoGeometry(src: Geometry, copies: number, dx: number, dy: numb
   }
   return geometry([...out, ...src.paths]);
 }
+
+const parseColor = (c: string): [number, number, number] | undefined => {
+  const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(c.trim());
+  if (!m) return undefined;
+  const h = m[1].length === 3 ? m[1].split('').map((ch) => ch + ch).join('') : m[1];
+  const n = parseInt(h, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+const lerpColor = (a: string, b: string, t: number) => {
+  const ca = parseColor(a),
+    cb = parseColor(b);
+  if (!ca || !cb) return t < 0.5 ? a : b;
+  const [r1, g1, b1] = ca,
+    [r2, g2, b2] = cb,
+    mx = (u: number, v: number) => Math.round(clamp(u + (v - u) * t, 0, 255)).toString(16).padStart(2, '0');
+  return `#${mx(r1, r2)}${mx(g1, g2)}${mx(b1, b2)}`;
+};
+/** Light and shade copies offset to either side: a chiselled bevel edge. */
+export function bevelGeometry(src: Geometry, depth: number, strength: number) {
+  const s = clamp(strength, 0, 100) / 100;
+  const layer = (paint: PathPaint, dx: number, dy: number) =>
+    src.paths.map((path) => ({
+      ...path,
+      paint: { ...path.paint, ...paint },
+      points: path.points.map(([x, y]): Point => [x + dx, y + dy]),
+    }));
+  return geometry([
+    ...layer({ fill: '#ffffff', fillOpacity: 0.5 * s, stroke: '#ffffff', strokeOpacity: 0.5 * s, opacity: 0.55 * s }, -depth, -depth),
+    ...layer({ fill: '#000000', fillOpacity: 0.4 * s, stroke: '#000000', strokeOpacity: 0.4 * s, opacity: 0.45 * s }, depth, depth),
+    ...src.paths,
+  ]);
+}
+/** Copies stepping away while their colour grades from one stop to the other. */
+export function gradientTrailGeometry(src: Geometry, copies: number, dx: number, dy: number, from: string, to: string) {
+  const n = Math.round(clamp(copies, 1, 24));
+  const out: Polyline[] = [];
+  for (let i = n; i >= 1; i--) {
+    const c = lerpColor(from, to, i / n);
+    for (const path of src.paths) {
+      out.push({
+        ...path,
+        paint: { ...path.paint, fill: c, stroke: c },
+        points: path.points.map(([x, y]): Point => [x + dx * i, y + dy * i]),
+      });
+    }
+  }
+  return geometry([...out, ...src.paths]);
+}
+/** Smeared, softening copies trailing along a direction: vector motion blur. */
+export function motionBlurGeometry(src: Geometry, degrees: number, distance: number, copies: number, blur: number) {
+  const a = radians(degrees),
+    dir: Point = [Math.cos(a), Math.sin(a)],
+    n = Math.round(clamp(copies, 1, 24));
+  const out: Polyline[] = [];
+  for (let i = n; i >= 1; i--) {
+    const f = i / n;
+    const moved = geometry(
+      src.paths.map((path) => ({
+        ...path,
+        paint: { ...path.paint, opacity: (path.paint?.opacity ?? 1) * (1 / (i + 1)) },
+        points: path.points.map(([x, y]): Point => [x + dir[0] * distance * f, y + dir[1] * distance * f]),
+      }))
+    );
+    out.push(...softenGeometry(moved, Math.round(blur * f)).paths);
+  }
+  return geometry([...out, ...src.paths]);
+}
+/** Copies scaling up from a centre and fading: a radial zoom burst. */
+export function zoomBurstGeometry(src: Geometry, copies: number, growth: number, fade: number, cx: number, cy: number) {
+  const n = Math.round(clamp(copies, 1, 24));
+  const out: Polyline[] = [];
+  for (let i = n; i >= 1; i--) {
+    const k = 1 + (growth / 100) * i,
+      alpha = Math.pow(clamp(fade, 0, 100) / 100, i);
+    for (const path of src.paths) {
+      out.push({
+        ...path,
+        paint: { ...path.paint, opacity: (path.paint?.opacity ?? 1) * alpha },
+        points: path.points.map(([x, y]): Point => [cx + (x - cx) * k, cy + (y - cy) * k]),
+      });
+    }
+  }
+  return geometry([...out, ...src.paths]);
+}
+/** Convert strokes to filled bands: outer edge forward, inner edge back. */
+export function strokeToFillGeometry(src: Geometry, width: number) {
+  const w = Math.max(0.1, width) / 2;
+  const out: Polyline[] = [];
+  for (const path of src.paths) {
+    if (path.points.length < 2) continue;
+    const one = geometry([path]),
+      outer = offsetPaths(one, w).paths[0],
+      inner = offsetPaths(one, -w).paths[0];
+    if (!outer || !inner) continue;
+    const { stroke: _stroke, strokeOpacity: _strokeOpacity, ...rest } = path.paint ?? {};
+    const paint: PathPaint = {
+      ...rest,
+      fill: path.paint?.stroke ?? path.paint?.fill ?? '#000000',
+      fillOpacity: path.paint?.strokeOpacity ?? path.paint?.fillOpacity ?? 1,
+    };
+    out.push({ ...path, closed: true, paint, points: [...outer.points, ...inner.points.slice().reverse()] });
+  }
+  return geometry(out.length ? out : src.paths);
+}
+/** Radial magnification falloff around a centre: bulge out or pinch in. */
+export function bulgeGeometry(src: Geometry, amount: number, radius: number, cx: number, cy: number) {
+  const r = Math.max(1, radius);
+  return geometry(
+    src.paths.map((path) => ({
+      ...path,
+      points: path.points.map(([x, y]): Point => {
+        const dx = x - cx,
+          dy = y - cy,
+          f = 1 + (amount / 100) * Math.exp(-(dx * dx + dy * dy) / (r * r));
+        return [cx + dx * f, cy + dy * f];
+      }),
+    }))
+  );
+}
+/** Concentric sine displacement radiating from a centre. */
+export function rippleGeometry(src: Geometry, amplitude: number, wavelength: number, phase: number, cx: number, cy: number) {
+  const wl = Math.max(1, wavelength),
+    ph = radians(phase);
+  return geometry(
+    src.paths.map((path) => ({
+      ...path,
+      points: path.points.map(([x, y]): Point => {
+        const dx = x - cx,
+          dy = y - cy,
+          d = Math.hypot(dx, dy);
+        if (d < 1e-6) return [x, y];
+        const off = amplitude * Math.sin((2 * Math.PI * d) / wl + ph);
+        return [x + (dx / d) * off, y + (dy / d) * off];
+      }),
+    }))
+  );
+}
+/** Replace closed outlines with a grid of dots sized by the Radius. */
+export function halftoneGeometry(src: Geometry, spacing: number, radius: number, degrees: number) {
+  const s = Math.max(2, spacing),
+    r = Math.max(0.5, radius),
+    a = radians(degrees),
+    cos = Math.cos(a),
+    sin = Math.sin(a);
+  const dots: Polyline[] = [];
+  for (const path of src.paths) {
+    if (!path.closed) continue;
+    const ring = ringPoints(path),
+      b = geoBounds(geometry([path])),
+      centre: Point = [b.x + b.width / 2, b.y + b.height / 2],
+      diag = Math.hypot(b.width, b.height);
+    const inside = (x: number, y: number) => {
+      let found = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i],
+          [xj, yj] = ring[j];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) found = !found;
+      }
+      return found;
+    };
+    for (let gy = -diag / 2; gy <= diag / 2; gy += s)
+      for (let gx = -diag / 2; gx <= diag / 2; gx += s) {
+        const x = centre[0] + gx * cos - gy * sin,
+          y = centre[1] + gx * sin + gy * cos;
+        if (!inside(x, y)) continue;
+        const dot: Point[] = [];
+        for (let k = 0; k < 8; k++) dot.push([x + r * Math.cos((k * Math.PI) / 4), y + r * Math.sin((k * Math.PI) / 4)]);
+        dots.push({
+          points: dot,
+          closed: true,
+          paint: {
+            fill: path.paint?.fill ?? path.paint?.stroke ?? '#000000',
+            fillOpacity: path.paint?.fillOpacity ?? path.paint?.strokeOpacity ?? path.paint?.opacity ?? 1,
+          },
+        });
+      }
+  }
+  const stride = Math.max(1, Math.ceil(dots.length / 128));
+  return geometry(dots.filter((_, i) => i % stride === 0));
+}
+const arcSplitter = (path: Polyline) => {
+  const pts = path.closed ? ringPoints(path) : path.points,
+    m = path.closed ? pts.length : pts.length - 1;
+  if (m < 1 || pts.length < 2) return undefined;
+  const lens: number[] = [];
+  let total = 0;
+  for (let i = 0; i < m; i++) {
+    const a = pts[i],
+      b = pts[(i + 1) % pts.length],
+      l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    lens.push(l);
+    total += l;
+  }
+  if (!total) return undefined;
+  const at = (d: number): Point => {
+    let rem = path.closed ? ((d % total) + total) % total : clamp(d, 0, total);
+    for (let i = 0; i < lens.length; i++) {
+      if (rem <= lens[i] || i === lens.length - 1) {
+        const a = pts[i],
+          b = pts[(i + 1) % pts.length],
+          t = clamp(rem / Math.max(1e-9, lens[i]), 0, 1);
+        return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      }
+      rem -= lens[i];
+    }
+    return pts[pts.length - 1];
+  };
+  return { total, at };
+};
+/** Split paths into segments whose stroke colour grades from one stop to the other. */
+export function gradientStrokeGeometry(src: Geometry, from: string, to: string, segments: number) {
+  const count = Math.max(1, Math.round(segments));
+  const out: Polyline[] = [];
+  for (const path of src.paths) {
+    const split = arcSplitter(path);
+    if (!split) continue;
+    for (let sIdx = 0; sIdx < count; sIdx++) {
+      const d0 = (split.total * sIdx) / count,
+        d1 = (split.total * (sIdx + 1)) / count,
+        seg: Point[] = [];
+      for (let j = 0; j <= 4; j++) seg.push(split.at(d0 + ((d1 - d0) * j) / 4));
+      const c = lerpColor(from, to, count > 1 ? sIdx / (count - 1) : 0);
+      out.push({
+        ...path,
+        closed: false,
+        points: seg,
+        paint: { ...path.paint, stroke: c, ...(path.paint?.fill ? { fill: c } : {}) },
+      });
+    }
+  }
+  return geometry(out.length ? out : src.paths);
+}
+/** A long extruded shadow: many softened black steps reaching to the offset. */
+export function longShadowGeometry(src: Geometry, dx: number, dy: number, steps: number, opacity: number) {
+  const n = Math.round(clamp(steps, 1, 64)),
+    a = clamp(opacity, 0, 100) / 100;
+  const out: Polyline[] = [];
+  for (let i = n; i >= 1; i--) {
+    const moved = geometry(
+      src.paths.map((path) => ({
+        ...path,
+        paint: { fill: '#000000', fillOpacity: a, stroke: '#000000', strokeOpacity: a, opacity: a },
+        points: path.points.map(([x, y]): Point => [x + (dx * i) / n, y + (dy * i) / n]),
+      }))
+    );
+    out.push(...softenGeometry(moved, 1).paths);
+  }
+  return geometry([...out, ...src.paths]);
+}
+const hullPoints = (pts: Point[]): Point[] => {
+  const sorted = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const uniq = sorted.filter((p, i) => i === 0 || p[0] !== sorted[i - 1][0] || p[1] !== sorted[i - 1][1]);
+  if (uniq.length < 3) return uniq;
+  const cross = (o: Point, a: Point, b: Point) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: Point[] = [],
+    upper: Point[] = [];
+  for (const p of uniq) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  for (let i = uniq.length - 1; i >= 0; i--) {
+    const p = uniq[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  return [...lower, ...upper];
+};
+/** Convex hull outline of the stream, or of each path on its own. */
+export function convexHullGeometry(src: Geometry, perPath: boolean) {
+  if (perPath) {
+    return geometry(
+      src.paths.map((path) => {
+        const h = hullPoints(path.points);
+        return h.length > 1 ? { ...path, points: h, closed: true } : path;
+      })
+    );
+  }
+  const h = hullPoints(src.paths.flatMap((p) => p.points));
+  return h.length > 1 ? geometry([{ points: h, closed: true, paint: src.paths[0]?.paint }]) : src;
+}

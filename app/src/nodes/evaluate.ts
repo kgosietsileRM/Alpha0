@@ -82,6 +82,17 @@ import {
   gradientScaleGeometry,
   variableStrokeGeometry,
   echoGeometry,
+  bevelGeometry,
+  gradientTrailGeometry,
+  motionBlurGeometry,
+  zoomBurstGeometry,
+  strokeToFillGeometry,
+  bulgeGeometry,
+  rippleGeometry,
+  halftoneGeometry,
+  gradientStrokeGeometry,
+  longShadowGeometry,
+  convexHullGeometry,
 } from './vectorFx';
 import { keyValue } from '@/model/interpolate';
 import { scalarNode } from './signals';
@@ -1324,6 +1335,28 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return { geometry: variableStrokeGeometry(path(), x('from'), x('to'), x('segments')) };
       case 'echoPaths':
         return { geometry: echoGeometry(path(), x('copies'), x('x'), x('y'), x('fade')) };
+      case 'bevelFx':
+        return { geometry: bevelGeometry(path(), x('depth'), x('strength')) };
+      case 'gradientTrail':
+        return { geometry: gradientTrailGeometry(path(), x('copies'), x('x'), x('y'), color('from'), color('to')) };
+      case 'motionBlur':
+        return { geometry: motionBlurGeometry(path(), x('angle'), x('distance'), x('copies'), x('blur')) };
+      case 'zoomBurst':
+        return { geometry: zoomBurstGeometry(path(), x('copies'), x('growth'), x('fade'), x('x'), x('y')) };
+      case 'strokeToFill':
+        return { geometry: strokeToFillGeometry(path(), x('width')) };
+      case 'bulge':
+        return { geometry: bulgeGeometry(path(), x('amount'), x('radius'), x('x'), x('y')) };
+      case 'ripple':
+        return { geometry: rippleGeometry(path(), x('amplitude'), x('wavelength'), x('phase'), x('x'), x('y')) };
+      case 'halftoneDots':
+        return { geometry: halftoneGeometry(path(), x('spacing'), x('radius'), x('angle')) };
+      case 'gradientStroke':
+        return { geometry: gradientStrokeGeometry(path(), color('from'), color('to'), x('segments')) };
+      case 'longShadow':
+        return { geometry: longShadowGeometry(path(), x('x'), x('y'), x('steps'), x('opacity')) };
+      case 'convexHull':
+        return { geometry: convexHullGeometry(path(), config.scope === 'Each path') };
       case 'dashSplit':
         return { geometry: dashSplit(path(), x('dash'), x('gap'), x('offset')) };
       case 'hatchFill':

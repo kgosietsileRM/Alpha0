@@ -601,6 +601,105 @@ export const vectorFxNodes = {
     [],
     'Copy'
   ),
+  bevelFx: spec(
+    'Vector FX',
+    'Bevel',
+    'Light and shade copies offset to either side for a chiselled edge.',
+    fxPorts([num('depth', 'Depth', 2, 'px'), num('strength', 'Strength', 80, '%')]),
+    fxOut,
+    [],
+    'Layers'
+  ),
+  gradientTrail: spec(
+    'Vector FX',
+    'Gradient Trail',
+    'Copies stepping away while their colour grades from one stop to the other.',
+    fxPorts([int('copies', 'Copies', 5), num('x', 'Step X', 14, 'px'), num('y', 'Step Y', 6, 'px'), color('from', 'From', '#7aa2ff'), color('to', 'To', '#ff7aa2')]),
+    fxOut,
+    [],
+    'Rainbow'
+  ),
+  motionBlur: spec(
+    'Vector FX',
+    'Motion Blur',
+    'Smeared, softening copies trailing along a direction.',
+    fxPorts([deg('angle', 'Direction °'), num('distance', 'Distance', 60, 'px'), int('copies', 'Copies', 6), int('blur', 'Blur', 4)]),
+    fxOut,
+    [],
+    'Wind'
+  ),
+  zoomBurst: spec(
+    'Vector FX',
+    'Zoom Burst',
+    'Copies scaling up from a centre and fading behind the original.',
+    fxPorts([int('copies', 'Copies', 5), num('growth', 'Growth', 12, '%'), num('fade', 'Fade', 70, '%'), num('x', 'Centre X'), num('y', 'Centre Y')]),
+    fxOut,
+    [],
+    'Focus'
+  ),
+  strokeToFill: spec(
+    'Vector FX',
+    'Stroke to Fill',
+    'Convert strokes into filled outline bands by a width in pixels.',
+    fxPorts([num('width', 'Width', 6, 'px')]),
+    fxOut,
+    [],
+    'PenLine'
+  ),
+  bulge: spec(
+    'Vector FX',
+    'Bulge',
+    'Radial magnification falloff around a centre; negative pinches inward.',
+    fxPorts([num('amount', 'Amount', 60, '%'), num('radius', 'Radius', 180, 'px'), num('x', 'Centre X'), num('y', 'Centre Y')]),
+    fxOut,
+    [],
+    'Expand'
+  ),
+  ripple: spec(
+    'Vector FX',
+    'Ripple',
+    'Concentric sine displacement radiating from a centre.',
+    fxPorts([num('amplitude', 'Amplitude', 8, 'px'), num('wavelength', 'Wavelength', 90, 'px'), deg('phase', 'Phase °'), num('x', 'Centre X'), num('y', 'Centre Y')]),
+    fxOut,
+    [],
+    'Waves'
+  ),
+  halftoneDots: spec(
+    'Vector FX',
+    'Halftone Dots',
+    'Replace closed outlines with a grid of dots on a rotated lattice.',
+    fxPorts([num('spacing', 'Spacing', 14, 'px'), num('radius', 'Dot radius', 4, 'px'), deg('angle', 'Angle °', 15)]),
+    fxOut,
+    [],
+    'Grid2X2'
+  ),
+  gradientStroke: spec(
+    'Vector FX',
+    'Gradient Stroke',
+    'Split paths into segments whose stroke colour grades from one stop to the other.',
+    fxPorts([color('from', 'From', '#3b82f6'), color('to', 'To', '#f59e0b'), int('segments', 'Segments', 16)]),
+    fxOut,
+    [],
+    'Blend'
+  ),
+  longShadow: spec(
+    'Vector FX',
+    'Long Shadow',
+    'A long extruded shadow reaching from the stream to the offset.',
+    fxPorts([num('x', 'Offset X', 60, 'px'), num('y', 'Offset Y', 30, 'px'), int('steps', 'Steps', 24), num('opacity', 'Opacity', 30, '%')]),
+    fxOut,
+    [],
+    'Copy'
+  ),
+  convexHull: spec(
+    'Vector FX',
+    'Convex Hull',
+    'The convex hull outline of the stream, or of each path on its own.',
+    fxPorts([]),
+    fxOut,
+    [option('scope', 'Scope', ['Whole stream', 'Each path'])],
+    'Hexagon'
+  ),
 };
 
 /** Array and instance placement for vector geometry. */

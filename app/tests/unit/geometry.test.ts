@@ -23,6 +23,17 @@ import {
   splitCornersGeometry,
   variableStrokeGeometry,
   weldGeometry,
+  bevelGeometry,
+  bulgeGeometry,
+  convexHullGeometry,
+  gradientStrokeGeometry,
+  gradientTrailGeometry,
+  halftoneGeometry,
+  longShadowGeometry,
+  motionBlurGeometry,
+  rippleGeometry,
+  strokeToFillGeometry,
+  zoomBurstGeometry,
 } from '@/nodes/vectorFx';
 import { createNode, validateGraph } from '@/nodes/graph';
 import { cardHeight, cardRows, cardWidth, HEADER, PAD, portAt, ROW, rowHeights, spacePaintCards, WIDTH } from '@/nodes/layout';
@@ -643,5 +654,94 @@ describe('vector fx blur/shadow/glass batch', () => {
     expect(rowHeights(dial)).toContain(74);
     const heights = rowHeights(xyz);
     expect(cardHeight(xyz)).toBe(HEADER + PAD * 2 + heights.reduce((a, b) => a + b, 0) + (cardRows(xyz).length ? 0 : 0) * ROW);
+  });
+});
+
+describe('vector fx blur/gradient/glass batch two', () => {
+  const square = (x = 0, y = 0, s = 100) =>
+    geometry([
+      {
+        points: [
+          [x, y],
+          [x + s, y],
+          [x + s, y + s],
+          [x, y + s],
+        ],
+        closed: true,
+      },
+    ]);
+  it('bevel adds light and shade side copies', () => {
+    const out = bevelGeometry(square(), 2, 80);
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths[0].paint?.fill).toBe('#ffffff');
+    expect(out.paths[0].points[0]).toEqual([-2, -2]);
+    expect(out.paths[1].paint?.fill).toBe('#000000');
+    expect(out.paths[2].points[0]).toEqual([0, 0]);
+  });
+  it('gradient trail grades copy colours', () => {
+    const out = gradientTrailGeometry(square(), 2, 10, 0, '#000000', '#ffffff');
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths[0].paint?.stroke).toBe('#ffffff');
+    expect(out.paths[1].paint?.stroke).toBe('#808080');
+  });
+  it('motion blur smears copies along the direction', () => {
+    const out = motionBlurGeometry(square(), 0, 60, 2, 0);
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths[0].points[0]).toEqual([60, 0]);
+    expect(out.paths[2].points[0]).toEqual([0, 0]);
+  });
+  it('zoom burst scales copies about the centre', () => {
+    const out = zoomBurstGeometry(square(), 2, 50, 70, 0, 0);
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths[0].points[1]).toEqual([200, 0]);
+  });
+  it('stroke to fill makes a filled band', () => {
+    const src = geometry([
+      { points: [[0, 0], [100, 0], [100, 100], [0, 100]], closed: true, paint: { stroke: '#ff0000', width: 6 } },
+    ]);
+    const out = strokeToFillGeometry(src, 6);
+    expect(out.paths).toHaveLength(1);
+    expect(out.paths[0].closed).toBe(true);
+    expect(out.paths[0].paint?.fill).toBe('#ff0000');
+    expect(out.paths[0].paint?.stroke).toBeUndefined();
+    expect(out.paths[0].points).toHaveLength(8);
+  });
+  it('bulge magnifies near the centre', () => {
+    const src = geometry([{ points: [[10, 0], [100, 0]], closed: false }]);
+    const out = bulgeGeometry(src, 100, 100, 0, 0);
+    expect(out.paths[0].points[0][0]).toBeGreaterThan(15);
+  });
+  it('ripple offsets by a radial sine', () => {
+    const src = geometry([{ points: [[25, 0], [26, 0]], closed: false }]);
+    const out = rippleGeometry(src, 10, 100, 0, 0, 0);
+    expect(out.paths[0].points[0][0]).toBeCloseTo(35, 5);
+  });
+  it('halftone replaces outlines with dots', () => {
+    const out = halftoneGeometry(square(), 25, 5, 0);
+    expect(out.paths.length).toBeGreaterThanOrEqual(4);
+    expect(out.paths[0].closed).toBe(true);
+    expect(out.paths[0].paint?.fill).toBeDefined();
+  });
+  it('gradient stroke grades segment colours', () => {
+    const src = geometry([{ points: [[0, 0], [100, 0]], closed: false }]);
+    const out = gradientStrokeGeometry(src, '#000000', '#ffffff', 4);
+    expect(out.paths).toHaveLength(4);
+    expect(out.paths[0].paint?.stroke).toBe('#000000');
+    expect(out.paths[3].paint?.stroke).toBe('#ffffff');
+    expect(out.paths[1].paint?.stroke).toBe('#555555');
+  });
+  it('long shadow extrudes stepped copies', () => {
+    const out = longShadowGeometry(square(), 50, 0, 5, 30);
+    expect(out.paths).toHaveLength(6);
+    expect(out.paths[0].paint?.fill).toBe('#000000');
+    expect(out.paths[5].points[0]).toEqual([0, 0]);
+  });
+  it('convex hull wraps the whole stream or each path', () => {
+    const two = geometry([...square().paths, ...square(300, 0).paths]);
+    const whole = convexHullGeometry(two, false);
+    expect(whole.paths).toHaveLength(1);
+    expect(whole.paths[0].closed).toBe(true);
+    const each = convexHullGeometry(two, true);
+    expect(each.paths).toHaveLength(2);
   });
 });
