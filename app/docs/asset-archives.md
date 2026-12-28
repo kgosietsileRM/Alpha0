@@ -7,3 +7,9 @@ New `.a0` project saves are ZIP archives. The opener also accepts legacy JSON pr
 In **Settings → General → When importing an Alpha0 asset**, choose **Library only** (the default) or **Place in scene**. An asset is added to the library in both modes; the latter also adds an instance to the active scene. Earlier scene-based `.aa0` archives can be imported when they use this supported subset; archives with unsupported dependencies are rejected rather than silently stripped.
 
 Node graphs export as `.and`; older JSON graph files remain importable. Desktop file-picker and overwrite behavior should be verified on each supported operating system.
+
+## Node assets and custom properties
+
+Convert a Node Graph layer with its member layers using its layer menu. The source graph gets **Node Asset Properties** and **Node Asset Output** nodes. An existing single image or audio output is routed through the new output automatically; when there are several outputs, wire the intended result manually. Asset properties can drive layer visibility or channels, or be marked **Graph socket only** to provide switches, variants, or numeric values without modifying a layer. Conditions and rules are evaluated per instance; circular dependencies are rejected. Removing a property also removes its graph connections.
+
+When selecting layers for a property, search by name, type or group path, browse pages, and apply bulk operations to all matching layers (not just the visible page). Conditional rule layer and channel references are remapped when an asset is imported. Exports still reject unsupported dependencies instead of discarding them; desktop picker and filesystem behavior has not been verified here.

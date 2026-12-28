@@ -1,5 +1,5 @@
 import { say } from '@/app/overlays';
-import { layerFromMedia, moveClip, shiftLayer, trim } from '@/commands/edit';
+import { layerFromMedia, shiftLayer, trim } from '@/commands/edit';
 import { sources } from '@/engine/compositor';
 import type { Layer, MediaItem, Scene } from '@/model/types';
 import { clamp, copy, uid } from '@/model/math';
@@ -271,7 +271,7 @@ export function shiftTeam(sc: Scene, l: Layer, delta: number) {
     Math.max(...all.map((t) => -t.in)),
     Math.min(...all.map((t) => MAX_FRAMES - t.out))
   );
-  for (const t of all) moveClip(t, d);
+  for (const t of all) shiftLayer(t, d);
   for (const m of sc.markers) if (all.some((t) => m.layer === t.id)) m.f += d;
   // Dragging past the current end grows the timeline instead of stranding
   // the clip outside the visible board.

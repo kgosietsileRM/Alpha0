@@ -24,8 +24,14 @@ import {
 } from '@/flat/assets';
 import { makeDrawGroup, addArt } from '@/flat/draw';
 import type { AssetControl } from '@/model/types';
+import { fixture } from './nodeFixture';
 
-function switchDef(key: string, name: string, ids: string[], extra: Partial<AssetControl> = {}): AssetControl {
+function switchDef(
+  key: string,
+  name: string,
+  ids: string[],
+  extra: Partial<AssetControl> = {}
+): AssetControl {
   return {
     key,
     kind: 'Switch',
@@ -41,7 +47,12 @@ function switchDef(key: string, name: string, ids: string[], extra: Partial<Asse
     ...extra,
   };
 }
-function sliderDef(key: string, name: string, target: string, extra: Partial<AssetControl> = {}): AssetControl {
+function sliderDef(
+  key: string,
+  name: string,
+  target: string,
+  extra: Partial<AssetControl> = {}
+): AssetControl {
   return {
     key,
     kind: 'Slider',
@@ -103,7 +114,10 @@ describe('conditional asset properties', () => {
     expect(validDefinitions([a, b])).toBe(false);
     const dangling = switchDef('a2_a', 'A', [], { when: { property: 'a2_gone', op: 'eq', value: 1 } });
     expect(validDefinitions([dangling, switchDef('a2_b', 'B', [])])).toBe(false);
-    const badOp = { ...switchDef('a2_a', 'A', []), when: { property: 'a2_b', op: 'approx', value: 1 } } as unknown as AssetControl;
+    const badOp = {
+      ...switchDef('a2_a', 'A', []),
+      when: { property: 'a2_b', op: 'approx', value: 1 },
+    } as unknown as AssetControl;
     expect(validDefinitions([badOp, switchDef('a2_b', 'B', [])])).toBe(false);
   });
   it('drops conditions that referenced a removed property', () => {
@@ -188,6 +202,25 @@ describe('node-based assets', () => {
     expect(() => validateGraph(copy(graphLayer.nodeGraph!))).not.toThrow();
     expect(() => validateDoc(JSON.parse(JSON.stringify(p)))).not.toThrow();
   });
+  it('keeps an existing image output connected through the new asset output', () => {
+    const { p, sc, group, body } = nodeGroupScene();
+    const ref = createNode('ref');
+    ref.values.layer = body.id;
+    const out = createNode('imageOut');
+    group.nodeGraph!.nodes.push(ref, out);
+    group.nodeGraph!.links.push({ from: ref.id, output: 'image', to: out.id, input: 'image' });
+    const { source } = convertNodeGroup(p, sc, group, 'FX', shiftLayer);
+    const graph = source.layers.find((layer) => layer.nodeGraph)!.nodeGraph!;
+    const asset = graph.nodes.find((node) => node.kind === 'assetOutput')!;
+    expect(graph.links).toContainEqual({ from: ref.id, output: 'image', to: asset.id, input: 'image' });
+    expect(graph.links).toContainEqual({ from: asset.id, output: 'image', to: out.id, input: 'image' });
+    expect(() => validateGraph(copy(graph))).not.toThrow();
+    expect(
+      evaluateGraph(compileGraph(source, source.layers.find((layer) => layer.nodeGraph)! as never), 0, {
+        read: () => 0,
+      }).images
+    ).toHaveLength(1);
+  });
   it('mirrors every asset property onto the Node Asset Properties sockets', () => {
     const { p, sc, group, body } = nodeGroupScene();
     const { source } = convertNodeGroup(p, sc, group, 'FX', shiftLayer);
@@ -214,6 +247,83 @@ describe('node-based assets', () => {
     updateControl(p, source, 'a2_mode', undefined, 0);
     expect(input.slots!.map((s) => s.id)).toEqual(['a2_amt']);
   });
+  it('exposes graph-only controls without changing an artwork channel', () => {
+    const { p, sc, group, body } = nodeGroupScene();
+    const { source } = convertNodeGroup(p, sc, group, 'FX', shiftLayer);
+    const graphOnly: AssetControl = {
+      ...sliderDef('a2_graph', 'Graph value', body.id),
+      graphOnly: true,
+      target: undefined,
+    };
+    expect(validDefinitions([graphOnly])).toBe(true);
+    updateControl(p, source, graphOnly.key, graphOnly, 0);
+    const input = source.layers
+      .find((layer) => layer.nodeGraph)!
+      .nodeGraph!.nodes.find((node) => node.kind === 'assetInput')!;
+    expect(input.slots).toMatchObject([{ id: 'a2_graph', initial: 30 }]);
+    const layer = applyControls(source, () => 70).layers.find((item) => item.id === body.id)!;
+    expect(layer.props.opacity?.v).not.toBe(70);
+    expect(() => validateDoc(JSON.parse(JSON.stringify(p)))).not.toThrow();
+  });
+  it('round-trips graph-only asset controls through an aa0 archive', async () => {
+    const { p, sc, group, body } = nodeGroupScene();
+    const { source } = convertNodeGroup(p, sc, group, 'FX', shiftLayer);
+    const graphOnly: AssetControl = {
+      ...sliderDef('a2_graph', 'Graph value', body.id),
+      graphOnly: true,
+      target: undefined,
+    };
+    updateControl(p, source, graphOnly.key, graphOnly, 0);
+    const doc = simpleAssetDocument(
+      copy({ project: p, scene: source.id, frame: 0, time: 0, files: {} }),
+      source.id,
+      source.layers.map((layer) => layer.id),
+      { preserveCharacter: true }
+    );
+    const decoded = await decodeAssetArchive(await encodeAssetArchive(doc));
+    let next = 0;
+    const imported = simpleAssetScene(decoded, () => 'fresh' + ++next, new Map());
+    expect(imported.character?.controls[0]).toMatchObject({ key: 'a2_graph', graphOnly: true });
+    expect(imported.character?.controls[0].target).toBeUndefined();
+    const input = imported.layers
+      .find((layer) => layer.nodeGraph)!
+      .nodeGraph!.nodes.find((node) => node.kind === 'assetInput')!;
+    expect(input.slots?.map((slot) => slot.id)).toEqual(['a2_graph']);
+  });
+  it('removes stale graph wires when an exposed property is deleted', () => {
+    const { p, sc, group, body } = nodeGroupScene();
+    const { source } = convertNodeGroup(p, sc, group, 'FX', shiftLayer);
+    updateControl(p, source, 'a2_amt', sliderDef('a2_amt', 'Amount', body.id), 0);
+    const graph = source.layers.find((layer) => layer.nodeGraph)!.nodeGraph!;
+    const input = graph.nodes.find((node) => node.kind === 'assetInput')!;
+    const set = graph.nodes.find((node) => node.kind === 'set')!;
+    graph.links = [{ from: input.id, output: 'a2_amt', to: set.id, input: 'value' }];
+    input.values.a2_amt = 42;
+    updateControl(p, source, 'a2_amt', undefined, 0);
+    expect(graph.links).toEqual([]);
+    expect(input.values).toEqual({});
+    expect(() => validateGraph(copy(graph))).not.toThrow();
+  });
+  it('publishes a processed image only once when an asset output is wired onward', () => {
+    const { l, node, wire, at } = fixture('shape');
+    const ref = node('ref', { layer: l.id });
+    const asset = node('assetOutput');
+    wire(ref, 'image', asset, 'image');
+    expect(at(0).images).toHaveLength(1);
+    const output = node('imageOut');
+    wire(asset, 'image', output, 'image');
+    expect(at(0).images).toHaveLength(1);
+  });
+  it('publishes routed audio only at its downstream output', () => {
+    const { l, node, wire, at } = fixture('audio');
+    const ref = node('ref', { layer: l.id });
+    const asset = node('assetOutput');
+    wire(ref, 'audio', asset, 'audio');
+    expect(at(0).audio).toHaveLength(1);
+    const output = node('audioOut');
+    wire(asset, 'audio', output, 'audio');
+    expect(at(0).audio).toHaveLength(1);
+  });
   it('feeds each linked instance values into its Node Asset Properties', () => {
     const { p, sc, group, body } = nodeGroupScene();
     const { source, instance } = convertNodeGroup(p, sc, group, 'FX', shiftLayer);
@@ -235,6 +345,53 @@ describe('node-based assets', () => {
 });
 
 describe('node asset .aa0 round trips', () => {
+  it('remaps conditional visibility and target rules to imported layer IDs', async () => {
+    const p = newProject(),
+      sc = p.scenes.main;
+    const group = makeDrawGroup(sc, 'pixel', 0);
+    const a = addArt(sc, group, 'shape', 1);
+    const b = addArt(sc, group, 'shape', 2);
+    const { source } = convertGroup(p, sc, group, 'Hero', shiftLayer);
+    updateControl(p, source, 'a2_mode', switchDef('a2_mode', 'Mode', [a.id]), 0);
+    updateControl(
+      p,
+      source,
+      'a2_other',
+      switchDef('a2_other', 'Other', [b.id], {
+        actions: [
+          {
+            property: 'a2_mode',
+            op: 'eq',
+            value: 1,
+            show: [a.id],
+            hide: [b.id],
+            target: { id: b.id, channel: 'opacity', value: 25 },
+          },
+        ],
+      }),
+      0
+    );
+    const doc = simpleAssetDocument(
+      copy({ project: p, scene: source.id, frame: 0, time: 0, files: {} }),
+      source.id,
+      source.layers.map((l) => l.id),
+      { preserveCharacter: true }
+    );
+    const decoded = await decodeAssetArchive(await encodeAssetArchive(doc));
+    let n = 0;
+    const imported = simpleAssetScene(decoded, () => 'new' + ++n, new Map());
+    const ia = imported.layers.find((l) => l.name === a.name)!;
+    const ib = imported.layers.find((l) => l.name === b.name)!;
+    const action = imported.character!.controls.find((c) => c.key === 'a2_other')!.actions![0];
+    expect(action).toMatchObject({
+      show: [ia.id],
+      hide: [ib.id],
+      target: { id: ib.id, channel: 'opacity', value: 25 },
+    });
+    const applied = applyControls(imported, () => 1);
+    expect(applied.layers.find((l) => l.id === ib.id)?.hidden).toBe(true);
+    expect(applied.layers.find((l) => l.id === ib.id)?.props.opacity.v).toBe(25);
+  });
   it('exports node-graph assets with widened pure kinds, clipFx and asset sockets', async () => {
     const p = newProject(),
       sc = p.scenes.main,
@@ -257,9 +414,11 @@ describe('node asset .aa0 round trips', () => {
       links: [{ from: input.id, output: 'a2_amt', to: quantize.id, input: 'value' }],
     };
     sc.layers.push(group, body, clip);
-    const doc = simpleAssetDocument(copy({ project: p, scene: 'main', frame: 0, time: 0, files: {} }), 'main', [
-      group.id,
-    ]);
+    const doc = simpleAssetDocument(
+      copy({ project: p, scene: 'main', frame: 0, time: 0, files: {} }),
+      'main',
+      [group.id]
+    );
     const decoded = await decodeAssetArchive(await encodeAssetArchive(doc));
     let n = 0;
     const imported = simpleAssetScene(decoded, () => 'fresh' + ++n, new Map([['vid', 'new-vid']]));

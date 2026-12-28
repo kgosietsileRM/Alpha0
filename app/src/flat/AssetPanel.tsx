@@ -19,11 +19,13 @@ function Value({ layer: l, def: d, source }: { layer: Layer; def: AssetControl; 
       setValue(o, d.key, v);
       if (d.animate) patchUI({ prop: d.key });
     });
-  const stale = d.target
-    ? !source.layers.some(
-        (layer) => layer.id === d.target?.id && channelsFor(layer).some(([k]) => k === d.target?.channel)
-      )
-    : d.states.some((t) => t.ids.some((id) => !source.layers.some((layer) => layer.id === id)));
+  const stale = d.graphOnly
+    ? false
+    : d.target
+      ? !source.layers.some(
+          (layer) => layer.id === d.target?.id && channelsFor(layer).some(([k]) => k === d.target?.channel)
+        )
+      : d.states.some((t) => t.ids.some((id) => !source.layers.some((layer) => layer.id === id)));
   // A property with a `when` condition is inert (and locked) while the
   // controlling property's value does not satisfy it.
   const active = useEditor((st) => {
@@ -35,9 +37,7 @@ function Value({ layer: l, def: d, source }: { layer: Layer; def: AssetControl; 
     );
     return conditionMet(d.when, values);
   });
-  const waitingFor = d.when
-    ? source.character?.controls.find((t) => t.key === d.when!.property)
-    : undefined;
+  const waitingFor = d.when ? source.character?.controls.find((t) => t.key === d.when!.property) : undefined;
   return (
     <div className={s.control} data-control={d.key}>
       <div className={s.controlTitle}>
@@ -70,21 +70,17 @@ function Value({ layer: l, def: d, source }: { layer: Layer; def: AssetControl; 
           />
         ) : (
           <>
-            <Slider layer={l} channel={d.key} min={d.min} max={d.max} />
-            <NumberField layer={l} channel={d.key} />
+            <Slider layer={l} channel={d.key} min={d.min} max={d.max} disabled={!active} />
+            <NumberField layer={l} channel={d.key} disabled={!active} />
           </>
         )}
         {d.animate ? (
-          <KeyButton layer={l} channel={d.key} />
+          <KeyButton layer={l} channel={d.key} disabled={l.lock || !active} />
         ) : (
           <small {...tip('Static · enable animation in property settings')}>Static</small>
         )}
       </div>
-      {!active && (
-        <span className={s.warn}>
-          Waiting for {waitingFor?.name || 'another property'}
-        </span>
-      )}
+      {!active && <span className={s.warn}>Waiting for {waitingFor?.name || 'another property'}</span>}
       {stale && <span className={s.warn}>Source missing · edit this property</span>}
     </div>
   );

@@ -42,7 +42,12 @@ function controlDialog(source: Scene, key: string) {
   const count = linked(workingProject(), source).length;
   modal(
     previous ? 'Edit asset property' : 'New asset property',
-    <ControlDesigner source={source} count={count} previous={previous} others={defs.filter((t) => t.key !== key)} />,
+    <ControlDesigner
+      source={source}
+      count={count}
+      previous={previous}
+      others={defs.filter((t) => t.key !== key)}
+    />,
     {
       width: 488,
       icon: 'SlidersHorizontal',
@@ -53,6 +58,10 @@ function controlDialog(source: Scene, key: string) {
         for (const state of d.states) {
           state.label = state.label.trim();
           state.ids = state.ids.filter((id) => !!L(id, source));
+        }
+        if (d.graphOnly) {
+          delete d.target;
+          for (const state of d.states) state.ids = [];
         }
         if (d.when && !defs.some((t) => t.key === d.when!.property)) delete d.when;
         d.actions = (d.actions ?? [])
@@ -72,25 +81,36 @@ function controlDialog(source: Scene, key: string) {
           return warn('Use a unique property name');
         if (d.kind === 'Slider') {
           const target = L(d.target?.id, source);
-          if (!d.target || !target || !channelsFor(target).some(([k]) => k === d.target?.channel))
+          if (
+            !d.graphOnly &&
+            (!d.target || !target || !channelsFor(target).some(([k]) => k === d.target?.channel))
+          )
             return warn('Choose a child property');
           if (d.min >= d.max || d.initial < d.min || d.initial > d.max)
             return warn('Check the range and default value');
           if (
+            !d.graphOnly &&
+            target &&
             defs.some(
-              (c) => c.key !== key && c.target?.id === target.id && c.target.channel === d.target?.channel
+              (c) =>
+                c.key !== key &&
+                !c.graphOnly &&
+                c.target?.id === target.id &&
+                c.target.channel === d.target?.channel
             )
           )
             return warn('Another slider already drives this channel');
         } else {
-          if (!d.states.some((s) => s.ids.length > 0)) return warn('Choose at least one layer');
+          if (!d.graphOnly && !d.states.some((s) => s.ids.length > 0))
+            return warn('Choose at least one layer');
           if (
             d.states.some((s) => !s.label) ||
             new Set(d.states.map((s) => s.label.toLowerCase())).size !== d.states.length
           )
             return warn('Give each state a different name');
         }
-        if (!validDefinitions([d])) return warn('Check your property settings');
+        if (!validDefinitions([...defs.filter((item) => item.key !== key), d]))
+          return warn('Check your property settings and avoid circular conditions');
         mutate(
           () => {
             updateControl(
@@ -242,7 +262,13 @@ register({
         submit: ({ name }) => {
           if (!name.trim()) return false;
           mutate(() => {
-            const { instance, asset } = convertNodeGroup(workingProject(), sc, group, name.trim(), shiftLayer);
+            const { instance, asset } = convertNodeGroup(
+              workingProject(),
+              sc,
+              group,
+              name.trim(),
+              shiftLayer
+            );
             registerArtwork(instance, sc, readUI().frame);
             selectLayer(instance.id);
             patchUI({

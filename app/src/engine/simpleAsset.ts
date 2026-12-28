@@ -294,8 +294,7 @@ function assertLocalGraph(graph: NodeGraph, definition = false) {
   if (
     ids.size !== graph.nodes.length ||
     graph.nodes.some((node) => {
-      if (node.av || (typeof node.values.key === 'string' && node.values.key.startsWith('j2_')))
-        return true;
+      if (node.av || (typeof node.values.key === 'string' && node.values.key.startsWith('j2_'))) return true;
       // clipFx references a clip layer + rack unit; both are remapped and
       // pulled into the dependency closure like any other layer reference.
       if (
@@ -681,7 +680,12 @@ function simpleAssetPart(
     for (const control of sc.character.controls) {
       if (
         (control.target?.id && !included.has(control.target.id)) ||
-        control.states.some((state) => state.ids.some((id) => !included.has(id)))
+        control.states.some((state) => state.ids.some((id) => !included.has(id))) ||
+        (control.actions ?? []).some((action) =>
+          [...(action.show ?? []), ...(action.hide ?? []), ...(action.target ? [action.target.id] : [])].some(
+            (id) => !included.has(id)
+          )
+        )
       )
         throw Error('Asset character controls reference a missing layer.');
     }
@@ -1182,6 +1186,20 @@ export function simpleAssetScene(
         control.target.channel =
           controls.get(original)?.get(control.target.channel) ?? control.target.channel;
         control.target.id = id;
+      }
+      for (const action of control.actions ?? []) {
+        const remap = (id: string) => {
+          const mapped = ids.get(id);
+          if (!mapped) throw Error('Asset character rule references a missing layer.');
+          return mapped;
+        };
+        if (action.show) action.show = action.show.map(remap);
+        if (action.hide) action.hide = action.hide.map(remap);
+        if (action.target) {
+          const old = action.target.id;
+          action.target.channel = controls.get(old)?.get(action.target.channel) ?? action.target.channel;
+          action.target.id = remap(old);
+        }
       }
       for (const state of control.states)
         state.ids = state.ids.map((id) => {

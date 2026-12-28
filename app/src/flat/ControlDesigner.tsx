@@ -1,17 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Icon, cx } from '@/components/controls';
 import { help } from '@/components/Fields';
 import { Checkbox, Select, TextInput } from '@/components/FormControls';
 import { types } from '@/model/constants';
 import { uid, clamp, rnd } from '@/model/math';
 import { val } from '@/model/interpolate';
-import type {
-  Scene,
-  AssetControl,
-  AssetCondition,
-  AssetControlAction,
-  Layer,
-} from '@/model/types';
+import type { Scene, AssetControl, AssetCondition, AssetControlAction, Layer } from '@/model/types';
 import {
   controlKinds,
   channelsFor,
@@ -51,8 +45,12 @@ function LayerPicker({
   label: string;
 }) {
   const [query, setQuery] = useState('');
-  const matches = filterLayers(source, layers, query);
-  const shown = matches.slice(0, PICKER_CAP);
+  const [page, setPage] = useState(0);
+  const matches = useMemo(() => filterLayers(source, layers, query), [source, layers, query]);
+  const pages = Math.max(1, Math.ceil(matches.length / PICKER_CAP));
+  const current = Math.min(page, pages - 1);
+  const shown = matches.slice(current * PICKER_CAP, (current + 1) * PICKER_CAP);
+  const selectedIds = useMemo(() => new Set(selected), [selected]);
   const bulk = (action: 'select' | 'clear' | 'invert' | 'only') =>
     onChange(bulkLayers(selected, matches, action));
   return (
@@ -62,7 +60,10 @@ function LayerPicker({
           aria-label={`Search ${label}`}
           placeholder={`Search ${label}…`}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setPage(0);
+          }}
         />
         <span>
           {matches.length} of {layers.length}
@@ -87,7 +88,7 @@ function LayerPicker({
           <label key={l.id}>
             <Checkbox
               ariaLabel={l.name}
-              checked={selected.includes(l.id)}
+              checked={selectedIds.has(l.id)}
               onChange={(checked) =>
                 onChange(checked ? [...selected, l.id] : selected.filter((i) => i !== l.id))
               }
@@ -101,9 +102,20 @@ function LayerPicker({
           </label>
         ))}
         {!matches.length && help('No layers match.')}
-        {matches.length > shown.length &&
-          help(`Showing ${shown.length} of ${matches.length} matches — refine the search to browse the rest. Bulk actions still apply to every match.`)}
       </div>
+      {pages > 1 && (
+        <div className={s.bulkbar} role="group" aria-label={`${label} pages`}>
+          <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)}>
+            Previous
+          </button>
+          <span aria-live="polite">
+            Page {current + 1} of {pages} · {matches.length} matches
+          </span>
+          <button type="button" disabled={current === pages - 1} onClick={() => setPage(current + 1)}>
+            Next
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -277,7 +289,12 @@ export function ControlDesigner({
             onClick={() => {
               if (d.kind !== kind) {
                 select(0);
-                set({ ...create(source, kind, d.key), name: d.name, animate: d.animate });
+                set({
+                  ...create(source, kind, d.key),
+                  name: d.name,
+                  animate: d.animate,
+                  graphOnly: d.graphOnly,
+                });
               }
             }}
           >
@@ -286,6 +303,16 @@ export function ControlDesigner({
           </button>
         ))}
       </div>
+      {source.layers.some((layer) => layer.nodeGraph) && (
+        <label className={s.check}>
+          <Checkbox
+            ariaLabel="Graph socket only"
+            checked={!!d.graphOnly}
+            onChange={(graphOnly) => update({ graphOnly })}
+          />
+          Graph socket only (do not change layers directly)
+        </label>
+      )}
       {variant && (
         <>
           <div className={s.choicebar}>
@@ -340,24 +367,28 @@ export function ControlDesigner({
       )}
       {variant || binary ? (
         <>
-          <div className={s.cap}>
-            {binary ? 'Visible when switched on' : 'Visible in this state'} · {state.ids.length} selected
-          </div>
-          {parts.length ? (
-            <LayerPicker
-              source={source}
-              layers={parts}
-              selected={state.ids}
-              onChange={(ids) => change({ ids })}
-              label="layers"
-            />
-          ) : (
-            help('Add artwork to the source first.')
-          )}
-          {help(
-            variant
-              ? 'Search and bulk-select instead of ticking hundreds of layers one by one. Unassigned layers stay unchanged. A layer can appear in several states.'
-              : 'Other layers keep their own visibility.'
+          {!d.graphOnly && (
+            <>
+              <div className={s.cap}>
+                {binary ? 'Visible when switched on' : 'Visible in this state'} · {state.ids.length} selected
+              </div>
+              {parts.length ? (
+                <LayerPicker
+                  source={source}
+                  layers={parts}
+                  selected={state.ids}
+                  onChange={(ids) => change({ ids })}
+                  label="layers"
+                />
+              ) : (
+                help('Add artwork to the source first.')
+              )}
+              {help(
+                variant
+                  ? 'Search and bulk-select instead of ticking hundreds of layers one by one. Unassigned layers stay unchanged. A layer can appear in several states.'
+                  : 'Other layers keep their own visibility.'
+              )}
+            </>
           )}
           <label className={s.field}>
             Default value
@@ -371,31 +402,39 @@ export function ControlDesigner({
         </>
       ) : (
         <>
-          <div className={s.formPair}>
-            <label className={s.field}>
-              Child layer
-              <Select
-                ariaLabel="Child layer"
-                value={d.target?.id || ''}
-                placeholder={target ? undefined : 'Choose a layer'}
-                options={targets.map((t) => ({ value: t.id, label: t.name }))}
-                onChange={(v) =>
-                  update(fillSlider(source, targets.find((t) => t.id === v)!, 'rot'))
-                }
-              />
-            </label>
-            <label className={s.field}>
-              Drives
-              <Select
-                ariaLabel="Driven property"
-                disabled={!target}
-                value={d.target?.channel || ''}
-                placeholder={stale ? 'Choose a property' : undefined}
-                options={target ? channelsFor(target).map(([k, name]) => ({ value: k, label: name })) : []}
-                onChange={(v) => update(fillSlider(source, target!, v))}
-              />
-            </label>
-          </div>
+          {!d.graphOnly && (
+            <div className={s.formPair}>
+              <label className={s.field}>
+                Child layer
+                <Select
+                  ariaLabel="Child layer"
+                  value={d.target?.id || ''}
+                  placeholder={target ? undefined : 'Choose a layer'}
+                  options={targets.map((t) => ({ value: t.id, label: t.name }))}
+                  onChange={(v) =>
+                    update(
+                      fillSlider(
+                        source,
+                        targets.find((t) => t.id === v)!,
+                        'rot'
+                      )
+                    )
+                  }
+                />
+              </label>
+              <label className={s.field}>
+                Drives
+                <Select
+                  ariaLabel="Driven property"
+                  disabled={!target}
+                  value={d.target?.channel || ''}
+                  placeholder={stale ? 'Choose a property' : undefined}
+                  options={target ? channelsFor(target).map(([k, name]) => ({ value: k, label: name })) : []}
+                  onChange={(v) => update(fillSlider(source, target!, v))}
+                />
+              </label>
+            </div>
+          )}
           <div className={s.formPair}>
             {(['min', 'max', 'initial'] as const).map((key, i) => (
               <label key={key + (d.target?.id || '') + (d.target?.channel || '')} className={s.field}>
@@ -426,7 +465,9 @@ export function ControlDesigner({
         label="Only active when another property…"
       />
       {d.when &&
-        help('While the condition is false this property is ignored — its layers and channel keep their own values, and its control is disabled on instances.')}
+        help(
+          'While the condition is false this property is ignored — its layers and channel keep their own values, and its control is disabled on instances.'
+        )}
       <div className={s.rules}>
         <div className={s.cap}>When another property… then</div>
         {(d.actions ?? []).map((action, i) => (
@@ -492,11 +533,20 @@ export function ControlDesigner({
                     update({
                       actions: d.actions!.map((a, j) => {
                         if (j !== i) return a;
-                        const next: AssetControlAction = { ...a, show: undefined, hide: undefined, target: undefined };
+                        const next: AssetControlAction = {
+                          ...a,
+                          show: undefined,
+                          hide: undefined,
+                          target: undefined,
+                        };
                         if (mode === 'target') {
                           const layer = sourceLayers(source)[0];
                           next.target = layer
-                            ? { id: layer.id, channel: channelsFor(layer)[0]?.[0] || 'opacity', value: a.target?.value ?? 0 }
+                            ? {
+                                id: layer.id,
+                                channel: channelsFor(layer)[0]?.[0] || 'opacity',
+                                value: a.target?.value ?? 0,
+                              }
                             : undefined;
                         } else next[mode] = a[mode] ?? [];
                         return next;
@@ -544,7 +594,14 @@ export function ControlDesigner({
                       update({
                         actions: d.actions!.map((a, j) =>
                           j === i
-                            ? { ...a, target: { id: layer.id, channel: channelsFor(layer)[0]?.[0] || 'opacity', value: a.target!.value } }
+                            ? {
+                                ...a,
+                                target: {
+                                  id: layer.id,
+                                  channel: channelsFor(layer)[0]?.[0] || 'opacity',
+                                  value: a.target!.value,
+                                },
+                              }
                             : a
                         ),
                       });
@@ -605,7 +662,9 @@ export function ControlDesigner({
           <Icon name="Plus" size={14} /> Add conditional rule
         </button>
         {!others.length && help('Rules compare against another property — add one first.')}
-        {help('Rules run after the plain properties, in order, so a “when … show/hide/set” rule wins over a state’s layers.')}
+        {help(
+          'Rules run after the plain properties, in order, so a “when … show/hide/set” rule wins over a state’s layers.'
+        )}
       </div>
       <label className={s.check}>
         <Checkbox ariaLabel="Allow animation" checked={d.animate} onChange={(v) => update({ animate: v })} />
