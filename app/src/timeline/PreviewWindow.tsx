@@ -68,7 +68,7 @@ function PreviewControls() {
         style={{
           backgroundImage: `linear-gradient(to right,var(--hot) ${(100 * f) / Math.max(1, sc.n - 1)}%,#444650 0)`,
         }}
-        onPointerUp={(e) => e.currentTarget.blur()}
+        onPointerUp={(e: PointerEvent<HTMLDivElement>) => e.currentTarget.blur()}
         onPointerDown={() => pause()}
         ariaLabel="Preview playhead"
         min={0}
