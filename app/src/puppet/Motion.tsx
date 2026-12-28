@@ -23,6 +23,7 @@ import { writePose } from './edit';
 import { settings } from './session';
 import { Head, Button, Row, Num, Range, Choice, Check, type RigProps } from './Fields';
 import s from './Panel.module.css';
+import { Range as FormRange, Select } from '@/components/FormControls';
 
 function Strip({ l }: { l: Layer }) {
   const sc = useEditor(selectScene),
@@ -142,13 +143,13 @@ function Strip({ l }: { l: Layer }) {
       </div>
       {local && (
         <>
-          <input
-            aria-label="Rig-only frame"
-            type="range"
+          <FormRange
+            className={s.fieldRange}
+            ariaLabel="Rig-only frame"
             min={0}
             max={sc.n - 1}
             value={cursor}
-            onChange={(e) => change(+e.target.value)}
+            onChange={change}
           />
           <Button
             on={() => {
@@ -361,12 +362,12 @@ export function Motion({ l, b }: RigProps) {
       )}
       {transitions.length > 0 && (
         <Row label="Ease out">
-          <select
-            aria-label="Selected pose transition"
+          <Select
+            className={s.fieldSelect}
+            ariaLabel="Selected pose transition"
             disabled={l.lock}
             value=""
-            onChange={(ev) => {
-              const ease = ev.currentTarget.value;
+            onChange={(ease) => {
               if (!ease) return;
               editLayer((a) => {
                 for (const { name } of transitions) {
@@ -377,18 +378,22 @@ export function Motion({ l, b }: RigProps) {
                   }
                 }
               });
-              ev.currentTarget.blur();
             }}
-          >
-            <option value="" disabled>
-              {new Set(transitions.map((t) => t.key?.e)).size === 1
-                ? `${transitions[0].key!.b ? 'Custom' : transitions[0].key!.e} · ${transitions.length}`
-                : `Mixed · ${transitions.length} keys`}
-            </option>
-            {['Linear', 'Ease In', 'Ease Out', 'Ease In Out', 'Spring', 'Bounce'].map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
+            options={[
+              {
+                value: '',
+                label:
+                  new Set(transitions.map((t) => t.key?.e)).size === 1
+                    ? `${transitions[0].key!.b ? 'Custom' : transitions[0].key!.e} · ${transitions.length}`
+                    : `Mixed · ${transitions.length} keys`,
+                disabled: true,
+              },
+              ...['Linear', 'Ease In', 'Ease Out', 'Ease In Out', 'Spring', 'Bounce'].map((t) => ({
+                value: t,
+                label: t,
+              })),
+            ]}
+          />
         </Row>
       )}
       <details className={s.details}>

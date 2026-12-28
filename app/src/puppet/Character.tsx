@@ -28,6 +28,7 @@ import { viewAt } from './performance';
 import { settings } from './session';
 import { Button, Row, Choice, Head, Check, Num, Pair, type RigProps } from './Fields';
 import s from './Panel.module.css';
+import { Select } from '@/components/FormControls';
 const label = (v: string, fallback: string) => v.trim().slice(0, 48) || fallback;
 export function Parts({ l, b }: RigProps) {
   const r = l.skeleton!,
@@ -60,11 +61,7 @@ export function Parts({ l, b }: RigProps) {
   const images = media.filter((m) => m.type === 'image' && !m.builtin);
   const active = viewAt(l, sc, f),
     symbol = part && (active?.swaps[part.layer] ?? part.symbol);
-  const render = (l: Layer) => (
-    <option key={l.id} value={l.id}>
-      {l.name}
-    </option>
-  );
+  const render = (l: Layer) => ({ value: l.id, label: l.name });
   function edit(fn: (p: Part, l: Layer) => void) {
     editLayer((o) =>
       fn(
@@ -106,13 +103,13 @@ export function Parts({ l, b }: RigProps) {
           )}
           {targetLayer ? (
             <div className={s.row}>
-              <select
-                aria-label="New mesh part"
+              <Select
+                className={s.fieldSelect}
+                ariaLabel="New mesh part"
                 value={targetLayer.id}
-                onChange={(e) => choose(e.target.value)}
-              >
-                {candidates.map(render)}
-              </select>
+                onChange={choose}
+                options={candidates.map(render)}
+              />
               <Button
                 disabled={parts.length >= 64}
                 on={() => {
@@ -137,13 +134,16 @@ export function Parts({ l, b }: RigProps) {
           <Head icon="Layers" meta={`${parts.length} / 64`}>
             Part design
           </Head>
-          <select aria-label="Design part" value={part.layer} onChange={(e) => pick(e.target.value)}>
-            {parts.map((p) => (
-              <option key={p.layer} value={p.layer}>
-                {sc.layers.find((t) => t.id === p.layer)?.name} · {p.kind}
-              </option>
-            ))}
-          </select>
+          <Select
+            className={s.fieldSelect}
+            ariaLabel="Design part"
+            value={part.layer}
+            onChange={pick}
+            options={parts.map((p) => ({
+              value: p.layer,
+              label: `${sc.layers.find((t) => t.id === p.layer)?.name} · ${p.kind}`,
+            }))}
+          />
           <span className={s.note}>
             {r.bones.find((t) => t.id === part.bone)?.name} · {part.kind}
             {active ? ' · ' + active.name : ''}
@@ -182,11 +182,11 @@ export function Parts({ l, b }: RigProps) {
             }
           />
           <Row label="Artwork">
-            <select
-              aria-label="Part symbol"
+            <Select
+              className={s.fieldSelect}
+              ariaLabel="Part symbol"
               value={(active ? active.swaps[part.layer] : symbol) ?? ''}
-              onChange={(e) => {
-                const id = e.target.value;
+              onChange={(id) => {
                 edit((p, o) => {
                   if (active) {
                     const v = o.skeleton!.views!.find((v) => v.id === active.id)!;
@@ -195,14 +195,11 @@ export function Parts({ l, b }: RigProps) {
                   } else p.symbol = id || undefined;
                 });
               }}
-            >
-              <option value="">{active ? 'Shared design' : 'Original layer'}</option>
-              {symbols.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: '', label: active ? 'Shared design' : 'Original layer' },
+                ...symbols.map((t) => ({ value: t.id, label: t.name })),
+              ]}
+            />
           </Row>
           {part.kind === 'Mesh' && (
             <div className={s.actions}>
@@ -242,11 +239,12 @@ export function Parts({ l, b }: RigProps) {
                 </Button>
               </Row>
               <Row label="Texture">
-                <select
-                  aria-label="Part texture"
+                <Select
+                  className={s.fieldSelect}
+                  ariaLabel="Part texture"
                   value={part.texture?.asset ?? ''}
-                  onChange={(e) => {
-                    const item = images.find((t) => t.id === e.target.value);
+                  onChange={(id) => {
+                    const item = images.find((t) => t.id === id);
                     edit((p) => {
                       if (!item) {
                         delete p.texture;
@@ -257,14 +255,11 @@ export function Parts({ l, b }: RigProps) {
                       p.texture = { asset: item.id, bounds: [-w / 2, -h / 2, w, h], rotation: 0 };
                     });
                   }}
-                >
-                  <option value="">None</option>
-                  {images.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: '', label: 'None' },
+                    ...images.map((t) => ({ value: t.id, label: t.name })),
+                  ]}
+                />
               </Row>
               {!images.length && <p className={s.note}>Import a bitmap to use as a texture.</p>}
               {symbol && part.texture && (
@@ -323,9 +318,13 @@ export function Parts({ l, b }: RigProps) {
             Artwork symbols
           </Head>
           <Row label="Source">
-            <select aria-label="Symbol source" value={graphics.id} onChange={(e) => select(e.target.value)}>
-              {sources.map(render)}
-            </select>
+            <Select
+              className={s.fieldSelect}
+              ariaLabel="Symbol source"
+              value={graphics.id}
+              onChange={select}
+              options={sources.map(render)}
+            />
           </Row>
           <Button icon="Plus" disabled={symbols.length >= 64} on={capture}>
             Capture symbol
@@ -408,11 +407,12 @@ export function FacePanel({ l, b }: RigProps) {
         Expression
       </Head>
       <Row label="Role">
-        <select
-          aria-label="Face point"
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="Face point"
           value={point?.feature ?? ''}
-          onChange={(e) => {
-            const feature = e.target.value as Feature;
+          onChange={(val) => {
+            const feature = val as Feature;
             editLayer((o) => {
               faceChannels(o);
               const t = o.skeleton!;
@@ -421,12 +421,11 @@ export function FacePanel({ l, b }: RigProps) {
                 t.face.push({ bone: b.id, feature, amount: Math.max(2, Math.round(b.radius * 0.45)) });
             });
           }}
-        >
-          <option value="">Not assigned</option>
-          {features.map((t) => (
-            <option key={t}>{t}</option>
-          ))}
-        </select>
+          options={[
+            { value: '', label: 'Not assigned' },
+            ...features.map((t) => ({ value: t, label: t })),
+          ]}
+        />
       </Row>
       {point ? (
         <Row label="Travel">
@@ -490,22 +489,19 @@ export function FacePanel({ l, b }: RigProps) {
         Turnaround
       </Head>
       <Row label="View">
-        <select
-          aria-label="Turnaround view"
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="Turnaround view"
           value={view?.id ?? ''}
-          onChange={(e) => {
-            const id = e.target.value,
-              i = views.findIndex((v) => v.id === id);
+          onChange={(id) => {
+            const i = views.findIndex((v) => v.id === id);
             editLayer((o) => writePose(o, { ...views[i]?.values, [viewKey]: i + 1 }));
           }}
-        >
-          <option value="">Shared design</option>
-          {views.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: '', label: 'Shared design' },
+            ...views.map((t) => ({ value: t.id, label: t.name })),
+          ]}
+        />
       </Row>
       <Button hot icon="Plus" on={capture} disabled={views.length >= 32}>
         Capture view

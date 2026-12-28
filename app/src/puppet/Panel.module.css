@@ -429,3 +429,11 @@
   min-width: 32px;
   text-align: right;
 }
+
+.fieldSelect {
+  flex: 1;
+  min-width: 0;
+}
+.fieldRange {
+  width: 100%;
+}
