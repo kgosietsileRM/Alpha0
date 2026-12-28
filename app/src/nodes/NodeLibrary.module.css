@@ -35,7 +35,7 @@
   flex: 1;
   min-height: 0;
   display: flex;
-  align-items: stretch;
+  align-items: flex-start;
   gap: 8px;
   padding: 8px;
 }
@@ -57,6 +57,7 @@
 }
 .groups,
 .subs {
+  height: min(480px, calc(100dvh - 160px));
   border: 1px solid #454650;
   border-radius: 8px;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
@@ -212,6 +213,7 @@
 }
 .stack {
   width: 256px;
+  height: min(480px, calc(100dvh - 160px));
   flex: none;
   display: flex;
   flex-direction: column;
