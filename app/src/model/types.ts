@@ -145,6 +145,8 @@ export interface AssetControl {
   name: string;
   kind: 'Switch' | 'Variants' | 'Slider';
   animate: boolean;
+  /** Expose a value to a node graph without changing source layers directly. */
+  graphOnly?: boolean;
   initial: number;
   states: { label: string; ids: string[] }[];
   min: number;

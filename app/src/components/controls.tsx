@@ -89,7 +89,15 @@ export function Diamond({ on = false, size = 14 }: { on?: boolean; size?: number
   );
 }
 
-export function KeyButton({ layer, channel }: { layer: Layer; channel: string }) {
+export function KeyButton({
+  layer,
+  channel,
+  disabled,
+}: {
+  layer: Layer;
+  channel: string;
+  disabled?: boolean;
+}) {
   const keys = groupKeys(layer, channel);
   const on = useEditor((s) => keys.some((k) => !!keyAt(layer, k, s.ui.frame)));
   const keyed = keys.some((k) => layer.props[k]?.keys.length);
@@ -97,6 +105,7 @@ export function KeyButton({ layer, channel }: { layer: Layer; channel: string })
   return (
     <Btn
       act="key"
+      disabled={disabled}
       value={id}
       data-diamond={id}
       className={cx('key-button', keyed && 'keyed', on && 'on')}

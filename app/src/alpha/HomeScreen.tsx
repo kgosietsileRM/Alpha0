@@ -5,6 +5,7 @@ import {
   openStoredRecent,
   openStoredTemplate,
   rememberCurrentProject,
+  renderProjectThumbnail,
   safeName,
   saveTemplateOnDevice,
 } from '@/engine/io';
@@ -13,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { run } from '@/commands/registry';
 import { confirmDialog, inputDialog } from '@/components/Fields';
 import { Icon } from '@/components/controls';
-import { chooseDestination, writeProjectDestination, destinationMessage } from '@/engine/saveFile';
+import { chooseDestination, writeProjectDestination, destinationResultMessage } from '@/engine/saveFile';
 import { editor, workingProject } from '@/state/editor';
 import {
   clearRecentProjects,
@@ -27,6 +28,7 @@ import {
   hydrateProjectTemplates,
   removeProjectTemplate,
   renameProjectTemplate,
+  rememberProjectTemplate,
   useProjectTemplates,
   type ProjectTemplateMeta,
 } from '@/state/projectTemplates';
@@ -60,15 +62,24 @@ async function saveTemplate() {
       say('The project changed while choosing a destination. Please export again.', 'Info');
       return;
     }
-    await writeProjectDestination(
-      target,
-      new Blob([await encodeProjectContainer(bundle(), 'template')], { type: 'application/zip' })
-    );
-    rememberCurrentProject();
-    say(
-      (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
-      'FileDown'
-    );
+    const doc = bundle();
+    const archive = await encodeProjectContainer(doc, 'template');
+    if (workingProject().uid !== projectId || editor().revision !== revision || editor().pending) {
+      say('The project changed while preparing the template. Please export again.', 'Info');
+      return;
+    }
+    const result = await writeProjectDestination(target, new Blob([archive], { type: 'application/zip' }), {
+      keepInAppLabel: 'Save to Templates',
+      keepInApp: async () => {
+        if (workingProject().uid !== projectId || editor().revision !== revision || editor().pending)
+          throw Error('The project changed before its template copy could be saved.');
+        const saved = await rememberProjectTemplate(doc, renderProjectThumbnail());
+        if (!saved) throw Error('Could not save the template to Alpha0 on this device.');
+      },
+    });
+    if (result === 'cancelled') return;
+    if (result !== 'kept') rememberCurrentProject();
+    say(destinationResultMessage(target, result, 'Template exported'), 'FileDown');
   } catch (error) {
     say(error instanceof Error ? error.message : 'Could not save template', 'CircleAlert');
   }

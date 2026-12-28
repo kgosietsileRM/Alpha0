@@ -18,13 +18,14 @@ import { clearFlowState } from '@/nodes/evaluate';
 import { clearNodeCache, limitNotices, sceneFrame } from '@/nodes/runtime';
 import { requireBlob } from './blobGuard';
 import { renderSamples } from '@/engine/footage';
-import { bundle, canRecord, safeName, projectArchiveBlob } from '@/engine/io';
+import { bundle, canRecord, safeName, projectArchiveBlob, renderProjectThumbnail } from '@/engine/io';
 import {
   chooseDestination,
   writeDestination,
   writeProjectDestination,
-  destinationMessage,
+  destinationResultMessage,
   type Destination,
+  type DestinationWriteOptions,
 } from './saveFile';
 import { type RenderTask } from '@/engine/types';
 import { clamp, pad } from '@/model/math';
@@ -32,6 +33,8 @@ import { isIn } from '@/model/tracks';
 import { type Scene } from '@/model/types';
 import { celAt, clock, keyRefs, scene } from '@/state/access';
 import { editor, patchUI, readUI, useEditor, workingProject } from '@/state/editor';
+import { saveRecentProjectSnapshot } from '@/state/recentProjects';
+import { rememberProjectTemplate } from '@/state/projectTemplates';
 import { create } from 'zustand';
 import { useWindowFrame } from '@/components/WindowFrame';
 import panelStyles from './ExportPanel.module.css';
@@ -524,7 +527,7 @@ function ExportWindow() {
                 <p>
                   {isTauri()
                     ? 'Choose a file and location before rendering.'
-                    : 'Choose where to save when supported; otherwise use your browser downloads.'}
+                    : 'Use a save picker when supported. On phones without one, Share / save and Download are offered after rendering.'}
                 </p>
               </div>
             </div>
@@ -610,9 +613,10 @@ async function renderOutput(v: FormValues, target: Destination) {
     const revision = editor().revision,
       projectId = workingProject().uid;
     const packaged = fmt === 'project' ? await projectArchiveBlob() : null;
+    const templateDoc = fmt === 'template' ? bundle() : null;
     if (fmt === 'project' && !packaged) return;
     if (
-      fmt === 'project' &&
+      (fmt === 'project' || fmt === 'template') &&
       (editor().revision !== revision || workingProject().uid !== projectId || editor().pending)
     ) {
       say('The project changed while preparing the archive. Please export again.', 'Info');
@@ -622,19 +626,42 @@ async function renderOutput(v: FormValues, target: Destination) {
       fmt === 'project'
         ? packaged!.blob
         : fmt === 'template'
-          ? new Blob([JSON.stringify(bundle())], { type: 'application/json' })
+          ? new Blob([JSON.stringify(templateDoc)], { type: 'application/json' })
           : fmt === 'script'
             ? new Blob([workingProject().story?.script ?? ''], { type: 'text/plain;charset=utf-8' })
             : new Blob([sheetCSV(sc, a, b)], { type: 'text/csv' });
-    if (fmt === 'project' || fmt === 'template') await writeProjectDestination(target, blob);
-    else await writeDestination(target, blob);
-    say(
-      `${target.kind === 'download' ? 'Download started' : 'Export saved'}: ${destinationMessage(target)}`,
-      'FileDown'
-    );
+    const options: DestinationWriteOptions = {};
+    if (fmt === 'project') {
+      options.keepInAppLabel = 'Keep in Alpha0';
+      options.keepInApp = async () => {
+        if (workingProject().uid !== projectId || editor().revision !== revision || editor().pending)
+          throw Error('The project changed before its local copy could be saved.');
+        await saveRecentProjectSnapshot(packaged!.data, {
+          dirty: false,
+          thumbnail: renderProjectThumbnail(),
+        });
+        if (workingProject().uid === projectId && editor().revision === revision)
+          useEditor.setState({ dirty: false });
+      };
+    } else if (fmt === 'template') {
+      options.keepInAppLabel = 'Save to Templates';
+      options.keepInApp = async () => {
+        if (workingProject().uid !== projectId || editor().revision !== revision || editor().pending)
+          throw Error('The project changed before its template copy could be saved.');
+        const saved = await rememberProjectTemplate(templateDoc!, renderProjectThumbnail());
+        if (!saved) throw Error('Could not save the template to Alpha0 on this device.');
+      };
+    }
+    const result =
+      fmt === 'project' || fmt === 'template'
+        ? await writeProjectDestination(target, blob, options)
+        : await writeDestination(target, blob);
+    if (result === 'cancelled') return;
+    say(destinationResultMessage(target, result), 'FileDown');
     return;
   }
-  let task = { cancel: false };
+  let task = { cancel: false },
+    outputReady = false;
   renderTask = task;
   let c = makeCanvas(...outputSize(sc, +v.scale || 1, ['webm', 'mp4'].includes(fmt)));
   if (fmt === 'gif') c.getContext('2d', { willReadFrequently: true })!;
@@ -648,7 +675,13 @@ async function renderOutput(v: FormValues, target: Destination) {
         Preparing media…
       </p>
     </>,
-    { nocancel: true, ok: 'Stop export', onclose: () => (task.cancel = true) }
+    {
+      nocancel: true,
+      ok: 'Stop export',
+      onclose: () => {
+        if (!outputReady) task.cancel = true;
+      },
+    }
   );
   const show = (f: number) => {
     if (task.cancel) return;
@@ -668,11 +701,7 @@ async function renderOutput(v: FormValues, target: Destination) {
   }
   try {
     await waitFrame();
-    if (
-      b - a > 1 &&
-      ['seq', 'gif', 'webm', 'mp4'].includes(fmt) &&
-      !task.cancel
-    )
+    if (b - a > 1 && ['seq', 'gif', 'webm', 'mp4'].includes(fmt) && !task.cancel)
       await prewarmNativeTimeline(
         sc,
         Array.from({ length: b - a }, (_, i) => a + i)
@@ -790,13 +819,11 @@ async function renderOutput(v: FormValues, target: Destination) {
       if (!blob.size) throw Error('Video export unavailable. Try a PNG sequence.');
     }
     if (!task.cancel) {
-      $('export-info').textContent = 'Saving file…';
-      await writeDestination(target, requireBlob(blob, fmt.toUpperCase()));
+      outputReady = true;
+      $('export-info').textContent = 'Choose how to save the file…';
+      const result = await writeDestination(target, requireBlob(blob, fmt.toUpperCase()));
       closeDialog();
-      say(
-        `${target.kind === 'download' ? 'Download started' : 'Export saved'}: ${destinationMessage(target)}`,
-        'FileDown'
-      );
+      if (result !== 'cancelled') say(destinationResultMessage(target, result), 'FileDown');
     }
   } catch (e) {
     if (!task.cancel) {

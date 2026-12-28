@@ -463,3 +463,45 @@ test('Tideglass: add or undo all four scenes, edit the linked print, render and 
   await go(p, 38);
   expect((await sceneFile(p, 'png')).equals(enamel)).toBe(false);
 });
+
+test('Advanced preferences expose a local runtime support report', async ({ page: p }) => {
+  await p.keyboard.press('Control+,');
+  const dlg = p.locator('[data-preferences]');
+  await dlg.getByRole('button', { name: 'Advanced', exact: true }).click();
+  const panel = dlg.locator('[data-runtime-ops]');
+  await expect(panel).toBeVisible();
+
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          (window as unknown as { runtimeSupportReport?: string }).runtimeSupportReport = text;
+        },
+      },
+    });
+    window.dispatchEvent(
+      new ErrorEvent('error', {
+        message: 'Runtime ops test error',
+        error: new Error('Runtime ops test error'),
+      })
+    );
+  });
+  await expect(panel).toContainText('Runtime ops test error');
+  await panel.getByRole('button', { name: 'Copy support report' }).click();
+  await expect(panel).toContainText('Support report copied to clipboard.');
+
+  const reportText = await p.evaluate(
+    () => (window as unknown as { runtimeSupportReport?: string }).runtimeSupportReport ?? ''
+  );
+  const report = JSON.parse(reportText);
+  expect(report.format).toBe('alpha0-runtime-support-v1');
+  expect(
+    report.recentIssues.some((issue: { message: string }) => issue.message === 'Runtime ops test error')
+  ).toBe(true);
+  expect(report.storage).toHaveProperty('estimate');
+
+  await panel.getByRole('button', { name: 'Clear session log' }).click();
+  await expect(panel).toContainText('No uncaught runtime issues');
+  await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
+});

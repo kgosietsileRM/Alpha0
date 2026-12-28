@@ -1,0 +1,155 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid #3c3f49;
+  border-radius: 9px;
+  background: #15171d;
+  color: #e6e8ee;
+}
+
+.heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.heading h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.heading p,
+.privacy,
+.empty,
+.status {
+  margin: 4px 0 0;
+  color: #a6a9b4;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.count {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid #464a56;
+  border-radius: 999px;
+  color: #d2d4dd;
+  font:
+    12px/1 Mono,
+    monospace;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.actions button {
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid #4b4f5c;
+  border-radius: 7px;
+  background: #20232b;
+  color: #e5e6eb;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.actions button:first-child {
+  border-color: #b65e42;
+  background: #4a2b23;
+}
+
+.actions button:hover:not(:disabled) {
+  border-color: #ff936b;
+}
+
+.actions button:focus-visible {
+  outline: 2px solid #ff936b;
+  outline-offset: 2px;
+}
+
+.actions button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.status {
+  color: #90dcc2;
+}
+
+.issueList {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issueList li {
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid #343741;
+  border-radius: 7px;
+  background: #101217;
+}
+
+.issueMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: #b6b9c3;
+  font:
+    10px/1.4 Mono,
+    monospace;
+}
+
+.issueMessage {
+  margin: 4px 0 0;
+  color: #f0c5b7;
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.issueList details {
+  margin-top: 5px;
+  color: #a6a9b4;
+  font-size: 10px;
+}
+
+.issueList summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.issueList pre {
+  max-height: 120px;
+  margin-top: 5px;
+  padding: 6px;
+  overflow: auto;
+  border-radius: 5px;
+  background: #090a0e;
+  color: #c7cad3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    10px/1.4 Mono,
+    monospace;
+}
+
+.privacy {
+  margin-top: 0;
+  font-size: 10px;
+}

@@ -1,11 +1,4 @@
-import type {
-  Scene,
-  Layer,
-  Project,
-  AssetControl,
-  AssetCondition,
-  MediaItem,
-} from '@/model/types';
+import type { Scene, Layer, Project, AssetControl, AssetCondition, MediaItem } from '@/model/types';
 import { makeLayer, makeScene } from '@/model/factory';
 import { clamp, uid } from '@/model/math';
 import { canRig, lockedArt } from './context';
@@ -120,8 +113,14 @@ export function syncAssetNodeSlots(source: Scene) {
   for (const layer of source.layers) {
     const graph = layer.nodeGraph;
     if (!graph) continue;
-    for (const node of graph.nodes)
-      if (node.kind === 'assetInput') node.slots = assetPropertyPorts(source);
+    for (const node of graph.nodes) {
+      if (node.kind !== 'assetInput') continue;
+      const slots = assetPropertyPorts(source);
+      const keys = new Set(slots.map((slot) => slot.id));
+      node.slots = slots;
+      graph.links = graph.links.filter((link) => link.from !== node.id || keys.has(link.output));
+      for (const key of Object.keys(node.values)) if (!keys.has(key)) delete node.values[key];
+    }
   }
 }
 export const conditionOps = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte'] as const;
@@ -147,10 +146,7 @@ export function conditionMet(cond: AssetCondition | undefined, values: Record<st
   }
 }
 /** Normalized value of every property on one instance, keyed by property key. */
-export function assetValuesFor(
-  source: Scene,
-  read: (d: AssetControl) => number
-): Record<string, number> {
+export function assetValuesFor(source: Scene, read: (d: AssetControl) => number): Record<string, number> {
   const values: Record<string, number> = Object.create(null);
   for (const d of source.character?.controls ?? []) values[d.key] = controlValue(d, read(d));
   return values;
@@ -173,6 +169,7 @@ export function applyControls(source: Scene, read: (d: AssetControl) => number) 
   for (const d of source.character.controls) {
     if (!controlActive(d, values)) continue;
     const value = values[d.key];
+    if (d.graphOnly) continue;
     if (d.kind === 'Slider') {
       const t = d.target;
       if (!t) continue;
@@ -310,6 +307,21 @@ export function convertNodeGroup(
       const output = createNode('assetOutput', right + 290, y);
       output.label = 'Node Asset Output';
       g.nodes.push(output);
+      // Preserve existing output routing/settings while exposing the same
+      // processed signal. Multiple outputs are ambiguous, so leave those for
+      // the user to wire explicitly rather than silently changing the graph.
+      for (const [kind, port] of [
+        ['imageOut', 'image'],
+        ['audioOut', 'audio'],
+      ] as const) {
+        const candidates = g.nodes.filter((node) => node.kind === kind && !node.muted);
+        if (candidates.length !== 1) continue;
+        const terminal = candidates[0];
+        const wire = g.links.find((link) => link.to === terminal.id && link.input === port);
+        if (!wire) continue;
+        wire.to = output.id;
+        g.links.push({ from: output.id, output: port, to: terminal.id, input: port });
+      }
     }
   }
   return result;
@@ -349,7 +361,7 @@ export function bulkLayers(
     on = new Set(current);
   if (action === 'select') for (const id of ids) on.add(id);
   else if (action === 'clear') for (const id of ids) on.delete(id);
-  else if (action === 'invert') for (const id of ids) (on.has(id) ? on.delete(id) : on.add(id));
+  else if (action === 'invert') for (const id of ids) on.has(id) ? on.delete(id) : on.add(id);
   else return ids;
   return [...on];
 }
@@ -365,7 +377,7 @@ export function validDefinitions(list: AssetControl[]) {
     (cond &&
       typeof cond.property === 'string' &&
       cond.property !== owner &&
-      (list.length < 2 || keySet.has(cond.property)) &&
+      keySet.has(cond.property) &&
       (conditionOps as readonly string[]).includes(cond.op) &&
       Number.isFinite(cond.value));
   const names = new Set<string>();
@@ -378,6 +390,7 @@ export function validDefinitions(list: AssetControl[]) {
       typeof c.name !== 'string' ||
       !controlKinds.includes(c.kind) ||
       typeof c.animate !== 'boolean' ||
+      (c.graphOnly !== undefined && typeof c.graphOnly !== 'boolean') ||
       !Number.isFinite(c.initial) ||
       !Number.isFinite(c.min) ||
       !Number.isFinite(c.max) ||
@@ -389,9 +402,8 @@ export function validDefinitions(list: AssetControl[]) {
     names.add(c.key);
     if (c.kind === 'Slider') {
       if (
-        !c.target ||
-        !safe(c.target.id) ||
-        !safe(c.target.channel) ||
+        (!c.graphOnly && (!c.target || !safe(c.target.id) || !safe(c.target.channel))) ||
+        (c.target !== undefined && (!safe(c.target.id) || !safe(c.target.channel))) ||
         c.initial < c.min ||
         c.initial > c.max
       )
@@ -425,7 +437,7 @@ export function validDefinitions(list: AssetControl[]) {
     }
   }
   // `when` dependencies must be acyclic: A waits for B waits for A can never
-  // settle. (Single-definition checks skip reference existence above.)
+  // settle.
   if (list.length > 1) {
     const visiting = new Set<string>(),
       done = new Set<string>();

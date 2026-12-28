@@ -42,6 +42,7 @@ import { pref, useLayout } from '@/desk/prefs';
 import { defaults } from '@/state/view';
 import { showManager } from './Workbench';
 import s from './Preferences.module.css';
+import { RuntimeOpsPanel } from './RuntimeOps';
 let midi: MIDIAccess | undefined;
 let startup = false;
 let midiGeneration = 0;
@@ -717,6 +718,7 @@ function SettingsPage({ page }: { page: string }) {
                   {navigator.userAgent}
                 </pre>
               )}
+              {g.name === 'Advanced' && <RuntimeOpsPanel />}
             </section>
           ))}
         </article>

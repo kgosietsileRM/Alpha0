@@ -2,6 +2,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { readFile, writeFile } from '@tauri-apps/plugin-fs';
 import { requireBlob } from './blobGuard';
+import { openMobileFileSaveSheet, type MobileFileSaveResult } from '@/app/overlays';
 
 /** A destination is selected before expensive rendering, but written only on success. */
 export type BrowserHandle = {
@@ -22,6 +23,17 @@ export type Destination =
   | { kind: 'desktop'; path: string }
   | { kind: 'browser'; handle: BrowserHandle }
   | { kind: 'download'; name: string };
+export type DestinationWriteResult = 'saved' | MobileFileSaveResult;
+export interface DestinationWriteOptions {
+  /** Optional app-local copy action, shown in the mobile save sheet. */
+  keepInApp?: () => Promise<void>;
+  keepInAppLabel?: string;
+}
+type ShareNavigator = Navigator & {
+  canShare?: (data?: ShareData) => boolean;
+  share?: (data: ShareData) => Promise<void>;
+  userAgentData?: { mobile?: boolean };
+};
 
 export async function chooseDestination(
   name: string,
@@ -47,15 +59,55 @@ export async function chooseDestination(
     return { kind: 'browser', handle };
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') return null;
+    if (isMobileBrowser()) return { kind: 'download', name };
     throw error;
   }
 }
 
-export async function writeDestination(target: Destination, blob: Blob): Promise<void> {
+function isMobileBrowser() {
+  if (typeof navigator === 'undefined' || typeof window === 'undefined') return false;
+  const nav = navigator as ShareNavigator;
+  if (nav.userAgentData?.mobile === true) return true;
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(nav.userAgent || '')) return true;
+  if (nav.maxTouchPoints <= 1) return false;
+  if (!window.matchMedia) return true;
+  return window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(any-pointer: coarse)').matches;
+}
+
+function shareableFile(blob: Blob, name: string) {
+  const nav = navigator as ShareNavigator;
+  if (typeof File !== 'function' || !nav.share || !nav.canShare) return null;
+  try {
+    const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+    return nav.canShare({ files: [file] }) ? { nav, file } : null;
+  } catch {
+    return null;
+  }
+}
+
+function browserDownload(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+export async function writeDestination(
+  target: Destination,
+  blob: Blob,
+  options: DestinationWriteOptions = {}
+): Promise<DestinationWriteResult> {
   requireBlob(blob, 'Export');
   if (target.kind === 'desktop') {
     await writeFile(target.path, new Uint8Array(await blob.arrayBuffer()));
-  } else if (target.kind === 'browser') {
+    return 'saved';
+  }
+  if (target.kind === 'browser') {
     const stream = await target.handle.createWritable();
     try {
       await stream.write(blob);
@@ -64,22 +116,50 @@ export async function writeDestination(target: Destination, blob: Blob): Promise
       await stream.abort().catch(() => {});
       throw error;
     }
-  } else {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = target.name;
-    link.rel = 'noopener';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return 'saved';
   }
+
+  const shareTarget = shareableFile(blob, target.name);
+  if (isMobileBrowser()) {
+    return openMobileFileSaveSheet({
+      name: target.name,
+      size: blob.size,
+      share: shareTarget
+        ? () =>
+            shareTarget.nav.share!.call(shareTarget.nav, { files: [shareTarget.file], title: target.name })
+        : undefined,
+      download: () => browserDownload(blob, target.name),
+      keepInApp: options.keepInApp,
+      keepInAppLabel: options.keepInAppLabel,
+    });
+  }
+  browserDownload(blob, target.name);
+  return 'downloaded';
 }
-export function destinationMessage(target: Destination): string {
+function destinationName(target: Destination) {
   if (target.kind === 'desktop') return target.path;
   if (target.kind === 'browser') return target.handle.name;
+  return target.name;
+}
+export function destinationMessage(target: Destination): string {
+  if (target.kind !== 'download') return destinationName(target);
   return `${target.name} · check your browser downloads`;
+}
+export function destinationResultMessage(
+  target: Destination,
+  result: DestinationWriteResult = 'saved',
+  savedLabel = 'Export saved'
+): string {
+  if (result === 'cancelled') return '';
+  const name = destinationName(target);
+  if (result === 'kept') {
+    return name.toLowerCase().endsWith('.a0t')
+      ? 'Saved as an Alpha0 template on this device.'
+      : 'Saved in Alpha0 on this device. Find it under Recent projects.';
+  }
+  if (result === 'shared') return `Shared ${name} · choose Save to Files or another app on your phone.`;
+  if (result === 'downloaded') return `Download started: ${name} · check Downloads or Files on your device.`;
+  return `${savedLabel}: ${destinationMessage(target)}`;
 }
 
 export async function readProjectAt(
@@ -137,9 +217,13 @@ export async function chooseProjectToOpen(): Promise<
 }
 
 /** Projects are replaced only after a complete sibling file has been synced. */
-export async function writeProjectDestination(target: Destination, blob: Blob): Promise<void> {
+export async function writeProjectDestination(
+  target: Destination,
+  blob: Blob,
+  options: DestinationWriteOptions = {}
+): Promise<DestinationWriteResult> {
   requireBlob(blob, 'Project');
-  if (target.kind !== 'desktop') return writeDestination(target, blob);
+  if (target.kind !== 'desktop') return writeDestination(target, blob, options);
   const path = new TextEncoder().encode(target.path);
   if (!path.length || path.length > 65536 || blob.size > 128 * 1024 * 1024)
     throw Error('Project path or file exceeds the safe-write limit');
@@ -148,4 +232,5 @@ export async function writeProjectDestination(target: Destination, blob: Blob): 
   payload.set(path, 4);
   payload.set(new Uint8Array(await blob.arrayBuffer()), 4 + path.length);
   await invoke('save_project_atomic', payload);
+  return 'saved';
 }

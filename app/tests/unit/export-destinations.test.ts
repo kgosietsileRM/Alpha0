@@ -4,6 +4,7 @@ vi.mock('@/engine/saveFile', () => ({
   chooseDestination: mocks.choose,
   writeDestination: mocks.write,
   destinationMessage: () => '/chosen',
+  destinationResultMessage: () => '/chosen',
 }));
 vi.mock('@/app/overlays', () => ({ say: mocks.say, modal: vi.fn(), closeDialog: vi.fn(), update: vi.fn() }));
 import { saveNodes } from '@/nodes/files';

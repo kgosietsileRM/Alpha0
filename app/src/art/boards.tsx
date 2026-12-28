@@ -4,7 +4,7 @@ import { makeCanvas, $ } from '@/app/dom';
 import { modal, say } from '@/app/overlays';
 import { field, numField, two, help } from '@/components/Fields';
 import { paintOverlay, renderScene } from '@/engine/compositor';
-import { chooseDestination, destinationMessage, writeDestination } from '@/engine/saveFile';
+import { chooseDestination, destinationResultMessage, writeDestination } from '@/engine/saveFile';
 import { dist } from '@/ink/curves';
 import { zoom } from '@/ink/targets';
 import type { At } from '@/ink/input';
@@ -145,8 +145,8 @@ export async function areaAction(action: string) {
   const save = async (blob: Blob) => {
     if (!target) return;
     try {
-      await writeDestination(target, blob);
-      say('Exported · ' + destinationMessage(target));
+      const result = await writeDestination(target, blob);
+      if (result !== 'cancelled') say(destinationResultMessage(target, result), 'FileDown');
     } catch (error) {
       say('Export failed: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
     }

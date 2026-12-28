@@ -312,6 +312,12 @@ export type Program = ReturnType<typeof compileGraph>;
 export function evaluateGraph(program: Program, f: number, sampler: Sampler): GraphResult {
   const { sc, byId, keys, incoming, order } = program;
   const byNode = new Map(order.map((n) => [n.id, n]));
+  // A node asset output is a terminal only for sockets not routed onward.
+  const consumed = new Set(
+    order.flatMap((node) =>
+      [...(incoming.get(node.id)?.values() ?? [])].map((wire) => `${wire.from}:${wire.output}`)
+    )
+  );
   const shapes = memberInputs(sc, program.group, sampler, f);
   const out: GraphResult = {
     cloth: new Map(),
@@ -399,7 +405,11 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         const axes = p.axes ?? [0, 0, 0];
         data =
           p.type === 'vec2'
-            ? { type: 'vec2' as const, x: cfgNum(p.id + 'X', axes[0] ?? 0), y: cfgNum(p.id + 'Y', axes[1] ?? 0) }
+            ? {
+                type: 'vec2' as const,
+                x: cfgNum(p.id + 'X', axes[0] ?? 0),
+                y: cfgNum(p.id + 'Y', axes[1] ?? 0),
+              }
             : {
                 type: 'vec3' as const,
                 x: cfgNum(p.id + 'X', axes[0] ?? 0),
@@ -430,11 +440,20 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       const leaves = leafLayers(sc, source);
       const need = groupNeeds[n.kind];
       const singleKinds = [
-        'set', 'read', 'get3D', 'set3D', 'writeBone', 'readBone', 'getColor', 'setColor',
-        'materialMaps', 'libraryMap', 'surfaceOut', 'clipBands',
+        'set',
+        'read',
+        'get3D',
+        'set3D',
+        'writeBone',
+        'readBone',
+        'getColor',
+        'setColor',
+        'materialMaps',
+        'libraryMap',
+        'surfaceOut',
+        'clipBands',
       ];
-      if (!leaves.length && (need || singleKinds.includes(n.kind)))
-        return warn('Linked group is empty');
+      if (!leaves.length && (need || singleKinds.includes(n.kind))) return warn('Linked group is empty');
       if (need) {
         const picked = leaves.find((l) => need[1].includes(l.type));
         if (!picked) return warn(`Linked group contains no ${need[0]} layer`);
@@ -514,14 +533,18 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       const values: Signals = {};
       const image = asPicture(input.image);
       if (image) {
-        replaceSpaceSources(image.parts);
-        out.images.push(image);
+        if (!consumed.has(`${n.id}:image`)) {
+          replaceSpaceSources(image.parts);
+          out.images.push(image);
+        }
         values.image = image;
       }
       const bus = asSound(input.audio);
       if (bus) {
-        for (const part of bus.parts) if (part.id) out.replaceAudio.add(part.id);
-        out.audio.push(bus);
+        if (!consumed.has(`${n.id}:audio`)) {
+          for (const part of bus.parts) if (part.id) out.replaceAudio.add(part.id);
+          out.audio.push(bus);
+        }
         values.audio = bus;
       }
       const ref = asRef(input.layer);
@@ -661,10 +684,10 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       );
       target = boneKey(index, ['rx', 'ry', 'rot', 'x', 'y', 'z'][Math.max(0, axis)]);
     } else if (
-      n.kind !== 'get3D' &&
-      n.kind !== 'set3D' &&
-      (spec.category === '3D Scene' || n.kind === 'constObject') ||
-      (spec.category === 'Rig' || spec.category === 'Vector FX') && n.kind.endsWith('3D')
+      (n.kind !== 'get3D' &&
+        n.kind !== 'set3D' &&
+        (spec.category === '3D Scene' || n.kind === 'constObject')) ||
+      ((spec.category === 'Rig' || spec.category === 'Vector FX') && n.kind.endsWith('3D'))
     ) {
       const matrix =
         source &&
@@ -879,12 +902,8 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       case 'constImage': {
         if (!source) return warn('Choose a member layer');
         const refs =
-          source.type === 'group'
-            ? members(sc, source.id).filter((l) => l.type !== 'group')
-            : [source];
-        const pictures = refs
-          .filter((l) => !['audio', 'camera', 'null', 'bone'].includes(l.type))
-          .reverse();
+          source.type === 'group' ? members(sc, source.id).filter((l) => l.type !== 'group') : [source];
+        const pictures = refs.filter((l) => !['audio', 'camera', 'null', 'bone'].includes(l.type)).reverse();
         return {
           image: picture(pictures.map((l) => ({ id: l.id }))),
           layer: { type: 'layer', id: source.id, channel: '' },
@@ -1236,20 +1255,42 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           op = String(config.op);
         let rx = A.x,
           ry = A.y;
-        if (op === 'Add') { rx = A.x + B.x; ry = A.y + B.y; }
-        else if (op === 'Subtract') { rx = A.x - B.x; ry = A.y - B.y; }
-        else if (op === 'Scale A') { rx = A.x * s; ry = A.y * s; }
-        else if (op === 'Dot') { rx = A.x * B.x + A.y * B.y; ry = 0; }
-        else if (op === 'Cross') { rx = A.x * B.y - A.y * B.x; ry = 0; }
-        else if (op === 'Length') { rx = Math.hypot(A.x, A.y); ry = 0; }
-        else if (op === 'Angle') { rx = 0; ry = (Math.atan2(A.y, A.x) * 180) / Math.PI; }
-        else if (op === 'Normalize') {
+        if (op === 'Add') {
+          rx = A.x + B.x;
+          ry = A.y + B.y;
+        } else if (op === 'Subtract') {
+          rx = A.x - B.x;
+          ry = A.y - B.y;
+        } else if (op === 'Scale A') {
+          rx = A.x * s;
+          ry = A.y * s;
+        } else if (op === 'Dot') {
+          rx = A.x * B.x + A.y * B.y;
+          ry = 0;
+        } else if (op === 'Cross') {
+          rx = A.x * B.y - A.y * B.x;
+          ry = 0;
+        } else if (op === 'Length') {
+          rx = Math.hypot(A.x, A.y);
+          ry = 0;
+        } else if (op === 'Angle') {
+          rx = 0;
+          ry = (Math.atan2(A.y, A.x) * 180) / Math.PI;
+        } else if (op === 'Normalize') {
           const l = Math.hypot(A.x, A.y) || 1;
-          rx = A.x / l; ry = A.y / l;
+          rx = A.x / l;
+          ry = A.y / l;
         } else if (op === 'Rotate A by B') {
-          const a = (B.x * Math.PI) / 180, co = Math.cos(a), si = Math.sin(a);
-          rx = A.x * co - A.y * si; ry = A.x * si + A.y * co;
-        } else { const tt = clamp(s, 0, 1); rx = mix(A.x, B.x, tt); ry = mix(A.y, B.y, tt); }
+          const a = (B.x * Math.PI) / 180,
+            co = Math.cos(a),
+            si = Math.sin(a);
+          rx = A.x * co - A.y * si;
+          ry = A.x * si + A.y * co;
+        } else {
+          const tt = clamp(s, 0, 1);
+          rx = mix(A.x, B.x, tt);
+          ry = mix(A.y, B.y, tt);
+        }
         return {
           result: { type: 'vec2' as const, x: rx, y: ry },
           length: Math.hypot(rx, ry),
@@ -1261,17 +1302,38 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           B = vec3Of('b'),
           s = x('scale'),
           op = String(config.op);
-        let rx = A.x, ry = A.y, rz = A.z;
-        if (op === 'Add') { rx = A.x + B.x; ry = A.y + B.y; rz = A.z + B.z; }
-        else if (op === 'Subtract') { rx = A.x - B.x; ry = A.y - B.y; rz = A.z - B.z; }
-        else if (op === 'Scale A') { rx = A.x * s; ry = A.y * s; rz = A.z * s; }
-        else if (op === 'Dot') { rx = A.x * B.x + A.y * B.y + A.z * B.z; ry = 0; rz = 0; }
-        else if (op === 'Cross') {
-          rx = A.y * B.z - A.z * B.y; ry = A.z * B.x - A.x * B.z; rz = A.x * B.y - A.y * B.x;
-        } else if (op === 'Length') { rx = Math.hypot(A.x, A.y, A.z); ry = 0; rz = 0; }
-        else if (op === 'Normalize') {
+        let rx = A.x,
+          ry = A.y,
+          rz = A.z;
+        if (op === 'Add') {
+          rx = A.x + B.x;
+          ry = A.y + B.y;
+          rz = A.z + B.z;
+        } else if (op === 'Subtract') {
+          rx = A.x - B.x;
+          ry = A.y - B.y;
+          rz = A.z - B.z;
+        } else if (op === 'Scale A') {
+          rx = A.x * s;
+          ry = A.y * s;
+          rz = A.z * s;
+        } else if (op === 'Dot') {
+          rx = A.x * B.x + A.y * B.y + A.z * B.z;
+          ry = 0;
+          rz = 0;
+        } else if (op === 'Cross') {
+          rx = A.y * B.z - A.z * B.y;
+          ry = A.z * B.x - A.x * B.z;
+          rz = A.x * B.y - A.y * B.x;
+        } else if (op === 'Length') {
+          rx = Math.hypot(A.x, A.y, A.z);
+          ry = 0;
+          rz = 0;
+        } else if (op === 'Normalize') {
           const l = Math.hypot(A.x, A.y, A.z) || 1;
-          rx = A.x / l; ry = A.y / l; rz = A.z / l;
+          rx = A.x / l;
+          ry = A.y / l;
+          rz = A.z / l;
         }
         return {
           result: { type: 'vec3' as const, x: rx, y: ry, z: rz },
@@ -1281,7 +1343,12 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       }
       case 'vec2Split': {
         const v = vec2Of('value');
-        return { x: v.x, y: v.y, length: Math.hypot(v.x, v.y), angle: (Math.atan2(v.y, v.x) * 180) / Math.PI };
+        return {
+          x: v.x,
+          y: v.y,
+          length: Math.hypot(v.x, v.y),
+          angle: (Math.atan2(v.y, v.x) * 180) / Math.PI,
+        };
       }
       case 'vec2Combine':
         return { result: { type: 'vec2' as const, x: x('x'), y: x('y') } };
@@ -1308,7 +1375,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           d = hi - lo;
         let h = 0;
         if (d) h = hi === r ? ((g - b) / d) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
-        return { h: ((h * 60) % 360 + 360) % 360, s: hi ? d / hi : 0, v: hi };
+        return { h: (((h * 60) % 360) + 360) % 360, s: hi ? d / hi : 0, v: hi };
       }
       case 'hsvCombine': {
         const h = (((x('h') % 360) + 360) % 360) / 60,
@@ -1318,7 +1385,12 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           xx = c * (1 - Math.abs((h % 2) - 1)),
           m = v - c;
         const seg: [number, number, number][] = [
-          [c, xx, 0], [xx, c, 0], [0, c, xx], [0, xx, c], [xx, 0, c], [c, 0, xx],
+          [c, xx, 0],
+          [xx, c, 0],
+          [0, c, xx],
+          [0, xx, c],
+          [xx, 0, c],
+          [c, 0, xx],
         ];
         const [r, g, b] = seg[Math.min(5, Math.floor(h))] ?? seg[0];
         return { color: hex([(r + m) * 255, (g + m) * 255, (b + m) * 255]) };
@@ -1332,9 +1404,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         if (config.mode === 'Percent strips %') txt = txt.replace(/%\s*$/, '');
         if (config.mode === 'Frames strips f') txt = txt.replace(/f\s*$/i, '');
         const parsed = parseFloat(txt.replace(',', '.'));
-        return Number.isFinite(parsed)
-          ? { value: parsed, valid: 1 }
-          : { value: x('fallback'), valid: 0 };
+        return Number.isFinite(parsed) ? { value: parsed, valid: 1 } : { value: x('fallback'), valid: 0 };
       }
       case 'textJoin': {
         const texts = spec.inputs.filter((p) => p.type === 'text');
@@ -1353,7 +1423,12 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       case 'textList': {
         const raw = typeof input.text === 'string' ? input.text : '';
         const sep = String(config.separator ?? ',');
-        const items = raw ? raw.split(sep).map((q) => q.trim()).filter((q) => q.length > 0) : [];
+        const items = raw
+          ? raw
+              .split(sep)
+              .map((q) => q.trim())
+              .filter((q) => q.length > 0)
+          : [];
         return { list: items.join('\n'), count: items.length };
       }
       case 'collectLayers': {
@@ -1412,12 +1487,19 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         const src = path(),
           amount = x('amount');
         return {
-          geometry: geometry(src.paths.map((p) => {
-            const c = centroid(p.points),
-              r = p.points.reduce((s, q) => s + Math.hypot(q[0] - c[0], q[1] - c[1]), 0) / Math.max(1, p.points.length);
-            const k = r > 0 ? (r + amount) / r : 1;
-            return { ...p, points: p.points.map(([px, py]): Point => [c[0] + (px - c[0]) * k, c[1] + (py - c[1]) * k]) };
-          })),
+          geometry: geometry(
+            src.paths.map((p) => {
+              const c = centroid(p.points),
+                r =
+                  p.points.reduce((s, q) => s + Math.hypot(q[0] - c[0], q[1] - c[1]), 0) /
+                  Math.max(1, p.points.length);
+              const k = r > 0 ? (r + amount) / r : 1;
+              return {
+                ...p,
+                points: p.points.map(([px, py]): Point => [c[0] + (px - c[0]) * k, c[1] + (py - c[1]) * k]),
+              };
+            })
+          ),
         };
       }
       case 'arrayPolar':
@@ -1444,7 +1526,12 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       case 'pointsOfGeometry': {
         const spots = spacedPoints(path());
         const which = String(config.which),
-          spot = which === 'Last point' ? spots.at(-1) : which === 'Middle point' ? spots[Math.floor(spots.length / 2)] : spots[0];
+          spot =
+            which === 'Last point'
+              ? spots.at(-1)
+              : which === 'Middle point'
+                ? spots[Math.floor(spots.length / 2)]
+                : spots[0];
         return {
           count: spots.length,
           x: spot?.at[0] ?? 0,
@@ -1503,7 +1590,9 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       case 'bevelFx':
         return { geometry: bevelGeometry(path(), x('depth'), x('strength')) };
       case 'gradientTrail':
-        return { geometry: gradientTrailGeometry(path(), x('copies'), x('x'), x('y'), color('from'), color('to')) };
+        return {
+          geometry: gradientTrailGeometry(path(), x('copies'), x('x'), x('y'), color('from'), color('to')),
+        };
       case 'motionBlur':
         return { geometry: motionBlurGeometry(path(), x('angle'), x('distance'), x('copies'), x('blur')) };
       case 'zoomBurst':
@@ -1513,7 +1602,9 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       case 'bulge':
         return { geometry: bulgeGeometry(path(), x('amount'), x('radius'), x('x'), x('y')) };
       case 'ripple':
-        return { geometry: rippleGeometry(path(), x('amplitude'), x('wavelength'), x('phase'), x('x'), x('y')) };
+        return {
+          geometry: rippleGeometry(path(), x('amplitude'), x('wavelength'), x('phase'), x('x'), x('y')),
+        };
       case 'halftoneDots':
         return { geometry: halftoneGeometry(path(), x('spacing'), x('radius'), x('angle')) };
       case 'gradientStroke':
@@ -1525,7 +1616,9 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       case 'surfaceFill':
         return { geometry: surfaceFillGeometry(path(), color('fill'), x('opacity')) };
       case 'gradientBands':
-        return { geometry: gradientBandsGeometry(path(), color('from'), color('to'), x('bands'), x('angle')) };
+        return {
+          geometry: gradientBandsGeometry(path(), color('from'), color('to'), x('bands'), x('angle')),
+        };
       case 'delaunayMesh':
         return { geometry: delaunayMesh(path()) };
       case 'meshEdges':
@@ -1544,7 +1637,14 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return { geometry: instanceFillGeometry(path(), path('area'), x('spacing'), x('scale')) };
       case 'instancesInShape':
         return {
-          geometry: instancesInShapeGeometry(path(), path('area'), x('count'), x('seed'), x('scale'), config.align === 'Random rotation'),
+          geometry: instancesInShapeGeometry(
+            path(),
+            path('area'),
+            x('count'),
+            x('seed'),
+            x('scale'),
+            config.align === 'Random rotation'
+          ),
         };
       case 'instanceMirrorGrid':
         return { geometry: instanceMirrorGridGeometry(path(), x('cols'), x('rows'), x('stepX'), x('stepY')) };
@@ -1570,7 +1670,12 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return { geometry: meshCentroidsGeometry(path(), x('size')) };
       case 'instancesAlternating':
         return {
-          geometry: instancesAlternatingGeometry(path(), path('along'), x('count'), config.align !== 'Keep rotation'),
+          geometry: instancesAlternatingGeometry(
+            path(),
+            path('along'),
+            x('count'),
+            config.align !== 'Keep rotation'
+          ),
         };
       case 'mirroredRing':
         return { geometry: mirroredRingGeometry(path(), x('count'), x('radius'), x('x'), x('y')) };
@@ -1594,7 +1699,14 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return { geometry: arraySpiral(path(), x('count'), x('growth'), x('angleStep'), x('x'), x('y')) };
       case 'arrayScatter':
         return {
-          geometry: arrayScatter(path(), x('count'), x('width'), x('height'), x('seed'), config.align !== 'Upright'),
+          geometry: arrayScatter(
+            path(),
+            x('count'),
+            x('width'),
+            x('height'),
+            x('seed'),
+            config.align !== 'Upright'
+          ),
         };
       case 'arcGeo':
         return { geometry: arcGeometry(x('x'), x('y'), x('radius'), x('start'), x('sweep')) };
@@ -1602,12 +1714,21 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return { geometry: ringGeometry(x('x'), x('y'), x('inner'), x('outer')) };
       case 'blobGeo':
         return {
-          geometry: blobGeometry(x('x'), x('y'), x('radius'), x('irregularity') / 100, x('seed'), x('points')),
+          geometry: blobGeometry(
+            x('x'),
+            x('y'),
+            x('radius'),
+            x('irregularity') / 100,
+            x('seed'),
+            x('points')
+          ),
         };
       case 'gridGeo':
         return { geometry: gridGeometry(x('x'), x('y'), x('width'), x('height'), x('cols'), x('rows')) };
       case 'sineGeo':
-        return { geometry: sineGeometry(x('length'), x('amplitude'), x('wavelength'), x('phase'), x('x'), x('y')) };
+        return {
+          geometry: sineGeometry(x('length'), x('amplitude'), x('wavelength'), x('phase'), x('x'), x('y')),
+        };
       case 'zigzagGeo':
         return { geometry: zigzagGeometry(x('length'), x('amplitude'), x('teeth'), x('x'), x('y')) };
       case 'bezierGeo':
@@ -1627,10 +1748,21 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       case 'roundedRectGeo':
         return { geometry: roundedRectGeometry(x('x'), x('y'), x('width'), x('height'), x('radius')) };
       case 'ringsGeo':
-        return { geometry: ringsGeometry(x('x'), x('y'), x('count'), x('startRadius'), x('step'), x('squash') / 100) };
+        return {
+          geometry: ringsGeometry(x('x'), x('y'), x('count'), x('startRadius'), x('step'), x('squash') / 100),
+        };
       case 'gridMesh':
         return {
-          geometry: gridMeshGeometry(x('cols'), x('rows'), x('width'), x('height'), x('wave'), x('wavelength'), x('x'), x('y')),
+          geometry: gridMeshGeometry(
+            x('cols'),
+            x('rows'),
+            x('width'),
+            x('height'),
+            x('wave'),
+            x('wavelength'),
+            x('x'),
+            x('y')
+          ),
         };
       case 'lissajousGeo':
         return { geometry: lissajousGeometry(x('a'), x('b'), x('size'), x('phase'), x('x'), x('y')) };
@@ -1703,7 +1835,13 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         const txt = typeof input.text === 'string' ? input.text : String(config.text ?? '');
         const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(txt.trim());
         if (!m) return { color: color('fallback'), valid: 0 };
-        const rawHex = m[1].length === 3 ? m[1].split('').map((c) => c + c).join('') : m[1];
+        const rawHex =
+          m[1].length === 3
+            ? m[1]
+                .split('')
+                .map((c) => c + c)
+                .join('')
+            : m[1];
         return { color: '#' + rawHex.toLowerCase(), valid: 1 };
       }
       case 'vecText': {
@@ -1749,7 +1887,8 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       case 'ifColor':
         return { color: flowOn(input.condition) ? color('b') : color('a') };
       case 'ifText': {
-        const txt = (k: string) => (typeof input[k] === 'string' ? (input[k] as string) : String(config[k] ?? ''));
+        const txt = (k: string) =>
+          typeof input[k] === 'string' ? (input[k] as string) : String(config[k] ?? '');
         return { text: flowOn(input.condition) ? txt('b') : txt('a') };
       }
       case 'ifGeometry':

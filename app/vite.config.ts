@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => ({
   server: {
     ...host,
     host: tauriHost ?? host.host,
-    port: 5173,
+    port: 5175,
     strictPort: true,
     hmr: tauriHost ? { protocol: 'ws', host: tauriHost, port: 5174 } : undefined,
     watch: { ignored: ['**/src-tauri/**'] },
