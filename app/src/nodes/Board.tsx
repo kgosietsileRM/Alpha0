@@ -555,41 +555,47 @@ interface MarkProps {
 }
 /** Field-marker span bands. Mounted under the world layer so nodes and
  * cables always paint above the tint; pins live in Markers above. */
-export function MarkerBands({ g, view }: { g: NodeGraph; view: View }) {
+export function MarkerBands({ g, view, size }: { g: NodeGraph; view: View; size: { width: number; height: number } }) {
   return (
     <div className={s.bandLayer} aria-hidden="true">
       {g.guides?.flatMap((m) => {
         if (!m.axis.startsWith('F')) return [];
         const span = guideSpan(m);
         const out: ReactNode[] = [];
-        if (span.x1 !== undefined && m.axis !== 'FY')
+        if (span.x1 !== undefined && m.axis !== 'FY') {
+          const left = view.x + span.x1 * view.zoom,
+            width = (span.x2! - span.x1) * view.zoom;
+          // The name stays floating at the viewport edge when the band
+          // itself is off-view; only the handles disappear.
+          const labelLeft = clamp(left + width / 2, 56, Math.max(56, size.width - 56)) - left;
           out.push(
             <div
               key={m.id + ':bx'}
               className={s.fieldBand}
-              style={styleVars({
-                '--tint': m.color,
-                left: view.x + span.x1 * view.zoom,
-                width: (span.x2! - span.x1) * view.zoom,
-              })}
+              style={styleVars({ '--tint': m.color, left, width })}
             >
-              <span className={s.fieldBandLabel}>{m.title}</span>
+              <span className={s.fieldBandLabel} style={{ left: labelLeft }}>
+                {m.title}
+              </span>
             </div>
           );
-        if (span.y1 !== undefined && m.axis !== 'FX')
+        }
+        if (span.y1 !== undefined && m.axis !== 'FX') {
+          const top = view.y + span.y1 * view.zoom,
+            height = (span.y2! - span.y1) * view.zoom;
+          const labelTop = clamp(top + height / 2, 14, Math.max(14, size.height - 14)) - top;
           out.push(
             <div
               key={m.id + ':by'}
               className={cx(s.fieldBand, s.fieldBandY)}
-              style={styleVars({
-                '--tint': m.color,
-                top: view.y + span.y1 * view.zoom,
-                height: (span.y2! - span.y1) * view.zoom,
-              })}
+              style={styleVars({ '--tint': m.color, top, height })}
             >
-              <span className={s.fieldBandLabel}>{m.title}</span>
+              <span className={s.fieldBandLabel} style={{ top: labelTop }}>
+                {m.title}
+              </span>
             </div>
           );
+        }
         return out;
       })}
     </div>
@@ -648,11 +654,46 @@ export function Markers({
     const at = view[horizontal ? 'x' : 'y'] + value * view.zoom,
       near = at < 28,
       far = at > extent - 28;
+    const show = hover === m.id || (move?.id === m.id && move.axis === axis);
+    if (field) {
+      // Field handles are dots on the edge line; off-view they disappear
+      // entirely (only the band name stays floating, in MarkerBands).
+      if (at < 0 || at > extent) return null;
+      return (
+        <div key={m.id + axis + (end ? '2' : '')} style={styleVars({ '--tint': m.color })}>
+          {show && !end && (
+            <span
+              className={cx(horizontal ? s.vertical : s.horizontal, s.fieldLine)}
+              style={horizontal ? { left: at } : { top: at }}
+            />
+          )}
+          <button
+            type="button"
+            data-edge-marker={axis}
+            data-board-control=""
+            className={cx(s.fieldDot, !horizontal && s.fieldDotY)}
+            style={horizontal ? { left: at, top: 11 } : { top: at, left: 11 }}
+            {...tip(
+              `${m.title} · ${axis}${end ? ' end' : ''} ${Math.round(value)} · Click to center, drag to move, right-click to edit`
+            )}
+            aria-label={`${axis}${end ? ' end' : ''} marker · ${m.title}`}
+            onMouseEnter={() => over(m.id)}
+            onMouseLeave={() => over('')}
+            onContextMenu={(e) => board.markMenu(atMouse(e), m)}
+            onPointerDown={(e) => start(e, m, axis, end)}
+            onClick={(e) => {
+              if (!e.detail) jump(m);
+            }}
+          >
+            <span className={s.fieldDotCore} />
+          </button>
+        </div>
+      );
+    }
     const loc = clamp(at, 40, extent - 40);
     const lines = occupied[axis],
       row = lines.filter((q) => Math.abs(q - loc) < 69).length;
     lines.push(loc);
-    const show = hover === m.id || (move?.id === m.id && move.axis === axis);
     const inset = Math.min(4, row) * 17;
     return (
       <div key={m.id + axis + (end ? '2' : '')} style={styleVars({ '--tint': m.color })}>
