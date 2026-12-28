@@ -30,6 +30,12 @@ export const tags: Record<Kind, string> = {
   avPixelate: 'Texture',
   avVignette: 'Texture',
   avEmboss: 'Texture',
+  avSoften: 'Texture',
+  avChromaSplit: 'Color',
+  avMirror: 'Texture',
+  avSketch: 'Texture',
+  avFade: 'Color',
+  avSolarize: 'Color',
   ...groups,
 };
 export const tint: Record<string, string> = {

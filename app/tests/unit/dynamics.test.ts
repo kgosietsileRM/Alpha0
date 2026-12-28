@@ -29,13 +29,13 @@ const alpha = (pixels: Uint8ClampedArray) => pixels.reduce((v, p, i) => (i % 4 =
 describe('field nodes, sockets and document data', () => {
   it('registers distinct nodes with complete icons, controls, socket colors and bindings', () => {
     const count = (name: string) => nodeKinds.filter((k) => catalog[k].category === name).length;
-    expect(nodeKinds.length).toBe(556);
+    expect(nodeKinds.length).toBe(571);
     expect(count('Material')).toBe(59);
-    expect([count('Audio'), count('Video & Image')]).toEqual([33, 39]);
+    expect([count('Audio'), count('Video & Image')]).toEqual([33, 45]);
     expect(count('Rig')).toBe(32);
     expect(count('Create')).toBe(155);
     expect(Object.keys(categories)).toHaveLength(13);
-    expect([count('Simulate'), count('Vector FX'), count('Math'), count('Flow & Time')]).toEqual([52, 40, 58, 23]);
+    expect([count('Simulate'), count('Vector FX'), count('Math'), count('Flow & Time')]).toEqual([52, 49, 58, 23]);
     for (const k of nodeKinds) {
       const spec = catalog[k];
       expect(icons, spec.title).toHaveProperty(spec.icon);

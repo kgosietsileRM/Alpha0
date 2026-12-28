@@ -170,6 +170,29 @@ export const processors = {
     strength: ['Strength', 0, 300, 120, '%'],
     mix: ['Mix', 0, 100, 100, '%'],
   }),
+  avSoften: image('Soften', 'Droplets', 'Soften the picture with a small box blur.', {
+    radius: ['Radius', 1, 3, 1, 'px'],
+    mix: ['Mix', 0, 100, 70, '%'],
+  }),
+  avChromaSplit: image('Chromatic split', 'Rainbow', 'Split the colour channels sideways for fringing.', {
+    shift: ['Shift', 0, 40, 6, 'px'],
+    mix: ['Mix', 0, 100, 100, '%'],
+  }),
+  avMirror: image('Mirror', 'FlipHorizontal2', 'Mirror the left half of the picture onto the right.', {
+    mix: ['Mix', 0, 100, 100, '%'],
+  }),
+  avSketch: image('Sketch', 'PencilLine', 'Pencil-like lines from the difference against a blurred copy.', {
+    strength: ['Strength', 0, 300, 140, '%'],
+    mix: ['Mix', 0, 100, 100, '%'],
+  }),
+  avFade: image('Fade', 'Sun', 'Lift the blacks for a faded, sun-washed print.', {
+    lift: ['Lift', 0, 80, 18, '%'],
+    mix: ['Mix', 0, 100, 100, '%'],
+  }),
+  avSolarize: image('Solarize', 'Contrast', 'Invert everything brighter than the level.', {
+    level: ['Level', 0, 255, 128],
+    mix: ['Mix', 0, 100, 100, '%'],
+  }),
   ...pictureTools,
 };
 export type Kind = keyof typeof processors;

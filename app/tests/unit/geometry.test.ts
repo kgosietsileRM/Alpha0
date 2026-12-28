@@ -7,9 +7,25 @@ import { catalog } from '@/nodes/catalog';
 import { objectSignal } from '@/nodes/fields';
 import { geometry, line, pointLimit, rectangle, samplePath } from '@/nodes/geometry';
 import { editGeometry } from '@/nodes/geometryProperties';
-import { chamferGeometry, explodeGeometry, pointsToPath, sortGeometry, splitCornersGeometry, weldGeometry } from '@/nodes/vectorFx';
+import {
+  chamferGeometry,
+  contourGeometry,
+  dropShadowGeometry,
+  echoGeometry,
+  explodeGeometry,
+  glassGeometry,
+  glowGeometry,
+  gradientScaleGeometry,
+  pixelateGeometry,
+  pointsToPath,
+  softenGeometry,
+  sortGeometry,
+  splitCornersGeometry,
+  variableStrokeGeometry,
+  weldGeometry,
+} from '@/nodes/vectorFx';
 import { createNode, validateGraph } from '@/nodes/graph';
-import { cardHeight, cardRows, cardWidth, HEADER, PAD, portAt, ROW, spacePaintCards, WIDTH } from '@/nodes/layout';
+import { cardHeight, cardRows, cardWidth, HEADER, PAD, portAt, ROW, rowHeights, spacePaintCards, WIDTH } from '@/nodes/layout';
 import { clearNodeCache, layerAt, liveNumber } from '@/nodes/runtime';
 import type { Geometry, GraphNode, GraphResult } from '@/nodes/types';
 import { fixture } from './nodeFixture';
@@ -547,5 +563,85 @@ describe('vector fx additions', () => {
     expect(cardWidth(n)).toBe(300);
     n.w = 40;
     expect(cardWidth(n)).toBe(150);
+  });
+});
+
+describe('vector fx blur/shadow/glass batch', () => {
+  const square = (x = 0, y = 0, s = 100) =>
+    geometry([
+      {
+        points: [
+          [x, y],
+          [x + s, y],
+          [x + s, y + s],
+          [x, y + s],
+        ],
+        closed: true,
+      },
+    ]);
+  it('soften pulls jitter toward the straight line', () => {
+    const src = geometry([{ points: [[0, 0], [5, 3], [10, 0], [15, 3], [20, 0]], closed: false }]);
+    const out = softenGeometry(src, 12);
+    expect(out.paths[0].points[1][1]).toBeLessThan(3);
+    expect(out.paths[0].points[0]).toEqual([0, 0]);
+  });
+  it('drop shadow adds a black offset copy behind', () => {
+    const out = dropShadowGeometry(square(), 10, 12, 0, 40);
+    expect(out.paths).toHaveLength(2);
+    expect(out.paths[0].paint?.fill).toBe('#000000');
+    expect(out.paths[0].paint?.opacity).toBeCloseTo(0.4);
+    expect(out.paths[0].points[0]).toEqual([10, 12]);
+    expect(out.paths[1].points[0]).toEqual([0, 0]);
+  });
+  it('glass adds pale and dark backing layers', () => {
+    const out = glassGeometry(square(), 26, 6);
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths[0].paint?.fill).toBe('#ffffff');
+    expect(out.paths[1].paint?.fill).toBe('#000000');
+    expect(out.paths[2].points[0]).toEqual([0, 0]);
+  });
+  it('glow layers translucent expansions behind the original', () => {
+    const out = glowGeometry(square(), 18, 80);
+    expect(out.paths).toHaveLength(4);
+    expect(out.paths[0].paint?.opacity ?? 1).toBeLessThan(0.5);
+    expect(out.paths[3].points[0]).toEqual([0, 0]);
+  });
+  it('contour adds inset rings', () => {
+    const out = contourGeometry(square(), 3, 10);
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths[0].points[0][0]).toBeGreaterThan(0);
+  });
+  it('pixelate snaps points to the grid', () => {
+    const src = geometry([{ points: [[3, 7], [12, 9]], closed: false }]);
+    expect(pixelateGeometry(src, 8).paths[0].points).toEqual([[0, 8], [16, 8]]);
+  });
+  it('gradient scale grades across the extent', () => {
+    const src = geometry([{ points: [[0, 0], [100, 0]], closed: false }]);
+    const out = gradientScaleGeometry(src, 0, 50, 150, 0, 0);
+    expect(out.paths[0].points[1]).toEqual([150, 0]);
+  });
+  it('variable stroke grades segment widths', () => {
+    const src = geometry([{ points: [[0, 0], [100, 0]], closed: false }]);
+    const out = variableStrokeGeometry(src, 1, 9, 4);
+    expect(out.paths).toHaveLength(4);
+    const widths = out.paths.map((p) => p.paint?.width ?? 0);
+    expect(widths[0]).toBe(1);
+    expect(widths[3]).toBe(9);
+    expect(widths[1]).toBeGreaterThan(widths[0]);
+    expect(widths[2]).toBeLessThan(widths[3]);
+  });
+  it('echo trails fading copies behind', () => {
+    const out = echoGeometry(square(), 3, 10, 0, 70);
+    expect(out.paths).toHaveLength(4);
+    expect(out.paths[3].points[0]).toEqual([0, 0]);
+    expect(out.paths[0].points[0][0]).toBe(30);
+  });
+  it('accounts tall gizmo pose rows in card height', () => {
+    const xyz = createNode('gizmoXYZ');
+    expect(rowHeights(xyz)).toContain(110);
+    const dial = createNode('gizmoDial');
+    expect(rowHeights(dial)).toContain(74);
+    const heights = rowHeights(xyz);
+    expect(cardHeight(xyz)).toBe(HEADER + PAD * 2 + heights.reduce((a, b) => a + b, 0) + (cardRows(xyz).length ? 0 : 0) * ROW);
   });
 });

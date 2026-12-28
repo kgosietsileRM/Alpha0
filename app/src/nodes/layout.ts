@@ -117,14 +117,27 @@ export const fieldPreview = (n: GraphNode) =>
   n.kind === 'fluidOut' ||
   n.kind === 'volumeOut' ||
   n.kind === 'volumeSlice';
+/** Rendered height of the gizmo pose control block per gizmo node kind:
+ * pad/dial/track plus the keyframe diamond row and axis labels, gaps
+ * included. Mirrors the fixed heights in NodeCard.module.css; the default
+ * covers the plain XY pad node. */
+const poseHeights: Partial<Record<string, number>> = {
+  gizmoDial: 74,
+  gizmoLinear: 38,
+  gizmoXYZ: 110,
+  gizmoTransform: 110,
+};
+/** Per-row rendered heights, parallel to cardRows. Every row is ROW tall
+ * except gizmo pose rows, whose pads/dials render as blocks. */
+export function rowHeights(n: GraphNode, pages?: PageMap): number[] {
+  return cardRows(n, pages).map((row) =>
+    row.part === 'field' && row.field.id === 'pose' ? (poseHeights[n.kind] ?? 86) : ROW
+  );
+}
 export function cardHeight(n: GraphNode, pages?: PageMap) {
-  return n.collapsed
-    ? HEADER
-    : HEADER +
-        PAD * 2 +
-        (cardRows(n, pages).length +
-          (isBoundary(n) ? (n.slots?.length ? 1 : 2) : fieldPreview(n) || isDrawing(n.kind) ? 3 : 0)) *
-          ROW;
+  if (n.collapsed) return HEADER;
+  const extra = isBoundary(n) ? (n.slots?.length ? 1 : 2) : fieldPreview(n) || isDrawing(n.kind) ? 3 : 0;
+  return HEADER + PAD * 2 + rowHeights(n, pages).reduce((sum, h) => sum + h, 0) + extra * ROW;
 }
 /** A live cable on another page docks at the page bar. An input that is
  * bypassed by the current style docks at Style and is drawn as a dashed line. */
@@ -136,9 +149,12 @@ export function portAt(n: GraphNode, s: Socket, pages?: PageMap) {
   const parked = s.side === 'in' && !activePaintPort(n, s.port);
   if (index === -1 && !n.collapsed && hasPaint(n)) index = parked ? 1 : 2;
   if (index === -1 && !n.collapsed && (isDrawing(n.kind) || n.kind === 'pbrSurface')) index = 0;
+  const heights = rowHeights(n, pages);
+  const self = heights[index] ?? ROW;
+  const before = heights.slice(0, Math.max(0, index)).reduce((sum, h) => sum + h, 0);
   return {
     x: n.x + (s.side === 'out' ? cardWidth(n) : 0),
-    y: n.y + (n.collapsed ? HEADER / 2 : HEADER + PAD + ROW * (index + 0.5)),
+    y: n.y + (n.collapsed ? HEADER / 2 : HEADER + PAD + before + self / 2),
     parked,
   };
 }

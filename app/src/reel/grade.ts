@@ -29,7 +29,9 @@ export function processPixels(
     if (result) data.set(result);
   });
   const px =
-    k === 'avSplit' || k === 'avPixelate' || k === 'avEmboss' ? new Uint8ClampedArray(data) : undefined;
+    k === 'avSplit' || k === 'avPixelate' || k === 'avEmboss' || k === 'avSoften' || k === 'avChromaSplit' || k === 'avMirror'
+      ? new Uint8ClampedArray(data)
+      : undefined;
   const light = 2 ** v.exposure,
     co = 1 + v.contrast / 100,
     sat = 1 + v.sat / 100,
@@ -51,6 +53,23 @@ export function processPixels(
           );
         })
       : [];
+  const blurLum =
+    k === 'avSketch'
+      ? (() => {
+          const arr = new Float32Array(w * h),
+            lumAt = (x: number, y: number) => {
+              const o = (clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)) * 4;
+              return data[o] * 0.2126 + data[o + 1] * 0.7152 + data[o + 2] * 0.0722;
+            };
+          for (let y = 0; y < h; y++)
+            for (let x = 0; x < w; x++) {
+              let s = 0;
+              for (let j = -2; j <= 2; j++) for (let i2 = -2; i2 <= 2; i2++) s += lumAt(x + i2, y + j);
+              arr[y * w + x] = s / 25;
+            }
+          return arr;
+        })()
+      : undefined;
   for (let i = 0, p = 0; i < data.length; i += 4, p++) {
     if (!data[i + 3]) continue;
     const r = data[i],
@@ -139,6 +158,52 @@ export function processPixels(
         grey = clamp(128 + (dx * Math.cos(ang) + dy * Math.sin(ang)) * ((v.strength ?? 120) / 200), 0, 255),
         s = (v.mix ?? 100) / 100;
       for (let j = 0; j < 3; j++) data[i + j] = mix(data[i + j], grey, s);
+    } else if (k === 'avSoften' && px) {
+      const rad = Math.max(1, Math.round(v.radius ?? 1)),
+        s2 = (v.mix ?? 70) / 100,
+        x = p % w,
+        y = Math.floor(p / w);
+      let sr = 0,
+        sg = 0,
+        sb = 0,
+        cnt = 0;
+      for (let j = -rad; j <= rad; j++)
+        for (let ii = -rad; ii <= rad; ii++) {
+          const o = (clamp(y + j, 0, h - 1) * w + clamp(x + ii, 0, w - 1)) * 4;
+          sr += px[o];
+          sg += px[o + 1];
+          sb += px[o + 2];
+          cnt++;
+        }
+      data[i] = mix(r, sr / cnt, s2);
+      data[i + 1] = mix(g, sg / cnt, s2);
+      data[i + 2] = mix(b0, sb / cnt, s2);
+    } else if (k === 'avChromaSplit' && px) {
+      const off = Math.round((v.shift ?? 6) * scale),
+        s2 = (v.mix ?? 100) / 100,
+        x = p % w,
+        y = Math.floor(p / w),
+        at = (qx: number, ch: number) => px[(y * w + clamp(qx, 0, w - 1)) * 4 + ch];
+      data[i] = mix(r, at(x + off, 0), s2);
+      data[i + 2] = mix(b0, at(x - off, 2), s2);
+    } else if (k === 'avMirror' && px) {
+      const x = p % w,
+        mx = w - 1 - x < x ? w - 1 - x : x,
+        o = (Math.floor(p / w) * w + mx) * 4,
+        s2 = (v.mix ?? 100) / 100;
+      for (let j = 0; j < 3; j++) data[i + j] = mix(data[i + j], px[o + j], s2);
+    } else if (k === 'avSketch' && blurLum) {
+      const s2 = (v.mix ?? 100) / 100,
+        grey = clamp(255 - Math.abs(lum - blurLum[p]) * ((v.strength ?? 140) / 100) * 2, 0, 255);
+      for (let j = 0; j < 3; j++) data[i + j] = mix(data[i + j], grey, s2);
+    } else if (k === 'avFade') {
+      const s2 = (v.mix ?? 100) / 100,
+        lift = (v.lift ?? 18) * 2.55;
+      for (let j = 0; j < 3; j++) data[i + j] = mix(data[i + j], lift + (data[i + j] * (255 - lift)) / 255, s2);
+    } else if (k === 'avSolarize') {
+      const s2 = (v.mix ?? 100) / 100;
+      if (lum > (v.level ?? 128))
+        for (let j = 0; j < 3; j++) data[i + j] = mix(data[i + j], 255 - data[i + j], s2);
     } else if (k === 'avSplit' && px) {
       const x = p % w;
       data[i] = mix(r, px[i + 4 * clamp(shift, -x, w - 1 - x)], strength);

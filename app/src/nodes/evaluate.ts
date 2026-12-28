@@ -73,6 +73,15 @@ import {
   weldGeometry,
   splitCornersGeometry,
   pointsToPath,
+  softenGeometry,
+  dropShadowGeometry,
+  glassGeometry,
+  glowGeometry,
+  contourGeometry,
+  pixelateGeometry,
+  gradientScaleGeometry,
+  variableStrokeGeometry,
+  echoGeometry,
 } from './vectorFx';
 import { keyValue } from '@/model/interpolate';
 import { scalarNode } from './signals';
@@ -1297,6 +1306,24 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return { geometry: splitCornersGeometry(path(), x('turn')) };
       case 'pointsToPath':
         return { geometry: pointsToPath(path()) };
+      case 'softenPaths':
+        return { geometry: softenGeometry(path(), x('amount')) };
+      case 'dropShadow':
+        return { geometry: dropShadowGeometry(path(), x('x'), x('y'), x('blur'), x('opacity')) };
+      case 'glassFx':
+        return { geometry: glassGeometry(path(), x('size'), x('offset')) };
+      case 'glowPaths':
+        return { geometry: glowGeometry(path(), x('spread'), x('strength')) };
+      case 'contourPaths':
+        return { geometry: contourGeometry(path(), x('count'), x('spacing')) };
+      case 'snapGrid':
+        return { geometry: pixelateGeometry(path(), x('grid')) };
+      case 'gradientScale':
+        return { geometry: gradientScaleGeometry(path(), x('angle'), x('from'), x('to'), x('x'), x('y')) };
+      case 'variableStroke':
+        return { geometry: variableStrokeGeometry(path(), x('from'), x('to'), x('segments')) };
+      case 'echoPaths':
+        return { geometry: echoGeometry(path(), x('copies'), x('x'), x('y'), x('fade')) };
       case 'dashSplit':
         return { geometry: dashSplit(path(), x('dash'), x('gap'), x('offset')) };
       case 'hatchFill':

@@ -520,6 +520,87 @@ export const vectorFxNodes = {
     [],
     'Route'
   ),
+  softenPaths: spec(
+    'Vector FX',
+    'Soften Paths',
+    'Blur the stream: every point is pulled toward its neighbours, pass by pass.',
+    fxPorts([num('amount', 'Blur', 6)]),
+    fxOut,
+    [],
+    'Wind'
+  ),
+  dropShadow: spec(
+    'Vector FX',
+    'Drop Shadow',
+    'A softened black copy offset behind the stream.',
+    fxPorts([num('x', 'Offset X', 10, 'px'), num('y', 'Offset Y', 12, 'px'), int('blur', 'Blur', 4), num('opacity', 'Opacity', 40, '%')]),
+    fxOut,
+    [],
+    'Layers3'
+  ),
+  glassFx: spec(
+    'Vector FX',
+    'Glassmorphism',
+    'Frosted backing layers: a pale halo one way, a dark shade the other, original on top.',
+    fxPorts([num('size', 'Halo', 26, 'px'), num('offset', 'Offset', 6, 'px')]),
+    fxOut,
+    [],
+    'Aperture'
+  ),
+  glowPaths: spec(
+    'Vector FX',
+    'Glow',
+    'Layered translucent expansions behind the stream for a soft halo.',
+    fxPorts([num('spread', 'Spread', 18, 'px'), num('strength', 'Strength', 80, '%')]),
+    fxOut,
+    [],
+    'Sun'
+  ),
+  contourPaths: spec(
+    'Vector FX',
+    'Contour Rings',
+    'Concentric copies stepping inward by the spacing, like a contour map.',
+    fxPorts([int('count', 'Rings', 6), num('spacing', 'Spacing', 10, 'px')]),
+    fxOut,
+    [],
+    'Rows3'
+  ),
+  snapGrid: spec(
+    'Vector FX',
+    'Snap to Grid',
+    'Snap every point onto a coarse grid for a chunky, stepped look.',
+    fxPorts([num('grid', 'Grid', 8, 'px')]),
+    fxOut,
+    [],
+    'LayoutGrid'
+  ),
+  gradientScale: spec(
+    'Vector FX',
+    'Gradient Scale',
+    'Scale by a factor that grades from Start to End across the stream along a direction.',
+    fxPorts([deg('angle', 'Direction °'), num('from', 'Start scale %', 60, '%'), num('to', 'End scale %', 140, '%'), num('x', 'Centre X'), num('y', 'Centre Y')]),
+    fxOut,
+    [],
+    'ArrowUpRight'
+  ),
+  variableStroke: spec(
+    'Vector FX',
+    'Variable Stroke',
+    'Split paths into segments whose stroke width grades from Start to End.',
+    fxPorts([num('from', 'Start width', 1, 'px'), num('to', 'End width', 8, 'px'), int('segments', 'Segments', 16)]),
+    fxOut,
+    [],
+    'PenLine'
+  ),
+  echoPaths: spec(
+    'Vector FX',
+    'Echo Trail',
+    'Trailing copies stepping away and fading behind the original.',
+    fxPorts([int('copies', 'Copies', 3), num('x', 'Offset X', 18, 'px'), num('y', 'Offset Y'), num('fade', 'Fade', 70, '%')]),
+    fxOut,
+    [],
+    'Copy'
+  ),
 };
 
 /** Array and instance placement for vector geometry. */

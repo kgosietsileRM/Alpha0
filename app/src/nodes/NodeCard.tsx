@@ -341,7 +341,7 @@ export function NodeCard(props: CardProps) {
                 ['collision', 'emitFrom', 'mapping'].includes(row.field.id) ||
                 (kind === 'cloth' && row.field.id === 'pin');
               return (
-                <div key={row.field.id + i} className={cx(s.row, labeled && s.labeled)}>
+                <div key={row.field.id + i} className={cx(s.row, labeled && s.labeled, row.field.id === 'pose' && s.rowAuto)}>
                   {labeled && <span>{row.field.title}</span>}
                   {ink && row.field.id === 'style' && parked && (
                     <i className={s.parked} {...tip('Dashed wires are inactive in this style')} />

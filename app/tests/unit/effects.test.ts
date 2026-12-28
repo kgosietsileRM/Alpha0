@@ -57,9 +57,9 @@ describe('FX catalog and storage', () => {
     expect(pictures).toHaveLength(15);
     expect(sounds).toHaveLength(13);
     expect(Object.keys(FX)).toHaveLength(34);
-    expect(kinds.filter((k) => processors[k].type === 'image')).toHaveLength(30);
+    expect(kinds.filter((k) => processors[k].type === 'image')).toHaveLength(36);
     expect(kinds.filter((k) => processors[k].type === 'audio')).toHaveLength(24);
-    expect(Object.keys(mediaNodes)).toHaveLength(56);
+    expect(Object.keys(mediaNodes)).toHaveLength(62);
     for (const k of [...pictures, ...sounds]) {
       const spec = tools[k],
         params = spec.params;
@@ -363,5 +363,40 @@ describe('image grade additions', () => {
     const data = run('avEmboss', px, 3, 3);
     expect(data[16]).toBe(128);
     expect(data[17]).toBe(128);
+  });
+});
+
+describe('image filter batch two', () => {
+  const run = (kind: Kind, pixels: number[], w: number, h: number, over: Record<string, number> = {}) => {
+    const data = new Uint8ClampedArray(pixels);
+    processPixels(data, w, h, { id: 't', kind, values: { ...defaultsFor(kind), ...over } }, 0);
+    return data;
+  };
+  it('soften averages a 3x3 neighbourhood', () => {
+    const data = run('avSoften', [0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255], 3, 1, { mix: 100 });
+    expect(data[0]).toBe(85);
+  });
+  it('chromatic split shifts channel samples', () => {
+    const data = run('avChromaSplit', [0, 0, 0, 255, 100, 0, 0, 255, 200, 0, 0, 255], 3, 1, { shift: 1 });
+    expect(data[0]).toBe(100);
+    expect(data[2]).toBe(0);
+  });
+  it('mirror reflects the left half onto the right', () => {
+    const data = run('avMirror', [10, 0, 0, 255, 20, 0, 0, 255, 30, 0, 0, 255, 40, 0, 0, 255], 4, 1);
+    expect([data[0], data[4], data[8], data[12]]).toEqual([10, 20, 20, 10]);
+  });
+  it('sketch leaves a flat picture white', () => {
+    const data = run('avSketch', [90, 90, 90, 255, 90, 90, 90, 255], 2, 1);
+    expect(data[0]).toBe(255);
+    expect(data[1]).toBe(255);
+  });
+  it('fade lifts black toward the lift level', () => {
+    const data = run('avFade', [0, 0, 0, 255], 1, 1, { lift: 20 });
+    expect(data[0]).toBe(51);
+  });
+  it('solarize inverts only above the level', () => {
+    const data = run('avSolarize', [200, 200, 200, 255, 10, 10, 10, 255], 2, 1);
+    expect(data[0]).toBe(55);
+    expect(data[4]).toBe(10);
   });
 });
