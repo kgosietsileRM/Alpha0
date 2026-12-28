@@ -57,9 +57,9 @@ describe('FX catalog and storage', () => {
     expect(pictures).toHaveLength(15);
     expect(sounds).toHaveLength(13);
     expect(Object.keys(FX)).toHaveLength(34);
-    expect(kinds.filter((k) => processors[k].type === 'image')).toHaveLength(23);
+    expect(kinds.filter((k) => processors[k].type === 'image')).toHaveLength(30);
     expect(kinds.filter((k) => processors[k].type === 'audio')).toHaveLength(24);
-    expect(Object.keys(mediaNodes)).toHaveLength(49);
+    expect(Object.keys(mediaNodes)).toHaveLength(56);
     for (const k of [...pictures, ...sounds]) {
       const spec = tools[k],
         params = spec.params;
@@ -314,5 +314,54 @@ describe('Racks, nodes and comparison taps', () => {
     l.out = 12;
     const tail = mixAudio(sc, 12, 2, 1, rate)[0];
     expect(tail.some((t) => Math.abs(t) > 0.01)).toBe(true);
+  });
+});
+
+describe('image grade additions', () => {
+  const run = (kind: Kind, pixels: number[], w: number, h: number, over: Record<string, number> = {}) => {
+    const data = new Uint8ClampedArray(pixels);
+    processPixels(data, w, h, { id: 't', kind, values: { ...defaultsFor(kind), ...over } }, 0);
+    return data;
+  };
+  it('inverts at full mix and respects partial mix', () => {
+    expect([...run('avInvert', [10, 20, 30, 255], 1, 1)]).toEqual([245, 235, 225, 255]);
+    expect(run('avInvert', [10, 20, 30, 255], 1, 1, { mix: 0 })[0]).toBe(10);
+  });
+  it('tones toward sepia', () => {
+    const out = run('avSepia', [255, 255, 255, 255], 1, 1);
+    expect(out[0]).toBe(255);
+    expect(out[2]).toBeGreaterThan(230);
+    expect(out[2]).toBeLessThan(248);
+  });
+  it('rotates hue by 180 degrees', () => {
+    const red = run('avHueShift', [255, 0, 0, 255], 1, 1, { angle: 180 });
+    expect(red[1]).toBeGreaterThan(red[0]);
+    expect(red[2]).toBeGreaterThan(red[0]);
+    const same = run('avHueShift', [200, 40, 90, 255], 1, 1, { angle: 0 });
+    expect(Math.abs(same[0] - 200)).toBeLessThanOrEqual(1);
+  });
+  it('thresholds luminance with a soft edge', () => {
+    const data = run('avThreshold', [220, 220, 220, 255, 20, 20, 20, 255], 2, 1, { soft: 2 });
+    expect(data[0]).toBe(255);
+    expect(data[4]).toBe(0);
+  });
+  it('pixelates into solid blocks', () => {
+    const data = run('avPixelate', [10, 0, 0, 255, 200, 0, 0, 255, 30, 0, 0, 255, 240, 0, 0, 255], 4, 1, { block: 2 });
+    expect(data[0]).toBe(data[4]);
+    expect(data[8]).toBe(data[12]);
+    expect(data[0]).not.toBe(data[8]);
+  });
+  it('darkens vignette corners more than the centre', () => {
+    const px: number[] = [];
+    for (let i = 0; i < 9; i++) px.push(200, 200, 200, 255);
+    const data = run('avVignette', px, 3, 3);
+    expect(data[0]).toBeLessThan(data[16]);
+  });
+  it('embosses a flat picture to mid grey', () => {
+    const px: number[] = [];
+    for (let i = 0; i < 9; i++) px.push(90, 90, 90, 255);
+    const data = run('avEmboss', px, 3, 3);
+    expect(data[16]).toBe(128);
+    expect(data[17]).toBe(128);
   });
 });

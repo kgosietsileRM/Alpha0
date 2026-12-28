@@ -77,6 +77,8 @@ export interface GraphNode {
   kind: NodeKind;
   x: number;
   y: number;
+  /** User-set card width in scene units (horizontal-only resize); height stays derived from the rows. */
+  w?: number;
   values: Record<string, Setting>;
   muted?: boolean;
   collapsed?: boolean;

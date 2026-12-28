@@ -23,6 +23,13 @@ export const tags: Record<Kind, string> = {
   avPoster: 'Texture',
   avCrop: 'Matte',
   avTint: 'Color',
+  avInvert: 'Color',
+  avSepia: 'Color',
+  avHueShift: 'Color',
+  avThreshold: 'Texture',
+  avPixelate: 'Texture',
+  avVignette: 'Texture',
+  avEmboss: 'Texture',
   ...groups,
 };
 export const tint: Record<string, string> = {

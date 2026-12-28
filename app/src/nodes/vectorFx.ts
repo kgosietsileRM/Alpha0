@@ -698,3 +698,170 @@ export function gridGeometry(x: number, y: number, width: number, height: number
   }
   return geometry(out);
 }
+
+const ringPoints = (path: Polyline): Point[] => {
+  const pts = path.points;
+  if (path.closed && pts.length > 1) {
+    const first = pts[0],
+      last = pts[pts.length - 1];
+    if (first[0] === last[0] && first[1] === last[1]) return pts.slice(0, -1);
+  }
+  return pts;
+};
+const polylineLength = (points: Point[], closed: boolean) => {
+  let total = 0;
+  const n = closed ? points.length : points.length - 1;
+  for (let i = 0; i < n; i++) {
+    const a = points[i],
+      b = points[(i + 1) % points.length];
+    total += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  return total;
+};
+const polygonArea = (points: Point[]) => {
+  let sum = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i],
+      b = points[(i + 1) % points.length];
+    sum += a[0] * b[1] - b[0] * a[1];
+  }
+  return sum / 2;
+};
+/** Cut every corner flat by a distance along both edges. */
+export function chamferGeometry(src: Geometry, distance: number) {
+  const d = Math.max(0, distance);
+  if (!d) return src;
+  return geometry(
+    src.paths.map((path) => {
+      const pts = path.closed ? ringPoints(path) : path.points,
+        n = pts.length;
+      if (n < 3) return path;
+      const idx = path.closed ? pts.map((_, i) => i) : pts.map((_, i) => i).filter((i) => i > 0 && i < n - 1);
+      const replaced = new Map<number, Point[]>();
+      for (const i of idx) {
+        const prev = pts[(i - 1 + n) % n],
+          p = pts[i],
+          next = pts[(i + 1) % n];
+        const d1 = Math.hypot(p[0] - prev[0], p[1] - prev[1]),
+          d2 = Math.hypot(next[0] - p[0], next[1] - p[1]);
+        if (!d1 || !d2) continue;
+        const cut = Math.min(d, d1 / 2, d2 / 2);
+        replaced.set(i, [
+          [p[0] + ((prev[0] - p[0]) / d1) * cut, p[1] + ((prev[1] - p[1]) / d1) * cut],
+          [p[0] + ((next[0] - p[0]) / d2) * cut, p[1] + ((next[1] - p[1]) / d2) * cut],
+        ]);
+      }
+      if (!replaced.size) return path;
+      const out: Point[] = [];
+      for (let i = 0; i < n; i++) {
+        const pair = replaced.get(i);
+        if (pair) out.push(...pair);
+        else out.push(pts[i]);
+      }
+      return { ...path, points: out };
+    })
+  );
+}
+/** Move each path away from (or, with a negative amount, toward) the stream centre. */
+export function explodeGeometry(src: Geometry, amount: number) {
+  if (!amount || !src.paths.length) return src;
+  const centre = centroid(src.paths.flatMap((p) => p.points));
+  return geometry(
+    src.paths.map((path) => {
+      const c = centroid(path.points),
+        dx = c[0] - centre[0],
+        dy = c[1] - centre[1],
+        len = Math.hypot(dx, dy);
+      if (len < 1e-6) return path;
+      const ox = (dx / len) * amount,
+        oy = (dy / len) * amount;
+      return {
+        ...path,
+        points: path.points.map(([x, y]): Point => [x + ox, y + oy]),
+      };
+    })
+  );
+}
+/** Order paths by centre position, area magnitude or arc length. */
+export function sortGeometry(src: Geometry, key: 'cx' | 'cy' | 'area' | 'length', descending: boolean) {
+  const metric = (path: Polyline) => {
+    if (key === 'area') return Math.abs(polygonArea(ringPoints(path)));
+    if (key === 'length') return polylineLength(path.points, path.closed);
+    const c = centroid(path.points);
+    return key === 'cx' ? c[0] : c[1];
+  };
+  return geometry(src.paths.slice().sort((a, b) => (metric(a) - metric(b)) * (descending ? -1 : 1)));
+}
+/** Snap nearby points onto shared representatives so loose ends meet. */
+export function weldGeometry(src: Geometry, tolerance: number) {
+  if (tolerance <= 0) return src;
+  const seen = new Map<string, Point>();
+  const snap = (p: Point): Point => {
+    const key = `${Math.round(p[0] / tolerance)},${Math.round(p[1] / tolerance)}`;
+    const hit = seen.get(key);
+    if (hit) return hit;
+    seen.set(key, p);
+    return p;
+  };
+  return geometry(src.paths.map((path) => ({ ...path, points: path.points.map(snap) })));
+}
+/** Break paths wherever the direction turns by more than the angle. */
+export function splitCornersGeometry(src: Geometry, minTurnDegrees: number) {
+  const limit = radians(clamp(minTurnDegrees, 1, 179));
+  const turnAt = (prev: Point, v: Point, next: Point) => {
+    const a1 = Math.atan2(v[1] - prev[1], v[0] - prev[0]),
+      a2 = Math.atan2(next[1] - v[1], next[0] - v[0]);
+    let turn = Math.abs(a2 - a1) % (Math.PI * 2);
+    if (turn > Math.PI) turn = Math.PI * 2 - turn;
+    return turn;
+  };
+  const out: Polyline[] = [];
+  for (const path of src.paths) {
+    const ring = path.closed ? ringPoints(path) : path.points,
+      n = ring.length;
+    if (n < 3) {
+      out.push(path);
+      continue;
+    }
+    const cuts: number[] = [];
+    for (let i = 0; i < n; i++) {
+      if (!path.closed && (i === 0 || i === n - 1)) continue;
+      if (turnAt(ring[(i - 1 + n) % n], ring[i], ring[(i + 1) % n]) > limit) cuts.push(i);
+    }
+    if (!cuts.length) {
+      out.push(path);
+      continue;
+    }
+    if (!path.closed) {
+      let start = 0;
+      for (const i of cuts) {
+        out.push({ ...path, points: ring.slice(start, i + 1), closed: false });
+        start = i;
+      }
+      out.push({ ...path, points: ring.slice(start), closed: false });
+    } else {
+      const cutSet = new Set(cuts);
+      let cur: Point[] = [ring[cuts[0]]];
+      for (let k = 1; k <= n; k++) {
+        const i = (cuts[0] + k) % n;
+        cur.push(ring[i]);
+        if (k < n && cutSet.has(i)) {
+          out.push({ ...path, points: cur, closed: false });
+          cur = [ring[i]];
+        }
+      }
+      if (cur.length > 1) out.push({ ...path, points: cur, closed: false });
+    }
+  }
+  return geometry(out);
+}
+/** Connect every point of the stream, in order, into a single open path. */
+export function pointsToPath(src: Geometry) {
+  const points: Point[] = [];
+  for (const path of src.paths)
+    for (const p of path.points) {
+      const last = points[points.length - 1];
+      if (!last || last[0] !== p[0] || last[1] !== p[1]) points.push(p);
+    }
+  return points.length > 1 ? geometry([{ points, closed: false }]) : src;
+}

@@ -28,7 +28,8 @@ export function processPixels(
   void nativeGradePixels(data, w, h, k, v, frame, scale).then((result) => {
     if (result) data.set(result);
   });
-  const px = k === 'avSplit' ? new Uint8ClampedArray(data) : undefined;
+  const px =
+    k === 'avSplit' || k === 'avPixelate' || k === 'avEmboss' ? new Uint8ClampedArray(data) : undefined;
   const light = 2 ** v.exposure,
     co = 1 + v.contrast / 100,
     sat = 1 + v.sat / 100,
@@ -85,7 +86,60 @@ export function processPixels(
       n = Math.imul(n ^ (n >>> 13), 1274126177);
       const noise = (((n ^ (n >>> 16)) >>> 0) / 4294967296 - 0.5) * v.amount * 1.75;
       for (let j = 0; j < 3; j++) data[i + j] += noise;
-    } else if (px) {
+    } else if (k === 'avInvert') {
+      const s = (v.mix ?? 100) / 100;
+      for (let j = 0; j < 3; j++) data[i + j] = mix(data[i + j], 255 - data[i + j], s);
+    } else if (k === 'avSepia') {
+      const s = (v.mix ?? 85) / 100;
+      data[i] = mix(r, (r * 393 + g * 769 + b0 * 189) / 1000, s);
+      data[i + 1] = mix(g, (r * 349 + g * 686 + b0 * 168) / 1000, s);
+      data[i + 2] = mix(b0, (r * 272 + g * 534 + b0 * 131) / 1000, s);
+    } else if (k === 'avHueShift') {
+      const s = (v.mix ?? 100) / 100,
+        ang = ((v.angle ?? 0) * Math.PI) / 180,
+        cos = Math.cos(ang),
+        sin = Math.sin(ang);
+      data[i] = mix(r, (0.213 + cos * 0.787 - sin * 0.213) * r + (0.715 - cos * 0.715 - sin * 0.715) * g + (0.072 - cos * 0.072 + sin * 0.928) * b0, s);
+      data[i + 1] = mix(g, (0.213 - cos * 0.213 + sin * 0.143) * r + (0.715 + cos * 0.285 + sin * 0.14) * g + (0.072 - cos * 0.072 - sin * 0.283) * b0, s);
+      data[i + 2] = mix(b0, (0.213 - cos * 0.213 - sin * 0.787) * r + (0.715 - cos * 0.715 + sin * 0.715) * g + (0.072 + cos * 0.928 + sin * 0.072) * b0, s);
+    } else if (k === 'avThreshold') {
+      const s = (v.mix ?? 100) / 100,
+        level = v.level ?? 128,
+        soft = Math.max(1, v.soft ?? 8),
+        t = clamp((lum - (level - soft / 2)) / soft, 0, 1) * 255;
+      for (let j = 0; j < 3; j++) data[i + j] = mix(data[i + j], t, s);
+    } else if (k === 'avPixelate' && px) {
+      const block = Math.max(1, Math.round((v.block ?? 8) * scale)),
+        bx = Math.min(w - 1, Math.floor((p % w) / block) * block + (block >> 1)),
+        by = Math.min(h - 1, Math.floor(Math.floor(p / w) / block) * block + (block >> 1)),
+        src = (by * w + bx) * 4,
+        s = (v.mix ?? 100) / 100;
+      for (let j = 0; j < 3; j++) data[i + j] = mix(data[i + j], px[src + j], s);
+    } else if (k === 'avVignette') {
+      const s = (v.mix ?? 100) / 100,
+        nx = ((p % w) / Math.max(1, w - 1) - 0.5) * 2,
+        ny = (Math.floor(p / w) / Math.max(1, h - 1) - 0.5) * 2,
+        dist = Math.hypot(nx, ny) / Math.SQRT2,
+        start = clamp((v.radius ?? 45) / 100, 0.05, 0.95),
+        t = clamp((dist - start) / (1 - start), 0, 1),
+        f = 1 - ((v.amount ?? 65) / 100) * (t * t * (3 - 2 * t));
+      data[i] = mix(r, r * f, s);
+      data[i + 1] = mix(g, g * f, s);
+      data[i + 2] = mix(b0, b0 * f, s);
+    } else if (k === 'avEmboss' && px) {
+      const x = p % w,
+        y = Math.floor(p / w),
+        at = (qx: number, qy: number) => {
+          const o = (clamp(qy, 0, h - 1) * w + clamp(qx, 0, w - 1)) * 4;
+          return px[o] * 0.2126 + px[o + 1] * 0.7152 + px[o + 2] * 0.0722;
+        },
+        ang = ((v.angle ?? 135) * Math.PI) / 180,
+        dx = at(x + 1, y) - at(x - 1, y),
+        dy = at(x, y + 1) - at(x, y - 1),
+        grey = clamp(128 + (dx * Math.cos(ang) + dy * Math.sin(ang)) * ((v.strength ?? 120) / 200), 0, 255),
+        s = (v.mix ?? 100) / 100;
+      for (let j = 0; j < 3; j++) data[i + j] = mix(data[i + j], grey, s);
+    } else if (k === 'avSplit' && px) {
       const x = p % w;
       data[i] = mix(r, px[i + 4 * clamp(shift, -x, w - 1 - x)], strength);
       data[i + 2] = mix(b0, px[i + 2 + 4 * clamp(-shift, -x, w - 1 - x)], strength);

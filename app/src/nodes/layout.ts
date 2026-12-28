@@ -40,7 +40,10 @@ export const finishPages: PropertyPage[] = [
 ];
 export const junction = (n: GraphNode) => n.kind === 'relay' && !!n.collapsed;
 export const relayWidth = 42;
-export const cardWidth = (n: GraphNode) => (junction(n) ? relayWidth : WIDTH);
+export const cardMinWidth = 150,
+  cardMaxWidth = 560;
+export const cardWidth = (n: GraphNode) =>
+  junction(n) ? relayWidth : clamp(n.w ?? WIDTH, cardMinWidth, cardMaxWidth);
 export function cardRows(n: GraphNode, pages?: PageMap): FieldRow[] {
   if (n.collapsed) return [];
   const spec = specFor(n);

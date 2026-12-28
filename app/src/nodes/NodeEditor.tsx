@@ -206,6 +206,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
   const [wire, pick] = useState<Wire>();
   const [drag, setDrag] = useState<CableDrag>();
   const [move, setMove] = useState<{ ids: string[]; delta: XY }>();
+  const [wHint, setWHint] = useState<{ id: string; w: number }>();
   const [dropping, setDropping] = useState(false);
   const autoFit = useRef(true),
     nodesRef = useRef(nodes);
@@ -1174,6 +1175,30 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       244
     );
   }
+  function startResize(e: PointerEvent, n: GraphNode) {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const startW = cardWidth(n),
+      startX = e.clientX;
+    const widthAt = (clientX: number) =>
+      clamp(Math.round(startW + (clientX - startX) / view.zoom), 150, 560);
+    gesture(
+      e.nativeEvent,
+      (_dx, _dy, ev) => setWHint({ id: n.id, w: widthAt(ev.clientX) }),
+      (did, ev) => {
+        setWHint(undefined);
+        if (!did || ev.type === 'pointercancel') return;
+        const w = widthAt(ev.clientX);
+        edit((next) => {
+          const t = next.nodes.find((q) => q.id === n.id);
+          if (t) t.w = w === WIDTH ? undefined : w;
+        });
+      },
+      'ew-resize',
+      3,
+      () => setWHint(undefined)
+    );
+  }
   function startMove(e: PointerEvent, n: GraphNode, frame?: string[]) {
     if (e.button !== 0 || (e.target instanceof Element && e.target.closest('button')) || group.lock) return;
     e.stopPropagation();
@@ -2130,6 +2155,8 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                   }}
                   onZoomTo={focusNode}
                   onMove={startMove}
+                  onResize={startResize}
+                  wHint={wHint?.id === n.id ? wHint.w : undefined}
                   onMenu={context}
                   onSocket={socketDown}
                   picking={picking === n.id}

@@ -141,6 +141,35 @@ export const processors = {
     b: ['Light hue', 0, 360, 34, '°'],
     mix: ['Mix', 0, 100, 70, '%'],
   }),
+  avInvert: image('Invert', 'FlipHorizontal2', 'Invert every colour channel.', {
+    mix: ['Mix', 0, 100, 100, '%'],
+  }),
+  avSepia: image('Sepia', 'Sun', 'Warm monochrome tone from the classic sepia matrix.', {
+    mix: ['Mix', 0, 100, 85, '%'],
+  }),
+  avHueShift: image('Hue rotate', 'Palette', 'Rotate every hue around the colour wheel.', {
+    angle: ['Angle', -180, 180, 90, '°'],
+    mix: ['Mix', 0, 100, 100, '%'],
+  }),
+  avThreshold: image('Threshold', 'Contrast', 'Push luminance above the level to white and below to black, with a soft edge.', {
+    level: ['Level', 0, 255, 128],
+    soft: ['Softness', 0, 128, 8],
+    mix: ['Mix', 0, 100, 100, '%'],
+  }),
+  avPixelate: image('Pixelate', 'LayoutGrid', 'Sample the picture in solid blocks.', {
+    block: ['Block', 1, 64, 8, 'px'],
+    mix: ['Mix', 0, 100, 100, '%'],
+  }),
+  avVignette: image('Vignette', 'Aperture', 'Darken toward the corners of the picture.', {
+    amount: ['Amount', 0, 100, 65, '%'],
+    radius: ['Start', 10, 95, 45, '%'],
+    mix: ['Mix', 0, 100, 100, '%'],
+  }),
+  avEmboss: image('Emboss', 'Layers', 'Carve the picture with a directional light from a chosen angle.', {
+    angle: ['Light angle', 0, 360, 135, '°'],
+    strength: ['Strength', 0, 300, 120, '%'],
+    mix: ['Mix', 0, 100, 100, '%'],
+  }),
   ...pictureTools,
 };
 export type Kind = keyof typeof processors;

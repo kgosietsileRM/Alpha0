@@ -43,6 +43,8 @@ export interface CardProps {
   onPreview: () => void;
   onZoomTo: (node: GraphNode) => void;
   onMove: (e: PointerEvent, n: GraphNode) => void;
+  onResize: (e: PointerEvent, n: GraphNode) => void;
+  wHint?: number;
   onSelect: (e: PointerEvent, n: GraphNode) => void;
   onMenu: (e: MouseEvent, n: GraphNode) => void;
   onSocket: (e: PointerEvent, port: Socket) => void;
@@ -176,7 +178,7 @@ export function NodeCard(props: CardProps) {
     style: styleVars({
       left: n.x,
       top: n.y,
-      width: cardWidth(n),
+      width: props.wHint ?? cardWidth(n),
       height,
       '--heading': header,
       '--row': ROW + 'px',
@@ -407,7 +409,7 @@ export function NodeCard(props: CardProps) {
             }
             const output = outputs?.[p.id];
             return row.part === 'input' ? (
-              <div key={'i' + p.id} className={s.row}>
+              <div key={'i' + p.id} className={cx(s.row, (p.type === 'vec2' || p.type === 'vec3') && s.rowVec)}>
                 {socket(p, 'in')}
                 {inlet(p)}
                 {isDynamicExtra(p) && (
@@ -424,7 +426,11 @@ export function NodeCard(props: CardProps) {
                 )}
               </div>
             ) : (
-              <div key={'o' + p.id} className={cx(s.row, s.out)} data-result={p.id}>
+              <div
+                key={'o' + p.id}
+                className={cx(s.row, s.out, (p.type === 'vec2' || p.type === 'vec3') && s.rowVec)}
+                data-result={p.id}
+              >
                 {socket(p, 'out')}
                 {output !== undefined && (
                   <small style={p.type === 'color' ? { color: String(output) } : undefined}>
@@ -470,6 +476,19 @@ export function NodeCard(props: CardProps) {
             <div className={cx(s.row, s.helpSlot)}>Or drag a wire to the open socket</div>
           )}
           {preview}
+        </div>
+      )}
+      {!junction(n) && !group.lock && !props.overview && (
+        <div className={s.resize} data-node-resize="">
+          <i
+            role="separator"
+            {...tip('Drag to resize · width only')}
+            aria-label={`${spec.title} · resize width`}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              props.onResize(e, n);
+            }}
+          />
         </div>
       )}
     </article>

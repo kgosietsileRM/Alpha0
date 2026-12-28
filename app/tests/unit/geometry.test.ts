@@ -7,8 +7,9 @@ import { catalog } from '@/nodes/catalog';
 import { objectSignal } from '@/nodes/fields';
 import { geometry, line, pointLimit, rectangle, samplePath } from '@/nodes/geometry';
 import { editGeometry } from '@/nodes/geometryProperties';
+import { chamferGeometry, explodeGeometry, pointsToPath, sortGeometry, splitCornersGeometry, weldGeometry } from '@/nodes/vectorFx';
 import { createNode, validateGraph } from '@/nodes/graph';
-import { cardHeight, cardRows, HEADER, PAD, portAt, ROW, spacePaintCards } from '@/nodes/layout';
+import { cardHeight, cardRows, cardWidth, HEADER, PAD, portAt, ROW, spacePaintCards, WIDTH } from '@/nodes/layout';
 import { clearNodeCache, layerAt, liveNumber } from '@/nodes/runtime';
 import type { Geometry, GraphNode, GraphResult } from '@/nodes/types';
 import { fixture } from './nodeFixture';
@@ -493,5 +494,58 @@ describe('geometry controls and interchange', () => {
     n.values.stroke = '#327650';
     n.values.closure = 'invalid';
     expect(() => validateGraph(graph)).toThrow();
+  });
+});
+
+describe('vector fx additions', () => {
+  const squares = () =>
+    geometry([
+      { points: [[0, 0], [10, 0], [10, 10], [0, 10]], closed: true },
+      { points: [[100, 0], [110, 0], [110, 10], [100, 10]], closed: true },
+    ]);
+  it('chamfers every corner flat', () => {
+    const out = chamferGeometry(squares(), 3);
+    expect(out.paths).toHaveLength(2);
+    expect(out.paths[0].points).toHaveLength(8);
+    expect(out.paths[0].points.some(([x, y]) => x === 10 && y === 10)).toBe(false);
+  });
+  it('explodes paths away from the stream centre', () => {
+    const out = explodeGeometry(squares(), 10);
+    expect(out.paths[0].points[0]).toEqual([-10, 0]);
+    expect(out.paths[1].points[0]).toEqual([110, 0]);
+  });
+  it('sorts paths by centre, descending', () => {
+    const out = sortGeometry(squares(), 'cx', true);
+    expect(out.paths[0].points[0]).toEqual([100, 0]);
+  });
+  it('welds nearby points onto shared positions', () => {
+    const src = geometry([
+      { points: [[0, 0], [10, 0]], closed: false },
+      { points: [[1, 1], [11, 1]], closed: false },
+    ]);
+    const out = weldGeometry(src, 4);
+    expect(out.paths[1].points).toEqual([[0, 0], [10, 0]]);
+  });
+  it('splits paths at sharp corners only', () => {
+    const src = geometry([{ points: [[0, 0], [10, 0], [10, 10]], closed: false }]);
+    const out = splitCornersGeometry(src, 60);
+    expect(out.paths).toHaveLength(2);
+    expect(out.paths[0].points).toEqual([[0, 0], [10, 0]]);
+    expect(out.paths[1].points).toEqual([[10, 0], [10, 10]]);
+    expect(splitCornersGeometry(src, 120).paths).toHaveLength(1);
+  });
+  it('joins every point into one open path', () => {
+    const out = pointsToPath(squares());
+    expect(out.paths).toHaveLength(1);
+    expect(out.paths[0].closed).toBe(false);
+    expect(out.paths[0].points).toHaveLength(8);
+  });
+  it('honours horizontal width overrides with clamps', () => {
+    const n = createNode('twist');
+    expect(cardWidth(n)).toBe(WIDTH);
+    n.w = 300;
+    expect(cardWidth(n)).toBe(300);
+    n.w = 40;
+    expect(cardWidth(n)).toBe(150);
   });
 });

@@ -176,6 +176,12 @@
 .out small {
   margin-right: auto;
   color: #a7adbc;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .out span {
   font-weight: 510;
@@ -701,19 +707,34 @@
   display: flex;
   gap: 4px;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.vecField > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .vecAxis {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  flex: 1 1 0;
+  min-width: 0;
 }
 .vecAxis b {
   font-size: 10px;
   color: var(--muted, #8a93a6);
+  flex: none;
 }
 .vecAxis input {
   width: 52px;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 20px;
 }
 .sectionHead {
   display: flex;
@@ -885,4 +906,32 @@
 }
 .gizmoKey:disabled {
   opacity: 0.4;
+}
+.rowVec {
+  gap: 8px;
+}
+.resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 20px;
+  height: 20px;
+  z-index: 6;
+  pointer-events: none;
+}
+.resize i {
+  pointer-events: auto;
+  display: block;
+  width: 13px;
+  height: 13px;
+  margin: 5px 0 0 auto;
+  cursor: ew-resize;
+  touch-action: none;
+  border-right: 2px dotted #8a93a6;
+  border-bottom: 2px dotted #8a93a6;
+  opacity: 0.55;
+}
+.resize i:hover {
+  opacity: 1;
+  border-color: #7aa2ff;
 }

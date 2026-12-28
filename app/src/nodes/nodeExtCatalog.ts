@@ -466,6 +466,60 @@ export const vectorFxNodes = {
     [],
     'Frame'
   ),
+  chamferCorners: spec(
+    'Vector FX',
+    'Chamfer Corners',
+    'Cut every corner flat along both edges by a distance in pixels.',
+    fxPorts([num('distance', 'Cut', 12, 'px')]),
+    fxOut,
+    [],
+    'Slice'
+  ),
+  explodePaths: spec(
+    'Vector FX',
+    'Explode Paths',
+    'Push each path away from the stream centre; a negative amount pulls paths inward.',
+    fxPorts([num('amount', 'Spread', 14, 'px')]),
+    fxOut,
+    [],
+    'Expand'
+  ),
+  sortPaths: spec(
+    'Vector FX',
+    'Sort Paths',
+    'Order the paths by centre position, area or length.',
+    fxPorts([]),
+    fxOut,
+    [option('by', 'By', ['Centre X', 'Centre Y', 'Area', 'Length']), option('order', 'Order', ['Ascending', 'Descending'])],
+    'ListOrdered'
+  ),
+  weldPoints: spec(
+    'Vector FX',
+    'Weld Points',
+    'Snap points closer than the tolerance onto shared positions so loose ends meet.',
+    fxPorts([num('tolerance', 'Tolerance', 2, 'px')]),
+    fxOut,
+    [],
+    'Magnet'
+  ),
+  splitCorners: spec(
+    'Vector FX',
+    'Split at Corners',
+    'Break paths wherever the direction turns beyond the angle.',
+    fxPorts([num('turn', 'Min turn', 60, '°')]),
+    fxOut,
+    [],
+    'Scissors'
+  ),
+  pointsToPath: spec(
+    'Vector FX',
+    'Points to Path',
+    'Connect every point of the stream, in order, into one open path.',
+    fxPorts([]),
+    fxOut,
+    [],
+    'Route'
+  ),
 };
 
 /** Array and instance placement for vector geometry. */

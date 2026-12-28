@@ -67,6 +67,12 @@ import {
   gridGeometry,
   geometryMeasure,
   geoBounds,
+  chamferGeometry,
+  explodeGeometry,
+  sortGeometry,
+  weldGeometry,
+  splitCornersGeometry,
+  pointsToPath,
 } from './vectorFx';
 import { keyValue } from '@/model/interpolate';
 import { scalarNode } from './signals';
@@ -1271,6 +1277,26 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return { geometry: offsetPaths(path(), x('amount')) };
       case 'roundCorners':
         return { geometry: roundCorners(path(), x('radius'), x('segments')) };
+      case 'chamferCorners':
+        return { geometry: chamferGeometry(path(), x('distance')) };
+      case 'explodePaths':
+        return { geometry: explodeGeometry(path(), x('amount')) };
+      case 'sortPaths': {
+        const by = String(config.by);
+        return {
+          geometry: sortGeometry(
+            path(),
+            by === 'Centre Y' ? 'cy' : by === 'Area' ? 'area' : by === 'Length' ? 'length' : 'cx',
+            config.order === 'Descending'
+          ),
+        };
+      }
+      case 'weldPoints':
+        return { geometry: weldGeometry(path(), x('tolerance')) };
+      case 'splitCorners':
+        return { geometry: splitCornersGeometry(path(), x('turn')) };
+      case 'pointsToPath':
+        return { geometry: pointsToPath(path()) };
       case 'dashSplit':
         return { geometry: dashSplit(path(), x('dash'), x('gap'), x('offset')) };
       case 'hatchFill':
