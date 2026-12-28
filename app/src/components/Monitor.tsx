@@ -23,6 +23,7 @@ import { ArtBar } from '@/flat/DrawPanel';
 import { SpacePanel, useSpace, DimSwitch } from '@/space/Viewports';
 import app from '@/app/App.module.css';
 import { stageDoubleClick, stageDown, brushFootprint } from '@/app/canvas';
+import { StageGizmoControls, StageGizmoPoints } from '@/nodes/StageGizmos';
 import { clock } from '@/state/access';
 import { go, pause, syncTransport } from '@/engine/transport';
 import { MonitorVolume } from '@/timeline/MonitorVolume';
@@ -262,6 +263,7 @@ function Stage({ failed }: { failed: boolean }) {
         <canvas id="overlay" className={s.overlay} />
         {!space && <SnapCue />}
         <SurfaceHandles />
+        <StageGizmoPoints />
         {rig && <i key={rig} id="rig-halo" aria-hidden="true" className={s.rigHalo} hidden />}
         {mark && (
           <svg key={rig ?? cursor} className={s.footprint} data-brush-footprint="" aria-hidden="true">
@@ -269,6 +271,7 @@ function Stage({ failed }: { failed: boolean }) {
           </svg>
         )}
       </div>
+      <StageGizmoControls />
       {rig && (
         <div key={rig} id="rig-hint" className={s.rigHint} hidden>
           <strong />

@@ -23,6 +23,7 @@ import {
   applySurface as coat,
 } from '@/space/data';
 import { samplePath } from './geometry';
+import { specFor } from './catalog';
 import type { NumericInput } from './signals';
 import type { GraphNode, Signals } from './types';
 
@@ -256,6 +257,7 @@ export function spaceFlow(ctx: Context): Signals {
         color('color')
       );
     case 'card3D':
+    case 'constObject':
     case 'member3D': {
       if (!source) return warn('Choose a member');
       if ((!source.space || n.kind === 'card3D') && !canCard(source))
@@ -485,7 +487,7 @@ export function spaceFlow(ctx: Context): Signals {
       return result(merge([a, b], parts('upper', a.id), parts('lower', b.id)));
     }
     case 'merge3D': {
-      const list = merge(get('a'), get('b'), get('c'), get('d'));
+      const list = merge(...specFor(n).inputs.filter((p) => p.type === 'space').map((p) => get(p.id)));
       return list.length ? result(list) : warn('Connect a 3D branch');
     }
     case 'render3D': {

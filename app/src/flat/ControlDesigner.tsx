@@ -1,12 +1,173 @@
 import { useState } from 'react';
 import { Icon, cx } from '@/components/controls';
 import { help } from '@/components/Fields';
+import { Checkbox, Select, TextInput } from '@/components/FormControls';
 import { types } from '@/model/constants';
 import { uid, clamp, rnd } from '@/model/math';
 import { val } from '@/model/interpolate';
-import type { Scene, AssetControl, Layer } from '@/model/types';
-import { controlKinds, channelsFor, sourceLayers, variantLayers, MAX_CHOICES } from './assets';
+import type {
+  Scene,
+  AssetControl,
+  AssetCondition,
+  AssetControlAction,
+  Layer,
+} from '@/model/types';
+import {
+  controlKinds,
+  channelsFor,
+  sourceLayers,
+  variantLayers,
+  filterLayers,
+  bulkLayers,
+  layerPath,
+  conditionOps,
+  MAX_CHOICES,
+} from './assets';
 import s from './Studio.module.css';
+
+const opLabels: Record<string, string> = {
+  eq: 'is',
+  ne: 'is not',
+  gt: 'is over',
+  gte: 'is at least',
+  lt: 'is under',
+  lte: 'is at most',
+};
+const PICKER_CAP = 150;
+/** Searchable layer picker with bulk actions, built for assets with hundreds
+ * of layers: filter by name/type/group path, then select, clear, invert or
+ * isolate every match at once. Rendering is capped; selection is not. */
+function LayerPicker({
+  source,
+  layers,
+  selected,
+  onChange,
+  label,
+}: {
+  source: Scene;
+  layers: Layer[];
+  selected: string[];
+  onChange: (ids: string[]) => void;
+  label: string;
+}) {
+  const [query, setQuery] = useState('');
+  const matches = filterLayers(source, layers, query);
+  const shown = matches.slice(0, PICKER_CAP);
+  const bulk = (action: 'select' | 'clear' | 'invert' | 'only') =>
+    onChange(bulkLayers(selected, matches, action));
+  return (
+    <div className={s.picker}>
+      <div className={s.pickerBar}>
+        <input
+          aria-label={`Search ${label}`}
+          placeholder={`Search ${label}…`}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <span>
+          {matches.length} of {layers.length}
+        </span>
+      </div>
+      <div className={s.bulkbar} role="group" aria-label={`${label} bulk actions`}>
+        <button type="button" onClick={() => bulk('select')}>
+          Select matching
+        </button>
+        <button type="button" onClick={() => bulk('clear')}>
+          Clear matching
+        </button>
+        <button type="button" onClick={() => bulk('invert')}>
+          Invert matching
+        </button>
+        <button type="button" onClick={() => bulk('only')}>
+          Only matching
+        </button>
+      </div>
+      <div className={cx(s.parts, 'scroll')}>
+        {shown.map((l) => (
+          <label key={l.id}>
+            <Checkbox
+              ariaLabel={l.name}
+              checked={selected.includes(l.id)}
+              onChange={(checked) =>
+                onChange(checked ? [...selected, l.id] : selected.filter((i) => i !== l.id))
+              }
+            />
+            <i style={{ background: l.color }} />
+            <Icon name={l.icon || types[l.type][1]} size={14} />
+            <span>
+              {l.name}
+              {layerPath(source, l) && <small> · {layerPath(source, l)}</small>}
+            </span>
+          </label>
+        ))}
+        {!matches.length && help('No layers match.')}
+        {matches.length > shown.length &&
+          help(`Showing ${shown.length} of ${matches.length} matches — refine the search to browse the rest. Bulk actions still apply to every match.`)}
+      </div>
+    </div>
+  );
+}
+function ConditionFields({
+  source,
+  others,
+  value,
+  onChange,
+  label,
+}: {
+  source: Scene;
+  others: AssetControl[];
+  value: AssetCondition | undefined;
+  onChange: (v: AssetCondition | undefined) => void;
+  label: string;
+}) {
+  const enabled = !!value;
+  const current = others.find((o) => o.key === value?.property) || others[0];
+  const patch = (p: Partial<AssetCondition>) =>
+    onChange({ property: current.key, op: 'eq', value: 1, ...value, ...p });
+  return (
+    <div className={s.cond}>
+      <label className={s.check}>
+        <Checkbox
+          ariaLabel={label}
+          checked={enabled}
+          disabled={!others.length}
+          onChange={(checked) => (checked ? patch({}) : onChange(undefined))}
+        />
+        {label}
+      </label>
+      {enabled && current && (
+        <div className={s.condRow}>
+          <Select
+            ariaLabel="Condition property"
+            value={current.key}
+            options={others.map((o) => ({
+              value: o.key,
+              label:
+                (o.name || 'Property') +
+                (o.kind === 'Slider' ? '' : o.kind === 'Switch' ? ' (on/off)' : ' (state)'),
+            }))}
+            onChange={(v) => patch({ property: v })}
+          />
+          <Select
+            ariaLabel="Condition operator"
+            value={value!.op}
+            options={conditionOps.map((op) => ({ value: op, label: opLabels[op] }))}
+            onChange={(v) => patch({ op: v as AssetCondition['op'] })}
+          />
+          <TextInput
+            ariaLabel="Condition value"
+            type="number"
+            step="any"
+            value={String(value!.value)}
+            onChange={(v) => patch({ value: clamp(+v || 0, -1e7, 1e7) })}
+          />
+        </div>
+      )}
+      {!others.length && help('Add another property first — conditions compare against it.')}
+      {void source}
+    </div>
+  );
+}
 
 function fillSlider(source: Scene, l: Layer, channel: string) {
   const initial = rnd(val(l, channel, 0, source), 3),
@@ -54,10 +215,12 @@ export function ControlDesigner({
   source,
   previous,
   count,
+  others = [],
 }: {
   source: Scene;
   previous?: AssetControl;
   count: number;
+  others?: AssetControl[];
 }) {
   const [d, set] = useState<AssetControl>(() => previous || create(source, 'Variants'));
   const [page, select] = useState(0);
@@ -73,11 +236,6 @@ export function ControlDesigner({
     parts = variantLayers(source),
     target = targets.find((l) => l.id === d.target?.id);
   const stale = target && !channelsFor(target).some(([k]) => k === d.target?.channel);
-  const option = (l: Layer) => (
-    <option key={l.id} value={l.id}>
-      {l.name}
-    </option>
-  );
   function remove() {
     const states = d.states.filter((_, i) => i !== index);
     arrange(slots.filter((_, i) => i !== index));
@@ -97,16 +255,16 @@ export function ControlDesigner({
       </div>
       <label className={s.field}>
         Property name
-        <input
-          aria-label="Property name"
+        <TextInput
+          ariaLabel="Property name"
           placeholder={
             variant ? 'Expression, outfit, view…' : binary ? 'Glasses, highlights…' : 'Head tilt, eye size…'
           }
           required
-          data-focus
+          autoFocus
           maxLength={48}
           value={d.name}
-          onChange={(e) => update({ name: e.target.value })}
+          onChange={(v) => update({ name: v })}
         />
       </label>
       <div className={s.kinds}>
@@ -159,13 +317,13 @@ export function ControlDesigner({
           <div className={s.stateName}>
             <label className={s.field}>
               State name
-              <input
-                aria-label="State name"
+              <TextInput
+                ariaLabel="State name"
                 key={index}
                 required
                 maxLength={46}
                 value={state.label}
-                onChange={(e) => change({ label: e.target.value })}
+                onChange={(v) => change({ label: v })}
               />
             </label>
             <button
@@ -185,44 +343,30 @@ export function ControlDesigner({
           <div className={s.cap}>
             {binary ? 'Visible when switched on' : 'Visible in this state'} · {state.ids.length} selected
           </div>
-          <div className={cx(s.parts, 'scroll')}>
-            {parts.map((l) => (
-              <label key={l.id}>
-                <input
-                  type="checkbox"
-                  value={l.id}
-                  checked={state.ids.includes(l.id)}
-                  onChange={(e) =>
-                    change({
-                      ids: e.target.checked ? [...state.ids, l.id] : state.ids.filter((i) => i !== l.id),
-                    })
-                  }
-                />
-                <i style={{ background: l.color }} />
-                <Icon name={l.icon || types[l.type][1]} size={14} />
-                <span>{l.name}</span>
-              </label>
-            ))}
-            {!parts.length && help('Add artwork to the source first.')}
-          </div>
+          {parts.length ? (
+            <LayerPicker
+              source={source}
+              layers={parts}
+              selected={state.ids}
+              onChange={(ids) => change({ ids })}
+              label="layers"
+            />
+          ) : (
+            help('Add artwork to the source first.')
+          )}
           {help(
             variant
-              ? 'Choose layers for each state. Unassigned layers stay unchanged. A layer can appear in several states.'
+              ? 'Search and bulk-select instead of ticking hundreds of layers one by one. Unassigned layers stay unchanged. A layer can appear in several states.'
               : 'Other layers keep their own visibility.'
           )}
           <label className={s.field}>
             Default value
-            <select
-              aria-label="Default value"
-              value={d.initial}
-              onChange={(e) => update({ initial: +e.target.value })}
-            >
-              {d.states.map(({ label }, i) => (
-                <option key={i} value={i}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            <Select
+              ariaLabel="Default value"
+              value={String(d.initial)}
+              options={d.states.map(({ label }, i) => ({ value: String(i), label }))}
+              onChange={(v) => update({ initial: +v })}
+            />
           </label>
         </>
       ) : (
@@ -230,61 +374,41 @@ export function ControlDesigner({
           <div className={s.formPair}>
             <label className={s.field}>
               Child layer
-              <select
-                aria-label="Child layer"
+              <Select
+                ariaLabel="Child layer"
                 value={d.target?.id || ''}
-                onChange={(e) =>
-                  update(
-                    fillSlider(
-                      source,
-                      targets.find((t) => t.id === e.target.value)!,
-                      'rot'
-                    )
-                  )
+                placeholder={target ? undefined : 'Choose a layer'}
+                options={targets.map((t) => ({ value: t.id, label: t.name }))}
+                onChange={(v) =>
+                  update(fillSlider(source, targets.find((t) => t.id === v)!, 'rot'))
                 }
-              >
-                {!target && (
-                  <option disabled value={d.target?.id}>
-                    Choose a layer
-                  </option>
-                )}
-                {targets.map(option)}
-              </select>
+              />
             </label>
             <label className={s.field}>
               Drives
-              <select
-                aria-label="Driven property"
+              <Select
+                ariaLabel="Driven property"
                 disabled={!target}
                 value={d.target?.channel || ''}
-                onChange={(e) => update(fillSlider(source, target!, e.target.value))}
-              >
-                {stale && (
-                  <option disabled value={d.target?.channel}>
-                    Choose a property
-                  </option>
-                )}
-                {target &&
-                  channelsFor(target).map(([k, name]) => (
-                    <option key={k} value={k}>
-                      {name}
-                    </option>
-                  ))}
-              </select>
+                placeholder={stale ? 'Choose a property' : undefined}
+                options={target ? channelsFor(target).map(([k, name]) => ({ value: k, label: name })) : []}
+                onChange={(v) => update(fillSlider(source, target!, v))}
+              />
             </label>
           </div>
           <div className={s.formPair}>
             {(['min', 'max', 'initial'] as const).map((key, i) => (
               <label key={key + (d.target?.id || '') + (d.target?.channel || '')} className={s.field}>
                 {['Minimum', 'Maximum', 'Default'][i]}
-                <input
+                <TextInput
                   required
+                  ariaLabel={['Minimum', 'Maximum', 'Default'][i]}
                   type="number"
                   step="any"
                   min={-1e7}
                   max={1e7}
-                  defaultValue={d[key]}
-                  onChange={(e) => update({ [key]: clamp(+e.target.value, -1e7, 1e7) })}
+                  defaultValue={String(d[key])}
+                  onChange={(v) => update({ [key]: clamp(+v, -1e7, 1e7) })}
                 />
               </label>
             ))}
@@ -294,8 +418,197 @@ export function ControlDesigner({
           )}
         </>
       )}
+      <ConditionFields
+        source={source}
+        others={others}
+        value={d.when}
+        onChange={(when) => update({ when })}
+        label="Only active when another property…"
+      />
+      {d.when &&
+        help('While the condition is false this property is ignored — its layers and channel keep their own values, and its control is disabled on instances.')}
+      <div className={s.rules}>
+        <div className={s.cap}>When another property… then</div>
+        {(d.actions ?? []).map((action, i) => (
+          <div className={s.rule} key={i}>
+            <div className={s.condRow}>
+              <Select
+                ariaLabel="Rule property"
+                value={action.property}
+                options={others.map((o) => ({ value: o.key, label: o.name || 'Property' }))}
+                onChange={(v) =>
+                  update({
+                    actions: d.actions!.map((a, j) => (j === i ? { ...a, property: v } : a)),
+                  })
+                }
+              />
+              <Select
+                ariaLabel="Rule operator"
+                value={action.op}
+                options={conditionOps.map((op) => ({ value: op, label: opLabels[op] }))}
+                onChange={(v) =>
+                  update({
+                    actions: d.actions!.map((a, j) =>
+                      j === i ? { ...a, op: v as AssetCondition['op'] } : a
+                    ),
+                  })
+                }
+              />
+              <TextInput
+                ariaLabel="Rule value"
+                type="number"
+                step="any"
+                value={String(action.value)}
+                onChange={(v) =>
+                  update({
+                    actions: d.actions!.map((a, j) =>
+                      j === i ? { ...a, value: clamp(+v || 0, -1e7, 1e7) } : a
+                    ),
+                  })
+                }
+              />
+              <button
+                className="btn"
+                type="button"
+                aria-label="Remove rule"
+                onClick={() => update({ actions: d.actions!.filter((_, j) => j !== i) })}
+              >
+                <Icon name="Trash2" size={14} />
+              </button>
+            </div>
+            <div className={s.ruleKinds} role="group" aria-label="Rule effect">
+              {(
+                [
+                  ['show', 'Show layers'],
+                  ['hide', 'Hide layers'],
+                  ['target', 'Set channel'],
+                ] as const
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={mode === 'target' ? !!action.target : !!action[mode]}
+                  onClick={() =>
+                    update({
+                      actions: d.actions!.map((a, j) => {
+                        if (j !== i) return a;
+                        const next: AssetControlAction = { ...a, show: undefined, hide: undefined, target: undefined };
+                        if (mode === 'target') {
+                          const layer = sourceLayers(source)[0];
+                          next.target = layer
+                            ? { id: layer.id, channel: channelsFor(layer)[0]?.[0] || 'opacity', value: a.target?.value ?? 0 }
+                            : undefined;
+                        } else next[mode] = a[mode] ?? [];
+                        return next;
+                      }),
+                    })
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {action.show && (
+              <LayerPicker
+                source={source}
+                layers={targets}
+                selected={action.show}
+                onChange={(ids) =>
+                  update({ actions: d.actions!.map((a, j) => (j === i ? { ...a, show: ids } : a)) })
+                }
+                label="layers to show"
+              />
+            )}
+            {action.hide && (
+              <LayerPicker
+                source={source}
+                layers={targets}
+                selected={action.hide}
+                onChange={(ids) =>
+                  update({ actions: d.actions!.map((a, j) => (j === i ? { ...a, hide: ids } : a)) })
+                }
+                label="layers to hide"
+              />
+            )}
+            {action.target && (
+              <div className={s.formPair}>
+                <label className={s.field}>
+                  Layer
+                  <Select
+                    ariaLabel="Rule layer"
+                    value={action.target.id}
+                    options={targets.map((t) => ({ value: t.id, label: t.name }))}
+                    onChange={(v) => {
+                      const layer = targets.find((t) => t.id === v);
+                      if (!layer) return;
+                      update({
+                        actions: d.actions!.map((a, j) =>
+                          j === i
+                            ? { ...a, target: { id: layer.id, channel: channelsFor(layer)[0]?.[0] || 'opacity', value: a.target!.value } }
+                            : a
+                        ),
+                      });
+                    }}
+                  />
+                </label>
+                <label className={s.field}>
+                  Channel
+                  <Select
+                    ariaLabel="Rule channel"
+                    value={action.target.channel}
+                    options={(() => {
+                      const owner = targets.find((t) => t.id === action.target!.id);
+                      return owner ? channelsFor(owner).map(([k, name]) => ({ value: k, label: name })) : [];
+                    })()}
+                    onChange={(v) =>
+                      update({
+                        actions: d.actions!.map((a, j) =>
+                          j === i ? { ...a, target: { ...a.target!, channel: v } } : a
+                        ),
+                      })
+                    }
+                  />
+                </label>
+                <label className={s.field}>
+                  Set to
+                  <TextInput
+                    ariaLabel="Rule channel value"
+                    type="number"
+                    step="any"
+                    value={String(action.target.value)}
+                    onChange={(v) =>
+                      update({
+                        actions: d.actions!.map((a, j) =>
+                          j === i ? { ...a, target: { ...a.target!, value: clamp(+v || 0, -1e7, 1e7) } } : a
+                        ),
+                      })
+                    }
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+        ))}
+        <button
+          className="btn"
+          type="button"
+          disabled={!others.length}
+          onClick={() =>
+            update({
+              actions: [
+                ...(d.actions ?? []),
+                { property: others[0].key, op: 'eq', value: 1, show: [] } as AssetControlAction,
+              ],
+            })
+          }
+        >
+          <Icon name="Plus" size={14} /> Add conditional rule
+        </button>
+        {!others.length && help('Rules compare against another property — add one first.')}
+        {help('Rules run after the plain properties, in order, so a “when … show/hide/set” rule wins over a state’s layers.')}
+      </div>
       <label className={s.check}>
-        <input type="checkbox" checked={d.animate} onChange={(e) => update({ animate: e.target.checked })} />
+        <Checkbox ariaLabel="Allow animation" checked={d.animate} onChange={(v) => update({ animate: v })} />
         Allow animation
       </label>
       {help(

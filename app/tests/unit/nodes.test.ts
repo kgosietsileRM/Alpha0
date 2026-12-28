@@ -7,7 +7,7 @@ import { baseValue, val } from '@/model/interpolate';
 import { copy } from '@/model/math';
 import { insertKey, syncUnbaked } from '@/model/tracks';
 import { bakeRange, bakeTargets, restoreChannel } from '@/nodes/bake';
-import { catalog, categories, nodeKinds } from '@/nodes/catalog';
+import { catalog, categories, nodeKinds, specFor } from '@/nodes/catalog';
 import { channelsFor } from '@/nodes/channels';
 import { compileGraph, evaluateGraph } from '@/nodes/evaluate';
 import { cloneSubgraph, parseSamples } from '@/nodes/files';
@@ -139,6 +139,165 @@ describe('node graphs on timeline groups', () => {
       const result = evaluateGraph(compileGraph(sc, group), 36, { read: () => 1, peak: () => 0.6 });
       expect([...result.issues.entries()], kind).toEqual([]);
     }
+  });
+});
+
+describe('input constants and gizmos', () => {
+  it('evaluates constant nodes and hand-operated gizmo poses', () => {
+    const { l, node, wire, at } = fixture();
+    const bool = node('constBool', { value: 'False' });
+    const coll = node('constCollection', { collection: '3, 1, 4, 1' });
+    const col = node('constColor', { color: '#00ff88' });
+    const vec = node('constVector', { x: 3, y: 4, z: 12 });
+    const rot = node('constRotation', { x: 10, y: 20, z: 30 });
+    const mat = node('constMaterial', { color: '#336699', rough: 0.25 });
+    const str = node('constString', { text: 'Hello' });
+    const lay = node('constLayer', { layer: l.id });
+    const img = node('constImage', { layer: l.id });
+    const obj = node('constObject', { layer: l.id });
+    const xy = node('gizmoXY', { x: 12, y: -30 });
+    const xyz = node('gizmoXYZ', { x: 1, y: 2, z: 3 });
+    const dial = node('gizmoDial', { value: 250, min: 0, max: 100 });
+    const lin = node('gizmoLinear', { value: 42, min: 0, max: 100 });
+    const tr = node('gizmoTransform', { x: 5, y: 6, angle: 45, scale: 2 });
+    const r = at(36);
+    expect(r.issues.size).toBe(0);
+    expect(r.values.get(bool.id)?.value).toBe(0);
+    expect(r.values.get(coll.id)).toMatchObject({ collection: '3,1,4,1', count: 4 });
+    expect(r.values.get(col.id)?.color).toBe('#00ff88');
+    expect(r.values.get(vec.id)).toMatchObject({
+      xy: { type: 'vec2', x: 3, y: 4 },
+      xyz: { type: 'vec3', x: 3, y: 4, z: 12 },
+      length: 13,
+    });
+    expect(r.values.get(rot.id)).toMatchObject({
+      rotation: { type: 'vec3', x: 10, y: 20, z: 30 },
+      x: 10,
+    });
+    expect(r.values.get(mat.id)?.surface).toMatchObject({
+      type: 'surface',
+      color: '#336699',
+      rough: 0.25,
+      opacity: 1,
+    });
+    expect(r.values.get(str.id)?.text).toBe('Hello');
+    expect(r.values.get(lay.id)).toMatchObject({ layer: { type: 'layer', id: l.id } });
+    expect(r.values.get(img.id)?.image).toBeTruthy();
+    expect(r.values.get(obj.id)).toMatchObject({ space: { type: 'space' }, count: 1 });
+    expect(r.values.get(xy.id)).toMatchObject({
+      result: { type: 'vec2', x: 12, y: -30 },
+      x: 12,
+      y: -30,
+    });
+    expect(r.values.get(xyz.id)?.result).toMatchObject({ type: 'vec3', x: 1, y: 2, z: 3 });
+    expect(r.values.get(dial.id)?.value).toBe(100);
+    expect(r.values.get(lin.id)?.value).toBe(42);
+    expect(r.values.get(tr.id)).toMatchObject({
+      position: { type: 'vec2', x: 5, y: 6 },
+      angle: 45,
+      scale: 2,
+    });
+    const set = node('set', { layer: l.id, key: 'x' });
+    wire(xy, 'x', set, 'value');
+    expect(at(36).values.get(xy.id)?.x).toBe(12);
+  });
+});
+
+describe('gizmo animation', () => {
+  it('interpolates keyframed gizmo channels and validates key storage', () => {
+    const { node, at, graph } = fixture();
+    const xy = node('gizmoXY', { y: 5 });
+    xy.keys = {
+      x: [
+        { f: 0, v: 0, e: 'Linear' },
+        { f: 48, v: 100, e: 'Linear' },
+      ],
+    };
+    const dial = node('gizmoDial', { min: 0, max: 100 });
+    dial.keys = {
+      value: [
+        { f: 0, v: 0, e: 'Linear' },
+        { f: 48, v: 100, e: 'Linear' },
+      ],
+    };
+    validateGraph(graph);
+    expect(at(0).values.get(xy.id)).toMatchObject({ x: 0, y: 5 });
+    expect(at(24).values.get(xy.id)).toMatchObject({ x: 50 });
+    expect(at(48).values.get(xy.id)).toMatchObject({ x: 100 });
+    expect(at(24).values.get(dial.id)).toMatchObject({ value: 50 });
+    const bad = node('gizmoXY');
+    bad.keys = { pose: [{ f: 0, v: 1, e: 'Linear' }] };
+    expect(() => validateGraph(graph)).toThrow('Invalid node graph');
+    delete bad.keys;
+    validateGraph(graph);
+  });
+});
+
+describe('dynamic inputs', () => {
+  it('grows join-family inputs and evaluates every wired port', () => {
+    const { l, node, wire, at, graph } = fixture();
+    const join = node('join');
+    join.dyn = 2;
+    wire(node('rectangle'), 'geometry', join, 'a');
+    wire(node('ellipse'), 'geometry', join, 'b');
+    wire(node('line'), 'geometry', join, 'in3');
+    wire(node('rectangle'), 'geometry', join, 'in4');
+    expect(specFor(join).inputs.map((p) => p.id)).toEqual(['a', 'b', 'in3', 'in4']);
+    validateGraph(graph);
+
+    const add = node('combineValues', { op: 'Add' });
+    add.dyn = 1;
+    wire(node('value', { number: 10 }), 'value', add, 'in5');
+    const plain = node('combineValues', { op: 'Add' });
+    plain.dyn = 1;
+
+    const text = node('textJoin', { separator: '-' });
+    text.dyn = 1;
+    wire(node('constString', { text: 'A' }), 'text', text, 'a');
+    wire(node('constString', { text: 'B' }), 'text', text, 'b');
+    wire(node('constString', { text: 'C' }), 'text', text, 'in3');
+
+    const mix = node('mixer', { mode: 'Sum' });
+    mix.dyn = 1;
+    wire(node('tone'), 'audio', mix, 'a');
+    wire(node('tone'), 'audio', mix, 'b');
+    wire(node('tone'), 'audio', mix, 'in3');
+
+    const comp = node('composite');
+    comp.dyn = 1;
+    wire(node('ref', { layer: l.id }), 'image', comp, 'a');
+    wire(node('ref', { layer: l.id }), 'image', comp, 'b');
+    wire(node('ref', { layer: l.id }), 'image', comp, 'in3');
+
+    const merge = node('merge3D');
+    merge.dyn = 1;
+    wire(node('object3D'), 'space', merge, 'a');
+    wire(node('object3D'), 'space', merge, 'b');
+    wire(node('object3D'), 'space', merge, 'in5');
+
+    const r = at(36);
+    expect(r.issues.get(join.id)).toBeUndefined();
+    const geo = r.values.get(join.id)?.geometry as { paths?: unknown[] } | undefined;
+    expect(geo?.paths).toHaveLength(4);
+    expect(r.values.get(add.id)?.value).toBe(16);
+    expect(r.values.get(plain.id)?.value).toBe(6);
+    expect(r.values.get(text.id)?.text).toBe('A-B-C');
+    const bus = r.values.get(mix.id)?.audio as { parts?: { gain: number }[] } | undefined;
+    expect(bus?.parts).toHaveLength(3);
+    expect(bus!.parts![0]!.gain).toBeCloseTo(bus!.parts![2]!.gain);
+    const img = r.values.get(comp.id)?.image as
+      | { parts?: { opacity?: number; blend?: string }[] }
+      | undefined;
+    expect(img?.parts).toHaveLength(3);
+    expect(img!.parts![1]!.opacity).toBe(0.5);
+    expect(img!.parts![2]!.blend).toBe(img!.parts![1]!.blend);
+    expect(r.values.get(merge.id)).toMatchObject({ count: 3 });
+
+    const bad = node('join');
+    bad.dyn = 99;
+    expect(() => validateGraph(graph)).toThrow('Invalid node graph');
+    delete bad.dyn;
+    validateGraph(graph);
   });
 });
 

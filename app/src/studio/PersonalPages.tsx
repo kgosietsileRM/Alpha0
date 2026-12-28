@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { Icon, tip } from '@/components/controls';
 import { safeName } from '@/engine/io';
 import { exportFile } from '@/engine/exportFile';
-import { readUI } from '@/state/editor';
+import { readUI, useEditor, workingProject } from '@/state/editor';
+import { mutate } from '@/state/history';
+import { ColorField, Range, Select } from '@/components/FormControls';
+import { StylePresets } from '@/components/Swatches';
 import {
   snapshot,
   usePanes,
@@ -34,6 +37,7 @@ const themes: Record<string, [string, string]> = {
   Cobalt: ['#20233d', '#be9aff'],
 };
 export function Looks({ v, change }: { v: Settings; change: (id: string, value: string) => void }) {
+  const project = useEditor((st) => st.project);
   return (
     <div className={s.themes}>
       <div className={s.cards}>
@@ -79,37 +83,24 @@ export function Looks({ v, change }: { v: Settings; change: (id: string, value: 
         ))}
         <span>Live preview</span>
       </div>
+      <StylePresets
+        project={project}
+        onPick={(c) => change('customAccent', c)}
+        onSaveProject={(preset) =>
+          mutate(() => {
+            const p = workingProject();
+            p.stylePresets = [...(p.stylePresets ?? []), preset].slice(-64);
+          }, 'Style preset saved')
+        }
+      />
     </div>
   );
 }
 export function swatch(id: string, title: string, value: string, set: (v: string) => void) {
   return (
-    <label className={s.color}>
-      <input
-        type="color"
-        value={value}
-        onChange={(e) => set(e.target.value)}
-        data-setting={id}
-        aria-label={title}
-      />
-      <input
-        key={value}
-        maxLength={7}
-        aria-label={title + ' hex'}
-        defaultValue={value.toUpperCase()}
-        onBlur={(e) => {
-          const val = e.target.value.replace(/^#/, '');
-          if (/^[a-f\d]{6}$/i.test(val)) set('#' + val.toLowerCase());
-          else e.target.value = value.toUpperCase();
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            e.currentTarget.blur();
-          }
-        }}
-      />
-    </label>
+    <span className={s.color} data-setting={id}>
+      <ColorField value={value} onChange={set} ariaLabel={title} />
+    </span>
   );
 }
 const builtins: [string, string, Settings, string[]][] = [
@@ -368,13 +359,13 @@ export function PanelEditor({ p, set, v }: { p: Named; set: (x: Named) => void; 
       {(['left', 'right', 'split'] as const).map((d) => (
         <label key={d}>
           <span>{d === 'split' ? 'Viewer height' : d === 'left' ? 'Left width' : 'Right width'}</span>
-          <input
-            type="range"
+          <Range
+            ariaLabel={d === 'split' ? 'Viewer height' : d === 'left' ? 'Left width' : 'Right width'}
             min={d === 'split' ? 0.2 : 0}
             max={d === 'split' ? 0.79 : 620}
             step={d === 'split' ? 0.01 : 1}
             value={a[d]}
-            onChange={(e) => update({ [d]: +e.target.value })}
+            onChange={(v) => update({ [d]: v })}
           />
           <output>{d === 'split' ? Math.round(a[d] * 100) + '%' : a[d] ? a[d] + ' px' : 'Auto'}</output>
           <button type="button" {...tip('Default ' + d)} onClick={() => update({ [d]: initial()[d] })}>
@@ -388,17 +379,18 @@ export function PanelEditor({ p, set, v }: { p: Named; set: (x: Named) => void; 
           .map((id) => (
             <label key={id}>
               {labels[id][0]}
-              <select
-                aria-label={labels[id][0] + ' placement'}
+              <Select
+                ariaLabel={labels[id][0] + ' placement'}
                 value={a.closed.includes(id) ? 'hidden' : a.pos[id]}
-                onChange={(e) => assign(id, e.target.value)}
-              >
-                <option value="left">Left</option>
-                <option value="right">Right</option>
-                <option value="float">Float</option>
-                {isNodePane(id) && <option value="graph">In graph</option>}
-                <option value="hidden">Hidden</option>
-              </select>
+                options={[
+                  { value: 'left', label: 'Left' },
+                  { value: 'right', label: 'Right' },
+                  { value: 'float', label: 'Float' },
+                  ...(isNodePane(id) ? [{ value: 'graph', label: 'In graph' }] : []),
+                  { value: 'hidden', label: 'Hidden' },
+                ]}
+                onChange={(v) => assign(id, v)}
+              />
             </label>
           ))}
       </div>

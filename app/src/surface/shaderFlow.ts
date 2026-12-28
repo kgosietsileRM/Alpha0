@@ -1,7 +1,8 @@
 import { clamp, mix, mod } from '@/model/math';
 import type { Scene, Layer } from '@/model/types';
 import { fieldOf, reader, uvSample, type ElementSample } from '@/nodes/element';
-import { colorParts, lazy, objectSignal, rasterImage, unit } from '@/nodes/fields';
+import { colorParts, fractal, lazy, objectSignal, rasterImage, unit } from '@/nodes/fields';
+import { clamp as clampNum, seedRand } from '@/model/math';
 import type { GraphNode, GraphResult, Picture, Signal, Signals, DrawingPass } from '@/nodes/types';
 import type { Surface3 } from '@/space/data';
 import { ids, blends, type MapID, type Blend } from './model';
@@ -202,9 +203,11 @@ export function shaderFlow(
         V = reader(i.v, (p) => p.v),
         rgba = [0, 0, 0, 0, 0];
       let last: ElementSample | undefined;
+      const su = n.kind === 'imageMap' ? clampNum(x('scaleU'), -10000, 10000) / 100 : 1;
+      const sv = n.kind === 'imageMap' ? clampNum(x('scaleV'), -10000, 10000) / 100 : 1;
       const sample = (p: ElementSample) => {
         if (last === p) return rgba;
-        readPixel(bytes(), size, U(p), V(p), String(c.wrap), c.filter !== 'Closest', rgba);
+        readPixel(bytes(), size, U(p) * su, V(p) * sv, String(c.wrap), c.filter !== 'Closest', rgba);
         last = p;
         rgba[4] = rgba[0] * 0.2126 + rgba[1] * 0.7152 + rgba[2] * 0.0722;
         return rgba;
@@ -272,6 +275,203 @@ export function shaderFlow(
           g.drawImage(tmp, 0, 0);
           tmp.width = 1;
         }),
+      };
+    }
+    case 'checkerMap':
+    case 'gradientMap':
+    case 'stripesMap':
+    case 'noiseMap':
+    case 'voronoiMap':
+    case 'brickMap':
+    case 'dotsMap':
+    case 'marbleMap': {
+      const wrapMode = String(c.wrap ?? 'Repeat');
+      const wrapUV = (u: number, v: number) => {
+        const axis = (q: number) =>
+          wrapMode === 'Clamp' ? clampNum(q, 0, 1) : wrapMode === 'Mirror' ? 1 - Math.abs(1 - 2 * Math.abs(q - Math.round(q))) : q - Math.floor(q);
+        return [axis(u), axis(v)] as const;
+      };
+      const rotUV = (u: number, v: number, degrees: number, cx = 0.5, cy = 0.5) => {
+        const a = (degrees * Math.PI) / 180,
+          co = Math.cos(a),
+          si = Math.sin(a),
+          du = u - cx,
+          dv = v - cy;
+        return [cx + du * co - dv * si, cy + du * si + dv * co] as const;
+      };
+      const ca = colorParts(col('a')),
+        cb = colorParts(col('b'));
+      const cellRand = (ix: number, iy: number, seed: number) =>
+        seedRand((ix * 374761393 + iy * 668265263 + Math.round(seed) * 1442695041) | 0)();
+      const gen = (uu: number, vv: number): [number, number, number] => {
+        const [u, v] = wrapUV(uu, vv);
+        const mixc = (t: number): [number, number, number] => [
+          mix(ca[0], cb[0], unit(t)) * 255,
+          mix(ca[1], cb[1], unit(t)) * 255,
+          mix(ca[2], cb[2], unit(t)) * 255,
+        ];
+        switch (n.kind) {
+          case 'checkerMap': {
+            const cells = Math.max(1, Math.round(x('cells'))),
+              soft = unit(x('soft') / 100);
+            const [ru, rv] = rotUV(u, v, x('angle'));
+            const checker = (Math.floor(ru * cells) + Math.floor(rv * cells)) % 2 === 0;
+            if (!soft) return mixc(checker ? 0 : 1);
+            const fu = Math.abs((ru * cells) % 1 - 0.5),
+              fv = Math.abs((rv * cells) % 1 - 0.5),
+              edge = Math.min(fu, fv);
+            const blend = clampNum(edge / Math.max(0.001, soft * 0.5), 0, 1);
+            return mixc(mix(checker ? 0 : 1, 0.5, 1 - blend));
+          }
+          case 'gradientMap': {
+            const cx = x('x') / 100,
+              cy = x('y') / 100;
+            const [ru, rv] = rotUV(u, v, x('angle'), cx, cy);
+            let gt =
+              c.mode === 'Radial'
+                ? Math.hypot(ru - cx, rv - cy) * 2
+                : ru - cx + 0.5;
+            const soft = unit(x('soft') / 100);
+            if (soft) {
+              const lo = 0.5 - soft * 0.5,
+                hi = 0.5 + soft * 0.5;
+              gt = clampNum((gt - lo) / Math.max(1e-6, hi - lo), 0, 1);
+              gt = gt * gt * (3 - 2 * gt);
+            }
+            return mixc(gt);
+          }
+          case 'stripesMap': {
+            const width = Math.max(0.5, x('width')) / 100,
+              soft = unit(x('soft') / 100);
+            const [ru] = rotUV(u, v, x('angle'));
+            const p = (ru / width) % 1,
+              band = p < 0.5 ? 0 : 1;
+            if (!soft) return mixc(band);
+            const edge = Math.min(Math.abs(p - 0.5), Math.abs(p), Math.abs(p - 1));
+            return mixc(mix(band, 0.5, 1 - clampNum(edge / Math.max(0.001, soft * 0.5), 0, 1)));
+          }
+          case 'voronoiMap': {
+            const cells = Math.max(1, Math.round(x('cells'))),
+              seed = x('seed'),
+              edgeW = unit(x('edge') / 100);
+            const gu = u * cells,
+              gv = v * cells,
+              ci = Math.floor(gu),
+              cj = Math.floor(gv);
+            let d1 = Infinity,
+              d2 = Infinity,
+              id = 0;
+            for (let oy = -1; oy <= 1; oy++)
+              for (let ox = -1; ox <= 1; ox++) {
+                const px = ci + ox,
+                  py = cj + oy;
+                const cell = cellRand(px, py, seed);
+                const point: [number, number] = [
+                  px + 0.15 + 0.7 * cellRand(px, py, seed + 11),
+                  py + 0.15 + 0.7 * cellRand(px, py, seed + 23),
+                ];
+                const dx = point[0] - gu,
+                  dy = point[1] - gv,
+                  d = dx * dx + dy * dy;
+                if (d < d1) {
+                  d2 = d1;
+                  d1 = d;
+                  id = cell;
+                } else if (d < d2) d2 = d;
+              }
+            let gt = id;
+            if (edgeW) {
+              const gap = Math.sqrt(d2) - Math.sqrt(d1);
+              gt = mix(1, id, clampNum(gap / Math.max(0.001, edgeW * 0.35), 0, 1));
+            }
+            return mixc(gt);
+          }
+          case 'brickMap': {
+            const rows = Math.max(1, Math.round(x('rows'))),
+              mortar = unit(x('mortar') / 100);
+            const rowIdx = Math.floor(v * rows),
+              offset = rowIdx % 2 ? 0.5 : 0;
+            const bu = u * rows * 0.5 + offset,
+              bv = v * rows;
+            const fu = Math.abs((bu % 1) - 0.5),
+              fv = Math.abs((bv % 1) - 0.5),
+              edge = Math.min(fu, fv * 0.5);
+            const tint = cellRand(Math.floor(bu), rowIdx, 7);
+            const onMortar = mortar > 0 && edge > 0.5 - mortar * 0.5;
+            return mixc(onMortar ? 1 : tint * 0.35);
+          }
+          case 'dotsMap': {
+            const cells = Math.max(1, Math.round(x('cells'))),
+              seed = x('seed');
+            const gu = u * cells,
+              gv = v * cells,
+              ci = Math.floor(gu),
+              cj = Math.floor(gv);
+            const r = 0.42 * fractal(ci * 0.35, cj * 0.35, seed, seed + 1) + 0.06;
+            const dist = Math.hypot(gu - ci - 0.5, gv - cj - 0.5);
+            return mixc(clampNum((r - dist) / Math.max(0.02, r * 0.4), 0, 1));
+          }
+          case 'marbleMap': {
+            const scale = Math.max(0.05, x('scale')),
+              turb = x('turbulence'),
+              seed = x('seed');
+            const warp = fractal(u * scale, v * scale, seed, seed);
+            let gt = Math.sin((u * scale + warp * turb) * Math.PI) * 0.5 + 0.5;
+            gt = gt * gt * (3 - 2 * gt);
+            return mixc(gt);
+          }
+          default: {
+            const scale = Math.max(0.05, x('scale')),
+              seed = x('seed');
+            const oct = Math.max(1, Math.round(x('detail')));
+            let value = 0,
+              amp = 0.55,
+              total = 0;
+            for (let o = 0; o < oct; o++) {
+              value += amp * fractal(u * scale * 2 ** o, v * scale * 2 ** o, seed + o * 17, seed + o);
+              total += amp;
+              amp *= 0.55;
+            }
+            return mixc(value / total);
+          }
+        }
+      };
+      const bytes = lazy(() => {
+        const out = new Uint8ClampedArray(size * size * 4);
+        for (let k = 0; k < size * size; k++) {
+          const [r, g, b] = gen(((k % size) + 0.5) / size, (Math.floor(k / size) + 0.5) / size);
+          out[k * 4] = r;
+          out[k * 4 + 1] = g;
+          out[k * 4 + 2] = b;
+          out[k * 4 + 3] = 255;
+        }
+        return out;
+      });
+      const U = reader(i.u, (p) => p.u),
+        V = reader(i.v, (p) => p.v),
+        rgba = [0, 0, 0, 0];
+      let last: ElementSample | undefined;
+      const sample = (p: ElementSample) => {
+        if (last === p) return rgba;
+        if (i.u === undefined && i.v === undefined)
+          readPixel(bytes(), size, p.u, p.v, 'Repeat', false, rgba);
+        else readPixel(bytes(), size, U(p), V(p), wrapMode, true, rgba);
+        return rgba;
+      };
+      return {
+        image: tile(() => {
+          if (i.u === undefined && i.v === undefined) return bytes();
+          const out = new Uint8ClampedArray(size * size * 4);
+          for (let k = 0; k < size * size; k++) {
+            const px = sample(uvSample(((k % size) + 0.5) / size, (Math.floor(k / size) + 0.5) / size, k, size));
+            out[k * 4] = px[0] * 255;
+            out[k * 4 + 1] = px[1] * 255;
+            out[k * 4 + 2] = px[2] * 255;
+            out[k * 4 + 3] = 255;
+          }
+          return out;
+        }),
+        gray: fieldOf('gray', (p) => sample(p)[0] * 0.2126 + sample(p)[1] * 0.7152 + sample(p)[2] * 0.0722),
       };
     }
     case 'gradeMap': {

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type InputHTMLAttributes, type Ref } from 'react';
 import { ParameterEdit } from '@/state/history';
 import { clamp, rnd } from '@/model/math';
+import { ColorField, Range as CustomRange } from './FormControls';
 
 /** Keep gesture ownership stable across React renders, not across unmounts
  * or document replacements. No outstanding checkpoint can leak to a sibling. */
@@ -140,47 +141,33 @@ export function LiveNumber({
   );
 }
 
-/** A native colour picker can dispatch many input events before one change.
- * React folds both into onChange; listen for the actual acceptance too. */
+/** Custom colour picker: many live updates while dragging, one history
+ * step when the picker closes (the native `change` event's old job). */
 export function LiveColor({
   value,
   set,
   study,
-  ...props
+  disabled,
+  'aria-label': ariaLabel,
+  className,
+  ...rest
 }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onInput'> & {
   value: string;
   set: (v: string) => void;
   study?: Study<string>;
 }) {
-  const el = useRef<HTMLInputElement>(null),
-    change = useAdjustment(value, set, false, study);
-  useLayoutEffect(() => {
-    const input = el.current!;
-    function done() {
-      change.update(input.value);
-      change.settle(true);
-    }
-    input.addEventListener('change', done);
-    return () => input.removeEventListener('change', done);
-  });
+  const change = useAdjustment(value, set, false, study);
   return (
-    <input
-      {...props}
-      ref={el}
-      data-live-field=""
-      type="color"
-      value={value}
-      onInput={(e) => change.update(e.currentTarget.value)}
-      onBlur={() => change.settle(true)}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          e.stopPropagation();
-          change.settle(false);
-          e.currentTarget.blur();
-        }
-      }}
-    />
+    <span data-live-field="" className={className} style={{ display: 'inline-flex' }} {...rest}>
+      <ColorField
+        value={value}
+        disabled={disabled}
+        ariaLabel={ariaLabel || 'Color'}
+        onChange={(v) => change.update(v)}
+        onClose={() => change.settle(true)}
+        onCancel={() => change.settle(false)}
+      />
+    </span>
   );
 }
 
@@ -239,6 +226,53 @@ export function LiveHex({
         change.settle(valid.current);
         type(undefined);
       }}
+    />
+  );
+}
+
+/** Custom slider with the same one-step-per-gesture history grouping as the
+ * native range input it replaces. */
+export function LiveRange({
+  value,
+  set,
+  min,
+  max,
+  step = 0,
+  disabled,
+  ariaLabel,
+  study,
+  className,
+  style,
+  ...rest
+}: {
+  value: number;
+  set: (v: number) => void;
+  min: number;
+  max: number;
+  step?: number;
+  disabled?: boolean;
+  ariaLabel?: string;
+  study?: Study<number>;
+  className?: string;
+  style?: React.CSSProperties;
+  [key: string]: unknown;
+}) {
+  const change = useAdjustment(value, set, false, study);
+  return (
+    <CustomRange
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      disabled={disabled}
+      ariaLabel={ariaLabel}
+      className={className}
+      style={style}
+      onChange={(v) => change.update(v)}
+      onPointerUp={() => change.settle(true)}
+      onPointerCancel={() => change.settle(false)}
+      onBlur={() => change.settle(true)}
+      {...rest}
     />
   );
 }

@@ -29,14 +29,13 @@ const alpha = (pixels: Uint8ClampedArray) => pixels.reduce((v, p, i) => (i % 4 =
 describe('field nodes, sockets and document data', () => {
   it('registers distinct nodes with complete icons, controls, socket colors and bindings', () => {
     const count = (name: string) => nodeKinds.filter((k) => catalog[k].category === name).length;
-    expect(nodeKinds.length).toBe(416);
-    expect(count('Fields')).toBe(26);
-    expect(count('Materials')).toBe(16);
-    expect([count('Audio FX'), count('Video FX')]).toEqual([25, 24]);
-    expect(count('2D Rig')).toBe(22);
-    expect(count('Drawing')).toBe(130);
-    expect(Object.keys(categories)).toHaveLength(24);
-    expect([count('Physics'), count('Fluids'), count('Volume'), count('Audio')]).toEqual([19, 16, 17, 8]);
+    expect(nodeKinds.length).toBe(620);
+    expect(count('Material')).toBe(59);
+    expect([count('Audio'), count('Video & Image')]).toEqual([33, 45]);
+    expect(count('Rig')).toBe(32);
+    expect(count('Create')).toBe(164);
+    expect(Object.keys(categories)).toHaveLength(13);
+    expect([count('Simulate'), count('Vector FX'), count('Math'), count('Flow & Time')]).toEqual([52, 89, 58, 23]);
     for (const k of nodeKinds) {
       const spec = catalog[k];
       expect(icons, spec.title).toHaveProperty(spec.icon);

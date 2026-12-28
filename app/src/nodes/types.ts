@@ -1,6 +1,6 @@
 import type { Set3, Surface3 } from '@/space/data';
 import type { Force, Fluid, Volume, Raster } from './fields';
-import type { Box, Point } from '@/model/types';
+import type { Box, Keyframe, Point } from '@/model/types';
 import type { NodeKind } from './catalog';
 
 /** Only this small data model lives in the project. No canvases, callbacks or handles. */
@@ -8,7 +8,26 @@ export type Setting = string | number;
 export type GraphMode = 'Complete' | 'Geometry' | 'Compositing' | 'Material' | 'Audio';
 export type GraphPoint = { x: number; y: number };
 export type FrameGroup = { id: string; title: string; color: string; members: string[]; folded?: boolean };
-export type GuideMark = GraphPoint & { id: string; title: string; color: string; axis: 'X' | 'Y' | 'XY' };
+export type GuideMark = GraphPoint & {
+  id: string;
+  title: string;
+  color: string;
+  /** X/Y/XY are canvas bookmarks; FX/FY/FXY are field markers (◇ pins that
+   * align to field rows and report the world coordinate as a field value). */
+  axis: 'X' | 'Y' | 'XY' | 'FX' | 'FY' | 'FXY';
+  /** Field markers may span to a second coordinate; the band between the
+   * pair is tinted across the whole graph. Absent means a single line. */
+  x2?: number;
+  y2?: number;
+};
+/** Normalized span ends of a field marker; an axis stays undefined when the
+ * marker has no span on it. */
+export const guideSpan = (m: GuideMark) => ({
+  x1: m.x2 === undefined ? undefined : Math.min(m.x, m.x2),
+  x2: m.x2 === undefined ? undefined : Math.max(m.x, m.x2),
+  y1: m.y2 === undefined ? undefined : Math.min(m.y, m.y2),
+  y2: m.y2 === undefined ? undefined : Math.max(m.y, m.y2),
+});
 export type GraphNote = GraphPoint & {
   id: string;
   text: string;
@@ -25,6 +44,8 @@ export type NodeType = {
   name: string;
   category: string;
   description: string;
+  /** Hidden definitions stay in the project but leave the Add Node library. */
+  hidden?: boolean;
   metadata?: {
     author?: string;
     version?: string;
@@ -44,6 +65,10 @@ export interface GraphNode {
   component?: NodeFace;
   /** Internal mirror of the definition's slots. Refreshed by bindTypes, never trusted on load. */
   slots?: Port[];
+  /** Keyframed numeric port values (gizmo animation), each list sorted by frame. Applied by the evaluator when the port is unwired. */
+  keys?: Partial<Record<string, Keyframe[]>>;
+  /** Extra generated inputs for dynamic-input nodes (see dynamicInputs in catalog). Count only; specFor generates the ports. */
+  dyn?: number;
   pipe?: PortType;
   lane?: Exclude<GraphMode, 'Complete'>;
   av?: import('@/reel/routes').PathTag;
@@ -52,6 +77,8 @@ export interface GraphNode {
   kind: NodeKind;
   x: number;
   y: number;
+  /** User-set card width in scene units (horizontal-only resize); height stays derived from the rows. */
+  w?: number;
   values: Record<string, Setting>;
   muted?: boolean;
   collapsed?: boolean;
@@ -91,7 +118,27 @@ export type PortType =
   | 'fluid'
   | 'space'
   | 'surface'
-  | 'volume';
+  | 'volume'
+  | 'vec2'
+  | 'vec3'
+  | 'enum'
+  | 'menu'
+  | 'collection'
+  | 'list';
+/** Editor slot flavour layered on a port type (custom-node slots and a few
+ * regular nodes). Float/integer ride on `value`, string on `text`, and a
+ * layer-group slot rides on `layer`. */
+export type SlotKind =
+  | 'float'
+  | 'integer'
+  | 'string'
+  | 'enum'
+  | 'menu'
+  | 'collection'
+  | 'list'
+  | 'layerGroup'
+  | 'vec2'
+  | 'vec3';
 export interface Port {
   id: string;
   title: string;
@@ -100,6 +147,17 @@ export interface Port {
   optional?: boolean;
   /** Drawing controls apply the same limits to hand-entered and wired values. */
   range?: readonly [number, number, boolean];
+  slot?: SlotKind;
+  /** Canonical unit id for numeric slots (see nodes/units). Free-form custom
+   * unit labels are allowed; known families convert, others display as-is. */
+  unit?: string;
+  /** Divider/accordion heading this slot belongs to; consecutive slots that
+   * share a section render under one collapsible header. */
+  section?: string;
+  /** Choices for enum/menu slots. The stored setting is one of these strings. */
+  options?: string[];
+  /** Default X/Y/Z components for vec2/vec3 slots (stored as <id>X/Y/Z values). */
+  axes?: readonly number[];
 }
 export interface Control {
   id: string;
@@ -107,6 +165,8 @@ export interface Control {
   type: 'select' | 'layer' | 'property' | 'colorTarget' | 'text' | 'color';
   options?: string[];
   initial: string;
+  unit?: string;
+  section?: string;
 }
 export interface NodeSpec {
   category: string;
@@ -214,7 +274,11 @@ export interface SoundBus {
   type: 'audio';
   parts: SoundPart[];
 }
+export interface Vec2Signal { type: 'vec2'; x: number; y: number }
+export interface Vec3Signal { type: 'vec3'; x: number; y: number; z: number }
 export type Signal =
+  | Vec2Signal
+  | Vec3Signal
   | import('./element').ElementField
   | import('./rigFlow').RigSignal
   | Set3

@@ -422,6 +422,71 @@ export function fieldFlow(
         }
       }, String(c.pattern));
     }
+    case 'sineField': {
+      const freq = x('frequency'),
+        a = (x('angle') * TAU) / 360,
+        co = Math.cos(a),
+        si = Math.sin(a),
+        phase = x('phase');
+      return fn((p) => 0.5 + 0.5 * Math.sin(TAU * ((co * U(p) + si * V(p)) * freq) + phase), 'Wave');
+    }
+    case 'falloffField': {
+      const cx = x('cx'),
+        cy = x('cy'),
+        radius = Math.max(0.001, Math.abs(x('radius'))),
+        soft = Math.max(0.001, unit(x('softness') / 100));
+      return fn(
+        (p) => {
+          const d = Math.hypot(U(p) - cx, V(p) - cy);
+          if (c.mode === 'Ring') return smooth(1 - unit(Math.abs(d - radius) / (radius * soft)));
+          if (c.mode === 'Pulse')
+            return unit(0.5 + 0.5 * Math.sin(TAU * (d / radius) * 3)) * smooth(unit((radius - d) / (radius * soft)));
+          return smooth(unit((radius - d) / (radius * soft)));
+        },
+        'Falloff'
+      );
+    }
+    case 'spiralField': {
+      const arms = x('arms'),
+        freq = x('freq'),
+        phase = x('phase');
+      return fn(
+        (p) => {
+          const dx = U(p) - 0.5,
+            dy = V(p) - 0.5;
+          return 0.5 + 0.5 * Math.sin(TAU * ((Math.atan2(dy, dx) / TAU) * arms + Math.hypot(dx, dy) * freq) + phase);
+        },
+        'Spiral'
+      );
+    }
+    case 'gradientField': {
+      const a = (x('angle') * TAU) / 360,
+        co = Math.cos(a),
+        si = Math.sin(a),
+        soft = Math.max(0.05, unit(x('softness') / 100));
+      return fn(
+        (p) => {
+          const t = unit(0.5 + (co * (U(p) - 0.5) + si * (V(p) - 0.5)) / soft);
+          return c.mode === 'Smooth' ? smooth(t) : t;
+        },
+        'Gradient'
+      );
+    }
+    case 'warpField': {
+      const scale = Math.max(0.05, x('scale')),
+        amount = x('amount'),
+        seed = Math.round(x('seed'));
+      return fn(
+        (p) => {
+          const u = U(p),
+            v = V(p),
+            wu = (noise(u * scale * 0.5, v * scale * 0.5, scale, seed) - 0.5) * amount,
+            wv = (noise(u * scale * 0.5 + 31.7, v * scale * 0.5 + 11.3, scale, seed + 3) - 0.5) * amount;
+          return unit(noise(u + wu / scale, v + wv / scale, scale, seed));
+        },
+        'Warped noise'
+      );
+    }
     case 'distanceField': {
       const size = Math.abs(x('size'));
       const field = fieldOf(

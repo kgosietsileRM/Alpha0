@@ -45,7 +45,7 @@ const edge = color('edge', 'Edge', '#1978be'),
 
 export const physicsNodes = {
   wind: spec(
-    'Physics',
+    'Simulate',
     'Wind',
     'Add directional force and periodic gusts. Zero degrees points right.',
     [force, angle, n('strength', 'Strength', 190), n('gust', 'Gust %', 25), frequency],
@@ -54,7 +54,7 @@ export const physicsNodes = {
     'Wind'
   ),
   dragField: spec(
-    'Physics',
+    'Simulate',
     'Drag & Friction',
     'Slow motion with proportional air resistance and constant sliding friction.',
     [force, n('drag', 'Air drag', 1.2), n('friction', 'Friction', 15)],
@@ -63,7 +63,7 @@ export const physicsNodes = {
     'Gauge'
   ),
   attractor: spec(
-    'Physics',
+    'Simulate',
     'Attractor',
     'Pull toward a point, or use a negative strength to repel. Fades at the radius.',
     [force, x, y, n('radius', 'Radius', 360), n('strength', 'Strength', 640)],
@@ -72,7 +72,7 @@ export const physicsNodes = {
     'Magnet'
   ),
   vortex: spec(
-    'Physics',
+    'Simulate',
     'Vortex',
     'Swirl around a center. Pull controls how tightly motion spirals inward.',
     [force, x, y, n('radius', 'Radius', 320), n('strength', 'Spin', 640), n('pull', 'Pull', 180)],
@@ -81,7 +81,7 @@ export const physicsNodes = {
     'Tornado'
   ),
   turbulence: spec(
-    'Physics',
+    'Simulate',
     'Turbulence',
     'Seeded, spatially coherent gusts. Feed particles, cloth, a body or a fluid.',
     [force, n('strength', 'Strength', 280), n('size', 'Eddy size', 90), n('rate', 'Rate', 1.5), seed],
@@ -90,7 +90,7 @@ export const physicsNodes = {
     'AirVent'
   ),
   collider: spec(
-    'Physics',
+    'Simulate',
     'Collider',
     'Use a primitive, geometry or member outline. Bounds keeps objects inside; other shapes keep them out. Feed Forces into a solver or its Collider input.',
     [
@@ -109,7 +109,7 @@ export const physicsNodes = {
     'SquareDashed'
   ),
   sampleForce: spec(
-    'Physics',
+    'Simulate',
     'Sample Force',
     'Read net force, direction and contact at a moving point. Connect the numbers to Set Property.',
     [force, time, x, y, n('vx', 'Velocity X'), n('vy', 'Velocity Y')],
@@ -118,7 +118,7 @@ export const physicsNodes = {
     'Target'
   ),
   rigid: spec(
-    'Physics',
+    'Simulate',
     'Rigid Body',
     'Move a shape or member outline from its center, or start a disc at X / Y. Radius sets the collision proxy. Connect a path, layer or Physics Collider.',
     [
@@ -140,7 +140,7 @@ export const physicsNodes = {
     'Atom'
   ),
   particles: spec(
-    'Physics',
+    'Simulate',
     'Particle Emitter',
     'Emit particles inside or along a shape or member. A separate Collider accepts geometry, a Layer Ref or a Physics Collider. Output discs and trails.',
     [
@@ -163,7 +163,7 @@ export const physicsNodes = {
     'SprayCan'
   ),
   rope: spec(
-    'Physics',
+    'Simulate',
     'Rope',
     'Hang a chain from one or two ends. Supply a path or member for its rest shape and an optional collider to deflect the chain.',
     [
@@ -183,7 +183,7 @@ export const physicsNodes = {
     'Spline'
   ),
   cloth: spec(
-    'Physics',
+    'Simulate',
     'Cloth',
     'Connect a closed contour or use a member’s shape. Pick pins on the rest mesh in the viewport. Send the deformed artwork to Image Output, or draw the Mesh and Outline. Set Under tension to Tear and lower the strength to let seams part under load. The texture stays attached. A separate Collider accepts geometry, a Layer Ref or a Physics Collider.',
     [
@@ -219,7 +219,7 @@ export const physicsNodes = {
     'Grid3X3'
   ),
   softBody: spec(
-    'Physics',
+    'Simulate',
     'Soft Body',
     'Deform a ring or a closed member contour with internal springs. Add a collider to squash it on impact.',
     [
@@ -240,7 +240,7 @@ export const physicsNodes = {
     'Hexagon'
   ),
   follow: spec(
-    'Physics',
+    'Simulate',
     'Inertial Follow',
     'Follow a layer’s keyed position with a damped spring. Outputs absolute positions and lag offsets.',
     [
@@ -255,7 +255,7 @@ export const physicsNodes = {
     'History'
   ),
   velocity: spec(
-    'Physics',
+    'Simulate',
     'Layer Velocity',
     'Estimate velocity, heading and acceleration from the original animation in pixels per second.',
     [layer, frame, n('window', 'Window (f)', 1)],
@@ -267,7 +267,7 @@ export const physicsNodes = {
 
 export const fluidNodes = {
   fluidDomain: spec(
-    'Fluids',
+    'Simulate',
     'Fluid Domain',
     'Set the 2D grid and clock. Optionally confine the fluid to a closed shape or member inside the grid. Add an inflow to fill it.',
     [
@@ -283,7 +283,7 @@ export const fluidNodes = {
     'Grid2X2'
   ),
   inflow: spec(
-    'Fluids',
+    'Simulate',
     'Fluid Inflow',
     'Emit or drain dye inside a shape or layer, or along its outline. With no shape, X, Y and Radius place a circular nozzle. An empty Fluid input starts a default domain.',
     [
@@ -303,7 +303,7 @@ export const fluidNodes = {
     'Droplet'
   ),
   fluidObstacle: spec(
-    'Fluids',
+    'Simulate',
     'Fluid Obstacle',
     'Block fluid or smoke with a primitive, shape or member. Bounds keeps flow inside the contour, Circle and Box keep it outside.',
     [fluid, geometry, shapeLayer, x, y, n('width', 'Width', 100), n('height', 'Height', 140)],
@@ -312,7 +312,7 @@ export const fluidNodes = {
     'SquareDashed'
   ),
   fluidVortex: spec(
-    'Fluids',
+    'Simulate',
     'Fluid Vortex',
     'Add a rotating current in a local region. Negative spin reverses direction.',
     [fluid, x, y, n('radius', 'Radius', 230), n('spin', 'Spin', 640)],
@@ -321,7 +321,7 @@ export const fluidNodes = {
     'Tornado'
   ),
   buoyancy: spec(
-    'Fluids',
+    'Simulate',
     'Buoyancy',
     'Lift denser dye like smoke. Negative lift makes the dye sink instead.',
     [fluid, n('lift', 'Lift', 210), n('drift', 'Drift X', 0)],
@@ -330,7 +330,7 @@ export const fluidNodes = {
     'ArrowUp'
   ),
   flowForce: spec(
-    'Fluids',
+    'Simulate',
     'Fluid Forces',
     'Apply a Physics force chain to the grid, including wind, drag, turbulence and colliders.',
     [fluid, force],
@@ -339,7 +339,7 @@ export const fluidNodes = {
     'Wind'
   ),
   fluidSolver: spec(
-    'Fluids',
+    'Simulate',
     'Fluid Solver',
     'Control viscosity, decay and pressure. A separate Collider accepts geometry, a Layer Ref or a Physics Collider.',
     [
@@ -357,7 +357,7 @@ export const fluidNodes = {
     'Waves'
   ),
   flowSample: spec(
-    'Fluids',
+    'Simulate',
     'Sample Fluid',
     'Sample density and velocity at local X/Y. Use these values to drive layer channels.',
     [fluid, x, y],
@@ -366,7 +366,7 @@ export const fluidNodes = {
     'Target'
   ),
   streamlines: spec(
-    'Fluids',
+    'Simulate',
     'Flow Lines',
     'Trace curves through the instantaneous velocity field. Feed Geometry Output in Stroke mode.',
     [fluid, n('count', 'Lines', 60), n('steps', 'Steps', 32), n('step', 'Step px', 7), seed],
@@ -375,7 +375,7 @@ export const fluidNodes = {
     'Waypoints'
   ),
   fluidWarp: spec(
-    'Fluids',
+    'Simulate',
     'Fluid Displace',
     'Distort an image or video with a fluid’s velocity field. Send the result to Image Output.',
     [fluid, image, n('amount', 'Displacement', 0.22)],
@@ -384,7 +384,7 @@ export const fluidNodes = {
     'WavesLadder'
   ),
   fluidVolume: spec(
-    'Fluids',
+    'Simulate',
     'Fluid to Volume',
     'Lift density into 3D smoke. Shape the source at Fluid Inflow and connect a collider here to reroute the smoke before lifting.',
     [fluid, collider, n('depth', 'Depth', 230), n('rough', 'Roughness', 0.45), detail, seed],
@@ -393,7 +393,7 @@ export const fluidNodes = {
     'CloudFog'
   ),
   fluidOut: spec(
-    'Fluids',
+    'Simulate',
     'Fluid Output',
     'Render dye, water or velocity to the timeline and an image socket. Choose Image only for further processing.',
     [fluid, edge, core, n('strength', 'Contrast', 1.2), opacity],
@@ -402,7 +402,7 @@ export const fluidNodes = {
     'Droplets'
   ),
   ocean: spec(
-    'Fluids',
+    'Simulate',
     'Ocean Waves',
     'Generate a travelling water surface and a separate crest. Sample the height and slope to float a member.',
     [
@@ -425,7 +425,7 @@ export const fluidNodes = {
     'Waves'
   ),
   ripples: spec(
-    'Fluids',
+    'Simulate',
     'Ripples',
     'Create expanding elliptical rings and sample their displacement at a distance.',
     [
@@ -441,7 +441,7 @@ export const fluidNodes = {
     'Disc'
   ),
   splash: spec(
-    'Fluids',
+    'Simulate',
     'Splash',
     'Simulate a periodic water impact with gravity-driven droplets and expanding rings.',
     [
@@ -458,7 +458,7 @@ export const fluidNodes = {
     'SprayCan'
   ),
   foam: spec(
-    'Fluids',
+    'Simulate',
     'Foam',
     'Float seeded bubbles along the first input path. Try connecting the Crest from Ocean Waves.',
     [
@@ -479,7 +479,7 @@ export const fluidNodes = {
 
 export const volumeNodes = {
   volumeSphere: spec(
-    'Volume',
+    'Simulate',
     'Volume Sphere',
     'Create a three-dimensional density sphere with a feathered edge.',
     [n('radius', 'Radius', 165), density, n('soft', 'Softness', 0.38), detail],
@@ -488,7 +488,7 @@ export const volumeNodes = {
     'Circle'
   ),
   volumeBox: spec(
-    'Volume',
+    'Simulate',
     'Volume Cube',
     'Create a box of fog with independent width, height and depth in local pixels.',
     [
@@ -504,7 +504,7 @@ export const volumeNodes = {
     'Box'
   ),
   cloud: spec(
-    'Volume',
+    'Simulate',
     'Cloud Volume',
     'Animate cloud, fog or smoke. Connect a shape or layer to emit into a flow field, and a separate collider to redirect it. Width and height set the domain.',
     [
@@ -526,7 +526,7 @@ export const volumeNodes = {
     'Cloud'
   ),
   pointsVolume: spec(
-    'Volume',
+    'Simulate',
     'Points to Volume',
     'Turn path vertices into soft, overlapping spheres of density. Useful with particle trails.',
     [geometry, sourceLayer, n('radius', 'Radius', 28), density, detail],
@@ -535,7 +535,7 @@ export const volumeNodes = {
     'Boxes'
   ),
   extrudeVolume: spec(
-    'Volume',
+    'Simulate',
     'Shape to Volume',
     'Extrude closed geometry, a mask or a shape outline into the Z axis.',
     [geometry, sourceLayer, n('depth', 'Depth', 110), n('soft', 'Softness', 0.32), density, detail],
@@ -544,7 +544,7 @@ export const volumeNodes = {
     'Layers'
   ),
   volumeTransform: spec(
-    'Volume',
+    'Simulate',
     'Transform Volume',
     'Translate, tilt, turn and scale voxels around their center, updating the field bounds.',
     [volume, x, y, z, n('rx', 'Tilt X °'), n('ry', 'Turn Y °'), n('rz', 'Roll Z °'), scale],
@@ -553,7 +553,7 @@ export const volumeNodes = {
     'Move3d'
   ),
   volumeMix: spec(
-    'Volume',
+    'Simulate',
     'Mix Volumes',
     'Combine two density grids in world space with the first material. Subtract carves one volume from another.',
     [s('a', 'A', 'volume'), s('b', 'B', 'volume'), n('factor', 'Factor', 1)],
@@ -562,7 +562,7 @@ export const volumeNodes = {
     'Blend'
   ),
   volumeDensity: spec(
-    'Volume',
+    'Simulate',
     'Volume Density',
     'Shape the density curve using gain, a cutoff and contrast. Zero remains empty.',
     [volume, n('gain', 'Gain', 1.5), n('cutoff', 'Cutoff', 0.05), n('power', 'Power', 1)],
@@ -571,7 +571,7 @@ export const volumeNodes = {
     'Contrast'
   ),
   volumeBlur: spec(
-    'Volume',
+    'Simulate',
     'Volume Blur',
     'Diffuse a volume in three dimensions. The radius is in voxels.',
     [volume, n('radius', 'Radius', 2)],
@@ -580,7 +580,7 @@ export const volumeNodes = {
     'CloudFog'
   ),
   volumeNoise: spec(
-    'Volume',
+    'Simulate',
     'Volume Noise',
     'Carve density or displace voxels with animated fractal noise.',
     [
@@ -596,7 +596,7 @@ export const volumeNodes = {
     'Tornado'
   ),
   sampleVolume: spec(
-    'Volume',
+    'Simulate',
     'Sample Volume',
     'Trilinear density and gradient at a local X/Y/Z position. Use the numbers to animate a member.',
     [volume, x, y, z],
@@ -605,7 +605,7 @@ export const volumeNodes = {
     'Target'
   ),
   volumeSlice: spec(
-    'Volume',
+    'Simulate',
     'Volume Slice',
     'Cut a cross-section through the voxel grid. Outputs an image and threshold contours as paths.',
     [volume, n('slice', 'Depth %', 50), n('threshold', 'Threshold', 0.3), color('color', 'Tint', '#d3bfff')],
@@ -614,7 +614,7 @@ export const volumeNodes = {
     'Layers2'
   ),
   volumePoints: spec(
-    'Volume',
+    'Simulate',
     'Volume to Points',
     'Scatter seeded point discs inside occupied voxels, projected into the timeline plane.',
     [volume, n('count', 'Count', 100), n('radius', 'Radius', 3), n('threshold', 'Threshold', 0.15), seed],
@@ -623,7 +623,7 @@ export const volumeNodes = {
     'Grip'
   ),
   scatter: spec(
-    'Volume',
+    'Simulate',
     'Volume Scatter',
     'Light the volume with directional scattering. Set the highlight, shadow color and light direction.',
     [
@@ -638,7 +638,7 @@ export const volumeNodes = {
     'Sunrise'
   ),
   absorption: spec(
-    'Volume',
+    'Simulate',
     'Volume Absorption',
     'Attenuate transmitted light by depth with a colored absorption medium.',
     [volume, color('tint', 'Tint', '#4cabd6'), intensity],
@@ -647,7 +647,7 @@ export const volumeNodes = {
     'Droplet'
   ),
   emission: spec(
-    'Volume',
+    'Simulate',
     'Volume Emission',
     'Add luminous fire or a soft glow to dense regions above a threshold.',
     [
@@ -661,7 +661,7 @@ export const volumeNodes = {
     'Flame'
   ),
   volumeOut: spec(
-    'Volume',
+    'Simulate',
     'Volume Output',
     'Project a shaded 3D density grid onto the timeline or send the rendered image to another node.',
     [volume, n('density', 'Extinction', 5), n('exposure', 'Exposure', 1), opacity],

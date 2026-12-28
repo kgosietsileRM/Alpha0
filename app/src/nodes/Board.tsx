@@ -1,5 +1,5 @@
-import type { PointerEvent, MouseEvent } from 'react';
-import { useState } from 'react';
+import type { PointerEvent, MouseEvent, ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { gesture } from '@/app/gesture';
 import { modal, say } from '@/app/overlays';
 import { colorField, field, help, numField, toggleField, two } from '@/components/Fields';
@@ -11,6 +11,7 @@ import type { PageMap } from './appearance';
 import { bounds, enclose, frameColor, release, type Region } from './network';
 import type { XY, View } from './layout';
 import type { FrameGroup, GraphNode, GraphNote, GuideMark, NodeGraph } from './types';
+import { guideSpan } from './types';
 import { maxFrames, maxMarks, maxNotes } from './graph';
 import { actionMenu, type MenuAction } from './NodeLibrary';
 import s from './Board.module.css';
@@ -134,6 +135,18 @@ export function boardCommands({
       );
     }, false);
   }
+  /** Alt+J: take the selected nodes out of their frames (frames stay). */
+  function releaseSelected() {
+    if (block() || !selected.length) return;
+    edit(
+      (next) =>
+        release(
+          next,
+          selected.map((n) => n.id)
+        ),
+      false
+    );
+  }
   function toggle(id: string) {
     if (!block())
       edit((graph) => {
@@ -210,10 +223,11 @@ export function boardCommands({
   function marker(axis: GuideMark['axis'] = 'XY', old?: GuideMark, location?: XY) {
     if (block() || (!old && addCheck(g.guides?.length ?? 0, maxMarks))) return;
     const pos = location ?? center();
+    const named = axis === 'FX' ? 'X Field' : axis === 'FY' ? 'Y Field' : axis === 'FXY' ? 'Field' : 'Marker';
     modal(
       old ? 'Edit graph marker' : 'Add graph marker',
       <>
-        {field('Marker name', 'name', old?.title ?? `Marker ${(g.guides?.length ?? 0) + 1}`, 'text', {
+        {field('Marker name', 'name', old?.title ?? `${named} ${(g.guides?.length ?? 0) + 1}`, 'text', {
           focus: true,
           required: true,
           maxLength: 64,
@@ -223,6 +237,9 @@ export function boardCommands({
             ['XY', 'X + Y · bookmark'],
             ['X', 'X · top edge'],
             ['Y', 'Y · left edge'],
+            ['FX', 'FX · field X span'],
+            ['FY', 'FY · field Y span'],
+            ['FXY', 'FX + FY · field span'],
           ]),
           colorField('Marker color', 'color', old?.color ?? color((g.guides?.length ?? 0) + 2))
         )}
@@ -230,8 +247,12 @@ export function boardCommands({
           numField('X coordinate', 'x', old?.x ?? Math.round(pos.x), -1e7, 1e7),
           numField('Y coordinate', 'y', old?.y ?? Math.round(pos.y), -1e7, 1e7)
         )}
+        {two(
+          numField('Span end X', 'x2', old?.x2 ?? Math.round(pos.x) + 240, -1e7, 1e7),
+          numField('Span end Y', 'y2', old?.y2 ?? Math.round(pos.y) + 240, -1e7, 1e7)
+        )}
         {help(
-          'Click an edge tab to return here at any zoom. Drag to reposition, or right-click to rename or remove it.'
+          'Click an edge tab to return here at any zoom. Drag to reposition, or right-click to rename or remove it. Field spans (FX/FY) shade the band between the start and span-end coordinates across the whole graph; clear a span end for a single line.'
         )}
       </>,
       {
@@ -240,6 +261,7 @@ export function boardCommands({
         ok: old ? 'Update' : 'Add marker',
         submit: (v) => {
           if (!v.name.trim()) return false;
+          const fieldAxis = (v.axis as string).startsWith('F');
           const a: GuideMark = {
             id: old?.id ?? uid(),
             title: v.name.trim(),
@@ -247,14 +269,16 @@ export function boardCommands({
             x: +v.x,
             y: +v.y,
             axis: v.axis as GuideMark['axis'],
+            ...(fieldAxis && v.x2 !== '' && Number.isFinite(+v.x2) ? { x2: +v.x2 } : {}),
+            ...(fieldAxis && v.y2 !== '' && Number.isFinite(+v.y2) ? { y2: +v.y2 } : {}),
           };
           edit((next) => {
-            if (old)
-              Object.assign(
-                next.guides!.find((t) => t.id === old.id)!,
-                a
-              );
-            else (next.guides ??= []).push(a);
+            if (old) {
+              const t = next.guides!.find((m) => m.id === old.id)!;
+              Object.assign(t, a);
+              t.x2 = a.x2;
+              t.y2 = a.y2;
+            } else (next.guides ??= []).push(a);
           }, false);
         },
       }
@@ -299,6 +323,9 @@ export function boardCommands({
         action('Add X/Y marker…', 'BookmarkPlus', () => marker(), 'Shift M', locked),
         action('Add X marker…', 'SeparatorVertical', () => marker('X'), '', locked),
         action('Add Y marker…', 'SeparatorHorizontal', () => marker('Y'), '', locked),
+        action('Add FX field marker…', 'SeparatorVertical', () => marker('FX'), '', locked),
+        action('Add FY field marker…', 'SeparatorHorizontal', () => marker('FY'), '', locked),
+        action('Add FX/FY field marker…', 'BookmarkPlus', () => marker('FXY'), '', locked),
         !!selected.length &&
           action(
             'Mark selection…',
@@ -449,11 +476,13 @@ export function boardCommands({
     group,
     groups,
     ungroup,
+    releaseSelected,
     groupMenu,
     toggle,
     marker,
     markers,
     markMenu,
+    editMark: (m: GuideMark) => marker(m.axis, m),
     note,
     annotations,
     noteMenu,
@@ -525,6 +554,132 @@ interface MarkProps {
   board: Board;
   locked: boolean;
 }
+/** Field-marker span bands. Mounted under the world layer so nodes and
+ * cables always paint above the tint; pins live in Markers above. Band
+ * name labels clamp to the viewport edge when their field is off-view
+ * (only the name stays floating) and stagger into rows like bookmark
+ * pins when several labels would overlap. Double-click a name to edit. */
+export function MarkerBands({
+  g,
+  view,
+  size,
+  board,
+  jump,
+}: {
+  g: NodeGraph;
+  view: View;
+  size: { width: number; height: number };
+  board: Board;
+  jump: (m: GuideMark) => void;
+}) {
+  // Single click brings the field into view; double-click edits. The
+  // jump waits out the double-click window so editing does not jump.
+  const pending = useRef<number>(undefined);
+  useEffect(() => () => clearTimeout(pending.current), []);
+  const press = (m: GuideMark) => {
+    clearTimeout(pending.current);
+    pending.current = window.setTimeout(() => jump(m), 260);
+  };
+  const lines: { marker: GuideMark; horizontal: boolean; at: number; size: number }[] = [];
+  for (const m of g.guides ?? []) {
+    if (!m.axis.startsWith('F')) continue;
+    const span = guideSpan(m);
+    if (span.x1 !== undefined && m.axis !== 'FY') {
+      const left = view.x + span.x1 * view.zoom,
+        width = (span.x2! - span.x1) * view.zoom;
+      lines.push({
+        marker: m,
+        horizontal: true,
+        at: clamp(left + width / 2, 56, Math.max(56, size.width - 56)),
+        size: width,
+      });
+    }
+    if (span.y1 !== undefined && m.axis !== 'FX') {
+      const top = view.y + span.y1 * view.zoom,
+        height = (span.y2! - span.y1) * view.zoom;
+      lines.push({
+        marker: m,
+        horizontal: false,
+        at: clamp(top + height / 2, 14, Math.max(14, size.height - 14)),
+        size: height,
+      });
+    }
+  }
+  // Stagger labels into rows (like bookmark pins) when they overlap.
+  const labelAt = new Map<string, number>();
+  for (const horizontal of [true, false]) {
+    const placed: { from: number; to: number; row: number }[] = [];
+    for (const line of lines.filter((l) => l.horizontal === horizontal)) {
+      const half = Math.min(96, line.marker.title.length * 4 + 12) + 4;
+      let row = 0;
+      while (placed.some((p) => p.row === row && line.at + half > p.from && line.at - half < p.to)) row++;
+      placed.push({ from: line.at - half, to: line.at + half, row });
+      labelAt.set(line.marker.id + (line.horizontal ? ':x' : ':y'), Math.min(row, 6));
+    }
+  }
+  return (
+    <div className={s.bandLayer}>
+      {g.guides?.flatMap((m) => {
+        if (!m.axis.startsWith('F')) return [];
+        const span = guideSpan(m);
+        const out: ReactNode[] = [];
+        const edit = (e: MouseEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+          clearTimeout(pending.current);
+          board.editMark(m);
+        };
+        if (span.x1 !== undefined && m.axis !== 'FY') {
+          const left = view.x + span.x1 * view.zoom,
+            width = (span.x2! - span.x1) * view.zoom,
+            row = labelAt.get(m.id + ':x') ?? 0;
+          out.push(
+            <div
+              key={m.id + ':bx'}
+              className={s.fieldBand}
+              style={styleVars({ '--tint': m.color, left, width })}
+            >
+              <span
+                className={s.fieldBandLabel}
+                style={{ left: clamp(left + width / 2, 56, Math.max(56, size.width - 56)) - left, top: 26 + row * 20 }}
+                {...tip(`${m.title} · Click to show field · Double-click to edit`)}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => press(m)}
+                onDoubleClick={edit}
+              >
+                {m.title}
+              </span>
+            </div>
+          );
+        }
+        if (span.y1 !== undefined && m.axis !== 'FX') {
+          const top = view.y + span.y1 * view.zoom,
+            height = (span.y2! - span.y1) * view.zoom,
+            row = labelAt.get(m.id + ':y') ?? 0;
+          out.push(
+            <div
+              key={m.id + ':by'}
+              className={cx(s.fieldBand, s.fieldBandY)}
+              style={styleVars({ '--tint': m.color, top, height })}
+            >
+              <span
+                className={s.fieldBandLabel}
+                style={{ top: clamp(top + height / 2, 14, Math.max(14, size.height - 14)) - top, left: 26 + row * 20 }}
+                {...tip(`${m.title} · Click to show field · Double-click to edit`)}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => press(m)}
+                onDoubleClick={edit}
+              >
+                {m.title}
+              </span>
+            </div>
+          );
+        }
+        return out;
+      })}
+    </div>
+  );
+}
 export function Markers({
   g,
   view,
@@ -534,18 +689,18 @@ export function Markers({
   size,
   jump,
 }: { size: { width: number; height: number }; jump: (m: GuideMark) => void } & MarkProps) {
-  const [move, drag] = useState<{ id: string; axis: string; d: number }>();
+  const [move, drag] = useState<{ id: string; axis: string; d: number; end?: boolean }>();
   const [hover, over] = useState('');
-  function start(e: PointerEvent, m: GuideMark, axis: 'X' | 'Y') {
+  function start(e: PointerEvent, m: GuideMark, axis: 'X' | 'Y', end = false) {
     if (e.button !== 0) return;
     atMouse(e);
     const horizontal = axis === 'X',
-      coordinate = horizontal ? 'x' : 'y';
+      coordinate = end ? (horizontal ? 'x2' : 'y2') : horizontal ? 'x' : 'y';
     const delta = (dx: number, dy: number) => Math.round((horizontal ? dx : dy) / view.zoom);
     gesture(
       e.nativeEvent,
       (dx, dy) => {
-        if (!locked) drag({ id: m.id, axis, d: delta(dx, dy) });
+        if (!locked) drag({ id: m.id, axis, d: delta(dx, dy), end });
       },
       (did, ev) => {
         drag(undefined);
@@ -555,7 +710,7 @@ export function Markers({
           edit((graph) => {
             const t = graph.guides!.find((a) => a.id === m.id)!;
             t[coordinate] = clamp(
-              t[coordinate] + delta(ev.clientX - e.clientX, ev.clientY - e.clientY),
+              (t[coordinate] ?? 0) + delta(ev.clientX - e.clientX, ev.clientY - e.clientY),
               -1e7,
               1e7
             );
@@ -567,57 +722,109 @@ export function Markers({
     );
   }
   const occupied: { X: number[]; Y: number[] } = { X: [], Y: [] };
+  const pin = (m: GuideMark, axis: 'X' | 'Y', end: boolean) => {
+    const field = m.axis.startsWith('F');
+    const horizontal = axis === 'X',
+      key = end ? (horizontal ? 'x2' : 'y2') : horizontal ? 'x' : 'y',
+      extent = horizontal ? size.width : size.height;
+    const value =
+      (m[key] ?? (horizontal ? m.x : m.y)) +
+      (move?.id === m.id && move.axis === axis && !!move.end === end ? move.d : 0);
+    const at = view[horizontal ? 'x' : 'y'] + value * view.zoom,
+      near = at < 28,
+      far = at > extent - 28;
+    const show = hover === m.id || (move?.id === m.id && move.axis === axis);
+    if (field) {
+      // Field handles are dots on the edge line; off-view they disappear
+      // entirely (only the band name stays floating, in MarkerBands).
+      if (at < 0 || at > extent) return null;
+      return (
+        <div key={m.id + axis + (end ? '2' : '')} style={styleVars({ '--tint': m.color })}>
+          {show && !end && (
+            <span
+              className={cx(horizontal ? s.vertical : s.horizontal, s.fieldLine)}
+              style={horizontal ? { left: at } : { top: at }}
+            />
+          )}
+          <button
+            type="button"
+            data-edge-marker={axis}
+            data-board-control=""
+            className={cx(s.fieldDot, !horizontal && s.fieldDotY)}
+            style={horizontal ? { left: at, top: 11 } : { top: at, left: 11 }}
+            {...tip(
+              `${m.title} · ${axis}${end ? ' end' : ''} ${Math.round(value)} · Click to center, drag to move, right-click to edit`
+            )}
+            aria-label={`${axis}${end ? ' end' : ''} marker · ${m.title}`}
+            onMouseEnter={() => over(m.id)}
+            onMouseLeave={() => over('')}
+            onContextMenu={(e) => board.markMenu(atMouse(e), m)}
+            onPointerDown={(e) => start(e, m, axis, end)}
+            onClick={(e) => {
+              if (!e.detail) jump(m);
+            }}
+          >
+            <span className={s.fieldDotCore} />
+          </button>
+        </div>
+      );
+    }
+    const loc = clamp(at, 40, extent - 40);
+    const lines = occupied[axis],
+      row = lines.filter((q) => Math.abs(q - loc) < 69).length;
+    lines.push(loc);
+    const inset = Math.min(4, row) * 17;
+    return (
+      <div key={m.id + axis + (end ? '2' : '')} style={styleVars({ '--tint': m.color })}>
+        {show && !end && (
+          <span
+            className={cx(horizontal ? s.vertical : s.horizontal, field && s.fieldLine)}
+            style={horizontal ? { left: at } : { top: at }}
+          />
+        )}
+        <button
+          type="button"
+          data-edge-marker={axis}
+          data-board-control=""
+          className={cx(s.pin, !horizontal && s.side, field && s.fieldPin)}
+          style={horizontal ? { left: loc, top: inset } : { top: loc, left: inset }}
+          {...tip(
+            `${m.title} · ${axis}${end ? ' end' : ''} ${Math.round(value)} · Click to center, drag to move, right-click to edit`
+          )}
+          aria-label={`${axis}${end ? ' end' : ''} marker · ${m.title}`}
+          onMouseEnter={() => over(m.id)}
+          onMouseLeave={() => over('')}
+          onContextMenu={(e) => board.markMenu(atMouse(e), m)}
+          onPointerDown={(e) => start(e, m, axis, end)}
+          onClick={(e) => {
+            if (!e.detail) jump(m);
+          }}
+        >
+          <b>{near ? '‹' : far ? '›' : field ? 'F' + axis : axis}</b>
+          <span>{show ? Math.round(value) : m.title}</span>
+        </button>
+      </div>
+    );
+  };
   return (
     <div className={s.edges}>
-      {g.guides?.flatMap((m) =>
-        (['X', 'Y'] as const).flatMap((axis) => {
-          if (!m.axis.includes(axis)) return [];
-          const horizontal = axis === 'X',
-            key = horizontal ? 'x' : 'y',
-            extent = horizontal ? size.width : size.height;
-          const value = m[key] + (move?.id === m.id && move.axis === axis ? move.d : 0);
-          const at = view[key] + value * view.zoom,
-            near = at < 28,
-            far = at > extent - 28;
-          const loc = clamp(at, 40, extent - 40);
-          const lines = occupied[axis],
-            row = lines.filter((q) => Math.abs(q - loc) < 69).length;
-          lines.push(loc);
-          const show = hover === m.id || move?.id === m.id;
-          const inset = Math.min(4, row) * 17;
-          return [
-            <div key={m.id + axis} style={styleVars({ '--tint': m.color })}>
-              {show && (
-                <span
-                  className={horizontal ? s.vertical : s.horizontal}
-                  style={horizontal ? { left: at } : { top: at }}
-                />
-              )}
-              <button
-                type="button"
-                data-edge-marker={axis}
-                data-board-control=""
-                className={cx(s.pin, !horizontal && s.side)}
-                style={horizontal ? { left: loc, top: inset } : { top: loc, left: inset }}
-                {...tip(
-                  `${m.title} · ${axis} ${Math.round(value)} · Click to center, drag to move, right-click to edit`
-                )}
-                aria-label={`${axis} marker · ${m.title}`}
-                onMouseEnter={() => over(m.id)}
-                onMouseLeave={() => over('')}
-                onContextMenu={(e) => board.markMenu(atMouse(e), m)}
-                onPointerDown={(e) => start(e, m, axis)}
-                onClick={(e) => {
-                  if (!e.detail) jump(m);
-                }}
-              >
-                <b>{near ? '‹' : far ? '›' : axis}</b>
-                <span>{show ? Math.round(value) : m.title}</span>
-              </button>
-            </div>,
-          ];
-        })
-      )}
+      {g.guides?.flatMap((m) => {
+        const field = m.axis.startsWith('F');
+        const span = guideSpan(m);
+        const out: ReactNode[] = [];
+        for (const axis of ['X', 'Y'] as const) {
+          if (!m.axis.includes(axis)) continue;
+          out.push(pin(m, axis, false));
+          if (
+            field &&
+            (axis === 'X'
+              ? span.x1 !== undefined && m.axis !== 'FY'
+              : span.y1 !== undefined && m.axis !== 'FX')
+          )
+            out.push(pin(m, axis, true));
+        }
+        return out;
+      })}
     </div>
   );
 }

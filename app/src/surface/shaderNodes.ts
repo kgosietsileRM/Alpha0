@@ -8,7 +8,7 @@ const size = num('resolution', 'Resolution', 384),
   channel = (id: string, title: string) => socket(id, title, 'field');
 export const shaderNodes = {
   pbrSurface: spec(
-    'Materials',
+    'Material',
     'Principled Surface',
     'A physically based 3D surface. The eight image inputs use the same map names as Vector Material. Connect a surface to Material Output or Apply Material. Use Lit or Cinematic to see lighting.',
     [
@@ -34,7 +34,7 @@ export const shaderNodes = {
     'Orbit'
   ),
   mixSurface: spec(
-    'Materials',
+    'Material',
     'Mix Surfaces',
     'Interpolate surface parameters and texture maps. Use Mix Texture with a mask for local blends.',
     [socket('a', 'Surface A', 'surface'), socket('b', 'Surface B', 'surface'), num('factor', 'Factor', 0.5)],
@@ -43,7 +43,7 @@ export const shaderNodes = {
     'Blend'
   ),
   surfaceOut: spec(
-    'Materials',
+    'Material',
     'Material Output',
     'Apply a surface directly to a member’s 3D primitive, card or model. Preserves camera, transforms, armature and animation. Original passes through without overriding the scene.',
     [layer, mat],
@@ -52,7 +52,7 @@ export const shaderNodes = {
     'ArrowRightToLine'
   ),
   libraryMap: spec(
-    'Materials',
+    'Material',
     'Material Library',
     'Sample all eight composited channels from a Material Studio swatch. Choose artwork for materials based on layer pixels.',
     [{ ...socket('layer', 'Artwork', 'layer'), optional: true }, size],
@@ -61,10 +61,10 @@ export const shaderNodes = {
     'SwatchBook'
   ),
   imageMap: spec(
-    'Materials',
+    'Material',
     'Image Texture',
     'Import or pick an image. Connect U and V fields for animated projections. Outputs the full tile plus individual channels as fields.',
-    [channel('u', 'U'), channel('v', 'V'), size],
+    [channel('u', 'U'), channel('v', 'V'), num('scaleU', 'Scale U %', 100), num('scaleV', 'Scale V %', 100), size],
     [
       image,
       channel('gray', 'Luminance'),
@@ -91,7 +91,7 @@ export const shaderNodes = {
     'FileImage'
   ),
   separateMap: spec(
-    'Materials',
+    'Material',
     'Separate Channels',
     'Read a live image stream into per-sample fields, including packed occlusion, roughness and metallic maps.',
     [image, channel('u', 'U'), channel('v', 'V'), size],
@@ -109,7 +109,7 @@ export const shaderNodes = {
     'Split'
   ),
   layerMap: spec(
-    'Materials',
+    'Material',
     'Mix Texture',
     'Blend two image maps with an optional mask. Factor controls blend strength, including when the mask is connected.',
     [
@@ -126,7 +126,7 @@ export const shaderNodes = {
     'Layers'
   ),
   gradeMap: spec(
-    'Materials',
+    'Material',
     'Texture Levels',
     'Remap texture intensity and alpha with shadows, highlights, gamma, contrast and invert. Useful for tuning PBR textures.',
     [
@@ -141,5 +141,148 @@ export const shaderNodes = {
     [image],
     [option('mode', 'Mode', ['Color', 'Invert', 'Grayscale', 'Normal flip Y', 'Alpha'])],
     'SlidersHorizontal'
+  ),
+  checkerMap: spec(
+    'Material',
+    'Checker Texture',
+    'Procedural two-color checker. Scale is cells across the tile; softness feathers the edges.',
+    [
+      channel('u', 'U'),
+      channel('v', 'V'),
+      color('a', 'Color A', '#20242e'),
+      color('b', 'Color B', '#ff784b'),
+      num('cells', 'Cells', 8),
+      num('soft', 'Softness %', 0),
+      num('angle', 'Rotation °'),
+      size,
+    ],
+    [image, channel('gray', 'Luminance')],
+    [option('wrap', 'Wrap', ['Repeat', 'Clamp', 'Mirror'])],
+    'Grid2x2'
+  ),
+  gradientMap: spec(
+    'Material',
+    'Gradient Texture',
+    'Linear or radial two-color gradient with centre, rotation and softness.',
+    [
+      channel('u', 'U'),
+      channel('v', 'V'),
+      color('a', 'Color A', '#101b36'),
+      color('b', 'Color B', '#54d8cc'),
+      num('x', 'Centre X %', 50),
+      num('y', 'Centre Y %', 50),
+      num('angle', 'Rotation °'),
+      num('soft', 'Softness %', 0),
+      size,
+    ],
+    [image, channel('gray', 'Luminance')],
+    [option('mode', 'Shape', ['Linear', 'Radial'])],
+    'Blend'
+  ),
+  stripesMap: spec(
+    'Material',
+    'Stripe Texture',
+    'Procedural bands with width, rotation and feathered edges.',
+    [
+      channel('u', 'U'),
+      channel('v', 'V'),
+      color('a', 'Color A', '#20242e'),
+      color('b', 'Color B', '#ff784b'),
+      num('width', 'Band width %', 20),
+      num('angle', 'Rotation °'),
+      num('soft', 'Softness %', 10),
+      size,
+    ],
+    [image, channel('gray', 'Luminance')],
+    [option('wrap', 'Wrap', ['Repeat', 'Clamp', 'Mirror'])],
+    'Rows3'
+  ),
+  noiseMap: spec(
+    'Material',
+    'Noise Texture',
+    'Seeded fractal noise tinted between two colors, with luminance field output.',
+    [
+      channel('u', 'U'),
+      channel('v', 'V'),
+      color('a', 'Color A', '#101b36'),
+      color('b', 'Color B', '#ffcf9c'),
+      num('scale', 'Scale', 4),
+      num('detail', 'Detail', 3),
+      num('seed', 'Seed', 5),
+      size,
+    ],
+    [image, channel('gray', 'Luminance')],
+    [option('wrap', 'Wrap', ['Repeat', 'Clamp', 'Mirror'])],
+    'ChartSpline'
+  ),
+  brickMap: spec(
+    'Material',
+    'Brick Texture',
+    'Stretcher-bond brickwork: tinted bricks with darker mortar lines. Colour A is brick, B is mortar.',
+    [
+      channel('u', 'U'),
+      channel('v', 'V'),
+      color('a', 'Brick', '#b5563c'),
+      color('b', 'Mortar', '#d8cfc4'),
+      num('rows', 'Rows', 6),
+      num('mortar', 'Mortar %', 8),
+      size,
+    ],
+    [image, channel('gray', 'Luminance')],
+    [option('wrap', 'Wrap', ['Repeat', 'Clamp', 'Mirror'])],
+    'LayoutGrid'
+  ),
+  dotsMap: spec(
+    'Material',
+    'Dot Texture',
+    'Halftone-style seeded dots: each cell centre grows a dot sized by soft noise.',
+    [
+      channel('u', 'U'),
+      channel('v', 'V'),
+      color('a', 'Field', '#20242e'),
+      color('b', 'Dots', '#54d8cc'),
+      num('cells', 'Cells', 10),
+      num('seed', 'Seed', 3),
+      size,
+    ],
+    [image, channel('gray', 'Luminance')],
+    [option('wrap', 'Wrap', ['Repeat', 'Clamp', 'Mirror'])],
+    'CircleDot'
+  ),
+  marbleMap: spec(
+    'Material',
+    'Marble Texture',
+    'Sine bands warped by fractal turbulence, tinted between two colors.',
+    [
+      channel('u', 'U'),
+      channel('v', 'V'),
+      color('a', 'Color A', '#e8e4da'),
+      color('b', 'Color B', '#8fa3b8'),
+      num('scale', 'Scale', 3),
+      num('turbulence', 'Turbulence', 6),
+      num('seed', 'Seed', 5),
+      size,
+    ],
+    [image, channel('gray', 'Luminance')],
+    [option('wrap', 'Wrap', ['Repeat', 'Clamp', 'Mirror'])],
+    'Spline'
+  ),
+  voronoiMap: spec(
+    'Material',
+    'Voronoi Texture',
+    'Seeded cellular texture. Edge width highlights cell borders; outputs luminance field.',
+    [
+      channel('u', 'U'),
+      channel('v', 'V'),
+      color('a', 'Color A', '#1c2436'),
+      color('b', 'Color B', '#65bdda'),
+      num('cells', 'Cells', 6),
+      num('seed', 'Seed', 3),
+      num('edge', 'Edge %', 12),
+      size,
+    ],
+    [image, channel('gray', 'Luminance')],
+    [option('wrap', 'Wrap', ['Repeat', 'Clamp', 'Mirror'])],
+    'Hexagon'
   ),
 };
