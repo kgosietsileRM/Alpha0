@@ -40,6 +40,7 @@ import {
   swap,
 } from '@/nodes/network';
 import type { GraphNode } from '@/nodes/types';
+import { guideSpan } from '@/nodes/types';
 import { fixture } from './nodeFixture';
 
 function rig() {
@@ -286,6 +287,16 @@ describe('Network editing', () => {
     expect(g.notes[0].anchor).toBeUndefined();
     validateGraph(g);
     g.guides[0].x = Infinity;
+    expect(() => validateGraph(g)).toThrow();
+    // Field-marker spans validate and normalize in either direction.
+    g.guides[0].x = 100;
+    g.guides[0].axis = 'FX';
+    g.guides[0].x2 = 260;
+    validateGraph(g);
+    expect(guideSpan(g.guides[0])).toEqual({ x1: 100, x2: 260, y1: undefined, y2: undefined });
+    g.guides[0].x2 = 40;
+    expect(guideSpan(g.guides[0])).toMatchObject({ x1: 40, x2: 100 });
+    g.guides[0].x2 = Infinity;
     expect(() => validateGraph(g)).toThrow();
   });
   it('inserts typed reroutes and reconnects them without changing evaluation', () => {

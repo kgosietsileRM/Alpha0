@@ -445,6 +445,8 @@ function validateBoard(g: NodeGraph, ids: Set<string>) {
       g.guides.some(
         (m) =>
           !item(m) || !named(m.title) || !['X', 'Y', 'XY', 'FX', 'FY', 'FXY'].includes(m.axis) || !finite(m.x) || !finite(m.y)
+          || (m.x2 !== undefined && !finite(m.x2))
+          || (m.y2 !== undefined && !finite(m.y2))
       ))
   )
     fail();

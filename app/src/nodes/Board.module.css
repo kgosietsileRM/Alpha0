@@ -188,3 +188,48 @@
   border-style: dashed !important;
   border-color: var(--tint) !important;
 }
+/* Field spans shade the band between start/end across the whole graph. */
+.fieldBand {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--tint) 9%, transparent);
+  border-left: 1px dashed color-mix(in srgb, var(--tint) 55%, transparent);
+  border-right: 1px dashed color-mix(in srgb, var(--tint) 55%, transparent);
+  pointer-events: none;
+}
+.fieldBandY {
+  top: auto;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  border-left: 0;
+  border-right: 0;
+  border-top: 1px dashed color-mix(in srgb, var(--tint) 55%, transparent);
+  border-bottom: 1px dashed color-mix(in srgb, var(--tint) 55%, transparent);
+}
+.fieldBandLabel {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 10px);
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--tint) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tint) 18%, #17181d);
+  color: color-mix(in srgb, var(--tint) 75%, white);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.fieldBandY .fieldBandLabel {
+  top: 50%;
+  left: 8px;
+  transform: translateY(-50%);
+}

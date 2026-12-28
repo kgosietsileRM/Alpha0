@@ -15,7 +15,19 @@ export type GuideMark = GraphPoint & {
   /** X/Y/XY are canvas bookmarks; FX/FY/FXY are field markers (◇ pins that
    * align to field rows and report the world coordinate as a field value). */
   axis: 'X' | 'Y' | 'XY' | 'FX' | 'FY' | 'FXY';
+  /** Field markers may span to a second coordinate; the band between the
+   * pair is tinted across the whole graph. Absent means a single line. */
+  x2?: number;
+  y2?: number;
 };
+/** Normalized span ends of a field marker; an axis stays undefined when the
+ * marker has no span on it. */
+export const guideSpan = (m: GuideMark) => ({
+  x1: m.x2 === undefined ? undefined : Math.min(m.x, m.x2),
+  x2: m.x2 === undefined ? undefined : Math.max(m.x, m.x2),
+  y1: m.y2 === undefined ? undefined : Math.min(m.y, m.y2),
+  y2: m.y2 === undefined ? undefined : Math.max(m.y, m.y2),
+});
 export type GraphNote = GraphPoint & {
   id: string;
   text: string;
