@@ -101,6 +101,8 @@ register({
     pop(
       at(el),
       [
+        ['Rulers and guides', 'toggle', 'Ruler', '', 'rulers', readUI().rulers],
+        ['Snap to objects and guides', 'canvas-snap', 'Magnet', '', '', readUI().art.snapNearby],
         ['Grid', 'toggle', 'Grid3X3', '', 'grid', readUI().grid],
         ['Safe margins', 'toggle', 'Scan', '', 'safe', readUI().safe],
         ['Transparency grid', 'toggle', 'Grid2X2', '', 'bg', readUI().bg],
@@ -117,6 +119,10 @@ register({
       ],
       237
     ),
+  'canvas-snap': () => {
+    patchUI({ art: { ...readUI().art, snapNearby: !readUI().art.snapNearby } });
+    say('Canvas snapping ' + (readUI().art.snapNearby ? 'on' : 'off'));
+  },
   'clear-roi': () => {
     patchUI({ roi: null });
     paintOverlay();

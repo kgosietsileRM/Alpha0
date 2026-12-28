@@ -1,8 +1,10 @@
 import { closeDialog, modal } from '@/app/overlays';
 import { editor, workingProject } from '@/state/editor';
+import { flushDrafts } from '@/state/drafts';
 
 /** Do not replace an unsaved document unless the user explicitly chooses to. */
 export function confirmProjectTransition(save: () => Promise<boolean>): Promise<boolean> {
+  flushDrafts();
   if (!editor().dirty && !editor().pending) return Promise.resolve(true);
   return new Promise((resolve) => {
     let settled = false,
