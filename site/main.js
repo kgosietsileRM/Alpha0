@@ -321,11 +321,13 @@ navToggle?.addEventListener('click', () => {
   const header = $('[data-header]');
   const open = !header.classList.contains('nav-open');
   header.classList.toggle('nav-open', open);
+  document.body.classList.toggle('nav-open', open);
   navToggle.setAttribute('aria-expanded', String(open));
 });
 for (const link of $$('.nav a')) {
   link.addEventListener('click', () => {
     $('[data-header]')?.classList.remove('nav-open');
+    document.body.classList.remove('nav-open');
     navToggle?.setAttribute('aria-expanded', 'false');
   });
 }
@@ -334,6 +336,26 @@ const header = $('[data-header]');
 const onScroll = () => header?.classList.toggle('is-scrolled', window.scrollY > 12);
 onScroll();
 addEventListener('scroll', onScroll, { passive: true });
+
+const closeNav = () => {
+  if (!header?.classList.contains('nav-open')) return;
+  header.classList.remove('nav-open');
+  document.body.classList.remove('nav-open');
+  navToggle?.setAttribute('aria-expanded', 'false');
+};
+addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !header?.classList.contains('nav-open')) return;
+  closeNav();
+  navToggle?.focus();
+});
+document.addEventListener('click', (event) => {
+  if (!header?.classList.contains('nav-open') || header.contains(event.target)) return;
+  closeNav();
+});
+for (const link of $$('[data-header] a')) link.addEventListener('click', closeNav);
+addEventListener('resize', () => {
+  if (window.innerWidth > 960) closeNav();
+}, { passive: true });
 
 // Keep the section nav honest: highlight whichever section owns the viewport.
 const navLinks = $$('.nav a[href^="#"]');
