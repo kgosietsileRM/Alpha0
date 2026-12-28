@@ -93,6 +93,27 @@ import {
   gradientStrokeGeometry,
   longShadowGeometry,
   convexHullGeometry,
+  surfaceFillGeometry,
+  gradientBandsGeometry,
+  delaunayMesh,
+  meshEdgesGeometry,
+  meshOutlineGeometry,
+  subdivideMeshGeometry,
+  smoothMeshGeometry,
+  displaceMeshGeometry,
+  meshGradientGeometry,
+  instanceFillGeometry,
+  instancesInShapeGeometry,
+  instanceMirrorGridGeometry,
+  joinPathsGeometry,
+  breakPathsGeometry,
+  splineThroughGeometry,
+  closePathsGeometry,
+  sineGeometry,
+  zigzagGeometry,
+  bezierGeometry,
+  roundedRectGeometry,
+  ringsGeometry,
 } from './vectorFx';
 import { keyValue } from '@/model/interpolate';
 import { scalarNode } from './signals';
@@ -1357,6 +1378,40 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return { geometry: longShadowGeometry(path(), x('x'), x('y'), x('steps'), x('opacity')) };
       case 'convexHull':
         return { geometry: convexHullGeometry(path(), config.scope === 'Each path') };
+      case 'surfaceFill':
+        return { geometry: surfaceFillGeometry(path(), color('fill'), x('opacity')) };
+      case 'gradientBands':
+        return { geometry: gradientBandsGeometry(path(), color('from'), color('to'), x('bands'), x('angle')) };
+      case 'delaunayMesh':
+        return { geometry: delaunayMesh(path()) };
+      case 'meshEdges':
+        return { geometry: meshEdgesGeometry(path()) };
+      case 'meshOutline':
+        return { geometry: meshOutlineGeometry(path()) };
+      case 'subdivideMesh':
+        return { geometry: subdivideMeshGeometry(path(), x('passes')) };
+      case 'smoothMesh':
+        return { geometry: smoothMeshGeometry(path(), x('passes')) };
+      case 'displaceMesh':
+        return { geometry: displaceMeshGeometry(path(), x('amount'), x('seed')) };
+      case 'meshGradient':
+        return { geometry: meshGradientGeometry(path(), color('from'), color('to'), x('angle'), x('bands')) };
+      case 'instanceFill':
+        return { geometry: instanceFillGeometry(path(), path('area'), x('spacing'), x('scale')) };
+      case 'instancesInShape':
+        return {
+          geometry: instancesInShapeGeometry(path(), path('area'), x('count'), x('seed'), x('scale'), config.align === 'Random rotation'),
+        };
+      case 'instanceMirrorGrid':
+        return { geometry: instanceMirrorGridGeometry(path(), x('cols'), x('rows'), x('stepX'), x('stepY')) };
+      case 'joinPaths':
+        return { geometry: joinPathsGeometry(path(), x('tolerance')) };
+      case 'breakPaths':
+        return { geometry: breakPathsGeometry(path()) };
+      case 'splineThrough':
+        return { geometry: splineThroughGeometry(path(), x('samples')) };
+      case 'closePaths':
+        return { geometry: closePathsGeometry(path()) };
       case 'dashSplit':
         return { geometry: dashSplit(path(), x('dash'), x('gap'), x('offset')) };
       case 'hatchFill':
@@ -1379,6 +1434,28 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         };
       case 'gridGeo':
         return { geometry: gridGeometry(x('x'), x('y'), x('width'), x('height'), x('cols'), x('rows')) };
+      case 'sineGeo':
+        return { geometry: sineGeometry(x('length'), x('amplitude'), x('wavelength'), x('phase'), x('x'), x('y')) };
+      case 'zigzagGeo':
+        return { geometry: zigzagGeometry(x('length'), x('amplitude'), x('teeth'), x('x'), x('y')) };
+      case 'bezierGeo':
+        return {
+          geometry: bezierGeometry(
+            x('x1'),
+            x('y1'),
+            x('cx1'),
+            x('cy1'),
+            x('cx2'),
+            x('cy2'),
+            x('x2'),
+            x('y2'),
+            x('segments')
+          ),
+        };
+      case 'roundedRectGeo':
+        return { geometry: roundedRectGeometry(x('x'), x('y'), x('width'), x('height'), x('radius')) };
+      case 'ringsGeo':
+        return { geometry: ringsGeometry(x('x'), x('y'), x('count'), x('startRadius'), x('step'), x('squash') / 100) };
       case 'areaOf': {
         const m = geometryMeasure(path());
         return { area: m.area, perimeter: m.perimeter, centroidX: m.centroid[0], centroidY: m.centroid[1] };

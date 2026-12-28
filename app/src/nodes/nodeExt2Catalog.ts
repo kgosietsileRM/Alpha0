@@ -238,6 +238,70 @@ export const arrayGenNodes = {
     [],
     'Grid3x3'
   ),
+  sineGeo: spec(
+    'Create',
+    'Sine Wave',
+    'Sampled sine wave path from a length, amplitude and wavelength.',
+    sectioned(
+      [num('length', 'Length px', 400), num('amplitude', 'Amplitude px', 40), num('wavelength', 'Wavelength px', 120), deg('phase', 'Phase °'), num('x', 'X'), num('y', 'Y')],
+      'Sine'
+    ),
+    [geo],
+    [],
+    'AudioWaveform'
+  ),
+  zigzagGeo: spec(
+    'Create',
+    'Zigzag',
+    'Sawtooth polyline path between positive and negative amplitude.',
+    sectioned([num('length', 'Length px', 400), num('amplitude', 'Amplitude px', 24), int('teeth', 'Teeth', 8), num('x', 'X'), num('y', 'Y')], 'Zigzag'),
+    [geo],
+    [],
+    'Activity'
+  ),
+  bezierGeo: spec(
+    'Create',
+    'Bézier Path',
+    'Cubic Bézier curve sampled to a polyline.',
+    sectioned(
+      [
+        num('x1', 'Start X'),
+        num('y1', 'Start Y'),
+        num('cx1', 'Control 1 X', 100),
+        num('cy1', 'Control 1 Y', 120),
+        num('cx2', 'Control 2 X', 300),
+        num('cy2', 'Control 2 Y', 120),
+        num('x2', 'End X', 400),
+        num('y2', 'End Y'),
+        int('segments', 'Segments', 32),
+      ],
+      'Bézier'
+    ),
+    [geo],
+    [],
+    'Spline'
+  ),
+  roundedRectGeo: spec(
+    'Create',
+    'Rounded Rectangle',
+    'Rectangle outline with rounded corners.',
+    sectioned([num('x', 'X'), num('y', 'Y'), num('width', 'Width px', 240), num('height', 'Height px', 140), num('radius', 'Corner radius px', 24)], 'Rectangle'),
+    [geo],
+    [],
+    'Square'
+  ),
+  ringsGeo: spec(
+    'Create',
+    'Concentric Rings',
+    'Concentric ellipses stepping outward by the radius step.',
+    sectioned(
+      [num('x', 'Centre X'), num('y', 'Centre Y'), int('count', 'Rings', 5), num('startRadius', 'Start radius px', 30), num('step', 'Step px', 26), num('squash', 'Squash %', 100)],
+      'Rings'
+    ),
+    [geo],
+    [],
+    'Circle'
+  ),
 };
 
 /** Geometry measurement. */

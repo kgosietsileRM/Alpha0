@@ -700,6 +700,156 @@ export const vectorFxNodes = {
     [option('scope', 'Scope', ['Whole stream', 'Each path'])],
     'Hexagon'
   ),
+  surfaceFill: spec(
+    'Vector FX',
+    'Surface Fill',
+    'Force a flat fill surface colour and opacity over the whole stream.',
+    fxPorts([color('fill', 'Fill', '#000000'), num('opacity', 'Opacity', 100, '%')]),
+    fxOut,
+    [],
+    'Layers'
+  ),
+  gradientBands: spec(
+    'Vector FX',
+    'Gradient Bands',
+    'Slice closed outlines into bands coloured along a gradient surface.',
+    fxPorts([color('from', 'From', '#1d4ed8'), color('to', 'To', '#f59e0b'), int('bands', 'Bands', 8), deg('angle', 'Angle °')]),
+    fxOut,
+    [],
+    'Rows3'
+  ),
+  delaunayMesh: spec(
+    'Vector FX',
+    'Delaunay Mesh',
+    'Delaunay triangulation of every point in the stream.',
+    fxPorts([]),
+    fxOut,
+    [],
+    'Triangle'
+  ),
+  meshEdges: spec(
+    'Vector FX',
+    'Mesh Wireframe',
+    'Every unique mesh edge once, as line paths.',
+    fxPorts([]),
+    fxOut,
+    [],
+    'Component'
+  ),
+  meshOutline: spec(
+    'Vector FX',
+    'Mesh Outline',
+    'Only edges belonging to a single face: the mesh boundary.',
+    fxPorts([]),
+    fxOut,
+    [],
+    'Shapes'
+  ),
+  subdivideMesh: spec(
+    'Vector FX',
+    'Subdivide Mesh',
+    'Split every triangle into four by edge midpoints, pass by pass.',
+    fxPorts([int('passes', 'Passes', 1)]),
+    fxOut,
+    [],
+    'Grid2X2'
+  ),
+  smoothMesh: spec(
+    'Vector FX',
+    'Smooth Mesh',
+    'Laplacian smoothing over shared mesh vertices.',
+    fxPorts([int('passes', 'Passes', 4)]),
+    fxOut,
+    [],
+    'Waves'
+  ),
+  displaceMesh: spec(
+    'Vector FX',
+    'Displace Mesh',
+    'Seeded jitter per shared vertex, so the mesh stays watertight.',
+    fxPorts([num('amount', 'Amount', 6, 'px'), num('seed', 'Seed', 1)]),
+    fxOut,
+    [],
+    'Sparkles'
+  ),
+  meshGradient: spec(
+    'Vector FX',
+    'Mesh Gradient',
+    'Colour every triangle by a gradient across the mesh; Bands posterizes it (0 is smooth).',
+    fxPorts([color('from', 'From', '#312e81'), color('to', 'To', '#f59e0b'), deg('angle', 'Angle °'), int('bands', 'Bands', 0)]),
+    fxOut,
+    [],
+    'Blend'
+  ),
+  instanceFill: spec(
+    'Vector FX',
+    'Instance Fill',
+    'Stamp the source in a regular lattice inside closed area outlines. Scale 100 fills the cell.',
+    [
+      ...sectioned([geo, socket('area', 'Area', 'geometry')], 'Source'),
+      ...sectioned([num('spacing', 'Spacing', 28, 'px'), num('scale', 'Scale %', 100, '%')], 'Fill'),
+    ],
+    fxOut,
+    [],
+    'LayoutGrid'
+  ),
+  instancesInShape: spec(
+    'Vector FX',
+    'Instances in Shape',
+    'Seeded scatter of instances inside closed area outlines.',
+    [
+      ...sectioned([geo, socket('area', 'Area', 'geometry')], 'Source'),
+      ...sectioned([int('count', 'Count', 24), num('seed', 'Seed', 1), num('scale', 'Scale %', 100, '%')], 'Scatter'),
+    ],
+    fxOut,
+    [option('align', 'Rotation', ['Upright', 'Random rotation'])],
+    'Boxes'
+  ),
+  instanceMirrorGrid: spec(
+    'Vector FX',
+    'Mirrored Instance Grid',
+    'A grid of copies where alternate columns are mirrored.',
+    fxPorts([int('cols', 'Columns', 4), int('rows', 'Rows', 3), num('stepX', 'Step X', 90, 'px'), num('stepY', 'Step Y', 90, 'px')]),
+    fxOut,
+    [],
+    'Columns2'
+  ),
+  joinPaths: spec(
+    'Vector FX',
+    'Join Paths',
+    'Chain open paths whose endpoints meet within the tolerance.',
+    fxPorts([num('tolerance', 'Tolerance', 2, 'px')]),
+    fxOut,
+    [],
+    'Spline'
+  ),
+  breakPaths: spec(
+    'Vector FX',
+    'Break into Segments',
+    'Split every path into single-segment paths.',
+    fxPorts([]),
+    fxOut,
+    [],
+    'Scissors'
+  ),
+  splineThrough: spec(
+    'Vector FX',
+    'Spline Through Points',
+    'Catmull-Rom spline interpolating every point of each path.',
+    fxPorts([int('samples', 'Samples per span', 8)]),
+    fxOut,
+    [],
+    'Waypoints'
+  ),
+  closePaths: spec(
+    'Vector FX',
+    'Close Paths',
+    'Close every open path.',
+    fxPorts([]),
+    fxOut,
+    [],
+    'Square'
+  ),
 };
 
 /** Array and instance placement for vector geometry. */

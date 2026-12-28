@@ -34,6 +34,27 @@ import {
   rippleGeometry,
   strokeToFillGeometry,
   zoomBurstGeometry,
+  surfaceFillGeometry,
+  gradientBandsGeometry,
+  delaunayMesh,
+  meshEdgesGeometry,
+  meshOutlineGeometry,
+  subdivideMeshGeometry,
+  smoothMeshGeometry,
+  displaceMeshGeometry,
+  meshGradientGeometry,
+  instanceFillGeometry,
+  instancesInShapeGeometry,
+  instanceMirrorGridGeometry,
+  joinPathsGeometry,
+  breakPathsGeometry,
+  splineThroughGeometry,
+  closePathsGeometry,
+  sineGeometry,
+  zigzagGeometry,
+  bezierGeometry,
+  roundedRectGeometry,
+  ringsGeometry,
 } from '@/nodes/vectorFx';
 import { createNode, validateGraph } from '@/nodes/graph';
 import { cardHeight, cardRows, cardWidth, HEADER, PAD, portAt, ROW, rowHeights, spacePaintCards, WIDTH } from '@/nodes/layout';
@@ -743,5 +764,148 @@ describe('vector fx blur/gradient/glass batch two', () => {
     expect(whole.paths[0].closed).toBe(true);
     const each = convexHullGeometry(two, true);
     expect(each.paths).toHaveLength(2);
+  });
+});
+
+describe('surface, mesh, instance and path batch', () => {
+  const square = (x = 0, y = 0, s = 100) =>
+    geometry([
+      {
+        points: [
+          [x, y],
+          [x + s, y],
+          [x + s, y + s],
+          [x, y + s],
+        ],
+        closed: true,
+      },
+    ]);
+  const twoTris = () =>
+    geometry([
+      { points: [[0, 0], [10, 0], [0, 10]], closed: true },
+      { points: [[10, 0], [10, 10], [0, 10]], closed: true },
+    ]);
+  it('surface fill overrides fill paint', () => {
+    const out = surfaceFillGeometry(square(), '#ff0000', 50);
+    expect(out.paths[0].paint?.fill).toBe('#ff0000');
+    expect(out.paths[0].paint?.fillOpacity).toBe(0.5);
+  });
+  it('gradient bands slice a surface into coloured stripes', () => {
+    const out = gradientBandsGeometry(square(), '#000000', '#ffffff', 4, 0);
+    expect(out.paths.length).toBeGreaterThanOrEqual(3);
+    expect(out.paths[0].paint?.fill).not.toBe(out.paths[out.paths.length - 1].paint?.fill);
+    expect(out.paths.every((p) => p.closed)).toBe(true);
+  });
+  it('delaunay mesh triangulates a point set', () => {
+    const src = geometry([{ points: [[0, 0], [100, 0], [100, 100], [0, 100], [50, 50]], closed: false }]);
+    const out = delaunayMesh(src);
+    expect(out.paths.length).toBeGreaterThanOrEqual(3);
+    expect(out.paths.every((p) => p.points.length === 3 && p.closed)).toBe(true);
+  });
+  it('mesh wireframe dedupes shared edges', () => {
+    expect(meshEdgesGeometry(twoTris()).paths).toHaveLength(5);
+  });
+  it('mesh outline keeps only boundary edges', () => {
+    expect(meshOutlineGeometry(twoTris()).paths).toHaveLength(4);
+  });
+  it('subdivide splits triangles by midpoints', () => {
+    const out = subdivideMeshGeometry(twoTris(), 1);
+    expect(out.paths).toHaveLength(8);
+  });
+  it('smooth mesh pulls shared vertices inward', () => {
+    const src = geometry([
+      { points: [[0, 0], [20, 0], [10, 4]], closed: true },
+      { points: [[0, 0], [10, 4], [0, 20]], closed: true },
+    ]);
+    const out = smoothMeshGeometry(src, 4);
+    expect(out.paths[0].points[2][1]).toBeGreaterThan(4);
+  });
+  it('displace mesh keeps shared vertices glued', () => {
+    const out = displaceMeshGeometry(twoTris(), 3, 7);
+    const a = out.paths[0].points[1],
+      b = out.paths[1].points[0];
+    expect(a).toEqual(b);
+    expect(a).not.toEqual([10, 0]);
+  });
+  it('mesh gradient colours triangles across the extent', () => {
+    const out = meshGradientGeometry(square(), '#000000', '#ffffff', 0, 0);
+    const fills = out.paths.map((p) => p.paint?.fill);
+    expect(new Set(fills).size).toBeGreaterThan(1);
+    expect(fills.every(Boolean)).toBe(true);
+  });
+  it('instance fill stamps a lattice inside the area', () => {
+    const motif = geometry([{ points: [[0, 0], [10, 0], [10, 10], [0, 10]], closed: true }]);
+    const out = instanceFillGeometry(motif, square(), 25, 100);
+    expect(out.paths.length).toBeGreaterThanOrEqual(8);
+  });
+  it('instances in shape scatter seeded stamps', () => {
+    const motif = geometry([{ points: [[0, 0], [10, 0], [0, 10]], closed: true }]);
+    const out = instancesInShapeGeometry(motif, square(), 5, 3, 100, false);
+    expect(out.paths).toHaveLength(5);
+  });
+  it('mirrored grid flips alternate columns', () => {
+    const src = geometry([{ points: [[0, 0], [10, 0]], closed: false }]);
+    const out = instanceMirrorGridGeometry(src, 3, 1, 50, 0);
+    expect(out.paths).toHaveLength(3);
+    expect(out.paths[1].points).toEqual([
+      [60, 0],
+      [50, 0],
+    ]);
+  });
+  it('join paths chains matching endpoints', () => {
+    const src = geometry([
+      { points: [[0, 0], [10, 0]], closed: false },
+      { points: [[11, 0], [20, 0]], closed: false },
+      { points: [[30, 5], [40, 5]], closed: false },
+    ]);
+    const out = joinPathsGeometry(src, 2);
+    expect(out.paths).toHaveLength(2);
+    expect(out.paths[0].points).toHaveLength(3);
+  });
+  it('break paths splits into segments', () => {
+    const out = breakPathsGeometry(square());
+    expect(out.paths).toHaveLength(4);
+    expect(out.paths.every((p) => !p.closed && p.points.length === 2)).toBe(true);
+  });
+  it('spline through points interpolates its points', () => {
+    const src = geometry([{ points: [[0, 0], [10, 10], [20, 0]], closed: false }]);
+    const out = splineThroughGeometry(src, 8);
+    expect(out.paths[0].points.some(([x, y]) => x === 10 && y === 10)).toBe(true);
+  });
+  it('close paths closes open outlines', () => {
+    const src = geometry([{ points: [[0, 0], [10, 0], [10, 10]], closed: false }]);
+    expect(closePathsGeometry(src).paths[0].closed).toBe(true);
+  });
+  it('sine wave reaches its amplitude', () => {
+    const out = sineGeometry(100, 10, 100, 0, 0, 0);
+    const peak = Math.max(...out.paths[0].points.map((p) => p[1]));
+    expect(peak).toBeGreaterThan(9);
+  });
+  it('zigzag alternates around the baseline', () => {
+    const out = zigzagGeometry(100, 10, 2, 0, 5);
+    const ys = out.paths[0].points.map((p) => p[1]);
+    expect(Math.max(...ys)).toBe(15);
+    expect(Math.min(...ys)).toBe(-5);
+  });
+  it('bézier passes through its midpoint', () => {
+    const out = bezierGeometry(0, 0, 0, 50, 100, 50, 100, 0, 16);
+    expect(out.paths[0].points[0]).toEqual([0, 0]);
+    const [mx, my] = out.paths[0].points[8];
+    expect(mx).toBeCloseTo(50, 5);
+    expect(my).toBeCloseTo(37.5, 5);
+  });
+  it('rounded rectangle spans its box with arc corners', () => {
+    const out = roundedRectGeometry(0, 0, 100, 50, 20);
+    const pts = out.paths[0].points;
+    expect(out.paths[0].closed).toBe(true);
+    expect(Math.min(...pts.map((p) => p[0]))).toBeCloseTo(0, 5);
+    expect(Math.max(...pts.map((p) => p[0]))).toBeCloseTo(100, 5);
+    expect(pts.length).toBeGreaterThan(8);
+  });
+  it('concentric rings step outward', () => {
+    const out = ringsGeometry(0, 0, 3, 50, 20, 0.5);
+    expect(out.paths).toHaveLength(3);
+    const top = Math.max(...out.paths[0].points.map((p) => p[1]));
+    expect(top).toBeCloseTo(25, 5);
   });
 });
