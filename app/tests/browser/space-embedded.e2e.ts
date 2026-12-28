@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { ribbon } from './spaceInputs';
-import { canvasState, portable } from './studio';
+import { canvasState, portable, pickOption, comboValue } from './studio';
 
 if (!process.env.KINETIC_URL)
   for (const basic of [false, true])
@@ -35,7 +35,7 @@ if (!process.env.KINETIC_URL)
         await app.getByLabel('Open 3D views').click();
         await app.getByLabel('Add 3D layer').click();
         await app.locator('#popover [data-act=space-new]').click();
-        await app.locator('#modal [name=start]').selectOption('Camera only');
+        await pickOption(app.locator('#modal [name=start]'), 'Camera only');
         await app.locator('#modal [type=submit]').click();
         await app.locator('#mediaInput').setInputFiles(ribbon());
         await expect(app.locator('#controls')).toContainText('3 bones · 2 clips');
@@ -44,7 +44,7 @@ if (!process.env.KINETIC_URL)
         if (basic) await expect(app.locator('#space-panel')).toContainText('CPU · Basic');
         const base = await canvasState(preview);
         await app.locator('[data-act=dock-panel][data-v=bones3]').click();
-        await app.getByLabel('FK bone', { exact: true }).selectOption('1');
+        await pickOption(app.getByLabel('FK bone', { exact: true }), '1');
         const roll = app.locator('[data-num=bone1_rot]');
         await roll.fill('63');
         await roll.blur();
@@ -66,7 +66,7 @@ if (!process.env.KINETIC_URL)
         expect((await canvasState(reference)).visible).toBeGreaterThan(100);
         await edit.getByRole('button', { name: 'Cancel' }).click();
         await app.locator('#space-panel [data-act=space-lens]').click();
-        await expect(app.locator('[data-lens-tools] select')).toHaveValue('Pick focus');
+        expect(await comboValue(app.locator('[data-lens-tools]').getByLabel('Focus and depth tool'))).toBe('Pick focus');
         await expect(app.getByLabel('Depth scope · 3D surfaces only')).toHaveCount(basic ? 0 : 1);
         expect(faults).toEqual([]);
       }

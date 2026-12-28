@@ -8,6 +8,7 @@ import type { Scene } from '@/model/types';
 import type { SavedAngle } from './angles';
 import { showView } from './editorial';
 import s from './Director.module.css';
+import { Range } from '@/components/FormControls';
 
 interface Job {
   paint: () => Promise<void>;
@@ -194,15 +195,15 @@ export function Compare({ sc, frame, playing }: { sc: Scene; frame: number; play
           <i className={s.seam}>
             <Icon name="ArrowLeftRight" size={16} />
           </i>
-          <input
-            type="range"
-            aria-label="Comparison divider"
+          <Range
+            className={s.fieldRange}
+            ariaLabel="Comparison divider"
             min={0}
             max={100}
             step={1}
             value={amount}
-            aria-valuetext={`${amount}% original, ${100 - amount}% preview`}
-            onChange={(e) => move(+e.currentTarget.value)}
+            valueText={`${amount}% original, ${100 - amount}% preview`}
+            onChange={move}
             onDoubleClick={() => move(50)}
           />
         </div>

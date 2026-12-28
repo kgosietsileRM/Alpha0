@@ -83,7 +83,7 @@
   min-width: 148px;
   max-width: 430px;
 }
-.filter select {
+.filter .fieldSelect {
   width: 99px;
   flex: none;
 }
@@ -280,7 +280,7 @@
   .filter label {
     min-width: 124px;
   }
-  .filter select {
+  .filter .fieldSelect {
     width: 79px;
   }
   .tile {
@@ -314,7 +314,7 @@
   }
 }
 @container panel (max-width:329px) {
-  .filter select {
+  .filter .fieldSelect {
     display: none;
   }
   .identity {

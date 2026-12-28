@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { canvasState, downloadProject, drag, go, inspect, openStudio } from './studio';
+import { canvasState, downloadProject, drag, go, inspect, openStudio, pickOption, setChecked } from './studio';
 import { submitNewProject } from './project-wizard';
 
 openStudio();
@@ -175,7 +175,7 @@ test('Duration: typed Out and stretch change real export time, leaving other lay
   expect(now.layers[1].props).toEqual(before.layers[1].props);
   expect(now.layers.filter((l) => l.id !== 'r')).toEqual(before.layers.filter((l) => l.id !== 'r'));
   await p.keyboard.press('Control+m');
-  await p.locator('[data-export-panel] [name=format]').selectOption('gif');
+  await pickOption(p.locator('[data-export-panel] [name=format]'), 'gif');
   await expect(p.locator('[data-export-info]')).toContainText('240 frames · 10.00 s');
   await expect(p.locator('[data-export-panel] [name=frame]')).toHaveAttribute('max', '239');
   await p.getByRole('button', { name: 'Close export panel' }).click();
@@ -233,7 +233,7 @@ test('Duration: moves keep the whole clip; custom playback ranges stay independe
   await p.keyboard.press('Alt+ArrowLeft');
   await count(p, 169);
   await footer(p).click();
-  await p.locator('#modal [name=full]').check();
+  await setChecked(p.locator('#modal [name=full]'), true);
   await ok(p);
   await p.keyboard.press('End');
   await expect(p.locator('#timecode')).toHaveText('00:00:07:00');
@@ -306,7 +306,7 @@ test('Duration: moving a range carries all held frames and new drawings get the 
   await p.keyboard.press('Control+k');
   await p.locator('#hot-search').fill('Edit time');
   await p.keyboard.press('Enter');
-  await p.locator('#modal [name=op]').selectOption('move');
+  await pickOption(p.locator('#modal [name=op]'), 'move');
   await p.locator('#modal [name=a]').fill('138');
   await p.locator('#modal [name=b]').fill('143');
   await p.locator('#modal [name=at]').fill('152');

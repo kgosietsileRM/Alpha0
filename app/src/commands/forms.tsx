@@ -34,6 +34,7 @@ import {
   type Choices,
 } from '@/components/Fields';
 import formStyles from '@/components/Fields.module.css';
+import { Checkbox, TextInput } from '@/components/FormControls';
 import { audioGain, peakAt } from '@/engine/audio';
 import { invalidate, setParent, sources, monitorEdit } from '@/engine/compositor';
 import { replaceProject, scheduleSave } from '@/engine/io';
@@ -277,26 +278,26 @@ function ClipTiming({ layer: l, n }: { layer: Layer; n: number }) {
       {two(
         <label className={formStyles.formField} key="start">
           <span>In</span>
-          <input
+          <TextInput
             type="number"
             required
             min={-MAX_FRAMES}
             max={MAX_FRAMES - 1}
             name="start"
             value={start}
-            onChange={(e) => setStart(e.currentTarget.value)}
+            onChange={(v) => setStart(v)}
           />
         </label>,
         <label className={formStyles.formField} key="end">
           <span>Out (exclusive)</span>
-          <input
+          <TextInput
             type="number"
             required
             min={1}
             max={MAX_FRAMES}
             name="end"
             value={end}
-            onChange={(e) => setEnd(e.currentTarget.value)}
+            onChange={(v) => setEnd(v)}
           />
         </label>,
         numField('Slip / offset', 'offset', l.offset, -36000, 36000)
@@ -309,15 +310,16 @@ function ClipTiming({ layer: l, n }: { layer: Layer; n: number }) {
         field('Outside source', 'cycle', l.cycle || 'None', ['None', 'Loop', 'Ping-pong']),
         toggleField('Reverse', 'reverse', l.reverse)
       )}
-      <label className={formStyles.checkField}>
-        <input
+      <div className={formStyles.checkField}>
+        <Checkbox
           name="move"
-          type="checkbox"
           checked={move}
-          onChange={(e) => setMove(e.currentTarget.checked)}
-        />
-        Move clip, keys and drawings with In
-      </label>
+          ariaLabel="Move clip, keys and drawings with In"
+          onChange={(v) => setMove(v)}
+        >
+          Move clip, keys and drawings with In
+        </Checkbox>
+      </div>
       {help(
         `Set Out past frame ${n} to extend the scene. Shift-drag the right edge of a clip to stretch its animation.`
       )}

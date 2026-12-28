@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { setChecked, pickOption } from './studio';
 test('panel repository pages and scoped variables persist in an exported plugin', async ({ page }) => {
   await page.goto(process.env.KINETIC_URL || '/');
   await page.getByRole('button', { name: /Build with nodes/ }).click();
@@ -11,7 +12,7 @@ test('panel repository pages and scoped variables persist in an exported plugin'
   await page.getByLabel('Graph page name').fill('Tools');
   await page.getByRole('button', { name: 'Add variable' }).click();
   await page.getByLabel('Variable name').fill('strength');
-  await page.getByLabel('Scope for strength').selectOption({ label: 'Tools · page' });
+  await pickOption(page.getByLabel('Scope for strength'), { label: 'Tools · page' });
   await page.getByLabel('Value for strength').fill('0.8');
   await repo.getByRole('button', { name: 'Main Main' }).click();
   await expect(page.getByLabel('Graph page name')).toHaveValue('Main');
@@ -90,14 +91,14 @@ test('page invocation executes its entry and reviews its host action on install'
   const repo = page.getByRole('region', { name: 'Codebase local repository' });
   await page.getByRole('button', { name: 'Add graph page', exact: true }).click();
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill('Action');
+  await page.getByRole('textbox', { name: 'Search panel nodes' }).fill('Action');
   await page.getByRole('menuitem', { name: 'Action', exact: true }).click();
-  await page.getByLabel('Action command').selectOption('guide');
+  await pickOption(page.getByLabel('Action command'), 'guide');
   await page.getByRole('tab', { name: 'Pages & variables' }).click();
-  await page.getByLabel('Page entry').selectOption({ index: 1 });
+  await pickOption(page.getByLabel('Page entry'), { index: 1 });
   await repo.getByRole('button', { name: 'Main Main' }).click();
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill('Invoke page');
+  await page.getByRole('textbox', { name: 'Search panel nodes' }).fill('Invoke page');
   await page.getByRole('menuitem', { name: 'Invoke page', exact: true }).click();
   await page.getByRole('button', { name: 'Frame all nodes' }).click();
   const board = page.getByLabel('Developer node graph');
@@ -133,10 +134,10 @@ test('variable nodes update panel visibility in preview and after installation',
   await page.getByRole('tab', { name: 'Pages & variables' }).click();
   await page.getByRole('button', { name: 'Add variable' }).click();
   await page.getByLabel('Variable name').fill('Show title');
-  await page.getByLabel('Type for Show title').selectOption('boolean');
+  await pickOption(page.getByLabel('Type for Show title'), 'boolean');
   async function add(name: string) {
     await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-    await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill(name);
+    await page.getByRole('textbox', { name: 'Search panel nodes' }).fill(name);
     await page.getByRole('menuitem', { name, exact: true }).click();
   }
   await add('Toggle');
@@ -153,14 +154,14 @@ test('variable nodes update panel visibility in preview and after installation',
   await board.getByLabel('heading visible data input').click();
   const preview = page.locator('[data-plugin-panel]');
   await expect(preview.getByRole('heading', { name: 'My tools' })).toHaveCount(0);
-  await preview.getByLabel('Show heading').check();
+  await setChecked(preview.getByLabel('Show heading'), true);
   await expect(preview.getByRole('heading', { name: 'My tools' })).toBeVisible();
-  await preview.getByLabel('Show heading').uncheck();
+  await setChecked(preview.getByLabel('Show heading'), false);
   await expect(preview.getByRole('heading', { name: 'My tools' })).toHaveCount(0);
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Install locally' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Plugin installed' })).toBeVisible();
-  await page.getByLabel('Application mode').selectOption('Marketplace');
+  await pickOption(page.getByLabel('Application mode'), 'Marketplace');
   await page
     .locator('article')
     .filter({ hasText: 'Variable-demo.a0x' })
@@ -168,9 +169,9 @@ test('variable nodes update panel visibility in preview and after installation',
     .click();
   const panel = page.getByRole('dialog', { name: 'Variable demo' });
   await expect(panel.getByRole('heading', { name: 'My tools' })).toHaveCount(0);
-  await panel.getByLabel('Show heading').check();
+  await setChecked(panel.getByLabel('Show heading'), true);
   await expect(panel.getByRole('heading', { name: 'My tools' })).toBeVisible();
-  await panel.getByLabel('Show heading').uncheck();
+  await setChecked(panel.getByLabel('Show heading'), false);
   await expect(panel.getByRole('heading', { name: 'My tools' })).toHaveCount(0);
 });
 
@@ -178,7 +179,7 @@ test('variable nodes require a compatible declaration', async ({ page }) => {
   await page.goto(process.env.KINETIC_URL || '/');
   await page.getByRole('button', { name: /Build with nodes/ }).click();
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill('Set variable');
+  await page.getByRole('textbox', { name: 'Search panel nodes' }).fill('Set variable');
   await page.getByRole('menuitem', { name: 'Set variable', exact: true }).click();
   await expect(
     page.getByRole('status').filter({ hasText: 'Create a number, boolean or text variable' })
@@ -193,11 +194,11 @@ test('text variables drive a panel label in preview and installed plugin', async
   await page.getByRole('tab', { name: 'Pages & variables' }).click();
   await page.getByRole('button', { name: 'Add variable' }).click();
   await page.getByLabel('Variable name').fill('Greeting');
-  await page.getByLabel('Type for Greeting').selectOption('string');
+  await pickOption(page.getByLabel('Type for Greeting'), 'string');
   await page.getByLabel('Value for Greeting').fill('Before');
   async function add(name: string) {
     await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-    await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill(name);
+    await page.getByRole('textbox', { name: 'Search panel nodes' }).fill(name);
     await page.getByRole('menuitem', { name, exact: true }).click();
   }
   await add('Set variable');
@@ -219,7 +220,7 @@ test('text variables drive a panel label in preview and installed plugin', async
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Install locally' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Plugin installed' })).toBeVisible();
-  await page.getByLabel('Application mode').selectOption('Marketplace');
+  await pickOption(page.getByLabel('Application mode'), 'Marketplace');
   await page
     .locator('article')
     .filter({ hasText: 'Text-variable-demo.a0x' })
@@ -241,10 +242,10 @@ test('creative pages and scoped variable defaults survive export and reopening',
   await page.getByLabel('Creative page name').fill('Processing');
   await page.getByRole('button', { name: 'Add creative variable' }).click();
   await page.getByLabel('Creative variable name').fill('Strength');
-  await page.getByLabel('Creative scope for Strength').selectOption({ label: 'Processing · page' });
+  await pickOption(page.getByLabel('Creative scope for Strength'), { label: 'Processing · page' });
   await page.getByLabel('Creative value for Strength').fill('0.8');
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search creative nodes' }).fill('Scene Time');
+  await page.getByRole('textbox', { name: 'Search creative nodes' }).fill('Scene Time');
   await page.getByRole('menuitem', { name: 'Scene Time', exact: true }).click();
   await expect(
     page.getByLabel('Creative developer graph').locator('[data-creative-node="time"]')
@@ -280,7 +281,7 @@ test('creative pages can be duplicated and reordered with independent scoped def
   await page.getByLabel('Creative page name').fill('Effects');
   await page.getByRole('button', { name: 'Add creative variable' }).click();
   await page.getByLabel('Creative variable name').fill('Amount');
-  await page.getByLabel('Creative scope for Amount').selectOption({ label: 'Effects · page' });
+  await pickOption(page.getByLabel('Creative scope for Amount'), { label: 'Effects · page' });
   await page.getByRole('button', { name: 'Duplicate creative page' }).click();
   await expect(page.getByLabel('Creative page name')).toHaveValue('Effects copy');
   await page.getByRole('button', { name: 'Move page up' }).click();

@@ -8,6 +8,7 @@ import { baseValue } from '@/model/interpolate';
 import { compileGraph, evaluateGraph } from '@/nodes/evaluate';
 import type { CreativePackage } from './creativePlugins';
 import c from './CreativeDeveloper.module.css';
+import { Range } from '@/components/FormControls';
 
 /** An isolated throwaway scene: graph evaluation and painting use the Artist runtime. */
 function previewScene(plugin: CreativePackage, photoId?: string) {
@@ -136,13 +137,12 @@ export function CreativePreview({ plugin }: { plugin: CreativePackage }) {
       <canvas ref={canvas} width={240} height={160} aria-label="Creative preview output" />
       <label>
         Frame {frame}
-        <input
-          aria-label="Preview frame"
-          type="range"
-          min="0"
-          max="95"
+        <Range
+          ariaLabel="Preview frame"
+          min={0}
+          max={95}
           value={frame}
-          onChange={(e) => setFrame(Number(e.target.value))}
+          onChange={setFrame}
         />
       </label>
       <button type="button" onClick={() => setPlaying((v) => !v)}>

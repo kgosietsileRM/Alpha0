@@ -10,6 +10,7 @@ import { syncVertical } from '@/app/workspace';
 import { useEditor } from '@/state/editor';
 import { isInk, sections, type InkTool } from './tools';
 import s from './Ink.module.css';
+import { TextInput } from '@/components/FormControls';
 
 function ToolShelf() {
   const current = useEditor((st) => st.ui.tool),
@@ -93,13 +94,12 @@ function ToolShelf() {
         <ModeSwitch />
         <div className={a.find}>
           <Icon name="Search" size={14} />
-          <input
-            type="search"
+          <TextInput
             placeholder="Find a tool…"
-            aria-label="Find a drawing tool"
+            ariaLabel="Find a drawing tool"
             value={q}
-            onChange={(e) => {
-              search(e.target.value);
+            onChange={(v) => {
+              search(v);
               if (body.current) body.current.scrollTop = 0;
             }}
             onKeyDown={(e) => {

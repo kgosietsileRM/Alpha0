@@ -1,4 +1,5 @@
-import { useRange } from '@/components/LiveFields';
+import { LiveRange } from '@/components/LiveFields';
+import { Checkbox } from '@/components/FormControls';
 import type { DrawingLayer, Layer } from '@/model/types';
 import { Icon, LinkButton, cmd } from '@/components/controls';
 import { Info, Section, Property } from '@/components/PropertyFields';
@@ -26,12 +27,19 @@ export function PhotoPanel({ layer: l }: { layer: Layer }) {
   );
 }
 function PathOffset({ position }: { position: number }) {
-  const range = useRange(position, (offset) =>
-    editLayer((layer) => {
-      if (layer.placement) layer.placement.t = offset / 100;
-    })
+  return (
+    <LiveRange
+      min={0}
+      max={100}
+      value={position}
+      ariaLabel="Position on path"
+      set={(offset) =>
+        editLayer((layer) => {
+          if (layer.placement) layer.placement.t = offset / 100;
+        })
+      }
+    />
   );
-  return <input type="range" min={0} max={100} {...range} aria-label="Position on path" />;
 }
 export function DrawingDetails({ layer: l, id }: { layer: DrawingLayer; id: number }) {
   const d = l.drawings[id],
@@ -144,19 +152,17 @@ export function DrawingDetails({ layer: l, id }: { layer: DrawingLayer; id: numb
         <Info label="Offset">
           <PathOffset position={l.placement.t * 100} /> {Math.round(l.placement.t * 100)}%
         </Info>
-        <label>
-          <input
-            type="checkbox"
-            checked={l.placement.align}
-            onChange={(ev) => {
-              const v = ev.currentTarget.checked;
-              editLayer((layer) => {
-                layer.placement!.align = v;
-              });
-            }}
-          />{' '}
+        <Checkbox
+          ariaLabel="Align to guide"
+          checked={l.placement.align}
+          onChange={(v) =>
+            editLayer((layer) => {
+              layer.placement!.align = v;
+            })
+          }
+        >
           Align to guide
-        </label>
+        </Checkbox>
       </div>
     );
   }

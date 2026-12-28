@@ -220,20 +220,20 @@ export function ExpressionEditor({ initial }: { initial: string }) {
             )}
             {text.endsWith('\n') ? ' ' : ''}
           </pre>
-          <textarea
+          <TextArea
             className={s.codebox}
             data-focus
             name="expr"
             rows={3}
-            ref={area}
+            inputRef={area}
             spellCheck={false}
-            onFocus={(e) => e.currentTarget.select()}
+            onFocus={(e: React.FocusEvent<HTMLTextAreaElement>) => e.currentTarget.select()}
             defaultValue={initial}
-            onInput={(e) => {
+            onInput={(e: React.FormEvent<HTMLTextAreaElement>) => {
               setText(e.currentTarget.value);
               setPos(e.currentTarget.selectionStart);
             }}
-            onScroll={(e) => {
+            onScroll={(e: React.UIEvent<HTMLTextAreaElement>) => {
               if (pre.current) pre.current.scrollTop = e.currentTarget.scrollTop;
             }}
           />

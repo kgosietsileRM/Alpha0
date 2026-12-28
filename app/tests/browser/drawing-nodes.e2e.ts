@@ -1,21 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import {
-  openStudio,
-  newGraph,
-  changeNumber,
-  addNode,
-  card,
-  socket,
-  connectSockets,
-  canvasState,
-  sceneFile,
-  saveFile,
-  graphMenu,
-  preset,
-  downloadProject,
-  drag,
-  go,
-} from './studio';
+import { openStudio, newGraph, changeNumber, addNode, card, socket, connectSockets, canvasState, sceneFile, saveFile, graphMenu, preset, downloadProject, drag, go, pickSettingValue, pickOption, comboValue } from './studio';
 import type { GraphNode, NodeGraph, Wire } from '@/nodes/types';
 
 openStudio();
@@ -97,7 +81,7 @@ test('Drawing nodes: all 130 individual tools are searchable, with one identity 
   await expect(items).toHaveCount(95);
   await menu.getByRole('button', { name: /^Pixel/ }).click();
   await expect(items).toHaveCount(63);
-  await menu.locator('select').selectOption('Retouching');
+  await pickOption(menu.locator('[role="combobox"]'), 'Retouching');
   await expect(items).toHaveCount(5);
   for (const [kind, title] of ids) {
     await search.fill(title);
@@ -152,7 +136,7 @@ test('Drawing nodes: edit in preview, undo, save and reopen without routing any 
   await reopen(p, content);
   expect(await sceneFile(p, 'png')).toEqual(blank);
   await choose(p, 'drawStar');
-  await ins.locator('[aria-label="Preview socket"]').selectOption('geometry');
+  await pickOption(ins.locator('[aria-label="Preview socket"]'), 'geometry');
   await ins.getByRole('button', { name: 'Connect Geometry Output' }).click();
   await expect(socket(p, 'geometryOut', 'in', 'geometry')).toHaveAttribute('data-wired', 'true');
   const final = await sceneFile(p, 'png');
@@ -429,7 +413,7 @@ test('Drawing nodes: transformed member is replaced once, bypassed and preserved
   expect(a[2][3] + a[3][3]).toBe(0);
   const saved = await saveFile(p, () => graphMenu(p, 'Export node graph'));
   expect(JSON.parse(saved.buffer.toString()).graph.nodes[1].values.dx).toBe(90);
-  await setting(card(p, 'imageOut'), 'route').selectOption('Add to scene');
+  await pickSettingValue(setting(card(p, 'imageOut'), 'route'), 'Add to scene');
   const both = await pixels(p, coords);
   expect(both[0]).toEqual(a[1]);
   expect(both[1]).toEqual(a[1]);
@@ -442,8 +426,8 @@ test('Drawing nodes: transformed member is replaced once, bypassed and preserved
     .getByLabel('Load graph file')
     .setInputFiles({ name: saved.name, mimeType: 'application/json', buffer: saved.buffer });
   await p.locator('#modal [type=submit]').click();
-  await expect(setting(card(p, 'imageOut'), 'route')).toHaveValue('Replace sources');
-  await expect(setting(card(p, 'ref'), 'layer')).toHaveValue('r');
+  await expect(setting(card(p, 'imageOut'), 'route')).toHaveAttribute('data-value', 'Replace sources');
+  await expect(setting(card(p, 'ref'), 'layer')).toHaveAttribute('data-value', 'r');
   expect(await pixels(p, coords)).toEqual(a);
 });
 
@@ -511,9 +495,9 @@ test('Drawing nodes: Comet trail is made of individual tools and inspecting a ro
   await p.keyboard.press('f');
   const opts = inspector(p);
   await opts.getByLabel('Inspect Star', { exact: true }).click();
-  await expect(opts.getByLabel('Preview socket')).toHaveValue('geometry');
+  expect(await comboValue(opts.getByLabel('Preview socket'))).toBe('geometry');
   await opts.getByRole('button', { name: 'Inspect Image Output' }).click();
-  await expect(opts.locator('[data-setting=route]')).toHaveValue('Replace sources');
+  await expect(opts.locator('[data-setting=route]')).toHaveAttribute('data-value', 'Replace sources');
   await expect(p.locator('[data-node-kind=imageOut]')).toHaveCount(1);
   await socket(p, 'imageOut', 'in', 'image').click();
   await choose(p, 'drawStar');
@@ -526,7 +510,7 @@ test('Drawing nodes: Comet trail is made of individual tools and inspecting a ro
   const { file } = await downloadProject(p);
   const g = savedGraph(file.project.scenes.main.layers.find((l) => l.nodeGraph)?.nodeGraph);
   const pen = g.nodes.find((n) => n.kind === 'drawPen')!;
-  await opts.getByLabel('Inspect node', { exact: true }).selectOption(pen.id);
+  await pickOption(opts.getByLabel('Inspect node', { exact: true }), pen.id);
   const first = await canvasState(screen(p));
   await go(p, 8);
   await expect.poll(async () => (await canvasState(screen(p))).hash).not.toBe(first.hash);

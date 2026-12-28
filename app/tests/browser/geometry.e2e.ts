@@ -1,21 +1,6 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import type { NodeGraph } from '@/nodes/types';
-import {
-  openStudio,
-  addNode,
-  canvasState,
-  card,
-  changeNumber,
-  connectSockets,
-  downloadProject,
-  graphMenu,
-  go,
-  newGraph,
-  preset,
-  saveFile,
-  sceneFile,
-  socket,
-} from './studio';
+import { openStudio, addNode, canvasState, card, changeNumber, connectSockets, downloadProject, graphMenu, go, newGraph, preset, saveFile, sceneFile, socket, pickSettingValue, comboValue } from './studio';
 
 openStudio();
 const setting = (el: Locator, name: string) => el.locator(`[data-setting="${name}"]`);
@@ -81,13 +66,13 @@ test('geometry: restores As is exactly, preserves live wires across tabs and sav
     out = card(page, 'geometryOut');
   const style = setting(out, 'style'),
     preview = page.locator('#preview');
-  await expect(style).toHaveValue('As is');
+  expect(await comboValue(style)).toBe('As is');
   await expect(out.locator('[data-color-field]')).toHaveCount(0);
   await expect(out.locator('[data-source-paint]')).toContainText('10 px');
   await expect(props.locator('[data-result=geometry] small')).toHaveText('84 pts');
   const base = await canvasState(preview),
     first = await sceneFile(page, 'png');
-  await style.selectOption('Fill & stroke');
+  await pickSettingValue(style, 'Fill & stroke');
   await expect(out.locator('[data-color-field]')).toHaveCount(2);
   await expect(setting(out, 'width')).toHaveValue('2');
   await color(out, 'color', '#11F');
@@ -105,22 +90,22 @@ test('geometry: restores As is exactly, preserves live wires across tabs and sav
   await expect(tab(out, 'Quick').locator('i')).toHaveCount(1);
   await expect(page.locator('[data-parked]')).toHaveCount(0);
   expect(await canvasState(preview)).toEqual(overridden);
-  await setting(out, 'join').selectOption('Miter');
+  await pickSettingValue(setting(out, 'join'), 'Miter');
   await changeNumber(setting(out, 'miter'), 5);
   await changeNumber(setting(out, 'dash'), 16);
   await changeNumber(setting(out, 'gap'), 7);
   await changeNumber(setting(out, 'dashOffset'), -3);
   const dashed = await canvasState(preview);
   expect(dashed).not.toEqual(overridden);
-  await style.selectOption('As is');
+  await pickSettingValue(style, 'As is');
   await expect(page.locator('[data-parked]')).toHaveCount(1);
   expect(await canvasState(preview)).toEqual(base);
   expect((await sceneFile(page, 'png')).equals(first)).toBe(true);
   const { content } = await downloadProject(page);
   await reopen(page, content);
-  await expect(style).toHaveValue('As is');
+  expect(await comboValue(style)).toBe('As is');
   await expect(page.locator('[data-parked]')).toHaveCount(1);
-  await style.selectOption('Fill & stroke');
+  await pickSettingValue(style, 'Fill & stroke');
   await expect(setting(out, 'color')).toContainText('#1111FF');
   await expect(setting(out, 'stroke')).toContainText('#FE8765');
   await expect(socket(page, 'geometryOut', 'in', 'strokeOpacity')).toHaveAttribute('data-wired', 'true');
@@ -129,7 +114,7 @@ test('geometry: restores As is exactly, preserves live wires across tabs and sav
   await expect(setting(out, 'strokeOpacity')).toHaveValue('45');
   await page.keyboard.press('Control+z');
   await expect(socket(page, 'geometryOut', 'in', 'strokeOpacity')).toHaveAttribute('data-wired', 'true');
-  await style.selectOption('As is');
+  await pickSettingValue(style, 'As is');
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('#timecode')).toHaveText('00:00:02:01');
   expect(await canvasState(preview)).not.toEqual(base);
@@ -162,9 +147,9 @@ test('geometry: builds an editable shape and verifies fill, stroke, order, alpha
   rgba(edge, [85, 0, 170, 96]);
   rgba(empty, [0, 0, 0, 0]);
   await tab(props, 'Details').click();
-  await setting(props, 'order').selectOption('Stroke first');
+  await pickSettingValue(setting(props, 'order'), 'Stroke first');
   rgba((await pixels(page, [[275, 120]]))[0], [170, 0, 85, 96]);
-  await setting(props, 'cap').selectOption('Butt');
+  await pickSettingValue(setting(props, 'cap'), 'Butt');
   await changeNumber(setting(props, 'dash'), 24);
   await changeNumber(setting(props, 'gap'), 24);
   const [mark, gap] = await pixels(page, [
@@ -250,17 +235,17 @@ test('geometry: joined paths keep independent colors and group alpha, and suppor
   rgba(edge, [0, 0, 255, 128]);
   rgba(outside, edge);
   rgba(center, [85, 170, 0, 192]);
-  await setting(out, 'style').selectOption('Fill');
+  await pickSettingValue(setting(out, 'style'), 'Fill');
   await tab(out, 'Details').click();
-  await setting(out, 'rule').selectOption('Even-odd');
+  await pickSettingValue(setting(out, 'rule'), 'Even-odd');
   rgba((await pixels(page, [[160, 120]]))[0], [0, 0, 0, 0]);
-  await setting(out, 'rule').selectOption('Nonzero');
+  await pickSettingValue(setting(out, 'rule'), 'Nonzero');
   expect((await pixels(page, [[160, 120]]))[0][3]).toBe(255);
   const inner = page.locator('[data-node=b1]');
   await tab(inner, 'Path').click();
-  await setting(inner, 'direction').selectOption('Reverse');
+  await pickSettingValue(setting(inner, 'direction'), 'Reverse');
   rgba((await pixels(page, [[160, 120]]))[0], [0, 0, 0, 0]);
-  await setting(out, 'style').selectOption('As is');
+  await pickSettingValue(setting(out, 'style'), 'As is');
   rgba((await pixels(page, [[160, 120]]))[0], center);
 });
 
@@ -310,7 +295,7 @@ test('geometry: opens v1 single-swatch projects and presets and keeps the old an
     buffer: Buffer.from(JSON.stringify({ kineticNodes: 1, graph })),
   });
   await page.locator('#modal [type=submit]').click();
-  await expect(setting(card(page, 'geometryOut'), 'style')).toHaveValue('Stroke');
+  await expect(setting(card(page, 'geometryOut'), 'style')).toHaveAttribute('data-value', 'Stroke');
   await expect(socket(page, 'geometryOut', 'in', 'stroke')).toHaveAttribute('data-wired', 'true');
   const [clear, ring] = await pixels(page, [
     [160, 120],

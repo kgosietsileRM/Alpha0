@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { canvasState, changeNumber, downloadProject, go, openStudio, saveFile, sceneFile } from './studio';
+import { canvasState, changeNumber, downloadProject, go, openStudio, saveFile, sceneFile, pickOption } from './studio';
 import { graphs, symbols, liquids, type ArtTool } from '@/art/catalog';
 import type { InkTool } from '@/ink/tools';
 import type { Point, Layer } from '@/model/types';
@@ -27,9 +27,9 @@ const options = async (p: Page) => {
 };
 const done = (p: Page) => opt(p).getByText('Done', { exact: true }).click();
 const color = async (p: Page, v: string) => {
-  const field = p.locator('#viewbar [type=color]');
-  await field.fill(v);
-  await field.blur();
+  await p.locator('#viewbar [data-color-field]').click();
+  await p.getByLabel('Hex color', { exact: true }).fill(v);
+  await p.locator('#viewbar [data-color-field]').click();
 };
 async function library(p: Page) {
   if (!(await shelf(p).isVisible())) await p.locator('#canvas-tools [data-v=tools]').click();
@@ -123,7 +123,7 @@ test('Drawing workspace: remembers modes and flyouts independently, searches ali
   expect(await tool(p)).toBe('redEye');
   await key(p, 'p');
   expect(await tool(p)).toBe('pen');
-  const search = shelf(p).getByRole('searchbox');
+  const search = shelf(p).getByRole('textbox');
   await search.fill('freeform pen');
   await search.press('Enter');
   expect(await tool(p)).toBe('pencil');
@@ -199,7 +199,7 @@ test('Pixel paint, masked fill, one-pixel selections, gradient variants and cel 
   const hashes = new Set<number>();
   for (const shape of ['Linear', 'Angular', 'Diamond', 'Radial', 'Reflected']) {
     await options(p);
-    await opt(p).getByLabel('Gradient shape').selectOption(shape);
+    await pickOption(opt(p).getByLabel('Gradient shape'), shape);
     await done(p);
     await drag(p, [230, 150], [380, 190]);
     hashes.add(await hash(p));
@@ -459,7 +459,7 @@ test('Photo and text conversion asks first, keeps the embedded source and honors
   await blank(p);
   await pick(p, 'frame');
   await options(p);
-  await opt(p).getByLabel('Shape').selectOption('Ellipse');
+  await pickOption(opt(p).getByLabel('Shape'), 'Ellipse');
   await done(p);
   await drag(p, [77, 45], [302, 230]);
   const data = await p.evaluate(() => {
@@ -725,28 +725,28 @@ test('Live fill inspector: vector gradient endpoints, solid and patterned fill, 
   await props.getByText('Solid fill').click();
   expect(drawing(await current(p)).strokes[0].art?.paint).toBeFalsy();
   await mark(p, 'directColor', [132, 122]);
-  await expect(p.locator('#viewbar [type=color]')).toHaveValue('#384fd9');
+  await expect(p.locator('#viewbar [data-color-field]')).toContainText('#384FD9');
   await pick(p, 'liveFill');
   await options(p);
-  await opt(p).getByLabel('Fill with').selectOption('Pattern');
-  await opt(p).getByLabel('Pattern', { exact: true }).selectOption('Checks');
+  await pickOption(opt(p).getByLabel('Fill with'), 'Pattern');
+  await pickOption(opt(p).getByLabel('Pattern', { exact: true }), 'Checks');
   await done(p);
   await click(p, 248, 135);
   expect(drawing(await current(p)).strokes[0].art?.paint?.type).toBe('Checks');
   await options(p);
-  await opt(p).getByLabel('Fill with').selectOption('Color');
+  await pickOption(opt(p).getByLabel('Fill with'), 'Color');
   await done(p);
   await color(p, '#58a9f3');
   await click(p, 226, 149);
   await expect(row(p)).toHaveCount(3);
   await mark(p, 'livePick', [217, 126]);
-  await expect(p.locator('#viewbar [type=color]')).toHaveValue('#58a9f3');
+  await expect(p.locator('#viewbar [data-color-field]')).toContainText('#58A9F3');
   await mark(p, 'measure', [211, 111]);
   await expect(p.locator('#toast')).toContainText('px²');
   for (const type of ['Distance', 'Angle', 'Radius']) {
     await pick(p, 'dimension');
     await options(p);
-    await opt(p).getByLabel('Dimension', { exact: true }).selectOption(type);
+    await pickOption(opt(p).getByLabel('Dimension', { exact: true }), type);
     await done(p);
     await drag(p, [102, 252], [191, 204]);
     expect((await current(p)).text).toContain(type === 'Angle' ? '°' : type === 'Radius' ? 'R ' : 'px');
@@ -816,7 +816,7 @@ test('Graphs, symbols and non-square frames: specialized controls, pixel copy on
   await library(p);
   await mark(p, 'frame', [40, 46], [272, 241]);
   await modal(p).locator('[name=width]').fill('315');
-  await modal(p).locator('[name=fit]').selectOption('Contain');
+  await pickOption(modal(p).locator('[name=fit]'), 'Contain');
   await ok(p);
   await expect(p.locator('#controls')).toContainText('Contain');
   expect((await current(p)).props.width.v).toBe(315);
@@ -904,10 +904,10 @@ test('Image frames: file placement uses the form, in-use and wrong-type checks p
   await mark(p, 'frame', [132, 84], [348, 236]);
   const first = await png(p, 'Lake', '#22bb33'),
     second = await png(p, 'Stone', '#aa3344');
-  await modal(p).locator('[name=shape]').selectOption('Ellipse');
+  await pickOption(modal(p).locator('[name=shape]'), 'Ellipse');
   await modal(p).locator('[name=width]').fill('210');
   await modal(p).locator('[name=height]').fill('140');
-  await modal(p).locator('[name=fit]').selectOption('Contain');
+  await pickOption(modal(p).locator('[name=fit]'), 'Contain');
   await modal(p).locator('[type=file]').setInputFiles(first);
   await expect(modal(p)).toBeHidden();
   const original = await current(p);

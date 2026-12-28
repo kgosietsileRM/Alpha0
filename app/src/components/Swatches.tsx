@@ -4,9 +4,7 @@ import { ColorField, TextInput } from './FormControls';
 import {
   addUserPreset,
   allPresets,
-  isHexColor,
   normalizeColors,
-  projectPresetsOf,
   removeUserPreset,
   type StylePreset,
 } from '@/fx/stylePresets';
@@ -154,8 +152,6 @@ export function StylePresets({
           )}
         </div>
         <SwatchGrid colors={draft} label="Palette preview" onPick={onPick} />
-        {void projectPresetsOf}
-        {void isHexColor}
       </div>
     </div>
   );

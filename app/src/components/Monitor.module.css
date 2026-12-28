@@ -1001,7 +1001,7 @@
   color: #aeb1bc;
 }
 
-.fullscreen-select select {
+.fullscreen-select .fieldSelect {
   min-width: 0;
   max-width: 126px;
   height: 28px;
@@ -1134,7 +1134,7 @@
   padding-inline: 8px 4px;
 }
 
-.fullscreen-options .fullscreen-select select {
+.fullscreen-options .fullscreen-select .fieldSelect {
   max-width: 96px;
 }
 

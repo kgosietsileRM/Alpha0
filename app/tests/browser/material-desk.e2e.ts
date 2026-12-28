@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { unzipSync } from 'fflate';
-import { canvasState, drag, downloadProject, openStudio, saveFile, changeNumber } from './studio';
+import { canvasState, drag, downloadProject, openStudio, saveFile, changeNumber, pickOption, comboValue, sliderNow } from './studio';
 openStudio();
 const panel = (p: Page) => p.locator('[data-material-studio]');
 const named = (p: Page, name: string) => panel(p).locator(`[aria-label="${name}"]`);
@@ -26,7 +26,7 @@ async function sphere(p: Page) {
     '#popover [data-act=space-new]',
   ])
     await p.locator(selector).click();
-  await p.locator('#modal [name=start]').selectOption('Studio');
+  await pickOption(p.locator('#modal [name=start]'), 'Studio');
   await p.locator('#modal [type=submit]').click();
   for (const selector of [
     '#space-panel [data-act=space-menu]',
@@ -122,7 +122,7 @@ test('Floating materials: browse and star 2D recipes, save a copy, pin or follow
   await launch(p);
   const lib = p.locator('[data-material-library=Project]');
   await expect(lib.locator('[data-recipe]')).toHaveCount(16);
-  await named(p, 'Material category').selectOption('Natural');
+  await pickOption(named(p, 'Material category'), 'Natural');
   const search = named(p, 'Search materials');
   await search.fill('rose');
   await expect(lib.locator('[data-recipe]')).toHaveCount(1);
@@ -143,18 +143,18 @@ test('Floating materials: browse and star 2D recipes, save a copy, pin or follow
   await expect(named(p, 'Material name')).toHaveValue('Rosewood');
   await press(p, 'Pin material target');
   await row(p, 'Scarf').click();
-  await expect(named(p, 'Material target')).toHaveValue('r');
-  await named(p, 'Map resolution').selectOption('128');
+  expect(await comboValue(named(p, 'Material target'))).toBe('r');
+  await pickOption(named(p, 'Map resolution'), '128');
   await press(p, 'Follow layer selection');
-  await expect(named(p, 'Material target')).toHaveValue('s');
+  expect(await comboValue(named(p, 'Material target'))).toBe('s');
   await press(p, 'Project');
   await press(p, 'Assign Spare varnish');
   await expect(named(p, 'Material name')).toHaveValue('Spare varnish');
-  await expect(named(p, 'Map resolution')).toHaveValue('256');
+  expect(await comboValue(named(p, 'Map resolution'))).toBe('256');
   await row(p, 'Rider').click();
-  await expect(named(p, 'Map resolution')).toHaveValue('128');
+  expect(await comboValue(named(p, 'Map resolution'))).toBe('128');
   await named(p, 'Map resolution').press('Control+z');
-  await expect(named(p, 'Material target')).toHaveValue('s');
+  expect(await comboValue(named(p, 'Material target'))).toBe('s');
   await expect(lib).toBeVisible();
   await press(p, 'Redo project edit');
   await press(p, 'Done');
@@ -176,7 +176,7 @@ test('Floating materials: light rig, exposure, wipe and proof export stay separa
 }) => {
   await launch(p);
   await press(p, 'Create Patina material');
-  await named(p, 'Map resolution').selectOption('128');
+  await pickOption(named(p, 'Map resolution'), '128');
   const step = p.locator('[data-map-view=Sphere]');
   await step.click();
   await ready(p);
@@ -185,7 +185,7 @@ test('Floating materials: light rig, exposure, wipe and proof export stay separa
   const first = await hash(proof(p));
   const image = () => saveFile(p, () => press(p, 'Export composited tile as PNG'));
   const tile = await image();
-  await named(p, 'Preview lighting').selectOption('Dusk');
+  await pickOption(named(p, 'Preview lighting'), 'Dusk');
   await expect.poll(() => hash(proof(p))).not.toEqual(first);
   const start = await hash(proof(p));
   await drag(p, proof(p), 90, -19);
@@ -201,7 +201,7 @@ test('Floating materials: light rig, exposure, wipe and proof export stay separa
   await press(p, 'Compare to opening state');
   await expect(named(p, 'Before edits')).toBeVisible();
   await drag(p, proof(p), 60, 0);
-  expect(Number(await named(p, 'Before and after split').inputValue())).toBeGreaterThan(55);
+  expect(await sliderNow(named(p, 'Before and after split'))).toBeGreaterThan(55);
   const png = await saveFile(p, () => press(p, 'Save preview PNG'));
   expect(png.buffer.readUInt32BE(16)).toBe(556);
   expect(png.name).toMatch(/-proof.png$/);
@@ -211,24 +211,24 @@ test('Floating materials: inspect channels, switch normal conventions, check sea
 }) => {
   await launch(p);
   await press(p, 'Create Rosewood material');
-  await named(p, 'Map resolution').selectOption('128');
+  await pickOption(named(p, 'Map resolution'), '128');
   const before = (await snapshot(p)).file.project;
   await press(p, 'Open map tools');
   const out = named(p, 'Map tool output');
   await expect(named(p, 'Luminance histogram')).toBeVisible();
-  await out.selectOption('Alpha');
+  await pickOption(out, 'Alpha');
   await expect.poll(() => pixels(proof(p))).toEqual([255, 255, 255, 255]);
-  await out.selectOption('Normal');
+  await pickOption(out, 'Normal');
   await expect.poll(async () => (await pixels(proof(p)))[0]).toBeLessThan(255);
   const gl = await hash(proof(p));
-  await named(p, 'Normal convention').selectOption('DX');
+  await pickOption(named(p, 'Normal convention'), 'DX');
   await expect.poll(() => hash(proof(p))).not.toEqual(gl);
   await press(p, 'Repeat tile 3 × 3');
   await expect.poll(() => proof(p).evaluate((c: HTMLCanvasElement) => c.width)).toBe(384);
   const png = await saveFile(p, () => press(p, 'Export map tool output as PNG'));
   expect(png.name).toMatch(/_Normal-DX.png$/);
   expect(png.buffer.readUInt32BE(16)).toBe(128);
-  await out.selectOption('ORM');
+  await pickOption(out, 'ORM');
   await expect.poll(async () => (await pixels(proof(p))).slice(0, 1)).toEqual([255]);
   const orm = await saveFile(p, () => press(p, 'Export map tool output as PNG'));
   expect(orm.name).toMatch(/_ORM.png$/);
@@ -267,21 +267,21 @@ test('Floating materials: PBR set fills free sockets only, stages files through 
   await expect(maps('base')).toContainText('Empty');
   await press(p, 'Redo draft edit');
   await maps('rough').click();
-  await expect(named(p, 'Read')).toHaveValue('Green');
+  expect(await comboValue(named(p, 'Read'))).toBe('Green');
   await press(p, 'Roughness');
   await expect.poll(() => pixels(proof(p))).toEqual([103, 103, 103, 255]);
   await press(p, 'Cancel');
   expect((await snapshot(p)).file.project).toEqual(original.project);
   await launch(p);
   await maps('base').click();
-  await named(p, 'Choose texture source').selectOption('make:Marble');
+  await pickOption(named(p, 'Choose texture source'), 'make:Marble');
   await bulk.setInputFiles(set);
   await expect(maps('rough')).toContainText('Slate_ORM');
   await expect(maps('base')).toContainText('Marble');
   await expect(maps('normal')).toContainText('Marble');
   await maps('normal').click();
   await named(p, 'Load Normal image files').setInputFiles(set[2]);
-  await expect(named(p, 'Read')).toHaveValue('Normal flip Y');
+  expect(await comboValue(named(p, 'Read'))).toBe('Normal flip Y');
   await expect(panel(p)).toContainText('2 new images');
   await press(p, 'Apply material');
   await expect(panel(p)).toHaveCount(0);
@@ -330,7 +330,7 @@ test('Floating materials: personal finishes and favourites survive reload, previ
   await press(p, 'Personal');
   await expect(lib.locator('[data-grade]')).toHaveCount(1);
   await press(p, 'Back to editor');
-  await named(p, 'Preview geometry').selectOption('Torus');
+  await pickOption(named(p, 'Preview geometry'), 'Torus');
   await ready(p);
   const canvas = proof(p);
   const home = await hash(canvas);
@@ -348,14 +348,14 @@ test('Floating materials: personal finishes and favourites survive reload, previ
   await expect.poll(() => hash(canvas)).not.toEqual(home);
   await expect(named(p, 'Rotate surface preview')).toHaveValue('0');
   const turned = await hash(canvas);
-  await named(p, 'Preview lighting').selectOption('Neon');
+  await pickOption(named(p, 'Preview lighting'), 'Neon');
   await expect.poll(() => hash(canvas)).not.toEqual(turned);
   await press(p, 'Compare original surface');
-  await expect(named(p, 'Preview lighting')).toHaveValue('Neon');
+  expect(await comboValue(named(p, 'Preview lighting'))).toBe('Neon');
   await press(p, 'Compare original surface');
   await press(p, 'Reset preview lighting');
   await expect.poll(() => hash(canvas)).toBe(home);
-  await named(p, 'Preview geometry').selectOption('Cylinder');
+  await pickOption(named(p, 'Preview geometry'), 'Cylinder');
   await expect.poll(() => hash(canvas)).not.toEqual(home);
   const png = await saveFile(p, () => press(p, 'Save preview PNG'));
   expect(png.buffer.readUInt32BE(16)).toBe(568);
@@ -431,7 +431,7 @@ test('Floating materials: the selected object can move in a viewport during a dr
   await p.getByLabel('Open 3D views').click();
   await p.locator('#space-panel [data-act=space-block][data-v=Box]').click();
   await p.getByLabel('Quad view').click();
-  await p.getByLabel('Viewport 3').selectOption('Front');
+  await pickOption(p.getByLabel('Viewport 3'), 'Front');
   await launch(p);
   const win = panel(p);
   await win.locator('[data-grade=Brass]').click();
@@ -470,11 +470,11 @@ test('Floating materials: 3D split compares both sides at one orbit, exports the
   await panel(p).locator('[data-grade=Brass]').click();
   await expect.poll(() => hash(proof(p))).not.toEqual(first);
   const target = named(p, '3D material target'),
-    original = await target.inputValue();
-  await target.selectOption({ label: 'Floor' });
+    original = await comboValue(target);
+  await pickOption(target, { label: 'Floor' });
   await expect(panel(p).getByRole('alert')).toContainText('Switch and discard draft?');
   await press(p, 'Keep editing');
-  await expect(target).toHaveValue(original);
+  expect(await comboValue(target)).toBe(original);
   const right = await hash(proof(p));
   await press(p, 'Split surface comparison');
   const before = named(p, 'Original surface preview');
@@ -482,7 +482,7 @@ test('Floating materials: 3D split compares both sides at one orbit, exports the
   expect(await hash(proof(p))).toBe(right);
   await drag(p, proof(p), -63, 12);
   const split = named(p, 'Surface comparison');
-  expect(Number(await split.inputValue())).toBeLessThan(40);
+  expect(await sliderNow(split)).toBeLessThan(40);
   const download = () => saveFile(p, () => press(p, 'Save preview PNG'));
   const compare = await download();
   await split.press('Home');
@@ -497,9 +497,9 @@ test('Floating materials: 3D split compares both sides at one orbit, exports the
   await btn(p, 'Compare original surface').click();
   await expect.poll(() => hash(proof(p))).toBe(first);
   expect((await download()).buffer.equals(baseline.buffer)).toBe(true);
-  await target.selectOption({ label: 'Floor' });
+  await pickOption(target, { label: 'Floor' });
   await press(p, 'Discard');
-  await expect(target).not.toHaveValue(original);
+  expect(await comboValue(target)).not.toBe(original);
   await expect(btn(p, 'Undo draft edit')).toBeDisabled();
   await press(p, 'Cancel');
 });

@@ -12,6 +12,7 @@ import { mutate } from '@/state/history';
 import { memo, useLayoutEffect, useRef, useState } from 'react';
 import s from './ExposureSheet.module.css';
 import { layerMatches, updateSheetFrame } from './viewport';
+import { TextInput } from '@/components/FormControls';
 
 const notes: Record<NoteField, string> = {
   dialogue: 'Dialogue',
@@ -38,12 +39,11 @@ function setNote(f: number, field: NoteField, text: string) {
 function Note({ field, f, value }: { field: NoteField; f: number; value: string }) {
   const [input, setInput] = useState<string | null>(null);
   return (
-    <input
-      type="text"
+    <TextInput
       data-note={field}
-      aria-label={`${field} frame ${f}`}
+      ariaLabel={`${field} frame ${f}`}
       value={input ?? value}
-      onChange={(e) => setInput(e.currentTarget.value)}
+      onChange={setInput}
       onBlur={() => {
         if (input != null && input !== value) setNote(f, field, input);
         setInput(null);

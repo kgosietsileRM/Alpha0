@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { setChecked, pickOption, comboValue } from './studio';
 
 test('Alpha0: home, Writer, project and template round trip', async ({ page }) => {
   await page.goto(process.env.KINETIC_URL || process.env.KINETIC_PORTABLE || '/');
@@ -13,7 +14,7 @@ test('Alpha0: home, Writer, project and template round trip', async ({ page }) =
   await page.getByRole('button', { name: 'Storyboard', exact: true }).click();
   await page.getByRole('button', { name: '+ Add shot' }).click();
   await page.getByLabel('Title', { exact: true }).fill('Opening');
-  await page.getByLabel('Linked scene').selectOption({ index: 1 });
+  await pickOption(page.getByLabel('Linked scene'), { index: 1 });
   const [file] = await Promise.all([
     page.waitForEvent('download'),
     page.locator('[data-act=save]').first().click(),
@@ -33,7 +34,7 @@ test('Alpha0: home, Writer, project and template round trip', async ({ page }) =
   expect(template.suggestedFilename()).toMatch(/\.a0t$/);
   await page.locator('#fileInput').setInputFiles((await template.path()) as string);
   await expect(page.locator('#studio')).toBeVisible();
-  await page.getByLabel('Application mode').selectOption('Writer');
+  await pickOption(page.getByLabel('Application mode'), 'Writer');
   await expect(page.locator('#alpha-script')).toContainText('INT. STUDIO — DAY');
   await expect(page.locator('#alpha-script')).toContainText('A story begins.');
 });
@@ -88,7 +89,7 @@ test('Alpha0: shared theme follows Artist colours across modes', async ({ page }
     'rgb(23, 32, 49)'
   );
   await expect(page.locator('#alpha-script').locator('..')).toHaveCSS('background-color', 'rgb(34, 36, 42)');
-  await page.getByLabel('Application mode').selectOption('Developer');
+  await pickOption(page.getByLabel('Application mode'), 'Developer');
   await expect(page.getByLabel('Developer node graph')).toHaveCSS('background-color', 'rgb(31, 47, 63)');
   await expect(page.getByLabel('Plugin name')).toBeVisible();
 });
@@ -99,7 +100,7 @@ test('Alpha0: build, review, install and open a constrained plugin', async ({ pa
   await page.getByLabel('Plugin name').fill('My test panel');
   await page.getByLabel('Plugin author').fill('A creator');
   await page.getByLabel('button label').fill('Save from panel');
-  await page.getByLabel('Action command').selectOption('save');
+  await pickOption(page.getByLabel('Action command'), 'save');
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Action', exact: true }).click();
   const cards = page
@@ -118,7 +119,7 @@ test('Alpha0: build, review, install and open a constrained plugin', async ({ pa
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Export .a0x' }).click(),
   ]);
-  await page.getByLabel('Application mode').selectOption('Marketplace');
+  await pickOption(page.getByLabel('Application mode'), 'Marketplace');
   await page
     .locator('label')
     .filter({ hasText: '+ Add local files' })
@@ -154,7 +155,7 @@ test('Alpha0: export still JPEG and Writer script', async ({ page }) => {
   await page.keyboard.type('A short script.');
   await page.getByRole('button', { name: 'Export project media ↗' }).click();
   let dialog = page.getByRole('dialog', { name: 'Export', exact: true });
-  await dialog.locator('[name=format]').selectOption('script');
+  await pickOption(dialog.locator('[name=format]'), 'script');
   const [script] = await Promise.all([
     page.waitForEvent('download'),
     dialog.getByRole('button', { name: 'Export', exact: true }).click(),
@@ -163,7 +164,7 @@ test('Alpha0: export still JPEG and Writer script', async ({ page }) => {
   expect(await readFile((await script.path())!, 'utf8')).toBe('A short script.');
   await page.getByRole('button', { name: 'Export project media ↗' }).click();
   dialog = page.getByRole('dialog', { name: 'Export', exact: true });
-  await dialog.locator('[name=format]').selectOption('jpeg');
+  await pickOption(dialog.locator('[name=format]'), 'jpeg');
   const [jpg] = await Promise.all([
     page.waitForEvent('download'),
     dialog.getByRole('button', { name: 'Export', exact: true }).click(),
@@ -198,7 +199,7 @@ test('Alpha0: export window stays open while Artist plays and edits', async ({ p
     'Play • right-click for reverse'
   );
   await expect(panel).toBeVisible();
-  await panel.locator('[name=format]').selectOption('png');
+  await pickOption(panel.locator('[name=format]'), 'png');
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     panel.getByRole('button', { name: 'Export', exact: true }).click(),
@@ -221,7 +222,7 @@ test('Alpha0: export panel works in the scripts-only viewer', async ({ page }) =
   await app.getByRole('button', { name: /Shape the story/ }).click();
   await app.getByRole('button', { name: 'Export project media ↗' }).click();
   const panel = app.getByRole('dialog', { name: 'Export', exact: true });
-  await panel.locator('[name=format]').selectOption('script');
+  await pickOption(panel.locator('[name=format]'), 'script');
   await panel.getByRole('button', { name: 'Export', exact: true }).click();
   await expect(panel).toHaveCount(0);
 });
@@ -244,7 +245,7 @@ test('Alpha0: open legacy packages in the visual graph', async ({ page }) => {
     buffer: Buffer.from(JSON.stringify(legacy)),
   });
   await expect(page.getByLabel('Plugin name')).toHaveValue('Old panel');
-  await expect(page.getByLabel('Action command')).toHaveValue('save');
+  expect(await comboValue(page.getByLabel('Action command'))).toBe('save');
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Export .a0x' }).click(),
@@ -268,7 +269,7 @@ test('Alpha0: a toggle branch runs the selected safe path', async ({ page }) => 
   await add('Branch');
   await add('Action');
   const actions = board.locator('article').filter({ has: page.getByLabel('Action command') });
-  await actions.nth(1).getByLabel('Action command').selectOption('save');
+  await pickOption(actions.nth(1).getByLabel('Action command'), 'save');
   const button = board.locator('article').filter({ has: page.getByLabel('button label') });
   const branch = board.locator('article').filter({ has: page.getByLabel('Branch toggle') });
   await button.getByLabel('button button output').click();
@@ -287,7 +288,7 @@ test('Alpha0: a toggle branch runs the selected safe path', async ({ page }) => 
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Export .a0x' }).click(),
   ]);
-  await page.getByLabel('Application mode').selectOption('Marketplace');
+  await pickOption(page.getByLabel('Application mode'), 'Marketplace');
   await page
     .locator('label')
     .filter({ hasText: '+ Add local files' })
@@ -312,7 +313,7 @@ test('Alpha0: a toggle branch runs the selected safe path', async ({ page }) => 
   expect(project.suggestedFilename()).toMatch(/\.a0$/);
   await page.getByRole('button', { name: 'Open panel' }).click();
   panel = page.getByRole('dialog', { name: 'Branching panel' });
-  await panel.getByLabel('Export instead').check();
+  await setChecked(panel.getByLabel('Export instead'), true);
   await panel.getByRole('button', { name: 'Export', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeVisible();
 });

@@ -43,9 +43,11 @@
   background: var(--raised);
   gap: 4px;
 }
-.current select {
+.current .fieldSelect {
   flex: 1;
   min-width: 0;
+}
+.current .fieldSelect > button {
   font-size: 12px;
   font-weight: 580;
   letter-spacing: -0.01em;
@@ -53,10 +55,9 @@
   border-color: transparent;
   background-color: transparent;
   color: #eef0f7;
-  background-position: right 3px center;
 }
-.current select:hover,
-.current select:focus-visible {
+.current .fieldSelect > button:hover:not(:disabled),
+.current .fieldSelect > button:focus-visible {
   background-color: #303139;
 }
 .badge {

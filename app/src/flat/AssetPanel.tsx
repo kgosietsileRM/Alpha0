@@ -70,8 +70,8 @@ function Value({ layer: l, def: d, source }: { layer: Layer; def: AssetControl; 
           />
         ) : (
           <>
-            <Slider layer={l} channel={d.key} min={d.min} max={d.max} />
-            <NumberField layer={l} channel={d.key} />
+            <Slider layer={l} channel={d.key} min={d.min} max={d.max} disabled={!active} />
+            <NumberField layer={l} channel={d.key} disabled={!active} />
           </>
         )}
         {d.animate ? (

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { setChecked, pickOption } from './studio';
 
 test('typed data wires pull slider values into comparison and execution branch', async ({ page }) => {
   await page.goto(process.env.KINETIC_URL || '/');
@@ -8,7 +9,7 @@ test('typed data wires pull slider values into comparison and execution branch',
   const board = page.getByLabel('Developer node graph');
   async function add(name: string) {
     await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-    await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill(name);
+    await page.getByRole('textbox', { name: 'Search panel nodes' }).fill(name);
     await page.getByRole('menuitem', { name, exact: true }).click();
   }
   await add('Toggle');
@@ -20,7 +21,7 @@ test('typed data wires pull slider values into comparison and execution branch',
   await page.getByRole('button', { name: 'Frame all nodes', exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Number value' }).fill('0.4');
   const actions = board.locator('article').filter({ has: page.getByLabel('Action command') });
-  await actions.nth(1).getByLabel('Action command').selectOption('guide');
+  await pickOption(actions.nth(1).getByLabel('Action command'), 'guide');
   const branch = board.locator('article').filter({ has: page.getByLabel('Branch toggle') });
   await board.getByLabel('button button output').click();
   await branch.getByRole('button', { name: /Connect to branch/ }).click();
@@ -60,7 +61,7 @@ test('typed data wires pull slider values into comparison and execution branch',
   });
   await page.getByRole('button', { name: 'Install locally' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Plugin installed' })).toBeVisible();
-  await page.getByLabel('Application mode').selectOption('Marketplace');
+  await pickOption(page.getByLabel('Application mode'), 'Marketplace');
   await page
     .locator('article')
     .filter({ hasText: 'Typed-flow.a0x' })
@@ -77,11 +78,11 @@ test('data links control widget visibility and reject incompatible sockets', asy
   await page.getByRole('button', { name: /Build with nodes/ }).click();
   const board = page.getByLabel('Developer node graph');
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill('Toggle');
+  await page.getByRole('textbox', { name: 'Search panel nodes' }).fill('Toggle');
   await page.getByRole('menuitem', { name: 'Toggle', exact: true }).click();
   await page.getByLabel('toggle label').fill('Show title');
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill('Number');
+  await page.getByRole('textbox', { name: 'Search panel nodes' }).fill('Number');
   await page.getByRole('menuitem', { name: 'Number', exact: true }).click();
   await page.getByRole('button', { name: 'Frame all nodes', exact: true }).click();
   await board.getByLabel('number value data output').click();
@@ -91,9 +92,9 @@ test('data links control widget visibility and reject incompatible sockets', asy
   await board.getByLabel('heading visible data input').click();
   const preview = page.locator('[data-plugin-panel]');
   await expect(preview.getByRole('heading', { name: 'My tools' })).toHaveCount(0);
-  await preview.getByLabel('Show title').check();
+  await setChecked(preview.getByLabel('Show title'), true);
   await expect(preview.getByRole('heading', { name: 'My tools' })).toBeVisible();
-  await preview.getByLabel('Show title').uncheck();
+  await setChecked(preview.getByLabel('Show title'), false);
   await expect(preview.getByRole('heading', { name: 'My tools' })).toHaveCount(0);
 });
 
@@ -103,7 +104,7 @@ test('data cables support drag-to-connect and reject cycles', async ({ page }) =
   const board = page.getByLabel('Developer node graph');
   for (let i = 0; i < 2; i++) {
     await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-    await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill('Logic');
+    await page.getByRole('textbox', { name: 'Search panel nodes' }).fill('Logic');
     await page.getByRole('menuitem', { name: 'Logic', exact: true }).click();
   }
   await page.getByRole('button', { name: 'Frame all nodes', exact: true }).click();
@@ -129,12 +130,12 @@ test('number field drives typed comparisons and survives export', async ({ page 
   await page.getByRole('button', { name: /Build with nodes/ }).click();
   for (const name of ['Number field', 'Compare', 'Number']) {
     await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-    await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill(name);
+    await page.getByRole('textbox', { name: 'Search panel nodes' }).fill(name);
     await page.getByRole('menuitem', { name, exact: true }).click();
   }
   await page.getByLabel('numberField label').fill('Threshold');
   await page.getByLabel('Number field max').fill('10');
-  await page.getByLabel('compare operation').selectOption('less');
+  await pickOption(page.getByLabel('compare operation'), 'less');
   await page.getByRole('spinbutton', { name: 'Number value' }).fill('3');
   await page.getByRole('button', { name: 'Frame all nodes', exact: true }).click();
   const graph = page.getByLabel('Developer node graph');
@@ -161,16 +162,16 @@ test('expanded math arity updates sockets and preserves a valid exported graph',
   await page.getByRole('button', { name: /Build with nodes/ }).click();
   for (const name of ['Math', 'Number']) {
     await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-    await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill(name);
+    await page.getByRole('textbox', { name: 'Search panel nodes' }).fill(name);
     await page.getByRole('menuitem', { name, exact: true }).click();
   }
   await page.getByRole('button', { name: 'Frame all nodes', exact: true }).click();
   const board = page.getByLabel('Developer node graph');
   await board.getByLabel('number value data output').click();
   await board.getByLabel('math b data input').click();
-  await page.getByLabel('math operation').selectOption('negate');
+  await pickOption(page.getByLabel('math operation'), 'negate');
   await expect(board.getByLabel('math b data input')).toHaveCount(0);
-  await page.getByLabel('math operation').selectOption('lerp');
+  await pickOption(page.getByLabel('math operation'), 'lerp');
   await expect(board.getByLabel('math c data input')).toBeVisible();
   const [file] = await Promise.all([
     page.waitForEvent('download'),
@@ -186,14 +187,14 @@ test('sequence sends ordered execution pulses through both outputs', async ({ pa
   await page.getByRole('button', { name: /Build with nodes/ }).click();
   for (const name of ['Sequence', 'Action']) {
     await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-    await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill(name);
+    await page.getByRole('textbox', { name: 'Search panel nodes' }).fill(name);
     await page.getByRole('menuitem', { name, exact: true }).click();
   }
   await page.getByRole('button', { name: 'Frame all nodes', exact: true }).click();
   const board = page.getByLabel('Developer node graph');
   const actions = board.locator('article').filter({ has: page.getByLabel('Action command') });
-  await actions.nth(0).getByLabel('Action command').selectOption('guide');
-  await actions.nth(1).getByLabel('Action command').selectOption('save');
+  await pickOption(actions.nth(0).getByLabel('Action command'), 'guide');
+  await pickOption(actions.nth(1).getByLabel('Action command'), 'save');
   await board.getByLabel('button button output').click();
   await board.getByRole('button', { name: /Connect to sequence/ }).click();
   await board.getByLabel('sequence next output').click();

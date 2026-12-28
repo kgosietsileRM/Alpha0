@@ -37,6 +37,7 @@ import { openNewProjectWizard, Wizard } from './NewProjectWizard';
 import pkg from '../../package.json';
 import { useAlpha } from './state';
 import s from './HomeScreen.module.css';
+import { Select, TextInput } from '@/components/FormControls';
 
 type HomeView = 'grid' | 'list';
 type SortOrder = 'updated' | 'oldest' | 'name';
@@ -722,24 +723,24 @@ export function HomeScreen() {
             <div className={s.tools}>
               <div className="searchbox">
                 <Icon name="Search" size={14} />
-                <input
-                  type="search"
-                  aria-label="Search recent projects"
+                <TextInput
+                  ariaLabel="Search recent projects"
                   placeholder="Search recent projects"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={setQuery}
                 />
               </div>
-              <select
+              <Select
                 className={s.sortSelect}
-                aria-label="Sort recent projects"
+                ariaLabel="Sort recent projects"
                 value={sort}
-                onChange={(e) => setSort(e.target.value as SortOrder)}
-              >
-                <option value="updated">Recently updated</option>
-                <option value="oldest">Oldest first</option>
-                <option value="name">Name</option>
-              </select>
+                onChange={(v) => setSort(v as SortOrder)}
+                options={[
+                  { value: 'updated', label: 'Recently updated' },
+                  { value: 'oldest', label: 'Oldest first' },
+                  { value: 'name', label: 'Name' },
+                ]}
+              />
             </div>
           )}
 
@@ -848,24 +849,24 @@ export function HomeScreen() {
             <div className={s.tools}>
               <div className="searchbox">
                 <Icon name="Search" size={14} />
-                <input
-                  type="search"
-                  aria-label="Search templates"
+                <TextInput
+                  ariaLabel="Search templates"
                   placeholder="Search templates"
                   value={templateQuery}
-                  onChange={(e) => setTemplateQuery(e.target.value)}
+                  onChange={setTemplateQuery}
                 />
               </div>
-              <select
+              <Select
                 className={s.sortSelect}
-                aria-label="Sort templates"
+                ariaLabel="Sort templates"
                 value={templateSort}
-                onChange={(e) => setTemplateSort(e.target.value as SortOrder)}
-              >
-                <option value="updated">Newest first</option>
-                <option value="oldest">Oldest first</option>
-                <option value="name">Name</option>
-              </select>
+                onChange={(v) => setTemplateSort(v as SortOrder)}
+                options={[
+                  { value: 'updated', label: 'Newest first' },
+                  { value: 'oldest', label: 'Oldest first' },
+                  { value: 'name', label: 'Name' },
+                ]}
+              />
             </div>
           )}
 

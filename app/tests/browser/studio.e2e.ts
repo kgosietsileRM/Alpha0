@@ -1,4 +1,4 @@
-import { inspect } from './studio';
+import { inspect, pickOption, checkboxOf, comboboxOf } from './studio';
 import { submitNewProject } from './project-wizard';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -135,7 +135,7 @@ test('applies effects, filters layers and runs commands through the palette', as
 test('renders a full-size PNG and imports it as editable media', async ({ page }) => {
   await page.locator('[data-act=brand]').click();
   await page.locator('#popover [data-act=export]').click();
-  await page.locator('[data-export-panel] [name=format]').selectOption('png');
+  await pickOption(page.locator('[data-export-panel] [name=format]'), 'png');
   const ready = page.waitForEvent('download');
   await page.locator('[data-export-panel] [type=submit]').click();
   const buffer = await readFile(await (await ready).path());
@@ -173,10 +173,10 @@ test('exports precisely the chosen work area with mixed audio', async ({ page })
   await page.keyboard.press(']');
   await page.keyboard.press('Control+m');
   const form = page.locator('[data-export-panel]');
-  await form.locator('[name=format]').selectOption('seq');
-  await form.locator('[name=scale]').selectOption('0.25');
+  await pickOption(form.locator('[name=format]'), 'seq');
+  await pickOption(form.locator('[name=scale]'), '0.25');
   await expect(form.locator('[name=range]')).toHaveValue('work');
-  await expect(form.locator('[name=sound]')).toBeChecked();
+  await expect(checkboxOf(form.locator('[name=sound]'))).toBeChecked();
   const done = page.waitForEvent('download');
   await form.locator('[type=submit]').click();
   const zip = unzipSync(await readFile(await (await done).path()));
@@ -217,9 +217,9 @@ test('wires a shared-clock property graph, undoes edits, disconnects and restore
     math = card(page, 'math');
   await expect(ref.locator('[data-setting=layer] option')).toHaveText(['Scarf', 'Night drive', 'Rider']);
   await expect(ref.locator('[data-setting=layer]')).toHaveValue('r');
-  await ref.locator('[data-setting=layer]').selectOption('a');
+  await pickOption(ref.locator('[data-setting=layer]'), 'a');
   await expect(ref.locator('[data-setting=key] option[value=level]')).toHaveText('Volume');
-  await ref.locator('[data-setting=layer]').selectOption('r');
+  await pickOption(ref.locator('[data-setting=layer]'), 'r');
   await page.locator('[data-member=r] button').first().click();
   const x = page.locator('#controls [data-num=x]');
   await expect(x).toHaveValue('930');
@@ -318,7 +318,7 @@ test('routes generated geometry and processed images to preview and render, then
   const preview = () => page.locator('#preview').evaluate((c: HTMLCanvasElement) => c.toDataURL());
   const render = async () => {
     await page.keyboard.press('Control+m');
-    await page.locator('[data-export-panel] [name=format]').selectOption('png');
+    await pickOption(page.locator('[data-export-panel] [name=format]'), 'png');
     return (await saveFile(page, () => page.locator('[data-export-panel] [type=submit]').click())).buffer;
   };
   const before = await preview(),
@@ -364,7 +364,7 @@ test('imports data and media and writes CSV, PNG and WAV only on an explicit Fil
   await addNode(page, 'File Output', 'file');
   const output = card(page, 'file');
   const format = output.locator('[data-setting=format]');
-  await format.selectOption('CSV values');
+  await pickOption(format, 'CSV values');
   await connectSockets(page, 'data', 'value', 'file', 'value');
   const downloads: string[] = [];
   page.on('download', (d) => {
@@ -384,7 +384,7 @@ test('imports data and media and writes CSV, PNG and WAV only on an explicit Fil
   await card(page, 'media').getByText('Assets').click();
   await page.locator('#popover button').filter({ hasText: 'Rider' }).click();
   await expect(page.locator('[data-member]')).toHaveCount(1);
-  await format.selectOption('PNG frame');
+  await pickOption(format, 'PNG frame');
   await connectSockets(page, 'media', 'image', 'file', 'image');
   const png = await save();
   expect(png.buffer.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
@@ -392,16 +392,16 @@ test('imports data and media and writes CSV, PNG and WAV only on an explicit Fil
     .locator('[type=file]')
     .setInputFiles({ name: 'Socket.png', mimeType: 'image/png', buffer: png.buffer });
   await expect(page.locator('[data-member]')).toHaveCount(2);
-  await expect(card(page, 'media').locator('[data-setting=layer] option:checked')).toHaveText('Socket.png');
+  await expect(comboboxOf(card(page, 'media').locator('[data-setting=layer]'))).toHaveText('Socket.png');
   await addNode(page, 'Tone Generator', 'tone');
   await page.keyboard.press('f');
-  await format.selectOption('WAV work area');
+  await pickOption(format, 'WAV work area');
   await connectSockets(page, 'tone', 'audio', 'file', 'audio');
   const wav = await save();
   expect(wav.buffer.toString('ascii', 0, 4)).toBe('RIFF');
   expect(wav.buffer.readInt16LE(44 + 4 * 20)).not.toBe(0);
   expect(downloads).toHaveLength(3);
-  await format.selectOption('Scene export…');
+  await pickOption(format, 'Scene export…');
   await output.getByText('Export scene').click();
   await expect(page.locator('[data-export-panel] [name=format]')).toBeVisible();
 });
@@ -435,7 +435,7 @@ test('keeps the node workspace usable in a phone timeline, including adding memb
   await page.getByRole('button', { name: 'Zoom to Fluid Output' }).click();
   const style = card(page, 'fluidOut').locator('[data-setting=style]');
   await expect(style).toBeInViewport();
-  await style.selectOption('Water');
+  await pickOption(style, 'Water');
   await page.locator('[aria-label="Fit all nodes"]').click();
   await expect(page.getByRole('button', { name: 'Zoom to Fluid Output' })).toBeInViewport();
   const water = await canvasState(swatch);
@@ -493,7 +493,7 @@ test('remembers the node view and keeps bindings when cutting and pasting the gr
   await expect(row).toHaveCount(1);
   await expect(page.locator('#layer-list [data-folder]')).toHaveCount(2);
   await page.keyboard.press('6');
-  await expect(card(page, 'ref').locator('[data-setting=layer] option:checked')).toHaveText('Rider copy');
+  await expect(comboboxOf(card(page, 'ref').locator('[data-setting=layer]'))).toHaveText('Rider copy');
   await expect(card(page, 'set').locator('[data-result=value] small')).toHaveText('1000');
   await expect(page.locator('[data-member]')).toHaveCount(2);
 });
@@ -515,7 +515,7 @@ test('dynamics: searches typed categories, scrubs a fluid, switches destinations
     await menu.getByRole('button', { name: category, exact: true }).click();
     await expect(menu.locator('[data-kind]')).toHaveCount(count);
   }
-  await menu.getByRole('searchbox').fill('volume fog');
+  await menu.getByRole('textbox').fill('volume fog');
   await expect(menu.locator('[data-kind=cloud]')).toBeVisible();
   await page.keyboard.press('Escape');
   await preset(page, 'Ink vortex');
@@ -527,11 +527,11 @@ test('dynamics: searches typed categories, scrubs a fluid, switches destinations
   expect(start.visible).toBeGreaterThan(500);
   expect(await canvasState(preview)).not.toEqual(base);
   const still = await sceneFile(page, 'png');
-  await route.selectOption('Image only');
+  await pickOption(route, 'Image only');
   expect(await canvasState(preview)).toEqual(base);
   expect(await canvasState(field)).toEqual(start);
   expect((await sceneFile(page, 'png')).equals(still)).toBe(false);
-  await route.selectOption('Timeline + image');
+  await pickOption(route, 'Timeline + image');
   await go(page, 131);
   await go(page, 8);
   expect(await canvasState(field)).not.toEqual(start);
@@ -629,7 +629,7 @@ test('dynamics: exports a transparent fluid-to-volume image and reopens a projec
   expect(graph?.links).toHaveLength(5);
   expect(JSON.stringify(graph).length).toBeLessThan(3600);
   await preset(page, 'Drifting clouds');
-  await card(page, 'cloud').locator('[data-setting=mode]').selectOption('Fog bank');
+  await pickOption(card(page, 'cloud').locator('[data-setting=mode]'), 'Fog bank');
   expect(await canvasState(swatch)).not.toEqual(lit);
   await page
     .locator('#fileInput')

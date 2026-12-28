@@ -24,6 +24,7 @@ import { finishPages, type Socket } from './layout';
 import type { Control, GraphNode, Port } from './types';
 import c from './NodeCard.module.css';
 import s from './NodeProperties.module.css';
+import { Select } from '@/components/FormControls';
 
 interface Props extends Omit<FieldProps, 'n'> {
   selected: GraphNode[];
@@ -393,20 +394,13 @@ function Inspector(props: Props & { n: GraphNode }) {
     <>
       <div className={s.current}>
         {badge(n)}
-        <select
-          aria-label="Inspect node"
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="Inspect node"
           value={n.id}
-          onChange={(e) => {
-            props.onChoose(nodes.find((x) => x.id === e.currentTarget.value)!);
-            e.currentTarget.blur();
-          }}
-        >
-          {nodes.map((item) => (
-            <option key={item.id} value={item.id}>
-              {nameOf(item)}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => props.onChoose(nodes.find((x) => x.id === v)!)}
+          options={nodes.map((item) => ({ value: item.id, label: nameOf(item) }))}
+        />
         <button type="button" className="btn" onClick={() => props.onZoom(n)} {...tip('Focus this node')}>
           <Icon name="Focus" size={14} />
         </button>

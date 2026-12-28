@@ -3,7 +3,7 @@ import { linkIssue, linked, previewLink, type RenderPass, type StageSource } fro
 import { looks, type Look } from './lighting';
 import { useState, type ReactNode } from 'react';
 import { Icon, cx } from '@/components/controls';
-import { field, help, numField, Options, toggleField, two, type Choices } from '@/components/Fields';
+import { field, help, numField, toggleField, two, type Choices } from '@/components/Fields';
 import { useRenderProof } from '@/engine/proof';
 import type { PaintOptions } from '@/engine/types';
 import { clamp, copy, pad } from '@/model/math';
@@ -15,6 +15,7 @@ import { engineName } from './paint';
 import { focalDistance, modes, settings, type RenderMode, type SpaceSettings } from './data';
 import { starter } from './starter';
 import s from './Dialog.module.css';
+import { Checkbox, Range, Select as FormSelect, TextInput } from '@/components/FormControls';
 
 /** Local, disposable render. It never seeks the timeline, touches the live
  * scene, or replaces the selection when cancelling a dialog. */
@@ -58,9 +59,16 @@ function Select({
   return (
     <label className={s.opt}>
       <span>{label}</span>
-      <select name={name} value={value} onChange={(ev) => onChange(ev.currentTarget.value)}>
-        <Options list={list} />
-      </select>
+      <FormSelect
+        name={name}
+        ariaLabel={label}
+        value={String(value)}
+        onChange={onChange}
+        options={list.map((item) => {
+          const [key, lab] = Array.isArray(item) ? item : [item, item];
+          return { value: String(key), label: String(lab) };
+        })}
+      />
     </label>
   );
 }
@@ -92,15 +100,15 @@ export function Slider({
   return (
     <label className={s.slider}>
       <span>{label}</span>
-      <input
-        type="range"
-        aria-label={label}
+      <Range
+        className={s.fieldRange}
+        ariaLabel={label}
         name={name}
         min={min}
         max={max}
-        step="1"
+        step={1}
         value={value}
-        onChange={(e) => change(+e.currentTarget.value)}
+        onChange={change}
       />
       <output>
         {value}
@@ -259,17 +267,17 @@ export function DepthSetup({ sc, all, selected }: { sc: Scene; all: Layer[]; sel
                 <span style={{ width: clamp((100 * z) / max, 0, 100) + '%' }} />
                 <span style={{ background: l.color }} />
                 <label>
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     name={'use_' + l.id}
+                    ariaLabel={'Use ' + l.name}
                     checked={!!card}
                     onChange={() => exclude(card ? [...skip, l.id] : skip.filter((k) => k !== l.id))}
                   />
                   <span className={s.ell}>{l.name}</span>
                 </label>
-                <input
+                <TextInput
                   name={'depth_' + l.id}
-                  aria-label={'Depth of ' + l.name}
+                  ariaLabel={'Depth of ' + l.name}
                   type="number"
                   disabled={!card}
                   required
@@ -277,8 +285,8 @@ export function DepthSetup({ sc, all, selected }: { sc: Scene; all: Layer[]; sel
                   max={1e7}
                   step="any"
                   data-custom={edited || undefined}
-                  value={custom[l.id] ?? z}
-                  onChange={(e) => override({ ...custom, [l.id]: e.currentTarget.value })}
+                  value={String(custom[l.id] ?? z)}
+                  onChange={(v) => override({ ...custom, [l.id]: v })}
                 />
                 <button
                   type="button"
@@ -572,7 +580,12 @@ export function StageOption({
   if (reason) return <div className={s.warn}>{reason}</div>;
   return (
     <label className={s.link}>
-      <input type="checkbox" name="useGraph" checked={enabled} onChange={(e) => change(e.target.checked)} />
+      <Checkbox
+        name="useGraph"
+        ariaLabel={`Use timeline ${source === 'camera' ? 'cameras' : 'lighting'} in “${name}”`}
+        checked={enabled}
+        onChange={change}
+      />
       <span>
         Use timeline {source === 'camera' ? 'cameras' : 'lighting'} in “{name}”
       </span>

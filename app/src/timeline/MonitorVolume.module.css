@@ -19,6 +19,9 @@
   font-size: 12px;
   white-space: nowrap;
 }
+.popover .fieldRange {
+  width: 105px;
+}
 .popover input {
   width: 105px;
   accent-color: var(--accent);

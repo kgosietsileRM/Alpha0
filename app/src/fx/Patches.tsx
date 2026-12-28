@@ -4,6 +4,8 @@ import { defaultsFor, newUnit } from '@/reel/specs';
 import type { Settings } from '@/reel/types';
 import { tools, type StudioKind } from './catalog';
 import { usePatches, writePatches } from './presetBank';
+import { Select } from '@/components/FormControls';
+import s from './Studio.module.css';
 
 interface Props {
   kind: StudioKind;
@@ -53,31 +55,19 @@ export function Patches({ kind, values, apply, disabled }: Props) {
     <>
       <label>
         <Icon name="Sparkles" size={13} />
-        <select
-          aria-label="Effect preset"
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="Effect preset"
           value={chosen}
           disabled={disabled}
-          onChange={(e) => load(e.currentTarget.value)}
-        >
-          <option value="" disabled>
-            Custom
-          </option>
-          <option value="Default">Default</option>
-          {Object.keys(spec.programs).map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-          {own.length > 0 && (
-            <optgroup label="My presets">
-              {own.map((p) => (
-                <option key={p.name} value={'saved:' + p.name}>
-                  {p.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
+          onChange={load}
+          options={[
+            { value: '', label: 'Custom', disabled: true },
+            { value: 'Default', label: 'Default' },
+            ...Object.keys(spec.programs).map((name) => ({ value: name, label: name })),
+            ...own.map((p) => ({ value: 'saved:' + p.name, label: p.name })),
+          ]}
+        />
       </label>
       <button
         type="button"

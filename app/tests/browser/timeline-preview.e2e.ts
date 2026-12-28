@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import { canvasState, drag, go, newGraph, openStudio } from './studio';
+import { canvasState, drag, go, newGraph, openStudio, pickRadio } from './studio';
 import { submitNewProject } from './project-wizard';
 openStudio();
 const toggle = (p: Page) => p.locator('[data-preview-toggle]');
@@ -151,7 +151,7 @@ test('Timeline preview: double-clicking Cut, decoded video and dialog stacking',
   await p.locator('#reel [aria-label="Add video"]:visible').click();
   const w = p.locator('#modal');
   await w.locator('[type=file]').setInputFiles(fileURLToPath(new URL('../media/park.webm', import.meta.url)));
-  await w.locator('[name=mode][value=Combined]').check();
+  await pickRadio(w.locator('[name=mode]'), 'Combined');
   await w.locator('[name=frame]').fill('0');
   await w.locator('[type=submit]').click();
   await expect(w).toBeHidden();

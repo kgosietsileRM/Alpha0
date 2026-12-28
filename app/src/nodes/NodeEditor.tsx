@@ -68,6 +68,7 @@ import { ClothPins } from './ClothPins';
 import { NodeProperties } from './NodeProperties';
 import inspector from './NodeProperties.module.css';
 import { NodeCard } from './NodeCard';
+import { TextInput } from '@/components/FormControls';
 import { actionMenu, nodeGuide, nodeLibrary, presetMenu, describeChoice, type Choice } from './NodeLibrary';
 import { MemberPanel, NodeBar, NodeFooter, NoGraph, type BarProps } from './NodePanels';
 import { activePaintPort, hasPaint, type PaintPage } from './appearance';
@@ -1855,16 +1856,16 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                   return (
                     <label key={control.node + ':' + control.input}>
                       {control.label}
-                      <input
+                      <TextInput
                         type="number"
-                        aria-label={`Plugin control ${control.label}`}
-                        value={
+                        ariaLabel={`Plugin control ${control.label}`}
+                        value={String(
                           typeof target.values[input.id] === 'number'
                             ? target.values[input.id]
                             : typeof input.initial === 'number'
                               ? input.initial
                               : 0
-                        }
+                        )}
                         disabled={connected || !!root.lock}
                         title={connected ? 'Input is connected in the graph' : ''}
                         onBlur={() => pluginEdit.current.finish()}
@@ -1874,8 +1875,9 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                             pluginEdit.current.cancel();
                           } else if (e.key === 'Enter') pluginEdit.current.finish();
                         }}
-                        onChange={(e) => {
-                          const value = e.target.valueAsNumber;
+                        onChange={(v) => {
+                          if (!v.trim()) return;
+                          const value = Number(v);
                           if (!Number.isFinite(value)) return;
                           pluginEdit.current.preview(() =>
                             graphEdit(root.id, (g) => {

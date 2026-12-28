@@ -12,6 +12,7 @@ import { graphName } from './rigRoute';
 import { probeRoles, probeMarks, probeGrip, selectable, frameRig, dragProbe, type Role } from './rigInspect';
 import { RigRouting, type RigProps } from './RigRouting';
 import s from './RigProbe.module.css';
+import { Select } from '@/components/FormControls';
 
 export function RigProbe(props: RigProps) {
   const { n, graph } = props,
@@ -344,47 +345,32 @@ function Skeleton({ n, group, graph, onChoose, edit, signal }: RigProps & { sign
       </svg>
       <div className={s.picker}>
         {roles.length > 1 ? (
-          <select
-            className={s.short}
-            aria-label="Preview edits"
+          <Select
+            className={`${s.fieldSelect} ${s.short}`}
+            ariaLabel="Preview edits"
             value={role}
-            onChange={(e) => {
-              set(e.currentTarget.value as Role);
-              e.currentTarget.blur();
-            }}
-          >
-            {roles.map((t) => (
-              <option key={t} value={t}>
-                {roleName(t)}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => set(v as Role)}
+            options={roles.map((t) => ({ value: t, label: roleName(t) }))}
+          />
         ) : (
           <span>{role ? roleName(role) : 'Inspect'}</span>
         )}
-        <select
-          aria-label="Preview bone"
-          value={showMissing ? 'missing' : joints[index] ? index : -1}
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="Preview bone"
+          value={showMissing ? 'missing' : joints[index] ? String(index) : '-1'}
           disabled={!editable}
-          onChange={(e) => {
-            pick(Number(e.currentTarget.value));
-            e.currentTarget.blur();
-          }}
-        >
-          {showMissing && (
-            <option value="missing" disabled>
-              Unavailable · {index}
-            </option>
-          )}
-          <option value={-1} disabled={!valid(-1) || !role}>
-            {special}
-          </option>
-          {joints.map(({ bone }, i) => (
-            <option key={bone.id} disabled={!valid(i)} value={i}>
-              {i}: {bone.name}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => pick(Number(v))}
+          options={[
+            ...(showMissing ? [{ value: 'missing', label: `Unavailable · ${index}`, disabled: true }] : []),
+            { value: '-1', label: special, disabled: !valid(-1) || !role },
+            ...joints.map(({ bone }, i) => ({
+              value: String(i),
+              label: `${i}: ${bone.name}`,
+              disabled: !valid(i),
+            })),
+          ]}
+        />
       </div>
       {selected ? (
         <div

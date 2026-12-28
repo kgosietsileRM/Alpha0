@@ -27,6 +27,7 @@ import { uses, nodeName } from './modules';
 import type { Directory } from './Subgraph';
 import type { GraphNode, NodeType, Port, PortType, Setting } from './types';
 import s from './GroupProperties.module.css';
+import { Checkbox, Select, TextArea, TextInput } from '@/components/FormControls';
 
 const kinds = Object.keys(slotNames) as PortType[];
 const label = (side: End) => (side === 'inputs' ? 'input' : 'output');
@@ -157,20 +158,12 @@ function Text({
   const cancel = useRef(false),
     edit = useParameter();
   const valid = (v: string) => (empty || v.length > 0) && (!number || Number.isFinite(+v));
-  const attrs = {
-    'data-live-field': live ? '' : undefined,
-    name,
-    'aria-label': title,
-    placeholder: hint,
-    value: draft ?? value,
-    maxLength: max,
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      const raw = e.currentTarget.value,
-        v = raw.trim();
+  const onChange = (raw: string) => {
+      const v = raw.trim();
       set(raw);
       if (live && v !== value && valid(v)) edit.preview(() => onSave(v));
     },
-    onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    onBlur = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       const txt = e.currentTarget.value.trim();
       if (live) {
         if (cancel.current || !valid(txt)) edit.cancel();
@@ -179,7 +172,7 @@ function Text({
       cancel.current = false;
       set(undefined);
     },
-    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    onKeyDown = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       if (
         e.nativeEvent.isComposing ||
         (e.key !== 'Enter' && e.key !== 'Escape') ||
@@ -190,12 +183,34 @@ function Text({
       e.stopPropagation();
       cancel.current = e.key === 'Escape';
       e.currentTarget.blur();
-    },
-  };
+    };
   return multiline ? (
-    <textarea rows={2} {...attrs} />
+    <TextArea
+      rows={2}
+      data-live-field={live ? '' : undefined}
+      name={name}
+      ariaLabel={title}
+      placeholder={hint}
+      value={draft ?? value}
+      maxLength={max}
+      onChange={onChange}
+      onBlur={onBlur}
+      onKeyDown={onKeyDown}
+    />
   ) : (
-    <input type={number ? 'number' : 'text'} step={number ? 'any' : undefined} {...attrs} />
+    <TextInput
+      type={number ? 'number' : 'text'}
+      step={number ? 'any' : undefined}
+      data-live-field={live ? '' : undefined}
+      name={name}
+      ariaLabel={title}
+      placeholder={hint}
+      value={draft ?? value}
+      maxLength={max}
+      onChange={onChange}
+      onBlur={onBlur}
+      onKeyDown={onKeyDown}
+    />
   );
 }
 function Identity({ tools }: { tools: GroupTools }) {
@@ -227,25 +242,23 @@ function Identity({ tools }: { tools: GroupTools }) {
       </label>
       <label>
         <span>Category</span>
-        <select
+        <Select
+          className={s.fieldSelect}
           name="section"
-          aria-label="Add Node category"
+          ariaLabel="Add Node category"
           value={other ? '' : t.category}
-          onChange={(e) => {
-            const v = e.currentTarget.value;
+          onChange={(v) => {
             setOther(!v);
             if (v)
               change((d) => {
                 d.category = v;
               }, false);
-            e.currentTarget.blur();
           }}
-        >
-          {options.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-          <option value="">New category…</option>
-        </select>
+          options={[
+            ...options.map((o) => ({ value: o, label: o })),
+            { value: '', label: 'New category…' },
+          ]}
+        />
       </label>
       {other && (
         <label>
@@ -319,23 +332,19 @@ function DefaultValue({
   const name = 'Default for ' + p.title;
   if (p.type === 'layer')
     return (
-      <select aria-label={name} value={String(p.initial ?? '')} onChange={(e) => set(e.currentTarget.value)}>
-        <option value="">None</option>
-        {members.map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.name}
-          </option>
-        ))}
-      </select>
+      <Select
+        ariaLabel={name}
+        value={String(p.initial ?? '')}
+        onChange={set}
+        options={[
+          { value: '', label: 'None' },
+          ...members.map((l) => ({ value: l.id, label: l.name })),
+        ]}
+      />
     );
   if (p.type === 'boolean')
     return (
-      <input
-        type="checkbox"
-        aria-label={name}
-        checked={!!p.initial}
-        onChange={(e) => set(Number(e.currentTarget.checked))}
-      />
+      <Checkbox ariaLabel={name} checked={!!p.initial} onChange={(v) => set(Number(v))} />
     );
   if (p.type === 'color')
     return <LiveColor aria-label={name} value={String(p.initial ?? '#ffffff')} set={(hex) => set(hex)} />;
@@ -397,44 +406,38 @@ function Details({ tools, side, p, members, index }: SlotProps) {
     <div className={s.details}>
       <label>
         <span>Type</span>
-        <select
+        <Select
+          className={s.fieldSelect}
           value={p.type}
-          aria-label={name + ' type'}
-          onChange={(e) => {
-            const type = e.currentTarget.value as PortType;
+          ariaLabel={name + ' type'}
+          onChange={(v) => {
+            const type = v as PortType;
             const why = typeConflict(t, side, p.id, type, uses(workingProject()));
             if (why) say(why, 'Info');
             else update((q) => retypeSlot(q, side, type));
           }}
-        >
-          {kinds.map((k) => (
-            <option key={k} value={k}>
-              {slotNames[k]}
-            </option>
-          ))}
-        </select>
+          options={kinds.map((k) => ({ value: k, label: slotNames[k] }))}
+        />
       </label>
       <label>
         <span>Section header</span>
-        <input
-          type="text"
+        <TextInput
           value={p.section ?? ''}
           placeholder="Optional divider / accordion title"
-          aria-label={name + ' section'}
-          onChange={(e) => update((q) => { q.section = e.target.value || undefined; })}
+          ariaLabel={name + ' section'}
+          onChange={(v) => update((q) => { q.section = v || undefined; })}
         />
       </label>
       {(p.type === 'enum' || p.type === 'menu') && (
         <label>
           <span>Options (comma separated)</span>
-          <input
-            type="text"
+          <TextInput
             value={(p.options ?? []).join(', ')}
             placeholder="Option A, Option B"
-            aria-label={name + ' options'}
-            onChange={(e) =>
+            ariaLabel={name + ' options'}
+            onChange={(v) =>
               update((q) => {
-                q.options = e.target.value.split(',').map((s) => s.trim()).filter(Boolean);
+                q.options = v.split(',').map((s) => s.trim()).filter(Boolean);
               })
             }
           />
@@ -443,12 +446,11 @@ function Details({ tools, side, p, members, index }: SlotProps) {
       {p.type === 'value' && (
         <label>
           <span>Unit</span>
-          <input
-            type="text"
+          <TextInput
             value={p.unit ?? ''}
             placeholder="%, °, mm, custom…"
-            aria-label={name + ' unit'}
-            onChange={(e) => update((q) => { q.unit = e.target.value || undefined; })}
+            ariaLabel={name + ' unit'}
+            onChange={(v) => update((q) => { q.unit = v || undefined; })}
           />
         </label>
       )}
@@ -469,29 +471,28 @@ function Details({ tools, side, p, members, index }: SlotProps) {
       )}
       <label>
         <span>{input ? 'Feeds' : 'Source'}</span>
-        <select
+        <Select
+          className={s.fieldSelect}
           value=""
-          aria-label={`Connect ${label(side)} ${p.title}`}
-          onChange={(e) => join(+e.currentTarget.value)}
-        >
-          <option value="" disabled>
-            {options.some((a) => !a.linked)
-              ? input
-                ? 'Connect to…'
+          ariaLabel={`Connect ${label(side)} ${p.title}`}
+          onChange={(v) => join(+v)}
+          options={[
+            {
+              value: '',
+              label: options.some((a) => !a.linked)
+                ? input
+                  ? 'Connect to…'
+                  : links.length
+                    ? 'Replace source…'
+                    : 'Choose source…'
                 : links.length
-                  ? 'Replace source…'
-                  : 'Choose source…'
-              : links.length
-                ? 'Connected'
-                : 'No matching pins'}
-          </option>
-          {options.map((a, j) => (
-            <option value={j} key={j} disabled={a.linked}>
-              {a.i + 1} · {a.name}
-              {a.linked ? ' ✓' : a.occupied ? ' · replace' : ''}
-            </option>
-          ))}
-        </select>
+                  ? 'Connected'
+                  : 'No matching pins',
+              disabled: true,
+            },
+            ...options.map((a, j) => ({ value: String(j), label: `${a.i + 1} · ${a.name}`, disabled: a.linked })),
+          ]}
+        />
       </label>
       {options.map(
         (a, j) =>

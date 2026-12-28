@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { pickOption } from './studio';
 
 test('creative plugin installs, attaches to Artist and disables when uninstalled', async ({ page }) => {
   await page.goto(process.env.KINETIC_URL || process.env.KINETIC_PORTABLE || '/');
@@ -12,7 +13,7 @@ test('creative plugin installs, attaches to Artist and disables when uninstalled
   await expect(review).toContainText('no external code');
   await review.getByRole('button', { name: 'Install', exact: true }).click();
   await expect(item.getByRole('button', { name: 'Uninstall' })).toBeVisible();
-  await page.getByLabel('Application mode').selectOption('Artist');
+  await pickOption(page.getByLabel('Application mode'), 'Artist');
   await page.locator('#column-head [data-act=add-menu]').click();
   await page.locator('#popover [data-act=new-layer][data-v=nodes]').click();
   await page.locator('#tabs [data-v=nodes]').click();
@@ -36,10 +37,10 @@ test('creative plugin installs, attaches to Artist and disables when uninstalled
     id: 'alpha0_sound_bed',
     version: '0.2.0',
   });
-  await page.getByLabel('Application mode').selectOption('Marketplace');
+  await pickOption(page.getByLabel('Application mode'), 'Marketplace');
   await item.getByRole('button', { name: 'Uninstall' }).click();
   await expect(item.getByRole('button', { name: 'Review & install' })).toBeVisible();
-  await page.getByLabel('Application mode').selectOption('Artist');
+  await pickOption(page.getByLabel('Application mode'), 'Artist');
   await expect(page.getByRole('alert').filter({ hasText: 'Missing plugin: alpha0_sound_bed' })).toBeVisible();
 });
 
@@ -82,7 +83,7 @@ test('authored creative graphs can be installed locally and used without file tr
   const dialog = page.getByRole('dialog', { name: 'Package creative plugin' });
   await dialog.getByLabel('Plugin name').fill('Authored Sound');
   await dialog.getByLabel('Plugin ID').fill('authored_sound');
-  await dialog.getByLabel('Destination').selectOption('install');
+  await pickOption(dialog.getByLabel('Destination'), 'install');
   page.once('dialog', (d) => d.accept());
   await dialog.getByRole('button', { name: 'Create package' }).click();
   await expect(page.getByText('Creative plugin installed.', { exact: false })).toBeVisible();
@@ -90,7 +91,7 @@ test('authored creative graphs can be installed locally and used without file tr
   await page.getByRole('menuitem', { name: 'Installed plugins' }).click();
   await expect(page.getByRole('menuitem', { name: /Authored Sound/ })).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.getByLabel('Application mode').selectOption('Marketplace');
+  await pickOption(page.getByLabel('Application mode'), 'Marketplace');
   const item = page.locator('article').filter({ hasText: 'Authored-Sound-0.1.0.a0x' });
   await expect(item.getByRole('button', { name: 'Uninstall' })).toBeVisible();
 });

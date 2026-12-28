@@ -13,6 +13,7 @@ import { catalog, categories, nodeKinds, subcategoryFor, type NodeKind } from '.
 import s from './NodeLibrary.module.css';
 import { recipes, type Recipe } from './recipes';
 import type { CreativePackage } from '@/alpha/creativePlugins';
+import { Select, TextInput } from '@/components/FormControls';
 
 export type MenuAction = {
   name: string;
@@ -205,19 +206,16 @@ function NodeList({
               </button>
             ))}
           </div>
-          <select
-            aria-label="Drawing family"
+          <Select
+            className={s.fieldSelect}
+            ariaLabel="Drawing family"
             value={family}
-            onChange={(e) => {
-              setFamily(e.target.value);
-              e.currentTarget.blur();
-            }}
-          >
-            <option value="">All tool families</option>
-            {families.map((f) => (
-              <option key={f}>{f}</option>
-            ))}
-          </select>
+            onChange={setFamily}
+            options={[
+              { value: '', label: 'All tool families' },
+              ...families.flatMap((f) => (f ? [{ value: f, label: f }] : [])),
+            ]}
+          />
         </div>
       )}
       <div className={s.nodeList}>
@@ -436,13 +434,12 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
     >
       <div className={cx('searchbox', s.search)}>
         <Icon name="Search" />
-        <input
-          ref={search}
-          type="search"
+        <TextInput
+          inputRef={search}
           value={query}
           placeholder="Search nodes…"
-          aria-label="Search nodes"
-          onChange={(e) => setQuery(e.target.value)}
+          ariaLabel="Search nodes"
+          onChange={setQuery}
         />
         {lens !== 'Complete' ? (
           <button

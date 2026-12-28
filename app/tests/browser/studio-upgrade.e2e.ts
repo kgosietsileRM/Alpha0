@@ -1,18 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
-import {
-  openStudio,
-  drag,
-  changeNumber,
-  canvasState,
-  saveFile,
-  sceneFile,
-  downloadProject,
-  card,
-  socket,
-  newGraph,
-  go,
-} from './studio';
+import { openStudio, drag, changeNumber, canvasState, saveFile, sceneFile, downloadProject, card, socket, newGraph, go, pickOption } from './studio';
 openStudio();
 const ui = (p: Page, n: string) => p.locator(`[aria-label="${n}"]:visible`);
 const cmd = (p: Page, t: string) => p.locator('#popover button').filter({ hasText: t }).first().click();
@@ -65,10 +53,10 @@ test('Preferences: filter, cancel, export, reset, import and apply general, them
   await pref(p, 'newW').fill('1280');
   await pref(p, 'newH').fill('720');
   await button('Lighting & 3D').click();
-  await pref(p, 'quality3').selectOption('0.75');
+  await pickOption(pref(p, 'quality3'), '0.75');
   await button('Appearance').click();
-  await pref(p, 'accent').selectOption('Mint');
-  await pref(p, 'theme').selectOption('Midnight');
+  await pickOption(pref(p, 'accent'), 'Mint');
+  await pickOption(pref(p, 'theme'), 'Midnight');
   await ui(p, 'Search settings').fill('initial insert');
   await expect(pref(p, 'slots')).toBeVisible();
   await pref(p, 'slots').fill('16');
@@ -188,7 +176,7 @@ test('Mixer inserts: response, individual preset, sparse order, paste, wet contr
   await ui(p, 'Slot 5 menu').click();
   await cmd(p, 'Replace');
   await p.locator('[data-add-insert=avDelay]').click();
-  await ui(p, 'Delay division').selectOption('0.5');
+  await pickOption(ui(p, 'Delay division'), '0.5');
   await ui(p, 'Insert wet mix').fill('65');
   await ui(p, 'Bypass slot 3').click();
   const wet = await wave(p);
@@ -218,7 +206,7 @@ test('Materials: stamp, UV drag, undo/redo, light and cut inherit the same textu
   await sample(p);
   const original = await hash(p);
   await openTab(p, 'Paint');
-  await ui(p, 'Tip').selectOption('Star');
+  await pickOption(ui(p, 'Tip'), 'Star');
   await ui(p, 'Paint on artwork').click();
   await drag(p, p.locator('[data-paint-on=Paint]'), 77, -24);
   await ui(p, 'Paint on artwork').click();
@@ -236,14 +224,14 @@ test('Materials: stamp, UV drag, undo/redo, light and cut inherit the same textu
   await p.keyboard.press('Control+Shift+z');
   await expect.poll(() => hash(p)).toBe(bent);
   await openTab(p, 'Light');
-  await ui(p, 'Shading').selectOption('Cel');
+  await pickOption(ui(p, 'Shading'), 'Cel');
   await ui(p, 'Add 2D light').click();
   const lit = await hash(p);
   await drag(p, p.locator('[data-light-handle] > button'), 107, 0);
   expect(await hash(p)).not.toBe(lit);
-  await ui(p, 'Light type').selectOption('Directional');
+  await pickOption(ui(p, 'Light type'), 'Directional');
   await drag(p, ui(p, 'Aim 2D light'), 16, 35);
-  await ui(p, 'Surface target').selectOption({ label: 'Fabric sample' });
+  await pickOption(ui(p, 'Surface target'), { label: 'Fabric sample' });
   await openTab(p, 'Mapping');
   await ui(p, 'Cut textured object').click();
   const r = (await p.locator('#paper').boundingBox())!,
@@ -283,7 +271,7 @@ test('Materials: image file, map paint, animated transform, independent copies a
     g.fillRect(0, 0, 12, 36);
     return c.toDataURL().split(',')[1];
   });
-  await ui(p, 'Map source').selectOption('Image');
+  await pickOption(ui(p, 'Map source'), 'Image');
   await p
     .locator('[aria-label="Texture file"]')
     .setInputFiles({ name: 'Inlay.png', mimeType: 'image/png', buffer: Buffer.from(base, 'base64') });
@@ -291,7 +279,7 @@ test('Materials: image file, map paint, animated transform, independent copies a
   await expect.poll(() => hash(p)).not.toBe(control);
   await openTab(p, 'Paint');
   await p.locator('[data-map=emit]').click();
-  await ui(p, 'Tip').selectOption('Ring');
+  await pickOption(ui(p, 'Tip'), 'Ring');
   await ui(p, 'Ink').fill('#b1ff22');
   await p.locator('[data-paint-map=emit]').click();
   await openTab(p, 'Mapping');
@@ -328,7 +316,7 @@ test('Materials: build a live cloth path, edit tear behavior and replay the resu
   await card(p, 'cloth').locator('header strong').first().click();
   const settings = p.locator('#node-properties');
   const tear = settings.locator('[data-setting=tearing]');
-  await tear.selectOption('Tear');
+  await pickOption(tear, 'Tear');
   await changeNumber(settings.locator('[data-setting=strength]'), 2);
   await go(p, 15);
   const image = await hash(p);
@@ -354,7 +342,7 @@ test('Phone: texture handles remain reachable and floating processors cross the 
   await p.locator('[data-studio-pane=materials] [aria-label="Close panel"]').click();
   expect((await downloadProject(p)).file.project.materials![0].maps.base.paint!.length).toBe(1);
   await mixer(p);
-  await ui(p, 'Add audio effect').selectOption('avEQ');
+  await pickOption(ui(p, 'Add audio effect'), 'avEQ');
   const hit = await p.locator('[data-plugin]').evaluate((el) => {
     const nav = document.querySelector('#modebar')!.getBoundingClientRect();
     return el.contains(document.elementFromPoint(184, nav.top + 15));
@@ -374,14 +362,14 @@ test('Preferences: existing swatches, Edit rows and focus rings respond to Apply
   const dlg = p.locator('[data-preferences]');
   const button = (s: string) => dlg.getByRole('button', { name: s, exact: true });
   await button('Timeline').click();
-  await pref(p, 'editRow').selectOption('119');
+  await pickOption(pref(p, 'editRow'), '119');
   await pref(p, 'showWave').click();
   await button('General').click();
-  await pref(p, 'units').selectOption('seconds');
+  await pickOption(pref(p, 'units'), 'seconds');
   await button('Materials').click();
-  await pref(p, 'mapSize').selectOption('128');
-  await pref(p, 'meshQuality').selectOption('Coarse');
-  await pref(p, 'mapMode').selectOption('Mirror');
+  await pickOption(pref(p, 'mapSize'), '128');
+  await pickOption(pref(p, 'meshQuality'), 'Coarse');
+  await pickOption(pref(p, 'mapMode'), 'Mirror');
   await button('Accessibility').click();
   await pref(p, 'focusRing').click();
   await button('Apply').click();

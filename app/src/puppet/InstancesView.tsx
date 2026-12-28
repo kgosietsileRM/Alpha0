@@ -11,6 +11,7 @@ import { go } from '@/engine/transport';
 import { localIssue, localize, relink } from './instances';
 import { Button, Head, Row, Num } from './Fields';
 import s from './Panel.module.css';
+import { Select } from '@/components/FormControls';
 export function InstanceMotion({ l, source }: { l: Layer; source: Scene }) {
   const [selected, set] = useState(''),
     f = useEditor((st) => st.ui.frame),
@@ -82,13 +83,13 @@ export function InstanceMotion({ l, source }: { l: Layer; source: Scene }) {
           </p>
           {active && (
             <>
-              <select aria-label="Instance pose channel" value={active} onChange={(e) => set(e.target.value)}>
-                {keys.map((k) => (
-                  <option key={k} value={k}>
-                    {l.props[k].label}
-                  </option>
-                ))}
-              </select>
+              <Select
+                className={s.fieldSelect}
+                ariaLabel="Instance pose channel"
+                value={active}
+                onChange={set}
+                options={keys.map((k) => ({ value: k, label: l.props[k].label ?? k }))}
+              />
               <Property layer={l} channel={active} label="Value" />
               <Button
                 icon="DiamondPlus"
@@ -105,21 +106,17 @@ export function InstanceMotion({ l, source }: { l: Layer; source: Scene }) {
           {frames.length > 0 && (
             <>
               <Row label="Weights">
-                <select
-                  aria-label="Local weight frame"
-                  value={sample}
-                  onChange={(e) => {
-                    const n = +e.target.value;
+                <Select
+                  className={s.fieldSelect}
+                  ariaLabel="Local weight frame"
+                  value={String(sample)}
+                  onChange={(val) => {
+                    const n = +val;
                     move(n);
                     go(n);
                   }}
-                >
-                  {frames.map((n) => (
-                    <option key={n} value={n}>
-                      Frame {n}
-                    </option>
-                  ))}
-                </select>
+                  options={frames.map((n) => ({ value: String(n), label: `Frame ${n}` }))}
+                />
               </Row>
               <div className={s.actions}>
                 <Button

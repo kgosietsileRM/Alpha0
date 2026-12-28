@@ -1,4 +1,4 @@
-import { inspect } from './studio';
+import { inspect, pickOption, setChecked, checkboxOf, comboValue, comboboxOf } from './studio';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { openStudio, addNode, canvasState, downloadProject, go, saveFile } from './studio';
 import { ribbon } from './spaceInputs';
@@ -21,7 +21,7 @@ async function open(p: Page, action: string) {
 }
 async function start(p: Page, type = 'Camera only') {
   await open(p, 'space-new');
-  await field(p, 'start').selectOption(type);
+  await pickOption(field(p, 'start'), type);
   await confirm(p);
   await expect(p.locator('#space-panel [data-shot]')).toHaveText('Camera 01');
 }
@@ -63,12 +63,12 @@ test('Scene tools: preview and cancel a depth stack, pin overrides, skip artwork
   await p.keyboard.press('Escape');
   expect(await current(p)).toEqual(initial);
   await open(p, 'multiplane');
-  await field(p, 'use_s').uncheck();
+  await setChecked(field(p, 'use_s'), false);
   await input(field(p, 'depth_v'), '222');
   await input(field(p, 'gap'), '350');
-  await field(p, 'spread').selectOption('Near');
-  await field(p, 'order').selectOption('reverse');
-  await field(p, 'face').check();
+  await pickOption(field(p, 'spread'), 'Near');
+  await pickOption(field(p, 'order'), 'reverse');
+  await setChecked(field(p, 'face'), true);
   await expect(field(p, 'depth_r')).toHaveValue('700');
   await expect(field(p, 'depth_v')).toHaveValue('222');
   await confirm(p);
@@ -91,7 +91,7 @@ test('Scene tools: filters a hierarchy, snaps multiple props, isolates them and 
   await block(p);
   await block(p, 'Sphere');
   const filter = p.getByLabel('Filter scene objects');
-  await filter.selectOption('3D & cards');
+  await pickOption(filter, '3D & cards');
   await expect(objects(p)).toHaveCount(2);
   const search = p.getByPlaceholder('Search objects');
   await search.fill('sph');
@@ -99,7 +99,7 @@ test('Scene tools: filters a hierarchy, snaps multiple props, isolates them and 
   await search.fill('');
   await object(p, 'Box').click({ modifiers: ['Control'] });
   await expect(p.locator('#assets [data-object] button[aria-pressed=true]:not([data-act])')).toHaveCount(2);
-  await p.getByLabel('Viewport 2').selectOption('Front');
+  await pickOption(p.getByLabel('Viewport 2'), 'Front');
   await button(p, 'Snap 3D transforms').click();
   const sc = await current(p);
   const c = p.locator('[data-view=Front] canvas'),
@@ -153,7 +153,7 @@ test('Scene tools: scrub a target orbit, lens move and truck, preserving unrelat
   await button(p, '35 mm lens').click();
   const orbit = p.locator('#controls [data-act=space-orbit]');
   await orbit.click();
-  await field(p, 'target').selectOption({ label: 'Box' });
+  await pickOption(field(p, 'target'), { label: 'Box' });
   await input(field(p, 'n'), '54');
   await input(field(p, 'turn'), '110');
   await button(p, 'Start').click();
@@ -185,7 +185,7 @@ test('Scene tools: scrub a target orbit, lens move and truck, preserving unrelat
   await button(p, 'End').click();
   await p.keyboard.press('Escape');
   expect(await current(p)).toEqual(zoomed);
-  await p.getByLabel('Projection', { exact: true }).selectOption('Orthographic');
+  await pickOption(p.getByLabel('Projection', { exact: true }), 'Orthographic');
   await expect(p.locator('#controls [data-act=space-dolly]')).toHaveCount(0);
   await p.locator('#assets [aria-label="Lock Camera 01"]').click();
   await expect(orbit).toHaveCSS('pointer-events', 'none');
@@ -203,7 +203,7 @@ test('Scene tools: drag a real viewport motion key, hold its other axes, undo on
   await go(p, 20);
   await input(prop(p, 'x'), '600');
   await go(p, 0);
-  await p.getByLabel('Viewport 2').selectOption('Front');
+  await pickOption(p.getByLabel('Viewport 2'), 'Front');
   await button(p, 'Frame selection').click();
   const c = p.locator('[data-view=Front] canvas'),
     r = (await c.boundingBox())!;
@@ -250,7 +250,7 @@ test('Scene tools: save instance materials, pose and eased clip blend; reopen an
   await inspect(p, 'bones3');
   await p.getByLabel('Find bone').fill('elb');
   await p.getByLabel('Find bone').press('Enter');
-  await expect(p.getByLabel('FK bone', { exact: true })).toHaveValue('1');
+  expect(await comboValue(p.getByLabel('FK bone', { exact: true }))).toBe('1');
   await input(prop(p, 'bone1_rot'), '39');
   await tools.getByText('Save FK…').click();
   await input(field(p, 'val'), 'Reach');
@@ -262,7 +262,7 @@ test('Scene tools: save instance materials, pose and eased clip blend; reopen an
   await button(p, 'Apply & key').click();
   await expect(prop(p, 'bone1_rot')).toHaveValue('20');
   await inspect(p, 'clip3');
-  await p.getByLabel('Clip B', { exact: true }).selectOption('1');
+  await pickOption(p.getByLabel('Clip B', { exact: true }), '1');
   await button(p, 'Crossfade clips').click();
   await input(field(p, 'span'), '10');
   await confirm(p);
@@ -287,9 +287,9 @@ test('Scene tools: save instance materials, pose and eased clip blend; reopen an
   await inspect(p, 'bones3');
   await expect(p.getByLabel('Saved FK pose')).toContainText('Reach');
   await open(p, 'space-graph');
-  await field(p, 'kind').selectOption('ring');
+  await pickOption(field(p, 'kind'), 'ring');
   await expect(proof(p)).toHaveAttribute('data-frame', '16');
-  await field(p, 'kind').selectOption('selection');
+  await pickOption(field(p, 'kind'), 'selection');
   await confirm(p);
   const panel = p.locator('#node-properties');
   await expect(panel).toContainText('1 visible');
@@ -305,7 +305,7 @@ test('Scene tools: save instance materials, pose and eased clip blend; reopen an
     await p.locator('#popover button').filter({ hasText: 'ribbon.glb · Scene' }).click();
     await expect(panel.locator(`select[data-setting=${setting}]`)).toContainText(value);
   }
-  await panel.locator('select[data-setting=bone]').selectOption('1');
+  await pickOption(panel.locator('[data-setting=bone]'), '1');
   await button(p, 'Add Render 3D').click();
   await expect(p.locator('[data-node-kind=render3D]')).toHaveCount(2);
   const graph = (await current(p)).layers.find((l) => l.nodeGraph)!.nodeGraph!;
@@ -324,12 +324,12 @@ test('Scene tools: inspect a generated object from the viewport, then match a gr
   await start(p);
   await go(p, 47);
   await open(p, 'space-graph');
-  await field(p, 'kind').selectOption('globe3');
+  await pickOption(field(p, 'kind'), 'globe3');
   await expect(field(p, 'name')).toHaveValue('Aurora globe');
-  await field(p, 'kind').selectOption('rail3');
+  await pickOption(field(p, 'kind'), 'rail3');
   await expect(field(p, 'name')).toHaveValue('Lantern rail');
   await input(field(p, 'name'), 'Tile study');
-  await field(p, 'kind').selectOption('pulse3');
+  await pickOption(field(p, 'kind'), 'pulse3');
   await expect(field(p, 'name')).toHaveValue('Tile study');
   await confirm(p);
   const label = p.locator('#space-panel [data-shot]');
@@ -341,13 +341,13 @@ test('Scene tools: inspect a generated object from the viewport, then match a gr
     r = (await view.boundingBox())!;
   await view.dblclick({ position: { x: r.width * 0.5, y: r.height * 0.515 } });
   const panel = p.locator('#node-properties');
-  await expect(panel.getByLabel('Inspect node').locator('option:checked')).toHaveText('3D Grid');
+  await expect(comboboxOf(panel.getByLabel('Inspect node'))).toHaveText('3D Grid');
   await expect(panel).toContainText('88 visible');
   await expect.poll(async () => (await canvasState(panel.locator('canvas'))).visible).toBeGreaterThan(1000);
   await button(p, 'Go to render').click();
-  await expect(panel.locator('[data-setting=stage]')).toHaveValue('Independent');
+  expect(await comboValue(panel.locator('[data-setting=stage]'))).toBe('Independent');
   await button(p, 'Select active camera').click();
-  await expect(panel.getByLabel('Inspect node').locator('option:checked')).toHaveText('Orbit Camera');
+  await expect(comboboxOf(panel.getByLabel('Inspect node'))).toHaveText('Orbit Camera');
   const angle = await preview(p);
   await button(p, 'Browse camera shots').click();
   await expect(field(p, 'action')).toHaveValue('match');
@@ -358,15 +358,15 @@ test('Scene tools: inspect a generated object from the viewport, then match a gr
   await expect(label).toHaveText('Tile study · Camera');
   await expect.poll(() => preview(p)).toBe(earlier);
   await p.keyboard.press('Control+m');
-  await field(p, 'format').selectOption('gif');
-  await field(p, 'range').selectOption('shot');
+  await pickOption(field(p, 'format'), 'gif');
+  await pickOption(field(p, 'range'), 'shot');
   await expect(p.locator('[data-export-shot]')).toHaveText('Tile study · Camera');
   await expect(p.locator('[data-export-info]')).toContainText('F 0–47');
   await p.keyboard.press('Escape');
   await go(p, 48);
   await p.locator('#space-panel [data-act=space-lighting]').click();
   await button(p, 'Neon split').click();
-  await expect(field(p, 'useGraph')).toBeChecked();
+  await expect(checkboxOf(field(p, 'useGraph'))).toBeChecked();
   await confirm(p);
   await expect.poll(() => preview(p)).not.toBe(angle);
   const saved = await downloadProject(p),
@@ -413,27 +413,27 @@ test('Scene tools: configure a render, proof a custom range, scrub and export a 
   await go(p, 25);
   await button(p, 'Cut to working view').click();
   await p.locator('#space-panel [data-act=space-render]').click();
-  await field(p, 'shadowSize').selectOption('512');
-  await field(p, 'output').selectOption('Unlit');
+  await pickOption(field(p, 'shadowSize'), '512');
+  await pickOption(field(p, 'output'), 'Unlit');
   await expect(button(p, 'Export look')).toHaveAttribute('aria-pressed', 'true');
   await confirm(p);
   expect((await current(p)).space).toMatchObject({ shadowSize: 512, output: 'Unlit' });
   const before = await preview(p);
   await p.keyboard.press('Control+m');
-  await field(p, 'format').selectOption('gif');
+  await pickOption(field(p, 'format'), 'gif');
   const info = p.locator('[data-export-info]'),
     img = p.locator('#out-pic');
-  await field(p, 'range').selectOption('shot');
+  await pickOption(field(p, 'range'), 'shot');
   await expect(info).toContainText('F 25–143');
-  await field(p, 'range').selectOption('custom');
+  await pickOption(field(p, 'range'), 'custom');
   await input(field(p, 'from'), '56');
   await input(field(p, 'to'), '84');
   await expect(info).toContainText('29 frames');
   await button(p, 'Preview last frame').click();
   await expect(img).toHaveAttribute('data-frame', '84');
-  await field(p, 'format').selectOption('png');
-  await field(p, 'scale').selectOption('0.25');
-  await field(p, 'noSky').check();
+  await pickOption(field(p, 'format'), 'png');
+  await pickOption(field(p, 'scale'), '0.25');
+  await setChecked(field(p, 'noSky'), true);
   await button(p, 'Preview first frame').click();
   await expect(img).toHaveAttribute('data-frame', '0');
   await expect.poll(async () => (await canvasState(img)).visible).toBeGreaterThan(200);
@@ -457,7 +457,7 @@ test.describe('touch-friendly scene tools', () => {
     await p.setViewportSize({ width: 390, height: 844 });
     await button(p, 'Open 3D views').tap();
     await open(p, 'space-graph');
-    await field(p, 'kind').selectOption('globe3');
+    await pickOption(field(p, 'kind'), 'globe3');
     await confirm(p);
     await expect(p.locator('[data-node-kind=sphere3D]')).toHaveCount(1);
     await open(p, 'space-new');
@@ -466,7 +466,7 @@ test.describe('touch-friendly scene tools', () => {
     await expect(p.locator('#layer-list [data-act=select-layer]')).toHaveCount(40);
     await expect(p.locator('#space-panel canvas')).toHaveCount(1);
     await button(p, 'Scene objects').tap();
-    await p.getByLabel('Filter scene objects').selectOption('Rigs');
+    await pickOption(p.getByLabel('Filter scene objects'), 'Rigs');
     await object(p, 'Signal · Pole').tap();
     await p.locator('#library [data-act=space-inspect]').tap();
     await expect(p.locator('#controls')).toContainText('Shoulder');
@@ -501,7 +501,7 @@ test('Scene tools: find spatial tools by keyboard, check a clean frame and cut f
   await expect(choice).toHaveText('Build 3D node graph…');
   await query.press('Enter');
   await expect(dialog(p)).toContainText('Starting graph');
-  await field(p, 'kind').selectOption('globe3');
+  await pickOption(field(p, 'kind'), 'globe3');
   await confirm(p);
   const label = p.locator('#space-panel [data-shot]');
   await expect(label).toHaveText('Aurora globe · Camera');
@@ -512,7 +512,7 @@ test('Scene tools: find spatial tools by keyboard, check a clean frame and cut f
   await object(p, 'Camera 01').click();
   await inspect(p, 'spatial');
   await p.locator('#controls [data-act=camera-cut]').click();
-  await expect(field(p, 'useGraph')).toBeChecked();
+  await expect(checkboxOf(field(p, 'useGraph'))).toBeChecked();
   await confirm(p);
   await expect(label).toHaveText('Camera 01');
   await go(p, 13);

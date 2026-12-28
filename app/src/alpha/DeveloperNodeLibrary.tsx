@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/controls';
 import library from '@/nodes/NodeLibrary.module.css';
 import s from './DeveloperGraph.module.css';
+import { TextInput } from '@/components/FormControls';
 
 export type DeveloperNodeChoice = {
   id: string;
@@ -79,14 +80,13 @@ export function DeveloperNodeLibrary({
     >
       <div className={`searchbox ${library.search}`}>
         <Icon name="Search" />
-        <input
-          ref={search}
-          type="search"
-          aria-label={searchLabel}
+        <TextInput
+          inputRef={search}
+          ariaLabel={searchLabel}
           placeholder="Search nodes…"
           value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
+          onChange={(v) => {
+            setQuery(v);
             setActive(0);
             if (list.current) list.current.scrollTop = 0;
           }}

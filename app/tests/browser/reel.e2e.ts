@@ -1,17 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { copyFile, readFile, stat, truncate } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import {
-  openStudio,
-  go,
-  drag,
-  changeNumber,
-  canvasState,
-  downloadProject,
-  sceneFile,
-  saveFile,
-  card,
-} from './studio';
+import { openStudio, go, drag, changeNumber, canvasState, downloadProject, sceneFile, saveFile, card, pickOption, setChecked, pickRadio, comboboxOf, comboValue } from './studio';
 import type { Placement } from '@/reel/types';
 
 openStudio();
@@ -44,13 +34,13 @@ async function place(
   const form = p.locator('#modal');
   const name = opts.file ?? 'park.webm';
   await form.locator('[type=file]').setInputFiles(path(name));
-  await expect(form.locator('select[name=asset] option:checked')).toHaveText(name);
-  await form.locator(`[name=mode][value="${mode}"]`).check();
+  await expect(comboboxOf(form.locator('[name=asset]'))).toHaveText(name);
+  await pickRadio(form.locator('[name=mode]'), mode);
   if (opts.append) await expect(form.locator('[name=frame]')).toHaveValue(String(frame));
   else await form.locator('[name=frame]').fill(String(frame));
   if (opts.start !== undefined) await form.locator('[name=start]').fill(String(opts.start));
   if (opts.end !== undefined) await form.locator('[name=end]').fill(String(opts.end));
-  if (opts.ref) await form.locator('[name=ref]').check();
+  if (opts.ref) await setChecked(form.locator('[name=ref]'), true);
   await form.locator('[type=submit]').click();
   await expect(form).toBeHidden();
   await expect(ui(p, 'Start')).toHaveValue(String(frame));
@@ -147,7 +137,7 @@ test('Media: combined layer plays consecutive visible frames, splits its sound a
   await p.locator('#popover [data-act=new-layer][data-v=video]').click();
   const form = p.locator('#modal');
   await form.locator('[type=file]').setInputFiles(path('park.webm'));
-  await form.locator('[name=mode][value=Combined]').check();
+  await pickRadio(form.locator('[name=mode]'), 'Combined');
   await form.locator('[name=frame]').fill('0');
   await form.locator('[type=submit]').click();
   await room(p);
@@ -214,7 +204,7 @@ test('Media: reference, asset drop, video replacement, picture-only and isolated
   await ui(p, 'Replace video').click();
   const modal = p.locator('#modal');
   await modal.locator('[type=file]').setInputFiles(path('lake.webm'));
-  await expect(modal.locator('select[name=asset] option:checked')).toHaveText('lake.webm');
+  await expect(comboboxOf(modal.locator('[name=asset]'))).toHaveText('lake.webm');
   await modal.locator('[type=submit]').click();
   const { file } = await downloadProject(p);
   const id = file.project.media.find((m) => m.name === 'lake.webm')!.id;
@@ -229,13 +219,13 @@ test('Media: reference, asset drop, video replacement, picture-only and isolated
   const lane = p.locator('[data-lane][data-kind=video]');
   await asset.dragTo(lane, { targetPosition: { x: Math.round(7.4 * (await step(p))), y: 40 } });
   await expect(modal.locator('[name=frame]')).toHaveValue('7');
-  await modal.locator('[name=mode][value="Picture only"]').check();
+  await pickRadio(modal.locator('[name=mode]'), '"Picture only"');
   await modal.locator('[name=end]').fill('31');
   await modal.locator('[type=submit]').click();
   await expect(video(p)).toHaveCount(2);
   expect(rms(await sceneFile(p, 'wav'), 0, 8)).toBe(0);
   await asset.dblclick();
-  await modal.locator('[name=mode][value="Sound only"]').check();
+  await pickRadio(modal.locator('[name=mode]'), '"Sound only"');
   await modal.locator('[name=frame]').fill('8');
   await modal.locator('[type=submit]').click();
   await expect(video(p)).toHaveCount(2);
@@ -250,10 +240,10 @@ test('Media: overlap, independent picture and sound durations, fixed cut and reo
   await place(p, 'Linked rows', 36, { append: true, file: 'lake.webm', end: 36 });
   await expect(video(p)).toHaveCount(2);
   await changeNumber(ui(p, 'Start'), 24);
-  await expect(ui(p, 'Transition placement')).toHaveValue('Overlap');
+  expect(await comboValue(ui(p, 'Transition placement'))).toBe('Overlap');
   await ui(p, 'Picture frames').fill('8');
   await ui(p, 'Audio frames').fill('10');
-  await ui(p, 'Transition placement').selectOption('Handles');
+  await pickOption(ui(p, 'Transition placement'), 'Handles');
   await expect(ui(p, 'Trim in')).toHaveValue('30');
   const { file, content } = await downloadProject(p),
     layers = file.project.scenes.main.layers.filter((l) => l.reel);
@@ -262,7 +252,7 @@ test('Media: overlap, independent picture and sound durations, fixed cut and reo
   expect(layers.map((l) => [l.in, l.out].join('-')).sort()).toEqual(['0-30', '0-30', '30-60', '30-60']);
   await go(p, 30);
   const mixed = await sceneFile(p, 'png');
-  await ui(p, 'Picture transition').selectOption('Dip to black');
+  await pickOption(ui(p, 'Picture transition'), 'Dip to black');
   await expect.poll(async () => (await px(p)).slice(0, 3)).toEqual([0, 0, 0]);
   expect((await sceneFile(p, 'png')).equals(mixed)).toBe(false);
   await reopen(p, content);
@@ -270,7 +260,7 @@ test('Media: overlap, independent picture and sound durations, fixed cut and reo
   expect((await sceneFile(p, 'png')).equals(mixed)).toBe(true);
   await room(p);
   await video(p).last().click();
-  await ui(p, 'Transition placement').selectOption('Overlap');
+  await pickOption(ui(p, 'Transition placement'), 'Overlap');
   await expect(ui(p, 'Trim in')).toHaveValue('25');
   await expect(ui(p, 'Picture frames')).toHaveValue('8');
   await expect(ui(p, 'Audio frames')).toHaveValue('10');
@@ -338,11 +328,11 @@ test('Media: audio sends, metering, node routing, pan, mute and groups affect th
   expect((await sceneFile(p, 'wav')).equals(echo)).toBe(true);
   await room(p, 'Mixer');
   await ui(p, 'Inspect Video 01').click();
-  await ui(p, 'Route to group').selectOption('music');
+  await pickOption(ui(p, 'Route to group'), 'music');
   await ui(p, 'Fader Video 01').fill('-6');
   await ui(p, 'Pan Video 01').fill('100');
   await ui(p, 'Inspect Music').click();
-  await ui(p, 'Duck when active').selectOption('dialogue');
+  await pickOption(ui(p, 'Duck when active'), 'dialogue');
   await p.keyboard.press('Space');
   await expect
     .poll(async () => Number(await ui(p, 'Stereo meter Music').getAttribute('data-peak')))
@@ -355,7 +345,7 @@ test('Media: audio sends, metering, node routing, pan, mute and groups affect th
   expect(rms(await sceneFile(p, 'wav'), 1)).toBe(0);
   await ui(p, 'Mute Music').click();
   await ui(p, 'Room').fill('35');
-  await ui(p, 'Add audio effect').selectOption('avCompressor');
+  await pickOption(ui(p, 'Add audio effect'), 'avCompressor');
   const mixed = await sceneFile(p, 'wav');
   expect(mixed.equals(right)).toBe(false);
   const { file, content } = await downloadProject(p);
@@ -419,7 +409,7 @@ test('Media: detect a pulse, stamp taps while playing, apply a bass driver, bake
   await ui(p, 'Cue label').blur();
   await ui(p, 'Place manual cue').click();
   await expect(p.locator('[data-cue]').filter({ hasText: 'Entrance' })).toHaveCount(1);
-  await ui(p, 'Response band').selectOption('Bass');
+  await pickOption(ui(p, 'Response band'), 'Bass');
   await ui(p, 'Live response').click();
   await p.keyboard.press('Space');
   await expect(p.locator('#timecode')).not.toHaveText('00:00:02:00');
@@ -461,7 +451,7 @@ test('Media: large local footage saves by reference, reopens offline, then relin
   const form = p.locator('#modal');
   await form.locator('[type=file]').setInputFiles(film);
   await expect(form).toContainText('Linked · relink on open');
-  await form.locator('[name=mode][value="Linked rows"]').check();
+  await pickRadio(form.locator('[name=mode]'), '"Linked rows"');
   await form.locator('[type=submit]').click();
   await expect(p.locator('[data-clip-id]').filter({ hasText: 'rush.webm' })).toHaveCount(2);
   const { content, file } = await downloadProject(p);
@@ -524,10 +514,10 @@ test('Media: narrow timeline exposes every editing room, picture and audio contr
   await p.setViewportSize({ width: 355, height: 783 });
   for (const tab of ['Mixer', 'Sync', 'Record', 'Effects']) await room(p, tab);
   await ui(p, 'Audio effects').click();
-  await ui(p, 'Add audio effect').selectOption('avGate');
+  await pickOption(ui(p, 'Add audio effect'), 'avGate');
   await expect(p.locator('#reel [data-insert=avGate]')).toBeVisible();
   await ui(p, 'Picture effects').click();
-  await ui(p, 'Add picture effect').selectOption('avTint');
+  await pickOption(ui(p, 'Add picture effect'), 'avTint');
   await expect(p.locator('#reel [data-insert=avTint]')).toBeVisible();
   await p.locator('[data-act=toggle-timeline]').first().click();
   await expect(p.locator('#reel')).toBeHidden();
@@ -578,11 +568,11 @@ test('Media: cancel, punch to picture, audition alternate takes and export the c
   await expect(p.locator('#reel [data-state="Count in"]')).toBeVisible();
   await p.keyboard.press('Escape');
   await expect(p.locator('#reel [data-take]')).toHaveCount(0);
-  await ui(p, 'Record mode').selectOption('Punch range');
+  await pickOption(ui(p, 'Record mode'), 'Punch range');
   await changeNumber(ui(p, 'First frame'), 12);
   await changeNumber(ui(p, 'Last frame'), 35);
   await changeNumber(ui(p, 'Lead-in'), 4);
-  await ui(p, 'Count-in').selectOption('0');
+  await pickOption(ui(p, 'Count-in'), '0');
   await ui(p, 'Start recording').click();
   await expect(p.locator('[data-take="1"]')).toBeVisible();
   await ui(p, 'Add alternate take').click();
@@ -654,9 +644,9 @@ test('Media: a custom WebM range contains both graded moving footage and the pan
   await ui(p, 'Exposure').fill('-1');
   await p.keyboard.press('Control+m');
   const form = p.locator('[data-export-panel]');
-  await form.locator('[name=format]').selectOption('webm');
-  await form.locator('[name=scale]').selectOption('0.25');
-  await form.locator('[name=range]').selectOption('custom');
+  await pickOption(form.locator('[name=format]'), 'webm');
+  await pickOption(form.locator('[name=scale]'), '0.25');
+  await pickOption(form.locator('[name=range]'), 'custom');
   await form.locator('[name=from]').fill('1');
   await form.locator('[name=to]').fill('18');
   const { buffer } = await saveFile(p, () => form.locator('[type=submit]').click());
@@ -767,8 +757,8 @@ test('Media: untyped files decode and an unreadable embedded source survives sav
     mimeType: 'application/octet-stream',
     buffer: await readFile(path('park.webm')),
   });
-  await expect(form.locator('select[name=asset] option:checked')).toHaveText('summer.WEBM');
-  await form.locator('[name=mode][value=Combined]').check();
+  await expect(comboboxOf(form.locator('[name=asset]'))).toHaveText('summer.WEBM');
+  await pickRadio(form.locator('[name=mode]'), 'Combined');
   await form.locator('[type=submit]').click();
   const { file } = await downloadProject(p);
   const id = file.project.media.find((m) => m.name === 'summer.WEBM')!.id;

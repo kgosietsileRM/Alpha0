@@ -498,41 +498,10 @@
 .live.field > div:focus-within {
   border-color: var(--accent);
 }
-.live > input[type='range'] {
-  padding: 0;
-  margin: 0;
-  appearance: none;
-  width: 100%;
+.live .liveSlider {
   min-width: 0;
-  min-height: 26px;
   height: 26px;
-  border: 0;
-  border-radius: 0;
-  background-color: transparent;
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: 100% 3px;
   cursor: var(--cur-ew-resize, ew-resize);
-  touch-action: none;
-}
-.live > input[type='range']::-webkit-slider-thumb {
-  appearance: none;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px #17191d;
-}
-.live > input[type='range']::-moz-range-thumb {
-  width: 11px;
-  height: 11px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.live > input[type='range']:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 2px;
 }
 .color input.hex {
   font-family: var(--mono);

@@ -13,6 +13,7 @@ import { useEditor } from '@/state/editor';
 import { pictureTools, type LensKind } from './catalog';
 import type { Binding } from './binding';
 import s from './PictureProof.module.css';
+import { Range } from '@/components/FormControls';
 
 // An optional transparent calibration card for empty sockets or an out-of-range clip.
 function card(c: HTMLCanvasElement) {
@@ -250,11 +251,10 @@ export function PictureProof({ binding, kind, values, preview, apply }: Props) {
                 : 'Effect output'}
         </span>
         {wipe && (
-          <input
-            type="range"
-            aria-label="Wipe position"
+          <Range
+            ariaLabel="Wipe position"
             value={split}
-            onChange={(e) => slide(+e.target.value)}
+            onChange={slide}
             min={0}
             max={100}
           />

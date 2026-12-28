@@ -40,6 +40,7 @@ import {
   adjustGradient,
 } from './edits';
 import s from './Palette.module.css';
+import { Select } from '@/components/FormControls';
 
 export function Title({ children }: { children: ReactNode }) {
   return (
@@ -63,11 +64,13 @@ function Pick<T extends string>({
   return (
     <label className={s.pick}>
       <span>{name}</span>
-      <select aria-label={name} value={value} onChange={(e) => onSet(e.currentTarget.value as T)}>
-        {choices.map((v) => (
-          <option key={v}>{v}</option>
-        ))}
-      </select>
+      <Select
+        className={s.fieldSelect}
+        ariaLabel={name}
+        value={value}
+        onChange={(v) => onSet(v as T)}
+        options={choices.map((v) => ({ value: v, label: v }))}
+      />
     </label>
   );
 }

@@ -23,6 +23,7 @@ import { ScenePreview } from '@/space/StudioDialogs';
 import { useUserProfiles } from '@/state/userProfiles';
 import { useAlpha } from './state';
 import s from './Writer.module.css';
+import { Select, TextArea, TextInput } from '@/components/FormControls';
 
 const emptyStory = (): StoryDocument => ({ script: '', notes: '', shots: [] });
 
@@ -2607,12 +2608,12 @@ export function Writer() {
     return (
       <div className={s.composer} style={{ left: composing.x, top: composing.y }} aria-label="Add comment">
         <p className={s.composerQuote}>“{composing.quote}”</p>
-        <textarea
+        <TextArea
           className={s.composerInput}
           value={commentDraft}
-          onChange={(e) => setCommentDraft(e.target.value)}
+          onChange={setCommentDraft}
           placeholder="Write a comment…"
-          aria-label="Comment text"
+          ariaLabel="Comment text"
           autoFocus
           rows={3}
           onKeyDown={(e) => {
@@ -2912,13 +2913,13 @@ export function Writer() {
         : scriptMatches.length + matchIndex;
     return (
       <div className={s.findBar} role="search" aria-label={findLabel}>
-        <input
-          ref={findRef}
-          aria-label={findLabel}
+        <TextInput
+          inputRef={findRef}
+          ariaLabel={findLabel}
           placeholder={findLabel}
           value={findQuery}
           autoFocus
-          onChange={(e) => changeFindQuery(e.target.value)}
+          onChange={changeFindQuery}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
@@ -2993,11 +2994,11 @@ export function Writer() {
           <Icon name="X" size={15} />
         </button>
         <div className={s.replaceRow}>
-          <input
-            aria-label="Replace with"
+          <TextInput
+            ariaLabel="Replace with"
             placeholder="Replace with"
             value={replaceQuery}
-            onChange={(e) => setReplaceQuery(e.target.value)}
+            onChange={setReplaceQuery}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
@@ -3115,31 +3116,23 @@ export function Writer() {
     if (!active) {
       return (
         <span className={s.sprintCtl}>
-          <select
+          <Select
             className={s.sprintSelect}
-            value={sprintMin}
-            onChange={(e) => setSprintMin(Number(e.target.value))}
-            aria-label="Sprint minutes"
-          >
-            {[5, 10, 15, 25, 50].map((m) => (
-              <option key={m} value={m}>
-                {m}m
-              </option>
-            ))}
-          </select>
-          <select
+            value={String(sprintMin)}
+            onChange={(v) => setSprintMin(Number(v))}
+            ariaLabel="Sprint minutes"
+            options={[5, 10, 15, 25, 50].map((m) => ({ value: String(m), label: `${m}m` }))}
+          />
+          <Select
             className={s.sprintSelect}
-            value={sprintGoal}
-            onChange={(e) => setSprintGoal(Number(e.target.value))}
-            aria-label="Sprint word goal"
-          >
-            <option value={0}>No goal</option>
-            {[100, 250, 500, 1000, 2000].map((g) => (
-              <option key={g} value={g}>
-                {g} words
-              </option>
-            ))}
-          </select>
+            value={String(sprintGoal)}
+            onChange={(v) => setSprintGoal(Number(v))}
+            ariaLabel="Sprint word goal"
+            options={[
+              { value: '0', label: 'No goal' },
+              ...[100, 250, 500, 1000, 2000].map((g) => ({ value: String(g), label: `${g} words` })),
+            ]}
+          />
           <button
             type="button"
             className={s.iconBtn}
@@ -3486,54 +3479,42 @@ export function Writer() {
         {tab !== 'Storyboard' && (
           <>
             <div className={s.ribbonGroup}>
-              <select
+              <Select
                 className={s.ribbonSelect}
-                aria-label="Block style"
+                ariaLabel="Block style"
                 value=""
-                onChange={(e) => applyBlockStyle(e.target.value)}
-              >
-                <option value="">Block style</option>
-                {tab === 'Script' ? (
-                  formatTools.map((tool) => (
-                    <option key={tool.label} value={tool.label}>
-                      {tool.label}
-                    </option>
-                  ))
-                ) : (
-                  <>
-                    <option value="Normal">Normal</option>
-                    <option value="Heading 1">Heading 1</option>
-                    <option value="Heading 2">Heading 2</option>
-                    <option value="Heading 3">Heading 3</option>
-                    <option value="Quote">Quote</option>
-                    <option value="Bulleted list">Bulleted list</option>
-                    <option value="Task list">Task list</option>
-                  </>
-                )}
-              </select>
-              <select
+                onChange={applyBlockStyle}
+                options={[
+                  { value: '', label: 'Block style' },
+                  ...(tab === 'Script'
+                    ? formatTools.map((tool) => ({ value: tool.label, label: tool.label }))
+                    : ['Normal', 'Heading 1', 'Heading 2', 'Heading 3', 'Quote', 'Bulleted list', 'Task list'].map(
+                        (o) => ({ value: o, label: o })
+                      )),
+                ]}
+              />
+              <Select
                 className={s.ribbonSelect}
-                aria-label="Editor font"
+                ariaLabel="Editor font"
                 value={docFont}
-                onChange={(e) => setDocFont(e.target.value)}
-              >
-                <option value="mono">Mono</option>
-                <option value="courier">Courier</option>
-                <option value="serif">Georgia</option>
-                <option value="sans">Sans</option>
-              </select>
-              <select
+                onChange={setDocFont}
+                options={[
+                  { value: 'mono', label: 'Mono' },
+                  { value: 'courier', label: 'Courier' },
+                  { value: 'serif', label: 'Georgia' },
+                  { value: 'sans', label: 'Sans' },
+                ]}
+              />
+              <Select
                 className={s.ribbonSelect}
-                aria-label="Text size"
+                ariaLabel="Text size"
                 value={String(zoom)}
-                onChange={(e) => setZoom(Number(e.target.value))}
-              >
-                {[0.8, 1, 1.13, 1.33, 1.5].map((value) => (
-                  <option key={value} value={value}>
-                    {Math.round(value * 15)}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setZoom(Number(v))}
+                options={[0.8, 1, 1.13, 1.33, 1.5].map((value) => ({
+                  value: String(value),
+                  label: String(Math.round(value * 15)),
+                }))}
+              />
             </div>
             <span className={s.ribbonSep} aria-hidden="true" />
           </>
@@ -4363,11 +4344,11 @@ export function Writer() {
                             )}
                             <label>
                               Title
-                              <input
+                              <TextInput
                                 id={`writer-shot-title-${shot.id}`}
+                                ariaLabel="Title"
                                 value={shot.title}
-                                onChange={(e) => {
-                                  const value = e.target.value;
+                                onChange={(value) => {
                                   writeEdit((st) => {
                                     const item = st.shots.find((x) => x.id === shot.id);
                                     if (item) item.title = value;
@@ -4378,11 +4359,11 @@ export function Writer() {
                             </label>
                             <label>
                               Action / framing
-                              <textarea
+                              <TextArea
                                 rows={2}
+                                ariaLabel="Action / framing"
                                 value={shot.description}
-                                onChange={(e) => {
-                                  const value = e.target.value;
+                                onChange={(value) => {
                                   writeEdit((st) => {
                                     const item = st.shots.find((x) => x.id === shot.id);
                                     if (item) item.description = value;
@@ -4393,22 +4374,21 @@ export function Writer() {
                             </label>
                             <label>
                               Linked scene
-                              <select
+                              <Select
+                                className={s.fieldSelect}
+                                ariaLabel="Linked scene"
                                 value={shot.sceneId}
-                                onChange={(e) =>
+                                onChange={(v) =>
                                   changeStory((st) => {
                                     const item = st.shots.find((x) => x.id === shot.id);
-                                    if (item) item.sceneId = e.target.value;
+                                    if (item) item.sceneId = v;
                                   })
                                 }
-                              >
-                                <option value="">None</option>
-                                {scenes.map((scene) => (
-                                  <option key={scene.id} value={scene.id}>
-                                    {scene.name}
-                                  </option>
-                                ))}
-                              </select>
+                                options={[
+                                  { value: '', label: 'None' },
+                                  ...scenes.map((scene) => ({ value: scene.id, label: scene.name })),
+                                ]}
+                              />
                             </label>
                             {scene && (
                               <div className={s.shotButtons}>
@@ -4554,28 +4534,28 @@ export function Writer() {
                   <div className={s.param}>
                     <dt className={s.pname}>Page goal</dt>
                     <dd className={s.pvalue}>
-                      <input
+                      <TextInput
                         className={s.goalInput}
                         type="number"
                         min={0}
-                        aria-label="Page goal (pages)"
+                        ariaLabel="Page goal (pages)"
                         placeholder="Set goal"
-                        value={goalPages || ''}
-                        onChange={(e) => setGoalPages(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                        value={String(goalPages || '')}
+                        onChange={(v) => setGoalPages(Math.max(0, Math.floor(Number(v) || 0)))}
                       />
                     </dd>
                   </div>
                   <div className={s.param}>
                     <dt className={s.pname}>Word goal</dt>
                     <dd className={s.pvalue}>
-                      <input
+                      <TextInput
                         className={s.goalInput}
                         type="number"
                         min={0}
-                        aria-label="Word goal (notes words)"
+                        ariaLabel="Word goal (notes words)"
                         placeholder="Set goal"
-                        value={notesGoal || ''}
-                        onChange={(e) => setNotesGoal(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                        value={String(notesGoal || '')}
+                        onChange={(v) => setNotesGoal(Math.max(0, Math.floor(Number(v) || 0)))}
                       />
                     </dd>
                   </div>
@@ -4926,12 +4906,12 @@ export function Writer() {
                 <h2 className={s.foldHead}>Snapshots</h2>
                 <div className={s.foldBody}>
                   <div className={s.snapRow}>
-                    <input
+                    <TextInput
                       className={s.snapInput}
                       value={snapName}
-                      onChange={(e) => setSnapName(e.target.value)}
+                      onChange={setSnapName}
                       placeholder="Name (optional)"
-                      aria-label="Snapshot name"
+                      ariaLabel="Snapshot name"
                     />
                     <button type="button" className={s.findAction} onClick={takeSnapshot}>
                       Take snapshot

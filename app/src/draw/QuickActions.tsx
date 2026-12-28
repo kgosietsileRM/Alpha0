@@ -19,6 +19,7 @@ import { activeEdit, adjustWidth, affine, editPath, paintUpdate, shapeUpdate, st
 import { selectionTool } from './recipes';
 import { Flag, Value } from './QuickFields';
 import s from './QuickBar.module.css';
+import { Select } from '@/components/FormControls';
 
 function Action({
   label,
@@ -398,26 +399,20 @@ function Areas() {
   return (
     <>
       <label data-quick="area" className={s.choice}>
-        <span>{list?.[i]?.name || 'Areas'}</span>
-        <Icon name="ChevronDown" size={11} />
-        <select
-          aria-label="Active export area"
-          value={list?.[i] ? i : -1}
+        <Select
+          className={s.fieldSelect}
+          ariaLabel="Active export area"
+          value={String(list?.[i] ? i : -1)}
           disabled={!list?.length}
-          onChange={(e) => {
-            setting({ board: +e.currentTarget.value });
+          onChange={(v) => {
+            setting({ board: +v });
             paintOverlay();
           }}
-        >
-          <option value={-1} disabled>
-            Choose an area
-          </option>
-          {list?.map((a, j) => (
-            <option key={j} value={j}>
-              {a.name}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: '-1', label: 'Choose an area', disabled: true },
+            ...(list?.map((a, j) => ({ value: String(j), label: a.name })) ?? []),
+          ]}
+        />
       </label>
       <Action
         label="Edit active area"

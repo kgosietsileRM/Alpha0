@@ -68,8 +68,7 @@
   align-items: center;
   position: relative;
 }
-.tail select {
-  appearance: none;
+.tail .fieldSelect > button {
   border: 1px solid transparent;
   background: transparent;
   border-radius: 4px;
@@ -79,6 +78,10 @@
   padding: 0 14px 0 4px;
   min-width: 45px;
   cursor: var(--cur-pointer, pointer);
+}
+.tail .fieldSelect > button:hover:not(:disabled) {
+  background: #ffffff0c;
+  border-color: transparent;
 }
 .tail option {
   background: #24262d;
@@ -90,16 +93,13 @@
   pointer-events: none;
   color: #989ba9;
 }
-.tail select:hover {
-  background: #ffffff0c;
-}
-.channel[data-ch='R'] select {
+.channel[data-ch='R'] .fieldSelect > button {
   color: #ff8e80;
 }
-.channel[data-ch='G'] select {
+.channel[data-ch='G'] .fieldSelect > button {
   color: #70e7b6;
 }
-.channel[data-ch='B'] select {
+.channel[data-ch='B'] .fieldSelect > button {
   color: #81b5ff;
 }
 .proof,

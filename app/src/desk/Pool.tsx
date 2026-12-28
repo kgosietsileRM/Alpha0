@@ -8,19 +8,19 @@ import { go } from '@/engine/transport';
 import { run } from '@/commands/registry';
 import { Q } from './Shell';
 import c from './Pool.module.css';
+import { TextInput } from '@/components/FormControls';
 
 export function Search({ text, set, label }: { text: string; set: (s: string) => void; label: string }) {
   return (
     <label className={c.search}>
       <Icon name="Search" size={14} />
-      <input
-        type="search"
+      <TextInput
         value={text}
         autoComplete="off"
         spellCheck={false}
-        onChange={(e) => set(e.target.value)}
+        onChange={set}
         placeholder={label}
-        aria-label={label}
+        ariaLabel={label}
       />
       {text && (
         <button type="button" {...tip('Clear ' + label.toLowerCase())} onClick={() => set('')}>
@@ -40,14 +40,13 @@ export function Layers() {
       <div className={c.find}>
         <label className={c.search}>
           <Icon name="Search" size={14} />
-          <input
-            type="search"
+          <TextInput
             value={text}
             autoComplete="off"
             spellCheck={false}
-            onChange={(e) => set(e.target.value)}
+            onChange={set}
             placeholder="Search layers"
-            aria-label="Search layers"
+            ariaLabel="Search layers"
           />
           {text && (
             <button type="button" {...tip('Clear search layers')} onClick={() => set('')}>

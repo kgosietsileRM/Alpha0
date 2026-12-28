@@ -537,11 +537,15 @@
   flex: none;
 }
 .field select,
+.field .fieldSelect > button,
 .field input {
   background-color: #191b20;
   font-size: 12px;
   min-width: 0;
   width: 100%;
+  height: 32px;
+}
+.field .fieldRange {
   height: 32px;
 }
 .field input[type='range'] {
@@ -662,7 +666,8 @@
 }
 .director button:focus-visible,
 .director input:focus-visible,
-.director select:focus-visible {
+.director select:focus-visible,
+.director .fieldSelect > button:focus-visible {
   outline: 2px solid #ffa37a;
   outline-offset: 1px;
 }
@@ -991,4 +996,12 @@
     font-size: 10px;
     padding: 4px 6px;
   }
+}
+
+.fieldSelect {
+  flex: 1;
+  min-width: 0;
+}
+.fieldRange {
+  width: 100%;
 }

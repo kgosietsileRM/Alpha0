@@ -1,14 +1,5 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
-import {
-  openStudio,
-  card,
-  socket,
-  newGraph,
-  changeNumber,
-  downloadProject,
-  saveFile,
-  graphMenu,
-} from './studio';
+import { openStudio, card, socket, newGraph, changeNumber, downloadProject, saveFile, graphMenu, pickOption, comboValue } from './studio';
 
 openStudio();
 const input = (p: Page) => card(p, 'groupInput');
@@ -83,7 +74,7 @@ test('Groups: a boundary cut opens immediately, showing live traffic and metadat
   await expect(output(p).locator('[data-group-slot] small')).toHaveText(before);
   await expect(panel(p)).toContainText('Group Properties');
   await expect(named(p, 'Node name')).toHaveValue('Custom node 1');
-  await expect(named(p, 'Add Node category')).toHaveValue('Custom');
+  expect(await comboValue(named(p, 'Add Node category'))).toBe('Custom');
   await card(p, 'math').locator('header strong').click();
   await expect(panel(p).locator('[name=title]')).toHaveCount(0);
   await blank(p);
@@ -106,7 +97,7 @@ test('Groups: a boundary cut opens immediately, showing live traffic and metadat
   await expect(p.locator('[data-instance]')).toHaveCount(2);
   await named(p, 'Edit custom network').click();
   await text(p, 'Node name', 'Steady shift');
-  await named(p, 'Add Node category').selectOption('Math');
+  await pickOption(named(p, 'Add Node category'), 'Math');
   await text(p, 'Node description', 'Shared offset.');
   await text(p, 'Public input 1 name', 'Source');
   await text(p, 'Public output 1 name', 'Shifted');
@@ -132,15 +123,15 @@ test('Groups: drag from a blank socket, reorder, edit the default, remove and un
   await expect(wires(p)).toHaveCount(3);
   await expect(b).toHaveAttribute('data-wired', 'true');
   await expect(slots(input(p))).toHaveCount(2);
-  await expect(named(p, 'Public input 2 type')).toHaveValue('value');
+  expect(await comboValue(named(p, 'Public input 2 type'))).toBe('value');
   await text(p, 'Public input 2 name', 'Amount');
   await changeNumber(named(p, 'Default for Amount'), 7);
   await expect(output(p).locator('[data-group-slot] small')).toHaveText(String(val + 7));
   await named(p, 'Move input 2 up').click();
   await expect(named(p, 'Public input 1 name')).toHaveValue('Amount');
   await expect(slot(input(p), 0)).toHaveAttribute('data-wired', 'true');
-  await named(p, 'Public input 1 type').selectOption('image');
-  await expect(named(p, 'Public input 1 type')).toHaveValue('value');
+  await pickOption(named(p, 'Public input 1 type'), 'image');
+  expect(await comboValue(named(p, 'Public input 1 type'))).toBe('value');
   await expect(wires(p)).toHaveCount(3);
   await blank(p);
   await expect(named(p, 'Node name')).toBeInViewport();
@@ -197,7 +188,7 @@ test('Groups: typed + slots can start unwired, then connect, fan out, disconnect
   await blank(p);
   await make(p, 'inputs', 'text');
   await text(p, 'Public input 3 name', 'Note');
-  await named(p, 'Public input 3 type').selectOption('color');
+  await pickOption(named(p, 'Public input 3 type'), 'color');
   await expect(slot(input(p), 2)).toHaveAttribute('data-signal', 'color');
   await drag(p, slot(input(p), 2), output(p).locator('[data-slot-new]'));
   await expect(slot(output(p), 2)).toHaveAttribute('data-signal', 'color');
@@ -349,8 +340,10 @@ test('Groups: small screens can edit an empty interface without dragging or losi
   await make(p, 'inputs', 'value');
   await text(p, 'Public input 1 name', 'Push');
   const choose = named(p, 'Connect input Push');
-  const port = await choose.locator('option').filter({ hasText: 'Math · B' }).getAttribute('value');
-  await choose.selectOption(port!);
+  await choose.click();
+  const port = await p.getByRole('option').filter({ hasText: 'Math · B' }).getAttribute('data-value');
+  await p.keyboard.press('Escape');
+  await pickOption(choose, port!);
   await expect(wires(p)).toHaveCount(4);
   await named(p, 'Close node properties').click();
   await p.setViewportSize({ width: 650, height: 350 });
@@ -359,8 +352,10 @@ test('Groups: small screens can edit an empty interface without dragging or losi
   await make(p, 'outputs', 'value');
   await text(p, 'Public output 1 name', 'Next');
   const source = named(p, 'Connect output Next');
-  const key = await source.locator('option').filter({ hasText: 'Math · Result' }).getAttribute('value');
-  await source.selectOption(key!);
+  await source.click();
+  const key = await p.getByRole('option').filter({ hasText: 'Math · Result' }).getAttribute('data-value');
+  await p.keyboard.press('Escape');
+  await pickOption(source, key!);
   await expect(wires(p)).toHaveCount(5);
   await named(p, 'Close node properties').click();
   await p.setViewportSize({ width: 390, height: 844 });

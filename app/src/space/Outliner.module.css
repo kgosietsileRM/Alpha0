@@ -20,16 +20,17 @@
 .filters {
   margin: 0 calc(var(--side-pad) - 5px) 7px var(--side-pad);
 }
-.filters select {
+.filters .fieldSelect {
   flex: 1;
   min-width: 0;
   max-width: 100%;
+}
+.filters .fieldSelect > button {
   height: 25px;
   font-size: 11px;
   color: #c8cdd8;
   background-color: #25272d;
   border-color: #383a42;
-  cursor: var(--cur-pointer, pointer);
 }
 .filters span {
   font: 10px var(--mono);
@@ -176,7 +177,7 @@
     height: 30px;
     width: 33px;
   }
-  .filters select {
+  .filters .fieldSelect > button {
     height: 31px;
   }
   .filters button {

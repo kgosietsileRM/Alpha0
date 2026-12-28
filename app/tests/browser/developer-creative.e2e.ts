@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { pickOption, setChecked, setSlider, sliderNow } from './studio';
 
 test('Developer authors and installs a creative graph usable in Artist', async ({ page }) => {
   await page.goto(process.env.KINETIC_URL || '/');
@@ -18,14 +19,14 @@ test('Developer authors and installs a creative graph usable in Artist', async (
   for (let i = 0; i < count; i++) {
     if (await controls.nth(i).isEnabled()) {
       exposed = (await controls.nth(i).getAttribute('aria-label'))!.replace('Expose Tone Generator ', '');
-      await controls.nth(i).check();
+      await setChecked(controls.nth(i), true);
       break;
     }
   }
   expect(exposed).not.toBe('');
   await page.getByLabel(`Label for Tone Generator ${exposed}`).fill('My sound control');
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search creative nodes' }).fill('Scene Time');
+  await page.getByRole('textbox', { name: 'Search creative nodes' }).fill('Scene Time');
   await page.getByRole('menuitem', { name: 'Scene Time', exact: true }).click();
   await expect(board.locator('[data-creative-node="time"]')).toHaveCount(1);
   const [file] = await Promise.all([
@@ -38,7 +39,7 @@ test('Developer authors and installs a creative graph usable in Artist', async (
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Install locally' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Creative plugin installed' })).toBeVisible();
-  await page.getByLabel('Application mode').selectOption('Artist');
+  await pickOption(page.getByLabel('Application mode'), 'Artist');
   await page.locator('#column-head [data-act=add-menu]').click();
   await page.locator('#popover [data-act=new-layer][data-v=nodes]').click();
   await page.locator('#tabs [data-v=nodes]').click();
@@ -75,7 +76,7 @@ test('creative graph supports drag wiring and preserves incomplete drafts', asyn
   await page.getByRole('button', { name: 'Creative graph', exact: true }).click();
   const board = page.getByLabel('Creative developer graph');
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search creative nodes' }).fill('Scene Time');
+  await page.getByRole('textbox', { name: 'Search creative nodes' }).fill('Scene Time');
   await page.getByRole('menuitem', { name: 'Scene Time', exact: true }).click();
   await page.getByRole('button', { name: 'Frame all' }).click();
   const from = board
@@ -113,7 +114,7 @@ test('Developer previews actual vector and photo output without altering project
   const preview = page.getByLabel('Creative live preview');
   await expect(preview).toContainText('generated tone');
   page.once('dialog', (d) => d.accept());
-  await page.getByLabel('New creative graph').selectOption('vector');
+  await pickOption(page.getByLabel('New creative graph'), 'vector');
   await expect(preview).toContainText('Artist renderer');
   const pixels = async () =>
     page.getByLabel('Creative preview output').evaluate((el: HTMLCanvasElement) => {
@@ -122,7 +123,7 @@ test('Developer previews actual vector and photo output without altering project
     });
   await expect.poll(pixels).toBeGreaterThan(50);
   page.once('dialog', (d) => d.accept());
-  await page.getByLabel('New creative graph').selectOption('photo');
+  await pickOption(page.getByLabel('New creative graph'), 'photo');
   await expect(preview).toContainText('Artist renderer');
   await expect.poll(pixels).toBeGreaterThan(1000);
 });
@@ -132,7 +133,7 @@ test('a linked visual panel controls an installed creative graph in Artist', asy
   await page.getByRole('button', { name: /Build with nodes/ }).click();
   await page.getByLabel('Plugin name').fill('Sound interface');
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill('Toggle');
+  await page.getByRole('textbox', { name: 'Search panel nodes' }).fill('Toggle');
   await page.getByRole('menuitem', { name: 'Toggle', exact: true }).click();
   await page.getByLabel('toggle label').fill('Boost sound');
   page.once('dialog', (d) => d.accept());
@@ -154,7 +155,7 @@ test('a linked visual panel controls an installed creative graph in Artist', asy
         'Panel toggle for Tone Generator ',
         ''
       );
-      await bindings.nth(i).selectOption({ label: 'Boost sound' });
+      await pickOption(bindings.nth(i), { label: 'Boost sound' });
       break;
     }
   expect(inputTitle).not.toBe('');
@@ -173,7 +174,7 @@ test('a linked visual panel controls an installed creative graph in Artist', asy
   });
   await page.getByRole('button', { name: 'Install locally' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Creative plugin installed' })).toBeVisible();
-  await page.getByLabel('Application mode').selectOption('Artist');
+  await pickOption(page.getByLabel('Application mode'), 'Artist');
   await page.locator('#column-head [data-act=add-menu]').click();
   await page.locator('#popover [data-act=new-layer][data-v=nodes]').click();
   await page.locator('#tabs [data-v=nodes]').click();
@@ -185,7 +186,7 @@ test('a linked visual panel controls an installed creative graph in Artist', asy
     .getByRole('button', { name: 'Use plugin' })
     .click();
   const panel = page.getByLabel('Plugin controls');
-  await panel.getByLabel('Boost sound').check();
+  await setChecked(panel.getByLabel('Boost sound'), true);
   const [file] = await Promise.all([
     page.waitForEvent('download'),
     page.locator('[data-act=save]').first().click(),
@@ -237,7 +238,7 @@ test('photo preview accepts local image and renders it without importing it into
   await page.getByRole('button', { name: /Build with nodes/ }).click();
   await page.getByRole('button', { name: 'Creative graph', exact: true }).click();
   page.once('dialog', (d) => d.accept());
-  await page.getByLabel('New creative graph').selectOption('photo');
+  await pickOption(page.getByLabel('New creative graph'), 'photo');
   const png = await page.evaluate(() => {
     const c = document.createElement('canvas');
     c.width = 40;
@@ -268,7 +269,7 @@ test('a linked panel slider changes and saves creative graph parameters in Artis
   await page.getByRole('button', { name: /Build with nodes/ }).click();
   await page.getByLabel('Plugin name').fill('Slider interface');
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search panel nodes' }).fill('Slider');
+  await page.getByRole('textbox', { name: 'Search panel nodes' }).fill('Slider');
   await page.getByRole('menuitem', { name: 'Slider', exact: true }).click();
   await page.getByLabel('slider label').fill('Tone amount');
   page.once('dialog', (d) => d.accept());
@@ -289,7 +290,7 @@ test('a linked panel slider changes and saves creative graph parameters in Artis
         'Panel slider for Tone Generator ',
         ''
       );
-      await choices.nth(i).selectOption({ label: 'Tone amount' });
+      await pickOption(choices.nth(i), { label: 'Tone amount' });
       break;
     }
   expect(target).not.toBe('');
@@ -302,7 +303,7 @@ test('a linked panel slider changes and saves creative graph parameters in Artis
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Install locally' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Creative plugin installed' })).toBeVisible();
-  await page.getByLabel('Application mode').selectOption('Artist');
+  await pickOption(page.getByLabel('Application mode'), 'Artist');
   await page.locator('#column-head [data-act=add-menu]').click();
   await page.locator('#popover [data-act=new-layer][data-v=nodes]').click();
   await page.locator('#tabs [data-v=nodes]').click();
@@ -314,15 +315,15 @@ test('a linked panel slider changes and saves creative graph parameters in Artis
     .getByRole('button', { name: 'Use plugin' })
     .click();
   const slider = page.getByLabel('Plugin controls').getByLabel('Tone amount');
-  const initial = await slider.inputValue();
-  await slider.fill('0.31');
-  await slider.fill('0.52');
-  await slider.fill('0.73');
+  const initial = await sliderNow(slider);
+  await setSlider(slider, 0.31);
+  await setSlider(slider, 0.52);
+  await setSlider(slider, 0.73);
   await slider.blur();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(slider).toHaveValue(initial);
+  await expect.poll(() => sliderNow(slider)).toBe(initial);
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
-  await expect(slider).toHaveValue('0.73');
+  await expect.poll(() => sliderNow(slider)).toBeCloseTo(0.73, 1);
   const [file] = await Promise.all([
     page.waitForEvent('download'),
     page.locator('[data-act=save]').first().click(),
@@ -344,7 +345,7 @@ test('creative graph undo and redo restore wiring and node changes', async ({ pa
   await page.getByRole('button', { name: 'Creative graph', exact: true }).click();
   const board = page.getByLabel('Creative developer graph');
   await page.getByRole('button', { name: 'Add Node', exact: true }).click();
-  await page.getByRole('searchbox', { name: 'Search creative nodes' }).fill('Scene Time');
+  await page.getByRole('textbox', { name: 'Search creative nodes' }).fill('Scene Time');
   await page.getByRole('menuitem', { name: 'Scene Time', exact: true }).click();
   await expect(board.locator('[data-creative-node="time"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Undo graph edit' }).click();

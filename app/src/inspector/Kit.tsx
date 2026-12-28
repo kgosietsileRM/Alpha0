@@ -8,6 +8,7 @@ import { editLayer } from '@/state/history';
 import { cur } from '@/state/access';
 import { writable } from '@/state/channels';
 import s from './InspectorTools.module.css';
+import { Checkbox, Select } from '@/components/FormControls';
 
 export type Subject = { layer: Layer };
 export function editChannels(channels: string[], edit: (target: Layer) => void) {
@@ -119,16 +120,11 @@ export function Switch({
   disabled?: boolean;
 }) {
   return (
-    <label className={s.check}>
-      <input
-        type="checkbox"
-        aria-label={label}
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      {label}
-    </label>
+    <span className={s.check}>
+      <Checkbox ariaLabel={label} checked={checked} disabled={disabled} onChange={onChange}>
+        {label}
+      </Checkbox>
+    </span>
   );
 }
 export function Pick({
@@ -147,16 +143,17 @@ export function Pick({
   return (
     <label className={s.field}>
       <span>{label}</span>
-      <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-        {list.map((item) => {
+      <Select
+        className={s.fieldSelect}
+        ariaLabel={label}
+        value={value}
+        disabled={disabled}
+        onChange={onChange}
+        options={list.map((item) => {
           const [v, name] = typeof item === 'string' ? [item, item] : item;
-          return (
-            <option key={v} value={v}>
-              {name}
-            </option>
-          );
+          return { value: v, label: name };
         })}
-      </select>
+      />
     </label>
   );
 }

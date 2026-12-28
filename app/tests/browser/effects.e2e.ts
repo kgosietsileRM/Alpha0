@@ -1,18 +1,6 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import {
-  openStudio,
-  drag,
-  canvasState,
-  changeNumber,
-  sceneFile,
-  downloadProject,
-  go,
-  inspect,
-  card,
-  newGraph,
-  addNode,
-} from './studio';
+import { openStudio, drag, canvasState, changeNumber, sceneFile, downloadProject, go, inspect, card, newGraph, addNode, pickOption, pickRadio, comboValue } from './studio';
 
 openStudio();
 test.setTimeout(85000);
@@ -21,7 +9,7 @@ const click = (root: Page | Locator, name: string) => root.getByRole('button', {
 const editor = (p: Page) => p.locator('[data-effect-editor]');
 const open = (p: Page, kind: string) => p.locator(`[data-open-effect=${kind}]:visible`).first().click();
 const close = (p: Page) => click(editor(p), 'Close effect editor');
-const preset = (p: Page, name: string) => label(editor(p), 'Effect preset').selectOption(name);
+const preset = (p: Page, name: string) => pickOption(label(editor(p), 'Effect preset'), name);
 const rack = (p: Page) => p.locator('#reel');
 const phase = (p: Page, t: string) => p.locator(`[data-room=${t}]`).click();
 const wet = (p: Page) => canvasState(editor(p).locator('canvas[aria-label="Effect output"]'));
@@ -40,7 +28,7 @@ async function clip(p: Page) {
   await modal
     .locator('[type=file]')
     .setInputFiles(fileURLToPath(new URL('../media/park.webm', import.meta.url)));
-  await modal.locator('[name=mode][value=Combined]').check();
+  await pickRadio(modal.locator('[name=mode]'), 'Combined');
   await modal.locator('[name=frame]').fill('0');
   await modal.locator('button[type=submit]').click();
   await expect(modal).toBeHidden();
@@ -192,7 +180,7 @@ test('FX: audio Inspector, live Mixer slot knobs, processor presets and the mast
   await inspect(p, 'sound');
   const pool = p.locator('#controls');
   await expect(label(pool, 'Add audio effect').locator('optgroup[label=Modulation] option')).toHaveCount(5);
-  await label(pool, 'Add audio effect').selectOption('avChorus');
+  await pickOption(label(pool, 'Add audio effect'), 'avChorus');
   await open(p, 'avChorus');
   await preset(p, 'Silk doubles');
   await close(p);
@@ -282,7 +270,7 @@ test('FX: spectrum edits, cancellation and a saved clip setting transfer to the 
 }) => {
   await p.locator('#layer-list [data-act=select-layer][data-l=a]').click();
   await inspect(p, 'sound');
-  await label(p.locator('#controls'), 'Add audio effect').selectOption('avPresence');
+  await pickOption(label(p.locator('#controls'), 'Add audio effect'), 'avPresence');
   await open(p, 'avPresence');
   const panel = editor(p),
     hz = label(panel, 'Focus value');
@@ -304,7 +292,7 @@ test('FX: spectrum edits, cancellation and a saved clip setting transfer to the 
   await click(panel, 'Save effect settings');
   await p.locator('#modal [name=val]').fill('Studio lead');
   await p.locator('#modal [type=submit]').click();
-  await expect(label(panel, 'Effect preset')).toHaveValue('saved:Studio lead');
+  expect(await comboValue(label(panel, 'Effect preset'))).toBe('saved:Studio lead');
   expect((await downloadProject(p)).file.project.scenes.main).toEqual(initial.file.project.scenes.main);
   await click(panel, 'Reset effect parameters');
   await preset(p, 'saved:Studio lead');
@@ -313,7 +301,7 @@ test('FX: spectrum edits, cancellation and a saved clip setting transfer to the 
   await p.locator('#tabs [data-v=edit]').click();
   await phase(p, 'Mixer');
   await click(rack(p), 'Inspect Master');
-  await label(rack(p), 'Add audio effect').selectOption('avPresence');
+  await pickOption(label(rack(p), 'Add audio effect'), 'avPresence');
   const face = p.locator('[data-plugin=avPresence]');
   await click(face, 'Processor presets');
   await click(p.locator('#popover'), 'Studio lead');
@@ -342,7 +330,7 @@ test('FX: device picture presets share across artwork and video, with the output
   await expect(label(panel, 'Dot pitch value')).toHaveValue('17');
   await click(panel, 'Delete saved preset');
   await p.locator('#modal [type=submit]').click();
-  await expect(label(panel, 'Effect preset')).toHaveValue('');
+  expect(await comboValue(label(panel, 'Effect preset'))).toBe('');
   await expect(label(panel, 'Dot pitch value')).toHaveValue('17');
 });
 

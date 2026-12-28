@@ -136,7 +136,11 @@
 .footer {
   padding: 6px 0 0;
 }
-.footer select {
+.footer .fieldSelect {
+  flex: 1;
+  min-width: 0;
+}
+.footer .fieldSelect > button {
   min-width: 0;
   flex: 1;
   height: 25px;

@@ -4,7 +4,7 @@ import { safeName } from '@/engine/io';
 import { exportFile } from '@/engine/exportFile';
 import { readUI, useEditor, workingProject } from '@/state/editor';
 import { mutate } from '@/state/history';
-import { ColorField, Range, Select } from '@/components/FormControls';
+import { ColorField, Range, Select, TextInput } from '@/components/FormControls';
 import { StylePresets } from '@/components/Swatches';
 import {
   snapshot,
@@ -195,12 +195,12 @@ export function ProfileEditor({
         Saved profiles · {profiles.length} / {maxProfiles}
       </h4>
       <div className={s.save}>
-        <input
-          aria-label="Profile name"
+        <TextInput
+          ariaLabel="Profile name"
           placeholder="Name this setup"
           value={name}
           maxLength={42}
-          onChange={(e) => set(e.target.value)}
+          onChange={set}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
               e.preventDefault();
