@@ -553,6 +553,48 @@ interface MarkProps {
   board: Board;
   locked: boolean;
 }
+/** Field-marker span bands. Mounted under the world layer so nodes and
+ * cables always paint above the tint; pins live in Markers above. */
+export function MarkerBands({ g, view }: { g: NodeGraph; view: View }) {
+  return (
+    <div className={s.bandLayer} aria-hidden="true">
+      {g.guides?.flatMap((m) => {
+        if (!m.axis.startsWith('F')) return [];
+        const span = guideSpan(m);
+        const out: ReactNode[] = [];
+        if (span.x1 !== undefined && m.axis !== 'FY')
+          out.push(
+            <div
+              key={m.id + ':bx'}
+              className={s.fieldBand}
+              style={styleVars({
+                '--tint': m.color,
+                left: view.x + span.x1 * view.zoom,
+                width: (span.x2! - span.x1) * view.zoom,
+              })}
+            >
+              <span className={s.fieldBandLabel}>{m.title}</span>
+            </div>
+          );
+        if (span.y1 !== undefined && m.axis !== 'FX')
+          out.push(
+            <div
+              key={m.id + ':by'}
+              className={cx(s.fieldBand, s.fieldBandY)}
+              style={styleVars({
+                '--tint': m.color,
+                top: view.y + span.y1 * view.zoom,
+                height: (span.y2! - span.y1) * view.zoom,
+              })}
+            >
+              <span className={s.fieldBandLabel}>{m.title}</span>
+            </div>
+          );
+        return out;
+      })}
+    </div>
+  );
+}
 export function Markers({
   g,
   view,
@@ -650,36 +692,6 @@ export function Markers({
         const field = m.axis.startsWith('F');
         const span = guideSpan(m);
         const out: ReactNode[] = [];
-        // Field spans shade a faint band between the pair, across the
-        // whole graph, labelled with the marker name.
-        if (field && span.x1 !== undefined && m.axis !== 'FY')
-          out.push(
-            <div
-              key={m.id + ':bx'}
-              className={s.fieldBand}
-              style={styleVars({
-                '--tint': m.color,
-                left: view.x + span.x1 * view.zoom,
-                width: (span.x2! - span.x1) * view.zoom,
-              })}
-            >
-              <span className={s.fieldBandLabel}>{m.title}</span>
-            </div>
-          );
-        if (field && span.y1 !== undefined && m.axis !== 'FX')
-          out.push(
-            <div
-              key={m.id + ':by'}
-              className={cx(s.fieldBand, s.fieldBandY)}
-              style={styleVars({
-                '--tint': m.color,
-                top: view.y + span.y1 * view.zoom,
-                height: (span.y2! - span.y1) * view.zoom,
-              })}
-            >
-              <span className={s.fieldBandLabel}>{m.title}</span>
-            </div>
-          );
         for (const axis of ['X', 'Y'] as const) {
           if (!m.axis.includes(axis)) continue;
           out.push(pin(m, axis, false));

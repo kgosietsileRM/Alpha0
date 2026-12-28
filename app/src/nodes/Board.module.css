@@ -188,6 +188,12 @@
   border-style: dashed !important;
   border-color: var(--tint) !important;
 }
+.bandLayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
 /* Field spans shade the band between start/end across the whole graph. */
 .fieldBand {
   position: absolute;

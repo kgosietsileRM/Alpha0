@@ -21,6 +21,7 @@ import {
   frameRects,
   Frames,
   Notes,
+  MarkerBands,
   Markers,
   action as command,
   branch,
@@ -1989,6 +1990,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
               </button>
             </div>
           )}
+          <MarkerBands g={g} view={view} />
           <div
             className={cx(s.world, overview && s.overview)}
             style={styleVars({
