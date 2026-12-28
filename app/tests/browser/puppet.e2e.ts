@@ -13,6 +13,7 @@ import {
   changeNumber,
   inspect,
   drag,
+  pickSettingValue,
 } from './studio';
 import type { Point, ProjectFile } from '@/model/types';
 import type { GraphNode, Wire } from '@/nodes/types';
@@ -294,7 +295,7 @@ test('2D Rig nodes: library, indexed inputs, isolated joint preview, explicit ar
   await p.keyboard.press('f');
   await connectSockets(p, 'rigPreset2', 'rig', 'rigTurn2', 'rig');
   await card(p, 'rigTurn2').locator('header strong').click();
-  await box.locator('select[data-setting=joint]').selectOption('2');
+  await pickSettingValue(box.locator('[data-setting=joint]'), '2');
   await changeNumber(box.locator('[data-setting=rotation]'), 42);
   await expect(box.locator('[data-rig-probe]')).toContainText('Link 3');
   expect((await sceneFile(p, 'png')).equals(before)).toBe(true);

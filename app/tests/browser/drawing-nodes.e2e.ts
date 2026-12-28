@@ -15,6 +15,7 @@ import {
   downloadProject,
   drag,
   go,
+  pickSettingValue,
 } from './studio';
 import type { GraphNode, NodeGraph, Wire } from '@/nodes/types';
 
@@ -429,7 +430,7 @@ test('Drawing nodes: transformed member is replaced once, bypassed and preserved
   expect(a[2][3] + a[3][3]).toBe(0);
   const saved = await saveFile(p, () => graphMenu(p, 'Export node graph'));
   expect(JSON.parse(saved.buffer.toString()).graph.nodes[1].values.dx).toBe(90);
-  await setting(card(p, 'imageOut'), 'route').selectOption('Add to scene');
+  await pickSettingValue(setting(card(p, 'imageOut'), 'route'), 'Add to scene');
   const both = await pixels(p, coords);
   expect(both[0]).toEqual(a[1]);
   expect(both[1]).toEqual(a[1]);
@@ -442,8 +443,8 @@ test('Drawing nodes: transformed member is replaced once, bypassed and preserved
     .getByLabel('Load graph file')
     .setInputFiles({ name: saved.name, mimeType: 'application/json', buffer: saved.buffer });
   await p.locator('#modal [type=submit]').click();
-  await expect(setting(card(p, 'imageOut'), 'route')).toHaveValue('Replace sources');
-  await expect(setting(card(p, 'ref'), 'layer')).toHaveValue('r');
+  await expect(setting(card(p, 'imageOut'), 'route')).toHaveAttribute('data-value', 'Replace sources');
+  await expect(setting(card(p, 'ref'), 'layer')).toHaveAttribute('data-value', 'r');
   expect(await pixels(p, coords)).toEqual(a);
 });
 
@@ -513,7 +514,7 @@ test('Drawing nodes: Comet trail is made of individual tools and inspecting a ro
   await opts.getByLabel('Inspect Star', { exact: true }).click();
   await expect(opts.getByLabel('Preview socket')).toHaveValue('geometry');
   await opts.getByRole('button', { name: 'Inspect Image Output' }).click();
-  await expect(opts.locator('[data-setting=route]')).toHaveValue('Replace sources');
+  await expect(opts.locator('[data-setting=route]')).toHaveAttribute('data-value', 'Replace sources');
   await expect(p.locator('[data-node-kind=imageOut]')).toHaveCount(1);
   await socket(p, 'imageOut', 'in', 'image').click();
   await choose(p, 'drawStar');

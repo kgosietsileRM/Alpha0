@@ -68,6 +68,8 @@ export function Select({
   required,
   placeholder,
   className,
+  dataSetting,
+  dataTip,
 }: {
   name?: string;
   value?: string;
@@ -79,6 +81,8 @@ export function Select({
   required?: boolean;
   placeholder?: string;
   className?: string;
+  dataSetting?: string;
+  dataTip?: string;
 }) {
   const [inner, setInner] = useState(defaultValue);
   const value = controlled ?? inner;
@@ -116,7 +120,7 @@ export function Select({
     }
   };
   return (
-    <div ref={ref} className={`${s.wrap} ${className || ''}`}>
+    <div ref={ref} className={`${s.wrap} ${className || ''}`} data-setting={dataSetting} data-value={value} data-tip={dataTip}>
       {name && <input ref={hiddenRef} type="hidden" name={name} value={value} required={required} />}
       <button
         type="button"
@@ -141,6 +145,7 @@ export function Select({
               key={o.value + ':' + i}
               type="button"
               role="option"
+              data-value={o.value}
               aria-selected={o.value === value}
               data-active={i === active}
               disabled={o.disabled}
@@ -166,6 +171,7 @@ export function Checkbox({
   disabled,
   ariaLabel,
   children,
+  dataSetting,
 }: {
   name?: string;
   checked?: boolean;
@@ -174,6 +180,7 @@ export function Checkbox({
   disabled?: boolean;
   ariaLabel?: string;
   children?: ReactNode;
+  dataSetting?: string;
 }) {
   const [inner, setInner] = useState(!!defaultChecked);
   const checked = controlled ?? inner;
@@ -191,6 +198,7 @@ export function Checkbox({
         role="checkbox"
         aria-checked={checked}
         aria-label={ariaLabel}
+        data-setting={dataSetting}
         className={s.checkBtn}
         data-checked={checked}
         disabled={disabled}

@@ -13,6 +13,7 @@ import {
   saveFile,
   sceneFile,
   socket,
+  pickSettingValue,
 } from './studio';
 
 openStudio();
@@ -104,7 +105,7 @@ test('node properties: edits, mutes and connects selected nodes and retains ever
   await changeNumber(field(p, 'round'), 30);
   await changeNumber(field(p, 'width'), 8);
   await expect(field(card(page, 'geometryProperties'), 'width')).toHaveValue('8');
-  await field(p, 'style').selectOption('As is');
+  await pickSettingValue(field(p, 'style'), 'As is');
   await expect(field(p, 'width')).toHaveCount(0);
   await expect(field(p, 'round')).toHaveValue('30');
   await p.getByLabel('Inspect node').selectOption({ label: 'Geometry Output' });
@@ -379,7 +380,7 @@ test('cloth: migrates v1 sizes, replaces a member once and bends its actual expo
   await expect(field(card(page, 'rectangle'), 'width')).toHaveValue('160');
   await inspect(page, 'cloth');
   await expect(field(panel(page), 'width')).toHaveCount(0);
-  await field(panel(page), 'layer').selectOption('r');
+  await pickSettingValue(field(panel(page), 'layer'), 'r');
   async function stripe() {
     const png = await sceneFile(page, 'png');
     return page.evaluate(async (data) => {
@@ -440,16 +441,16 @@ test('simulation inputs: wires a member as a collider, changes sources, and redi
   await expect(field(p, 'collision')).toHaveValue('Boundary');
   await expect(field(p, 'emitFrom')).toHaveValue('Outline');
   await unlink(page, 'geometry');
-  await field(p, 'layer').selectOption('r');
-  await field(p, 'emitFrom').selectOption('Interior');
+  await pickSettingValue(field(p, 'layer'), 'r');
+  await pickSettingValue(field(p, 'emitFrom'), 'Interior');
   expect(await canvasState(preview)).not.toEqual(original);
   await connect(page, 'collider', 'Rider');
   await expect(inlet(page, 'collider')).toContainText('Rider');
   await unlink(page, 'collider');
   await connect(page, 'collider', 'Rider');
   await expect(page.locator('[data-node-kind=ref]')).toHaveCount(1);
-  await expect(field(card(page, 'ref'), 'layer')).toHaveValue('r');
-  await field(p, 'collision').selectOption('Obstacle');
+  await expect(field(card(page, 'ref'), 'layer')).toHaveAttribute('data-value', 'r');
+  await pickSettingValue(field(p, 'collision'), 'Obstacle');
   await unlink(page, 'collider');
   await connect(page, 'collider', 'Polygon / Star · Geometry');
   await expect(inlet(page, 'collider')).toContainText('6 pts');
@@ -465,9 +466,9 @@ test('simulation inputs: wires a member as a collider, changes sources, and redi
   await preset(page, 'Ink vortex');
   await inspect(page, 'inflow');
   const dye = await canvasState(smoke);
-  await field(p, 'layer').selectOption('r');
+  await pickSettingValue(field(p, 'layer'), 'r');
   expect(await canvasState(smoke)).not.toEqual(dye);
-  await field(p, 'layer').selectOption('');
+  await pickSettingValue(field(p, 'layer'), '');
   expect(await canvasState(smoke)).toEqual(dye);
   await connect(page, 'geometry', 'Add compatible node…');
   await page.locator('#popover input').fill('Ellipse');
@@ -476,7 +477,7 @@ test('simulation inputs: wires a member as a collider, changes sources, and redi
   expect(await canvasState(smoke)).not.toEqual(dye);
   await p.getByLabel('Inspect node').selectOption({ label: 'Fluid Solver' });
   await connect(page, 'collider', 'Ellipse · Geometry');
-  await field(p, 'collision').selectOption('Boundary');
+  await pickSettingValue(field(p, 'collision'), 'Boundary');
   await expect(inlet(page, 'collider')).toContainText('64 pts');
   const reduced = await canvasState(smoke);
   expect(reduced.visible).toBeGreaterThan(0);

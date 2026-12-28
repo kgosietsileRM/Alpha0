@@ -83,6 +83,11 @@ export async function newGraph(page: Page, ...ids: string[]) {
   await expect(page.locator('[data-wire]')).toHaveCount(3);
   await expect(page.locator('[data-member]')).toHaveCount(ids.length);
 }
+/** Drive a custom Select (wrap carries data-setting) by option value. */
+export async function pickSettingValue(el: Locator, value: string) {
+  await el.locator(':scope > button').click();
+  await el.locator(`[role="option"][data-value="${value}"]`).click();
+}
 export async function changeNumber(field: Locator, n: number) {
   await field.fill(String(n));
   await field.press('Enter');

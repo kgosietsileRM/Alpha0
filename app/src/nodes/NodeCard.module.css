@@ -213,6 +213,27 @@
 .row input:focus {
   border-color: var(--hot);
 }
+.fieldSelect {
+  flex: 1 1 auto;
+  width: 100%;
+}
+.fieldSelect > button {
+  height: 23px;
+  min-height: 0;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  background-color: #202126;
+  border-color: #41444c;
+  border-radius: 4px;
+  color: #e9ebf3;
+}
+.fieldSelect > button:hover:not(:disabled) {
+  border-color: #626575;
+}
+.fieldSelect > button:focus-visible {
+  border-color: var(--hot);
+  box-shadow: none;
+}
 .layerSelect,
 .linkedLayer {
   width: 100%;
@@ -228,7 +249,7 @@
   color: #a8c5e2;
   pointer-events: none;
 }
-.layerSelect select {
+.layerSelect .fieldSelect > button {
   padding-left: 26px;
   background-color: #1c1e24;
 }
@@ -558,10 +579,8 @@
   background: #41668d;
   color: white;
 }
-.row select.indexChoice {
+.fieldSelect.indexChoice {
   flex: 0 1 62%;
-  min-width: 0;
-  text-overflow: ellipsis;
 }
 .drawingText {
   width: 100%;
@@ -699,9 +718,17 @@
   white-space: nowrap;
 }
 .unitMenu {
+  flex: none;
   font-size: 10px;
   margin-left: 4px;
   max-width: 64px;
+}
+.unitMenu > button {
+  width: auto;
+  height: 20px;
+  min-height: 0;
+  padding: 1px 6px;
+  font-size: 10px;
 }
 .vecField {
   display: flex;

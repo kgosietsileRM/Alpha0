@@ -1,4 +1,4 @@
-import { portable } from './studio';
+import { pickSettingValue, portable } from './studio';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -425,14 +425,14 @@ if (!process.env.KINETIC_URL) {
     await hex.press('Enter');
     await expect(hex).toHaveValue('#33FF99');
     const out = app.locator('[data-node-kind=geometryOut]');
-    await expect(out.locator('[data-setting=style]')).toHaveValue('As is');
+    await expect(out.locator('[data-setting=style]')).toHaveAttribute('data-value', 'As is');
     await expect(out.locator('[data-source-paint]')).toHaveAttribute('aria-label', /#33ff99/);
     const framePNG = () => app.locator('#preview').evaluate((c: HTMLCanvasElement) => c.toDataURL());
     const styled = await framePNG();
-    await out.locator('[data-setting=style]').selectOption('Fill & stroke');
+    await pickSettingValue(out.locator('[data-setting=style]'), 'Fill & stroke');
     await expect(out.locator('[data-color-field]')).toHaveCount(2);
     expect((await framePNG()) === styled).toBe(false);
-    await out.locator('[data-setting=style]').selectOption('As is');
+    await pickSettingValue(out.locator('[data-setting=style]'), 'As is');
     expect((await framePNG()) === styled).toBe(true);
     await app.getByLabel('Graph presets').click();
     await app.locator('#popover button').filter({ hasText: 'Contour cloth' }).click();
