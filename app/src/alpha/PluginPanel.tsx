@@ -11,7 +11,7 @@ import {
 } from './plugins';
 import { dataReader } from './pluginData';
 import s from './PluginPanel.module.css';
-import { Checkbox } from '@/components/FormControls';
+import { Checkbox, Range, TextInput } from '@/components/FormControls';
 
 export function PluginPanel({
   plugin,
@@ -106,34 +106,69 @@ export function PluginPanel({
     ) : node.kind === 'slider' || node.kind === 'numberField' ? (
       <label key={node.id} className={s.slider}>
         <span>{label(node)}</span>
-        <input
-          type={node.kind === 'slider' ? 'range' : 'number'}
-          onPointerUp={onNumberFinish}
-          onBlur={onNumberFinish}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              onNumberCancel?.();
-            } else if (e.key === 'Enter') onNumberFinish?.();
-          }}
-          min={node.min}
-          max={node.max}
-          step={node.step}
-          disabled={disabledToggles?.has(node.id)}
-          value={
-            numbers?.[node.id] ??
-            numberValues[node.id] ??
-            (typeof node.initial === 'number' ? node.initial : 0)
-          }
-          onChange={(e) => {
-            const value = e.target.valueAsNumber;
-            if (!Number.isFinite(value)) return;
-            const bounded = Math.max(node.min ?? -1e6, Math.min(node.max ?? 1e6, value));
-            setNumberValues((old) => ({ ...old, [node.id]: bounded }));
-            onNumber?.(node.id, bounded);
-            trigger(node.id, { ...values, ...controlled }, false, { ...allNumbers, [node.id]: bounded });
-          }}
-        />
+        {node.kind === 'slider' ? (
+          <Range
+            ariaLabel={label(node)}
+            onPointerUp={onNumberFinish}
+            onBlur={onNumberFinish}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                onNumberCancel?.();
+                return true;
+              }
+              if (e.key === 'Enter') {
+                onNumberFinish?.();
+                return true;
+              }
+            }}
+            min={node.min ?? 0}
+            max={node.max ?? 100}
+            step={node.step}
+            disabled={disabledToggles?.has(node.id)}
+            value={
+              numbers?.[node.id] ??
+              numberValues[node.id] ??
+              (typeof node.initial === 'number' ? node.initial : 0)
+            }
+            onChange={(value) => {
+              const bounded = Math.max(node.min ?? -1e6, Math.min(node.max ?? 1e6, value));
+              setNumberValues((old) => ({ ...old, [node.id]: bounded }));
+              onNumber?.(node.id, bounded);
+              trigger(node.id, { ...values, ...controlled }, false, { ...allNumbers, [node.id]: bounded });
+            }}
+          />
+        ) : (
+          <TextInput
+            type="number"
+            ariaLabel={label(node)}
+            onBlur={onNumberFinish}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                onNumberCancel?.();
+              } else if (e.key === 'Enter') onNumberFinish?.();
+            }}
+            min={node.min}
+            max={node.max}
+            step={node.step}
+            disabled={disabledToggles?.has(node.id)}
+            value={String(
+              numbers?.[node.id] ??
+                numberValues[node.id] ??
+                (typeof node.initial === 'number' ? node.initial : 0)
+            )}
+            onChange={(v) => {
+              if (!v.trim()) return;
+              const value = Number(v);
+              if (!Number.isFinite(value)) return;
+              const bounded = Math.max(node.min ?? -1e6, Math.min(node.max ?? 1e6, value));
+              setNumberValues((old) => ({ ...old, [node.id]: bounded }));
+              onNumber?.(node.id, bounded);
+              trigger(node.id, { ...values, ...controlled }, false, { ...allNumbers, [node.id]: bounded });
+            }}
+          />
+        )}
         <output>{numbers?.[node.id] ?? numberValues[node.id] ?? node.initial}</output>
       </label>
     ) : (

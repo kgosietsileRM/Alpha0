@@ -10,7 +10,7 @@ import { gesture } from '@/app/gesture';
 import { graphEdit } from '@/commands/nodes';
 import { Icon, tip } from '@/components/controls';
 import { LiveColor, LiveNumber, LiveRange, useParameter } from '@/components/LiveFields';
-import { Checkbox, Select } from '@/components/FormControls';
+import { Checkbox, Select, TextArea, TextInput } from '@/components/FormControls';
 import { L, setValue } from '@/state/access';
 import { val } from '@/model/interpolate';
 import { routed } from '@/reel/guard';
@@ -221,17 +221,15 @@ export function TextField({
   const [text, setText] = useState<string | null>(null);
   const edit = useParameter();
   return (
-    <input
+    <TextInput
       data-live-field=""
-      type="text"
       disabled={locked}
-      data-setting={setting}
+      dataSetting={setting}
       maxLength={setting ? 4096 : 512}
-      aria-label={title}
+      ariaLabel={title}
       placeholder={title}
       value={text ?? value}
-      onChange={(e) => {
-        const v = e.target.value;
+      onChange={(v) => {
         setText(v);
         edit.preview(() => change(v));
       }}
@@ -977,17 +975,16 @@ export function nodeFields(props: FieldProps) {
           {axes.map((axis, i) => (
             <label key={axis} className={s.vecAxis}>
               <b>{axis}</b>
-              <input
-                type="text"
+              <TextInput
                 inputMode="decimal"
-                data-setting={p.id + axis}
-                aria-label={`${spec.title} · ${p.title} ${axis}`}
+                dataSetting={p.id + axis}
+                ariaLabel={`${spec.title} · ${p.title} ${axis}`}
                 disabled={group.lock}
                 value={String(values[p.id + axis] ?? p.axes?.[i] ?? 0)}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
+                onChange={(v) => {
+                  const next = Number(v);
                   change(p.id + axis, Number.isFinite(next) ? next : 0);
-                  e.currentTarget.blur();
+                  (document.activeElement as HTMLElement | null)?.blur();
                 }}
               />
             </label>
@@ -1027,13 +1024,13 @@ export function nodeFields(props: FieldProps) {
       return (
         <div className={s.drawingText}>
           <span>{p.title}</span>
-          <textarea
-            data-setting={p.id}
-            aria-label={`${spec.title} · ${p.title}`}
+          <TextArea
+            dataSetting={p.id}
+            ariaLabel={`${spec.title} · ${p.title}`}
             disabled={group.lock}
             rows={3}
             value={String(values[p.id] ?? p.initial ?? '')}
-            onChange={(e) => change(p.id, e.target.value)}
+            onChange={(v) => change(p.id, v)}
           />
         </div>
       );

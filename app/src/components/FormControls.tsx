@@ -393,6 +393,8 @@ export function TextInput({
   spellCheck,
   inputRef,
   onFocus,
+  dataFocus,
+  inputMode,
   ...rest
 }: {
   name?: string;
@@ -404,6 +406,8 @@ export function TextInput({
   spellCheck?: boolean;
   inputRef?: Ref<HTMLInputElement>;
   onFocus?: (e: FocusEvent<HTMLInputElement>) => void;
+  dataFocus?: boolean;
+  inputMode?: 'search' | 'text' | 'url' | 'none' | 'tel' | 'email' | 'numeric' | 'decimal';
   [key: string]: unknown;
   type?: string;
   disabled?: boolean;
@@ -428,7 +432,7 @@ export function TextInput({
       className={`${s.textInput} ${className || ''}`}
       name={name}
       type={type === 'number' ? 'number' : 'text'}
-      inputMode={type === 'number' ? 'decimal' : undefined}
+      inputMode={inputMode ?? (type === 'number' ? 'decimal' : undefined)}
       value={controlled ? value : undefined}
       defaultValue={controlled ? undefined : defaultValue}
       disabled={disabled}
@@ -441,7 +445,7 @@ export function TextInput({
       placeholder={placeholder}
       aria-label={ariaLabel}
       autoFocus={autoFocus}
-      data-focus={autoFocus || undefined}
+      data-focus={dataFocus || autoFocus || undefined}
       data-setting={dataSetting}
       autoComplete={autoComplete}
       spellCheck={spellCheck}
@@ -469,6 +473,7 @@ export function TextArea({
   onBlur,
   onKeyDown,
   className,
+  inputRef,
   ...rest
 }: {
   name?: string;
@@ -486,12 +491,14 @@ export function TextArea({
   ariaLabel?: string;
   spellCheck?: boolean;
   dataSetting?: string;
+  inputRef?: Ref<HTMLTextAreaElement>;
   [key: string]: unknown;
 }) {
   const controlled = value !== undefined;
   return (
     <textarea
       {...rest}
+      ref={inputRef}
       className={`${s.textArea} ${className || ''}`}
       name={name}
       rows={rows}
