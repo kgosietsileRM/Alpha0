@@ -6,7 +6,7 @@ import { exportArchive } from '@/engine/archive';
 import { makeCanvas } from '@/app/dom';
 import { say } from '@/app/overlays';
 import { safeName } from '@/engine/io';
-import { chooseDestination, writeDestination, destinationMessage } from '@/engine/saveFile';
+import { chooseDestination, writeDestination, destinationResultMessage } from '@/engine/saveFile';
 import { skinBox, paintSkinned } from '@/engine/compositor';
 import { pointBounds } from '@/nodes/contours';
 import type { Material, MapID } from './model';
@@ -43,11 +43,8 @@ export async function exportMap(sc: Scene, l: Layer, f: number, m: Material, k: 
     );
     if (!target) return;
     const c = mapped ? mappedTile(sc, l, f, m, k) : texture(k, m, l, sc, f, { proof: true, output: true });
-    await writeDestination(target, await png(c));
-    say(
-      (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
-      'FileDown'
-    );
+    const result = await writeDestination(target, await png(c));
+    if (result !== 'cancelled') say(destinationResultMessage(target, result), 'FileDown');
   } catch {
     say('Could not render this map', 'Info');
   }
@@ -102,11 +99,11 @@ export async function bakeCard(sc: Scene, l: Layer, f: number, m: Material) {
       )
     );
     const archive = await exportArchive(files);
-    await writeDestination(target, new Blob([new Uint8Array(archive)], { type: 'application/zip' }));
-    say(
-      (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
-      'FileDown'
+    const result = await writeDestination(
+      target,
+      new Blob([new Uint8Array(archive)], { type: 'application/zip' })
     );
+    if (result !== 'cancelled') say(destinationResultMessage(target, result), 'FileDown');
   } catch {
     say('Could not export the surface maps', 'Info');
   }
@@ -204,11 +201,8 @@ export async function saveLab(sc: Scene, l: Layer, f: number, m: Material, k: Ma
       await exportIsolate(image.data, lab.pass);
       ctx.putImageData(image, 0, 0);
     } else c = labTile(sc, l, f, m, k, lab);
-    await writeDestination(target, await png(c));
-    say(
-      (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
-      'FileDown'
-    );
+    const result = await writeDestination(target, await png(c));
+    if (result !== 'cancelled') say(destinationResultMessage(target, result), 'FileDown');
   } catch {
     say('Could not export this texture', 'Info');
   }
@@ -243,11 +237,11 @@ export async function tileArchive(sc: Scene, l: Layer, f: number, m: Material) {
         2
       )
     );
-    await writeDestination(target, new Blob([await exportArchive(files)], { type: 'application/zip' }));
-    say(
-      (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
-      'FileDown'
+    const result = await writeDestination(
+      target,
+      new Blob([await exportArchive(files)], { type: 'application/zip' })
     );
+    if (result !== 'cancelled') say(destinationResultMessage(target, result), 'FileDown');
   } catch {
     say('Could not export the texture set', 'Info');
   }

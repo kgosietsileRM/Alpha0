@@ -28,6 +28,8 @@ import { Timeline } from '@/timeline/Timeline';
 import s from './App.module.css';
 import { DividerGrip } from './Dividers';
 import { MobileBar } from './MobileBar';
+import { KeyboardAssist } from './KeyboardAssist';
+import { RuntimeOpsCapture } from '@/studio/RuntimeOps';
 import { handleCommandClick } from './interaction';
 import { useStudio } from './useStudio';
 import { closeDrawer } from './workspace';
@@ -373,6 +375,8 @@ export function App() {
       <ExportPanel />
       <MaterialPanel />
       <OverlayHost />
+      <KeyboardAssist />
+      <RuntimeOpsCapture />
       <input
         type="file"
         multiple

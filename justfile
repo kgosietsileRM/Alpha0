@@ -28,19 +28,19 @@ build-portable:
     pnpm build:portable
 
 build-apk:
-    pnpm tauri android build --target aarch64 --apk
+    pnpm tauri android build --apk
 
 build-win:
-    pnpm tauri build --bundles msi nsis
+    pnpm tauri build --bundles msi,nsis
 
 build-ios:
     pnpm tauri ios build
 
 build-mac:
-    pnpm tauri build --bundles app dmg
+    pnpm tauri build --bundles app,dmg
 
 build-lnx:
-    pnpm tauri build --bundles deb appimage rpm
+    pnpm tauri build --bundles deb,appimage,rpm
 
 typecheck:
     pnpm typecheck

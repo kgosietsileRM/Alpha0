@@ -5,10 +5,12 @@ const native = vi.hoisted(() => ({
   write: vi.fn(),
   open: vi.fn(),
   read: vi.fn(),
+  mobileSave: vi.fn(),
 }));
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => native.enabled }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: native.save, open: native.open }));
 vi.mock('@tauri-apps/plugin-fs', () => ({ writeFile: native.write, readFile: native.read }));
+vi.mock('@/app/overlays', () => ({ openMobileFileSaveSheet: native.mobileSave }));
 import {
   chooseDestination,
   chooseProjectToOpen,
@@ -21,7 +23,11 @@ describe('choosing and writing output files', () => {
     native.enabled = false;
     native.save.mockReset();
     native.write.mockReset();
+    native.open.mockReset();
+    native.read.mockReset();
+    native.mobileSave.mockReset();
     vi.stubGlobal('window', {});
+    vi.stubGlobal('navigator', { userAgent: 'Vitest', maxTouchPoints: 0 });
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -67,6 +73,19 @@ describe('choosing and writing output files', () => {
     picker.mockRejectedValue(Object.assign(new Error('cancelled'), { name: 'AbortError' }));
     expect(await chooseDestination('project.a0', 'a0', 'application/json', 'Alpha0 project')).toBeNull();
   });
+  it('falls back to mobile sharing or download when the native picker fails', async () => {
+    const picker = vi.fn().mockRejectedValue(new Error('picker unavailable'));
+    vi.stubGlobal('window', { showSaveFilePicker: picker });
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (Android 14)',
+      maxTouchPoints: 5,
+    });
+
+    const target = await chooseDestination('scene.png', 'png', 'image/png', 'PNG image');
+
+    expect(picker).toHaveBeenCalledOnce();
+    expect(target).toEqual({ kind: 'download', name: 'scene.png' });
+  });
   it('aborts a failed browser write and provides a truthful download fallback', async () => {
     const abort = vi.fn().mockResolvedValue(undefined);
     const target = {
@@ -87,6 +106,99 @@ describe('choosing and writing output files', () => {
     const fallback = await chooseDestination('scene.png', 'png', 'image/png', 'PNG image');
     expect(fallback).toEqual({ kind: 'download', name: 'scene.png' });
     expect(destinationMessage(fallback!)).toContain('check your browser downloads');
+  });
+  it('hands mobile files to the share sheet through a fresh user action', async () => {
+    class TestFile extends Blob {
+      lastModified = Date.now();
+      constructor(
+        parts: BlobPart[],
+        readonly name: string,
+        options?: FilePropertyBag
+      ) {
+        super(parts, options);
+      }
+    }
+    const share = vi.fn().mockResolvedValue(undefined);
+    const canShare = vi.fn((data: { files?: File[] }) => !!data.files?.length);
+    vi.stubGlobal('File', TestFile);
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (iPhone)',
+      maxTouchPoints: 5,
+      canShare,
+      share,
+    });
+    native.mobileSave.mockImplementation(
+      async (options: {
+        name: string;
+        size: number;
+        share?: () => Promise<void>;
+        download: () => void;
+        keepInApp?: () => Promise<void>;
+        keepInAppLabel?: string;
+      }) => {
+        expect(options.name).toBe('scene.png');
+        expect(options.size).toBe(4);
+        expect(options.download).toBeTypeOf('function');
+        await options.share?.();
+        return 'shared';
+      }
+    );
+
+    const result = await writeDestination(
+      { kind: 'download', name: 'scene.png' },
+      new Blob(['data'], { type: 'image/png' }),
+      { keepInApp: vi.fn().mockResolvedValue(undefined), keepInAppLabel: 'Keep in Alpha0' }
+    );
+    expect(result).toBe('shared');
+    expect(native.mobileSave).toHaveBeenCalledOnce();
+    expect(canShare).toHaveBeenCalledOnce();
+    expect(share).toHaveBeenCalledWith({
+      files: [expect.objectContaining({ name: 'scene.png', type: 'image/png' })],
+      title: 'scene.png',
+    });
+  });
+  it('recognizes touch-first tablets even when the browser requests a desktop site', async () => {
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15',
+      userAgentData: { mobile: false },
+      maxTouchPoints: 5,
+    });
+    vi.stubGlobal('window', {
+      matchMedia: vi.fn((query: string) => ({ matches: query === '(any-pointer: coarse)' })),
+    });
+    native.mobileSave.mockResolvedValue('cancelled');
+
+    const result = await writeDestination({ kind: 'download', name: 'scene.png' }, new Blob(['data']));
+
+    expect(result).toBe('cancelled');
+    expect(native.mobileSave).toHaveBeenCalledOnce();
+  });
+  it('offers a local project copy alongside a mobile download fallback', async () => {
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (Android 14)',
+      maxTouchPoints: 5,
+    });
+    const keepInApp = vi.fn().mockResolvedValue(undefined);
+    native.mobileSave.mockImplementation(
+      async (options: {
+        share?: () => Promise<void>;
+        download: () => void;
+        keepInApp?: () => Promise<void>;
+        keepInAppLabel?: string;
+      }) => {
+        expect(options.share).toBeUndefined();
+        expect(options.download).toBeTypeOf('function');
+        expect(options.keepInAppLabel).toBe('Keep in Alpha0');
+        await options.keepInApp?.();
+        return 'kept';
+      }
+    );
+    const result = await writeDestination({ kind: 'download', name: 'project.a0' }, new Blob(['project']), {
+      keepInApp,
+      keepInAppLabel: 'Keep in Alpha0',
+    });
+    expect(result).toBe('kept');
+    expect(keepInApp).toHaveBeenCalledOnce();
   });
   it('retains the selected desktop project path for overwriting', async () => {
     native.enabled = true;

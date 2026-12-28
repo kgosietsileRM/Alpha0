@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   write: vi.fn(),
   say: vi.fn(),
   recent: vi.fn().mockResolvedValue(undefined),
+  persistRecent: vi.fn().mockResolvedValue(undefined),
   snapshot: vi.fn(),
   loadImg: vi.fn(),
   confirm: vi.fn(),
@@ -15,6 +16,12 @@ vi.mock('@/engine/saveFile', () => ({
   writeDestination: mocks.write,
   writeProjectDestination: mocks.write,
   destinationMessage: (target: { path?: string; name?: string }) => target.path ?? target.name,
+  destinationResultMessage: (
+    target: { path?: string; name?: string },
+    result?: string,
+    savedLabel = 'Export saved'
+  ) =>
+    result === 'kept' ? 'Saved in Alpha0 on this device.' : `${savedLabel}: ${target.path ?? target.name}`,
 }));
 vi.mock('@/engine/projectGuard', () => ({ confirmProjectTransition: vi.fn().mockResolvedValue(true) }));
 vi.mock('@/components/Fields', async (original) => ({
@@ -41,6 +48,7 @@ vi.mock('@/engine/cache', async (original) => ({
 vi.mock('@/state/recentProjects', () => ({
   rememberRecentProject: mocks.recent,
   rememberExistingProject: vi.fn(),
+  saveRecentProjectSnapshot: mocks.persistRecent,
   getRecentSnapshot: mocks.snapshot,
 }));
 import {
@@ -77,6 +85,7 @@ describe('project save lifecycle', () => {
     mocks.write.mockReset();
     mocks.say.mockReset();
     mocks.recent.mockClear();
+    mocks.persistRecent.mockReset().mockResolvedValue(undefined);
     mocks.snapshot.mockReset();
     mocks.loadImg.mockReset();
     mocks.confirm.mockReset();
@@ -1145,10 +1154,31 @@ describe('project save lifecycle', () => {
     expect(mocks.choose).toHaveBeenCalledTimes(3);
     expect(mocks.write).toHaveBeenLastCalledWith({ kind: 'desktop', path: '/second.a0' }, expect.any(Blob));
   });
-  it('asks again for browser downloads, which cannot be overwritten silently', async () => {
+  it('offers an explicit in-app save for mobile projects and makes the local copy reopenable', async () => {
     mocks.choose.mockResolvedValue({ kind: 'download', name: 'project.a0' });
-    mocks.write.mockResolvedValue(undefined);
+    mocks.write.mockImplementation(async (_target, _blob, options) => {
+      await options.keepInApp();
+      return 'kept';
+    });
+    expect(await saveProject()).toBe(true);
+    expect(mocks.persistRecent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        project: expect.objectContaining({ uid: useEditor.getState().project.uid }),
+      }),
+      expect.objectContaining({ dirty: false })
+    );
+    expect(useEditor.getState().dirty).toBe(false);
+    expect(mocks.recent).not.toHaveBeenCalled();
+    expect(mocks.say).toHaveBeenLastCalledWith(
+      expect.stringContaining('Saved in Alpha0 on this device'),
+      'FileDown'
+    );
+  });
+  it('asks again for each browser download and records the project as saved', async () => {
+    mocks.choose.mockResolvedValue({ kind: 'download', name: 'project.a0' });
+    mocks.write.mockResolvedValue('downloaded');
     await saveProject();
+    expect(useEditor.getState().dirty).toBe(false);
     await saveProject();
     expect(mocks.choose).toHaveBeenCalledTimes(2);
   });

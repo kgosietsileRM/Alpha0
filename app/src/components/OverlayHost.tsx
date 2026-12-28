@@ -8,6 +8,7 @@ import { clamp } from '@/model/math';
 import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react';
 import s from './OverlayHost.module.css';
 import { Icon, cmd, cx } from './controls';
+import { MobileFileSaveSheet } from '@/engine/MobileFileSaveSheet';
 
 function MenuRows({ items }: { items: MenuEntries }) {
   return items.map((item, index) => {
@@ -198,6 +199,7 @@ export function OverlayHost() {
       <Dialog />
       <Popover />
       <Tooltip />
+      <MobileFileSaveSheet />
     </>
   );
 }

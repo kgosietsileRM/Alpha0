@@ -1,7 +1,7 @@
 import { makeCanvas } from '@/app/dom';
 import { say } from '@/app/overlays';
 import { safeName } from '@/engine/io';
-import { chooseDestination, writeDestination, destinationMessage } from '@/engine/saveFile';
+import { chooseDestination, writeDestination, destinationResultMessage } from '@/engine/saveFile';
 
 /** Capture art, never editor chrome. */
 export async function proofPNG(
@@ -29,11 +29,8 @@ export async function proofPNG(
     const data = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
     canvas.width = 1;
     if (!data) throw Error('Preview unavailable');
-    await writeDestination(target, data);
-    say(
-      (target.kind === 'download' ? 'Download started: ' : 'Export saved: ') + destinationMessage(target),
-      'FileDown'
-    );
+    const result = await writeDestination(target, data);
+    if (result !== 'cancelled') say(destinationResultMessage(target, result), 'FileDown');
   } catch (error) {
     say('Could not export proof: ' + String(error), 'CircleAlert');
   }

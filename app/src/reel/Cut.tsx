@@ -24,8 +24,7 @@ import { desk, pickClip, showEdit, stripEdit, useDesk, type Tool } from './desk'
 import { Filmstrip, Waveform } from './Frames';
 import { moveDown, scrub } from './move';
 import { isClip, laneId, tracks, ordered, crossing, pair } from './timing';
-import { insertClip, newTrack, roomEnd } from './ops';
-import { extendScene, resizeScene, MAX_FRAMES } from '@/timeline/duration';
+import { insertClip, newTrack } from './ops';
 import { placeVideo } from './Place';
 import { mutate } from '@/state/history';
 import { pop, say } from '@/app/overlays';
@@ -723,42 +722,6 @@ export function Cut() {
                     Ripple
                   </Action>
                   <CutNav />
-                  <div className={s.cutline} />
-                  <Action
-                    icon="SkipForward"
-                    label={'Go to end · ' + sc.n + ' frames'}
-                    disabled={sc.n <= 1}
-                    onClick={() => go(sc.n - 1, false, true)}
-                  />
-                  <Action
-                    label="Extend timeline by 1 second"
-                    icon="Plus"
-                    disabled={sc.n >= MAX_FRAMES}
-                    onClick={() =>
-                      mutate(() => extendScene(sc, Math.max(1, Math.round(sc.fps))), 'Timeline extended')
-                    }
-                  >
-                    +1s
-                  </Action>
-                  <Action
-                    label="Extend timeline by 5 seconds"
-                    icon="Expand"
-                    disabled={sc.n >= MAX_FRAMES}
-                    onClick={() =>
-                      mutate(() => extendScene(sc, Math.max(1, Math.round(5 * sc.fps))), 'Timeline extended')
-                    }
-                  >
-                    +5s
-                  </Action>
-                  <Action
-                    icon="Shrink"
-                    label="Trim the end to the last clip"
-                    disabled={roomEnd(sc) >= sc.n}
-                    onClick={() => {
-                      const end = roomEnd(sc);
-                      mutate(() => resizeScene(sc, end), 'End trimmed to last clip');
-                    }}
-                  />
                   <span className="flex" />
                   <Action
                     icon="Rows2"
@@ -781,7 +744,7 @@ export function Cut() {
             <span>
               {clip
                 ? `${clip.in} → ${clip.out}   /   ${clip.out - clip.in} f`
-                : `${tracks(sc).length} ${tracks(sc).length === 1 ? 'track' : 'tracks'} · ends ${sc.n} f (${(sc.n / sc.fps).toFixed(1)}s)`}
+                : `${tracks(sc).length} ${tracks(sc).length === 1 ? 'track' : 'tracks'}`}
             </span>
             {range ? (
               <>
