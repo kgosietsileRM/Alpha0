@@ -65,3 +65,32 @@ test('a connected Smart Smear node processes a moving source', async ({ page }) 
   await expect.poll(() => canvasState(preview)).not.toEqual(moving);
   await expect.poll(() => canvasState(proof)).not.toEqual(movingProof);
 });
+
+test('Radial Smear is available as a layer effect with centre controls', async ({ page }) => {
+  await inspect(page, 'fx');
+  const before = await canvasState(page.locator('#preview'));
+  await page.locator('#controls [data-act=add-effect]').click();
+  await page.locator('#popover [data-act=fx-add][data-v=radialSmear]').click();
+  await expect.poll(() => canvasState(page.locator('#preview'))).not.toEqual(before);
+  await page.locator('[data-open-effect=avRadialSmear]:visible').first().click();
+  const panel = page.locator('[data-effect-editor]');
+  await expect(panel.getByLabel('Distance value')).toBeVisible();
+  await expect(panel.getByLabel('Centre X value')).toBeVisible();
+  await expect(panel.getByLabel('Centre Y value')).toBeVisible();
+  await expect(panel.getByLabel('Trail opacity value')).toBeVisible();
+  await pickOption(panel.getByLabel('Effect preset'), 'Collapse');
+  await expect(panel.getByLabel('Distance value')).toHaveValue('-110');
+});
+
+test('Smart Smear presets cover whip pans and cartoons', async ({ page }) => {
+  await inspect(page, 'fx');
+  await page.locator('#controls [data-act=add-effect]').click();
+  await page.locator('#popover [data-act=fx-add][data-v=smartSmear]').click();
+  await page.locator('[data-open-effect=avSmartSmear]:visible').first().click();
+  const panel = page.locator('[data-effect-editor]');
+  await pickOption(panel.getByLabel('Effect preset'), 'Whip pan');
+  await expect(panel.getByLabel('Motion following value')).toHaveValue('240');
+  await pickOption(panel.getByLabel('Effect preset'), 'Cartoon smear');
+  await expect(panel.getByLabel('Manual distance value')).toHaveValue('120');
+  await expect(panel.getByLabel('Trail opacity value')).toHaveValue('100');
+});

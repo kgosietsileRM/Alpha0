@@ -54,12 +54,12 @@ function process(kind: SoundKind, signal: Float32Array, settings: Settings = {},
 
 describe('FX catalog and storage', () => {
   it('shares socket IDs, defaults, bounds and patches across the racks and graph', () => {
-    expect(pictures).toHaveLength(16);
+    expect(pictures).toHaveLength(17);
     expect(sounds).toHaveLength(13);
-    expect(Object.keys(FX)).toHaveLength(35);
-    expect(kinds.filter((k) => processors[k].type === 'image')).toHaveLength(37);
+    expect(Object.keys(FX)).toHaveLength(36);
+    expect(kinds.filter((k) => processors[k].type === 'image')).toHaveLength(38);
     expect(kinds.filter((k) => processors[k].type === 'audio')).toHaveLength(24);
-    expect(Object.keys(mediaNodes)).toHaveLength(63);
+    expect(Object.keys(mediaNodes)).toHaveLength(64);
     for (const k of [...pictures, ...sounds]) {
       const spec = tools[k],
         params = spec.params;
@@ -150,6 +150,25 @@ describe('Picture kernels', () => {
     const disabled = new Uint8ClampedArray(source);
     processPixels(disabled, W, H, { ...unit, values: { ...unit.values, motionX: 12, autoMotion: 0 } }, 20, 1);
     expect(disabled).toEqual(source);
+  });
+  it('smears radially outward or inward from the centre while preserving the silhouette', () => {
+    const source = new Uint8ClampedArray(W * H * 4);
+    const at = (x: number, y: number) => (y * W + x) * 4;
+    source.set([240, 0, 43, 255], at(78, 31));
+    const unit = testPass('avRadialSmear', { length: 40, trailOpacity: 100 });
+    const still = new Uint8ClampedArray(source);
+    processPixels(still, W, H, { ...unit, values: { ...unit.values, length: 0 } }, 20, 1);
+    expect(still).toEqual(source);
+    const burst = new Uint8ClampedArray(source);
+    processPixels(burst, W, H, unit, 20, 1);
+    expect([...burst.slice(at(78, 31), at(78, 31) + 4)]).toEqual([240, 0, 43, 255]);
+    expect(burst[at(90, 31) + 3]).toBeGreaterThan(0);
+    expect(burst[at(58, 31) + 3]).toBe(0);
+    const collapse = new Uint8ClampedArray(source);
+    processPixels(collapse, W, H, { ...unit, values: { ...unit.values, length: -40 } }, 20, 1);
+    expect(collapse[at(68, 31) + 3]).toBeGreaterThan(0);
+    expect(collapse[at(90, 31) + 3]).toBe(0);
+    expect([...collapse.slice(at(78, 31), at(78, 31) + 4)]).toEqual([240, 0, 43, 255]);
   });
   it('does not sample hidden RGB into a streak, create dark fringes or expand bevel and shadow alpha', () => {
     const source = new Uint8ClampedArray(W * H * 4);
