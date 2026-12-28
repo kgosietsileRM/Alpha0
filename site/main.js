@@ -335,6 +335,27 @@ const onScroll = () => header?.classList.toggle('is-scrolled', window.scrollY > 
 onScroll();
 addEventListener('scroll', onScroll, { passive: true });
 
+// Keep the section nav honest: highlight whichever section owns the viewport.
+const navLinks = $$('.nav a[href^="#"]');
+const navSections = navLinks
+  .map((link) => document.querySelector(link.getAttribute('href')))
+  .filter(Boolean);
+if (navSections.length && 'IntersectionObserver' in window) {
+  const spy = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        for (const link of navLinks) {
+          if (link.getAttribute('href') === `#${entry.target.id}`) link.setAttribute('aria-current', 'true');
+          else link.removeAttribute('aria-current');
+        }
+      }
+    },
+    { rootMargin: '-28% 0px -58% 0px', threshold: 0 }
+  );
+  for (const section of navSections) spy.observe(section);
+}
+
 const reducedMotion =
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (!reducedMotion && 'IntersectionObserver' in window) {

@@ -8,7 +8,7 @@
       name="description"
       content="Alpha0 is a local-first creative studio for animation, compositing, writing and node-driven effects. One license unlocks macOS, iOS, Android, Windows and Linux. Buy it once or subscribe."
     />
-    <meta name="theme-color" content="#101114" />
+    <meta name="theme-color" content="#f3f2ee" />
     <meta property="og:title" content="Alpha0 — every frame, every word, one file" />
     <meta
       property="og:description"
@@ -18,6 +18,7 @@
     <meta property="og:image" content="./assets/icon.png" />
     <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./refresh.css" />
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -84,11 +85,12 @@
         <div class="wrap hero-grid">
           <div class="hero-copy">
             <p class="eyebrow"><span class="dot"></span> One license · five platforms</p>
-            <h1>Every frame.<br />Every word.<br /><span class="grad">One file.</span></h1>
+            <p class="hero-mark" aria-hidden="true">ALPHA<span>0</span></p>
+            <h1>Every frame. Every word. <span class="grad">One file.</span></h1>
             <p class="lede">
-              Alpha0 is a local-first creative studio for animation, compositing, illustration, writing and
-              node-driven effects. It runs natively on macOS, iOS, Android, Windows and Linux — and your
-              projects never need to leave your device.
+              A local-first creative studio for animation, compositing, illustration, writing and
+              node-driven effects. Native on macOS, iOS, Android, Windows and Linux — your projects never
+              need to leave your device.
             </p>
             <div class="hero-cta">
               <button class="btn btn-primary btn-lg" type="button" data-get>
@@ -102,13 +104,14 @@
             </div>
             <p class="micro">
               <svg class="ico"><use href="#i-clock" /></svg>
-              3-month trial for Personal &amp; Studio · no card · works offline
+              <span>3-month trial for Personal &amp; Studio · no card · works offline</span>
             </p>
-            <dl class="hero-stats">
-              <div><dt>Platforms</dt><dd>5</dd></div>
-              <div><dt>Workspaces</dt><dd>4</dd></div>
-              <div><dt>Project files</dt><dd>Yours, local</dd></div>
-            </dl>
+            <div class="hero-notes">
+              <span><svg class="ico"><use href="#i-cloud" /></svg> No account required</span>
+              <span><svg class="ico"><use href="#i-device" /></svg> One key, every platform</span>
+              <span><svg class="ico"><use href="#i-lock" /></svg> Files stay on your device</span>
+              <span><svg class="ico"><use href="#i-code" /></svg> Native Rust media engine</span>
+            </div>
           </div>
 
           <div class="hero-stage">
@@ -202,13 +205,6 @@
               </div>
             </div>
           </div>
-        </div>
-
-        <div class="wrap hero-notes">
-          <span><svg class="ico"><use href="#i-cloud" /></svg> No account required</span>
-          <span><svg class="ico"><use href="#i-device" /></svg> One key, every platform</span>
-          <span><svg class="ico"><use href="#i-lock" /></svg> Files stay on your device</span>
-          <span><svg class="ico"><use href="#i-code" /></svg> Native Rust media engine</span>
         </div>
       </section>
 
@@ -744,6 +740,7 @@
           <header class="section-head">
             <p class="eyebrow">Questions</p>
             <h2>The short answers.</h2>
+            <p class="faq-note">Still stuck? <a href="mailto:support@alpha0.studio">support@alpha0.studio</a></p>
           </header>
           <div class="faq">
             <details open>

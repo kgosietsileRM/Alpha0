@@ -9,7 +9,8 @@ site/
   index.html          landing page (hero, workspaces, features, platforms, pricing, licensing, FAQ)
   legal.html          license agreement, terms of sale, privacy policy
   legal.js            footer year on the legal page
-  styles.css          all styling (dark, responsive, reduced-motion aware)
+  styles.css          product-UI styles (dark panels, responsive, reduced-motion aware)
+  refresh.css         editorial light page layer (paper, ink, type, section rhythm)
   main.js             pricing UI, billing toggle, seat picker, dialogs, platform detection
   pricing.js          price maths + fallback catalog shared with the tests
   site.config.js      deploy-time settings: version, stage, download URLs, emails
