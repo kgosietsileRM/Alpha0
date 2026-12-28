@@ -7,6 +7,24 @@ import { copy } from '@/model/math';
 import { insertKey } from '@/model/tracks';
 import { bakeRange, bakeTargets, restoreChannel } from '@/nodes/bake';
 import { catalog, categories, nodeKinds, portColors } from '@/nodes/catalog';
+import { shaderNodes } from '@/surface/shaderNodes';
+import { surfaceNodes } from '@/surface/nodes';
+import { mediaNodes } from '@/reel/nodes';
+import { fieldNodes } from '@/nodes/fieldCatalog';
+import { rigNodes } from '@/nodes/rigCatalog';
+import { drawingNodes } from '@/nodes/draw/catalog';
+import { spaceNodes } from '@/nodes/spaceCatalog';
+import { audioNodes, fluidNodes, physicsNodes, volumeNodes } from '@/nodes/dynamicsCatalog';
+import { arrayNodes, convertNodes, mathExtNodes, vectorFxNodes } from '@/nodes/nodeExtCatalog';
+import {
+  arrayGenNodes,
+  convert2Nodes,
+  fieldExtNodes,
+  flowNodes,
+  mathExt2Nodes,
+  measureNodes,
+  vectorFx2Nodes,
+} from '@/nodes/nodeExt2Catalog';
 import { asPicture, compileGraph, evaluateGraph } from '@/nodes/evaluate';
 import { objectSignal } from '@/nodes/fields';
 import { domain, flowAt, flowGrid } from '@/nodes/flowSolver';
@@ -46,6 +64,25 @@ describe('field nodes, sockets and document data', () => {
         expect(portColors[port.type]).toMatch(/^#[\da-f]{6}$/i);
     }
     for (const [, icon] of Object.values(recipes)) expect(icons).toHaveProperty(icon);
+  });
+  it('catalog sources register disjoint kind ids that survive the merge (plan 0.4)', () => {
+    // The catalog object spreads ~20 family sources; a duplicate id would
+    // silently overwrite one kind with another. Pin disjointness and that
+    // every source spec reaches the merged catalog by reference.
+    const sources: Record<string, Record<string, unknown>> = {
+      shaderNodes, fieldNodes, surfaceNodes, mediaNodes, rigNodes, drawingNodes, spaceNodes,
+      physicsNodes, fluidNodes, volumeNodes, audioNodes, arrayNodes, convertNodes,
+      mathExtNodes, vectorFxNodes, arrayGenNodes, convert2Nodes, fieldExtNodes, flowNodes,
+      mathExt2Nodes, measureNodes, vectorFx2Nodes,
+    };
+    const seen = new Map<string, string>();
+    const merged = catalog as Record<string, unknown>;
+    for (const [name, obj] of Object.entries(sources))
+      for (const [k, spec] of Object.entries(obj)) {
+        expect(seen.has(k), `${k} registered by both ${seen.get(k)} and ${name}`).toBe(false);
+        seen.set(k, name);
+        expect(merged[k], `${k} from ${name} lost in catalog merge`).toBe(spec);
+      }
   });
   it('rejects mismatched field links, cycles and embedded solver data, and bounds chains', () => {
     const { node, wire, graph, at } = fixture();
