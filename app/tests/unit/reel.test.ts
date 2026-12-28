@@ -53,6 +53,26 @@ import { bakeResponse, detect, snapPose, snapStart, stamp, tempo } from '@/reel/
 import type { Placement, Reaction } from '@/reel/types';
 import { selectTake, keepTake } from '@/reel/voice';
 
+describe('timeline scene isolation', () => {
+  it('extends the edited clip’s scene, not the currently active scene', () => {
+    const active = newProject();
+    active.scenes.main.n = 20;
+    active.scenes.main.work = [0, 20];
+    editor().replace(active);
+    const other = newProject().scenes.main;
+    other.n = 30;
+    other.work = [0, 30];
+    const video = makeLayer('video', 'Clip', 'source', other);
+    video.in = 20;
+    video.out = 30;
+    video.reel = { lane: 'video' };
+    other.layers.push(video);
+    shiftTeam(other, video, 15);
+    expect([video.in, video.out, other.n]).toEqual([35, 45, 45]);
+    expect(scene().n).toBe(20);
+  });
+});
+
 describe('custom mixer returns', () => {
   it('removes a custom return and its sends without deleting built-in channels', () => {
     const project = newProject();
