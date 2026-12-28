@@ -256,6 +256,7 @@ export function spaceFlow(ctx: Context): Signals {
         color('color')
       );
     case 'card3D':
+    case 'constObject':
     case 'member3D': {
       if (!source) return warn('Choose a member');
       if ((!source.space || n.kind === 'card3D') && !canCard(source))

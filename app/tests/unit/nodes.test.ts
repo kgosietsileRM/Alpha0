@@ -142,6 +142,67 @@ describe('node graphs on timeline groups', () => {
   });
 });
 
+describe('input constants and gizmos', () => {
+  it('evaluates constant nodes and hand-operated gizmo poses', () => {
+    const { l, node, wire, at } = fixture();
+    const bool = node('constBool', { value: 'False' });
+    const coll = node('constCollection', { collection: '3, 1, 4, 1' });
+    const col = node('constColor', { color: '#00ff88' });
+    const vec = node('constVector', { x: 3, y: 4, z: 12 });
+    const rot = node('constRotation', { x: 10, y: 20, z: 30 });
+    const mat = node('constMaterial', { color: '#336699', rough: 0.25 });
+    const str = node('constString', { text: 'Hello' });
+    const lay = node('constLayer', { layer: l.id });
+    const img = node('constImage', { layer: l.id });
+    const obj = node('constObject', { layer: l.id });
+    const xy = node('gizmoXY', { x: 12, y: -30 });
+    const xyz = node('gizmoXYZ', { x: 1, y: 2, z: 3 });
+    const dial = node('gizmoDial', { value: 250, min: 0, max: 100 });
+    const lin = node('gizmoLinear', { value: 42, min: 0, max: 100 });
+    const tr = node('gizmoTransform', { x: 5, y: 6, angle: 45, scale: 2 });
+    const r = at(36);
+    expect(r.issues.size).toBe(0);
+    expect(r.values.get(bool.id)?.value).toBe(0);
+    expect(r.values.get(coll.id)).toMatchObject({ collection: '3,1,4,1', count: 4 });
+    expect(r.values.get(col.id)?.color).toBe('#00ff88');
+    expect(r.values.get(vec.id)).toMatchObject({
+      xy: { type: 'vec2', x: 3, y: 4 },
+      xyz: { type: 'vec3', x: 3, y: 4, z: 12 },
+      length: 13,
+    });
+    expect(r.values.get(rot.id)).toMatchObject({
+      rotation: { type: 'vec3', x: 10, y: 20, z: 30 },
+      x: 10,
+    });
+    expect(r.values.get(mat.id)?.surface).toMatchObject({
+      type: 'surface',
+      color: '#336699',
+      rough: 0.25,
+      opacity: 1,
+    });
+    expect(r.values.get(str.id)?.text).toBe('Hello');
+    expect(r.values.get(lay.id)).toMatchObject({ layer: { type: 'layer', id: l.id } });
+    expect(r.values.get(img.id)?.image).toBeTruthy();
+    expect(r.values.get(obj.id)).toMatchObject({ space: { type: 'space' }, count: 1 });
+    expect(r.values.get(xy.id)).toMatchObject({
+      result: { type: 'vec2', x: 12, y: -30 },
+      x: 12,
+      y: -30,
+    });
+    expect(r.values.get(xyz.id)?.result).toMatchObject({ type: 'vec3', x: 1, y: 2, z: 3 });
+    expect(r.values.get(dial.id)?.value).toBe(100);
+    expect(r.values.get(lin.id)?.value).toBe(42);
+    expect(r.values.get(tr.id)).toMatchObject({
+      position: { type: 'vec2', x: 5, y: 6 },
+      angle: 45,
+      scale: 2,
+    });
+    const set = node('set', { layer: l.id, key: 'x' });
+    wire(xy, 'x', set, 'value');
+    expect(at(36).values.get(xy.id)?.x).toBe(12);
+  });
+});
+
 describe('non-destructive evaluation and baking', () => {
   it('samples the original animated property, with a bounded cache and safe bypass, mute, disconnect and detach', () => {
     const { sc, group, l, at } = fixture();

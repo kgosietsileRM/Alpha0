@@ -750,3 +750,86 @@
   background: currentColor;
   opacity: 0.25;
 }
+
+.gizmo {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+}
+.gizmoPad {
+  position: relative;
+  height: 64px;
+  border: 1px solid #4a4c56;
+  border-radius: 6px;
+  cursor: crosshair;
+  touch-action: none;
+  background:
+    linear-gradient(to right, transparent calc(50% - 0.5px), #4a4c5688 calc(50% - 0.5px), #4a4c5688 calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(50% - 0.5px), #4a4c5688 calc(50% - 0.5px), #4a4c5688 calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    var(--row, #262b38);
+}
+.gizmoPad i {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ffb03a;
+  border: 1px solid #00000088;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.gizmoDial {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  margin: 2px auto;
+  border-radius: 50%;
+  border: 1px solid #4a4c56;
+  background: var(--row, #262b38);
+  cursor: grab;
+  touch-action: none;
+}
+.gizmoDial i {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.gizmoDial i::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  width: 3px;
+  height: 14px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: #ffb03a;
+}
+.gizmoTrack {
+  position: relative;
+  height: 16px;
+  border: 1px solid #4a4c56;
+  border-radius: 8px;
+  background: var(--row, #262b38);
+  cursor: pointer;
+  touch-action: none;
+}
+.gizmoTrack i {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ffb03a;
+  border: 1px solid #00000088;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.gizmoRead {
+  font-size: 10px;
+  color: var(--muted, #8a93a6);
+  text-align: center;
+}
+.gizmo input[type='range'] {
+  flex: 1;
+}

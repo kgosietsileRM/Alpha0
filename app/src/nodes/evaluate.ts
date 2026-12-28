@@ -309,7 +309,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     };
     if (
       source?.type === 'group' &&
-      !['ref', 'media', 'clipInput'].includes(n.kind) &&
+      !['ref', 'media', 'clipInput', 'constLayer', 'constImage', 'constObject'].includes(n.kind) &&
       !Object.hasOwn(physicsNodes, n.kind) &&
       !Object.hasOwn(fluidNodes, n.kind) &&
       !Object.hasOwn(volumeNodes, n.kind)
@@ -504,12 +504,12 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     } else if (
       n.kind !== 'get3D' &&
       n.kind !== 'set3D' &&
-      spec.category === '3D Scene' ||
+      (spec.category === '3D Scene' || n.kind === 'constObject') ||
       (spec.category === 'Rig' || spec.category === 'Vector FX') && n.kind.endsWith('3D')
     ) {
       const matrix =
         source &&
-        (n.kind === 'card3D' || n.kind === 'member3D') &&
+        (n.kind === 'card3D' || n.kind === 'member3D' || n.kind === 'constObject') &&
         (!source.space || source.space.role === 'Card') &&
         !source.space?.linked &&
         (source.parent ||
@@ -703,7 +703,8 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         };
       }
       case 'ref':
-      case 'media': {
+      case 'media':
+      case 'constLayer': {
         const layer: Reference = { type: 'layer', id: source!.id, channel: target };
         const refs =
           source!.type === 'group' ? members(sc, source!.id).filter((l) => l.type !== 'group') : [source!];
@@ -714,6 +715,20 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           value: read(target),
           image: picture(pictures.map((l) => ({ id: l.id }))),
           audio: audio(buses.map((l) => ({ id: l.id, gain: 1, pan: 0 }))),
+        };
+      }
+      case 'constImage': {
+        if (!source) return warn('Choose a member layer');
+        const refs =
+          source.type === 'group'
+            ? members(sc, source.id).filter((l) => l.type !== 'group')
+            : [source];
+        const pictures = refs
+          .filter((l) => !['audio', 'camera', 'null', 'bone'].includes(l.type))
+          .reverse();
+        return {
+          image: picture(pictures.map((l) => ({ id: l.id }))),
+          layer: { type: 'layer', id: source.id, channel: '' },
         };
       }
       case 'info': {
@@ -814,6 +829,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return {};
       }
       case 'color':
+      case 'constColor':
         return { color: String(config.color) };
       case 'combine':
         return { color: hex([x('r'), x('g'), x('b')]) };

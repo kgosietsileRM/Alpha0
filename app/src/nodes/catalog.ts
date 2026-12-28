@@ -804,6 +804,173 @@ export const catalog = {
     [option('format', 'Format', ['PNG frame', 'WAV work area', 'CSV values', 'Scene export…'])],
     'FileOutput'
   ),
+  constBool: spec(
+    'Input',
+    'Boolean',
+    'A true / false constant switch.',
+    [],
+    [socket('value', 'Value', 'boolean')],
+    [option('value', 'Value', ['True', 'False'])],
+    'ToggleLeft'
+  ),
+  constCollection: spec(
+    'Input',
+    'Collection',
+    'A comma-separated list constant. Items flow out as a collection with a count.',
+    [],
+    [socket('collection', 'Collection', 'collection'), socket('count', 'Items')],
+    [field('collection', 'Items', 'text', '1, 2, 3')],
+    'ListOrdered'
+  ),
+  constLayer: spec(
+    'Input',
+    'Layer',
+    'Reference a member layer’s original animation, image and sound.',
+    [{ ...layer, initial: '' }],
+    [layer, value, image, sound],
+    [channel],
+    'Layers2'
+  ),
+  constColor: spec(
+    'Input',
+    'Color',
+    'Choose a color constant.',
+    [],
+    [paint],
+    [field('color', 'Color', 'color', '#ff784b')],
+    'SwatchBook'
+  ),
+  constImage: spec(
+    'Input',
+    'Image',
+    'A member layer’s artwork as an image constant.',
+    [{ ...layer, initial: '' }],
+    [image, layer],
+    [],
+    'Image'
+  ),
+  constVector: spec(
+    'Input',
+    'Vector',
+    'X, Y and Z numbers as Vector XY and Vector XYZ constants.',
+    [number('x', 'X'), number('y', 'Y'), number('z', 'Z')],
+    [
+      socket('xy', 'Vector XY', 'vec2'),
+      socket('xyz', 'Vector XYZ', 'vec3'),
+      socket('length', 'Length'),
+    ],
+    [],
+    'Spline'
+  ),
+  constMaterial: spec(
+    'Input',
+    'Material',
+    'A surface material constant: color, roughness, metal, glow and opacity.',
+    [
+      number('rough', 'Roughness', 0.8),
+      number('metal', 'Metal', 0),
+      number('glow', 'Glow', 0),
+      number('opacity', 'Opacity', 1),
+    ],
+    [socket('surface', 'Surface', 'surface')],
+    [field('color', 'Color', 'color', '#cccccc')],
+    'SwatchBook'
+  ),
+  constObject: spec(
+    'Input',
+    'Object',
+    'A member layer as a 3D object constant.',
+    [{ ...layer, initial: '' }],
+    [socket('space', 'Object', 'space')],
+    [],
+    'Box'
+  ),
+  constRotation: spec(
+    'Input',
+    'Rotation',
+    'Euler rotation angles in degrees as a Vector XYZ plus pitch, yaw and roll.',
+    [
+      number('x', 'Pitch X', 0, 'deg'),
+      number('y', 'Yaw Y', 0, 'deg'),
+      number('z', 'Roll Z', 0, 'deg'),
+    ],
+    [
+      socket('rotation', 'Rotation', 'vec3'),
+      socket('x', 'Pitch'),
+      socket('y', 'Yaw'),
+      socket('z', 'Roll'),
+    ],
+    [],
+    'Rotate3d'
+  ),
+  constString: spec(
+    'Input',
+    'String',
+    'Enter text as a string constant.',
+    [],
+    [socket('text', 'Text', 'text')],
+    [field('text', 'Text', 'text', 'Alpha0')],
+    'Type'
+  ),
+  gizmoXY: spec(
+    'Input',
+    'XY Gizmo',
+    'Drag on the pad to set X and Y by hand.',
+    [number('x', 'X'), number('y', 'Y')],
+    [socket('result', 'Vector XY', 'vec2'), socket('x', 'X'), socket('y', 'Y')],
+    [field('pose', 'Pad', 'text', '')],
+    'Move'
+  ),
+  gizmoXYZ: spec(
+    'Input',
+    'XYZ Gizmo',
+    'Drag on the pad for X and Y, slide Z, to pose a 3D point by hand.',
+    [number('x', 'X'), number('y', 'Y'), number('z', 'Z')],
+    [
+      socket('result', 'Vector XYZ', 'vec3'),
+      socket('x', 'X'),
+      socket('y', 'Y'),
+      socket('z', 'Z'),
+    ],
+    [field('pose', 'Pad', 'text', '')],
+    'Axis3d'
+  ),
+  gizmoDial: spec(
+    'Input',
+    'Dial Gizmo',
+    'Turn the dial to set a value between Min and Max.',
+    [number('value', 'Value', 50), number('min', 'Min', 0), number('max', 'Max', 100)],
+    [socket('value', 'Value')],
+    [field('pose', 'Dial', 'text', '')],
+    'Gauge'
+  ),
+  gizmoTransform: spec(
+    'Input',
+    'Transform Gizmo',
+    'Drag on the pad for position, then set angle and scale by hand.',
+    [
+      number('x', 'X'),
+      number('y', 'Y'),
+      number('angle', 'Angle', 0, 'deg'),
+      number('scale', 'Scale', 1),
+    ],
+    [
+      socket('position', 'Position', 'vec2'),
+      socket('angle', 'Angle'),
+      socket('scale', 'Scale'),
+    ],
+    [field('pose', 'Pad', 'text', '')],
+    'Move3d'
+  ),
+  gizmoLinear: spec(
+    'Input',
+    'Linear Gizmo',
+    'Slide the handle to set a value between Min and Max.',
+    [number('value', 'Value', 50), number('min', 'Min', 0), number('max', 'Max', 100)],
+    [socket('value', 'Value')],
+    [field('pose', 'Slide', 'text', '')],
+    'MoveHorizontal'
+  ),
   ...surfaceNodes,
   ...shaderNodes,
   ...fieldNodes,
@@ -850,6 +1017,21 @@ export const catalog = {
 export type NodeKind = keyof typeof catalog;
 /** Second hierarchy level inside Add Node categories (rendered as subheads). */
 export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
+  constBool: 'Constants',
+  constCollection: 'Constants',
+  constLayer: 'Constants',
+  constColor: 'Constants',
+  constImage: 'Constants',
+  constVector: 'Constants',
+  constMaterial: 'Constants',
+  constObject: 'Constants',
+  constRotation: 'Constants',
+  constString: 'Constants',
+  gizmoXY: 'Gizmo',
+  gizmoXYZ: 'Gizmo',
+  gizmoDial: 'Gizmo',
+  gizmoTransform: 'Gizmo',
+  gizmoLinear: 'Gizmo',
   math: 'Arithmetic',
   map: 'Range & Remap',
   mix: 'Blend & Range',

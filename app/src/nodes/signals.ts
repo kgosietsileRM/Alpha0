@@ -96,6 +96,7 @@ export function scalarNode(n: GraphNode, x: NumericInput, sc: Scene, f: number):
     case 'format':
       return { text: String(n.values.prefix || '') + v.toFixed(Math.round(clamp(x('decimals'), 0, 6))) };
     case 'text':
+    case 'constString':
       return { text: String(n.values.text ?? '') };
     case 'time':
       return {
@@ -518,6 +519,70 @@ export function scalarNode(n: GraphNode, x: NumericInput, sc: Scene, f: number):
         value: count ? n.samples![n.values.mode === 'Loop' ? mod(j, count) : clamp(j, 0, count - 1)] : 0,
       };
     }
+    case 'constBool':
+      return { value: n.values.value === 'False' ? 0 : 1 };
+    case 'constCollection': {
+      const items = String(n.values.collection ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      return { collection: items.join(','), count: items.length };
+    }
+    case 'constVector': {
+      const px = x('x'),
+        py = x('y'),
+        pz = x('z');
+      return {
+        xy: { type: 'vec2' as const, x: px, y: py },
+        xyz: { type: 'vec3' as const, x: px, y: py, z: pz },
+        length: Math.hypot(px, py, pz),
+      };
+    }
+    case 'constRotation': {
+      const px = x('x'),
+        py = x('y'),
+        pz = x('z');
+      return {
+        rotation: { type: 'vec3' as const, x: px, y: py, z: pz },
+        x: px,
+        y: py,
+        z: pz,
+      };
+    }
+    case 'constMaterial':
+      return {
+        surface: {
+          type: 'surface' as const,
+          color: String(n.values.color ?? '#cccccc'),
+          rough: x('rough'),
+          metal: x('metal'),
+          glow: x('glow'),
+          opacity: x('opacity'),
+          unlit: false,
+        },
+      };
+    case 'gizmoXY': {
+      const px = x('x'),
+        py = x('y');
+      return { result: { type: 'vec2' as const, x: px, y: py }, x: px, y: py };
+    }
+    case 'gizmoXYZ': {
+      const px = x('x'),
+        py = x('y'),
+        pz = x('z');
+      return { result: { type: 'vec3' as const, x: px, y: py, z: pz }, x: px, y: py, z: pz };
+    }
+    case 'gizmoDial':
+    case 'gizmoLinear':
+      return {
+        value: clamp(x('value'), Math.min(x('min'), x('max')), Math.max(x('min'), x('max'))),
+      };
+    case 'gizmoTransform':
+      return {
+        position: { type: 'vec2' as const, x: x('x'), y: x('y') },
+        angle: x('angle'),
+        scale: x('scale'),
+      };
     default:
       return {};
   }

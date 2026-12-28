@@ -404,6 +404,152 @@ export function nodeFields(props: FieldProps) {
       </div>
     );
   }
+  /** Hand-operated XY pads, dials and sliders for the Gizmo input nodes.
+   * Pointer drags write the same numeric ports the node evaluates, so a
+   * gizmo pose can also be wired from another node. */
+  function gizmo(c: Control) {
+    const locked = group.lock;
+    const num = (key: string, fallback = 0) => {
+      const v = Number(values[key] ?? spec.inputs.find((p) => p.id === key)?.initial ?? fallback);
+      return Number.isFinite(v) ? v : fallback;
+    };
+    const round1 = (v: number) => Math.round(v * 10) / 10;
+    const drag = (set: (nx: number, ny: number) => void) => {
+      const at = (e: PointerEvent<HTMLDivElement>): [number, number] => {
+        const r = e.currentTarget.getBoundingClientRect();
+        return [
+          Math.max(-1, Math.min(1, ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1)),
+          Math.max(-1, Math.min(1, (1 - (e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1)),
+        ];
+      };
+      return {
+        onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
+          if (locked) return;
+          e.stopPropagation();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          set(...at(e));
+        },
+        onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
+          if (!locked && e.buttons) set(...at(e));
+        },
+      };
+    };
+    const pad = (setXY: (x: number, y: number) => void) => (
+      <div
+        className={s.gizmoPad}
+        role="slider"
+        aria-label={spec.title + ' · ' + c.title}
+        aria-valuemin={-100}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(num('x'))}
+        data-setting={c.id}
+        {...drag((nx, ny) => setXY(nx * 100, ny * 100))}
+      >
+        <i style={{ left: `${50 + num('x') / 2}%`, top: `${50 - num('y') / 2}%` }} />
+      </div>
+    );
+    const pose = (x: number, y: number) => {
+      change('x', round1(x));
+      change('y', round1(y));
+    };
+    if (n.kind === 'gizmoDial' || n.kind === 'gizmoLinear') {
+      const lo = Math.min(num('min'), num('max')),
+        hi = Math.max(num('min'), num('max')),
+        frac = hi > lo ? Math.max(0, Math.min(1, (num('value') - lo) / (hi - lo))) : 0;
+      if (n.kind === 'gizmoLinear')
+        return (
+          <div className={s.gizmo}>
+            <div
+              className={s.gizmoTrack}
+              role="slider"
+              aria-label={spec.title + ' · ' + c.title}
+              aria-valuemin={lo}
+              aria-valuemax={hi}
+              aria-valuenow={round1(num('value'))}
+              data-setting={c.id}
+              {...drag((nx) => change('value', round1(lo + ((nx + 1) / 2) * (hi - lo))))}
+            >
+              <i style={{ left: `${frac * 100}%` }} />
+            </div>
+            <small className={s.gizmoRead}>{round1(num('value'))}</small>
+          </div>
+        );
+      return (
+        <div className={s.gizmo}>
+          <div
+            className={s.gizmoDial}
+            role="slider"
+            aria-label={spec.title + ' · ' + c.title}
+            aria-valuemin={lo}
+            aria-valuemax={hi}
+            aria-valuenow={round1(num('value'))}
+            data-setting={c.id}
+            {...drag((nx, ny) => {
+              const a = Math.max(-135, Math.min(135, (Math.atan2(nx, ny) * 180) / Math.PI));
+              change('value', round1(lo + ((a + 135) / 270) * (hi - lo)));
+            })}
+          >
+            <i style={{ transform: `rotate(${-135 + frac * 270}deg)` }} />
+          </div>
+          <small className={s.gizmoRead}>{round1(num('value'))}</small>
+        </div>
+      );
+    }
+    if (n.kind === 'gizmoXYZ')
+      return (
+        <div className={s.gizmo}>
+          {pad(pose)}
+          <label className={s.vecAxis}>
+            <b>Z</b>
+            <input
+              type="range"
+              min={-100}
+              max={100}
+              step={0.5}
+              value={num('z')}
+              disabled={locked}
+              aria-label={spec.title + ' · Z'}
+              data-setting="z"
+              onChange={(e) => change('z', Number(e.target.value))}
+            />
+          </label>
+          <small className={s.gizmoRead}>
+            X {round1(num('x'))} · Y {round1(num('y'))} · Z {round1(num('z'))}
+          </small>
+        </div>
+      );
+    if (n.kind === 'gizmoTransform')
+      return (
+        <div className={s.gizmo}>
+          {pad(pose)}
+          <label className={s.vecAxis}>
+            <b>Scale</b>
+            <input
+              type="range"
+              min={0.05}
+              max={3}
+              step={0.01}
+              value={num('scale', 1)}
+              disabled={locked}
+              aria-label={spec.title + ' · Scale'}
+              data-setting="scale"
+              onChange={(e) => change('scale', Number(e.target.value))}
+            />
+          </label>
+          <small className={s.gizmoRead}>
+            X {round1(num('x'))} · Y {round1(num('y'))} · Angle {round1(num('angle'))}°
+          </small>
+        </div>
+      );
+    return (
+      <div className={s.gizmo}>
+        {pad(pose)}
+        <small className={s.gizmoRead}>
+          X {round1(num('x'))} · Y {round1(num('y'))}
+        </small>
+      </div>
+    );
+  }
   function control(c: Control) {
     if ((c.id === 'material' && kind === 'libraryMap') || (c.id === 'asset' && kind === 'imageMap')) {
       const file = kind === 'imageMap',
@@ -457,6 +603,7 @@ export function nodeFields(props: FieldProps) {
       );
     }
     if (c.type === 'layer') return layerChoice();
+    if (c.id === 'pose') return gizmo(c);
     const title = `${spec.title} · ${c.title}`;
     let v = String(values[c.id] ?? c.initial);
     if (c.id === 'collision' && objectSignal(inputs?.collider, 'force'))
