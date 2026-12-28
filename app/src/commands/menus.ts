@@ -62,6 +62,8 @@ const layerItems = () => [
   canRig(cur()) && [cur()?.skeleton ? 'Toggle bone rig' : 'Add bone rig', 'rig-toggle', 'Bone'],
   !scene().character &&
     !!drawingOwner(scene(), cur()) && ['Convert draw group to asset…', 'asset-create', 'PackageOpen'],
+  !scene().character &&
+    !!cur()?.nodeGraph && ['Convert node graph to asset…', 'node-asset-create', 'Workflow'],
   scene().character && ['New asset property…', 'source-control', 'SlidersHorizontal'],
   workingProject().scenes[cur()?.child || '']?.character && [
     'Asset controls',

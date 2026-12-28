@@ -273,6 +273,16 @@ export function shiftTeam(sc: Scene, l: Layer, delta: number) {
   );
   for (const t of all) moveClip(t, d);
   for (const m of sc.markers) if (all.some((t) => m.layer === t.id)) m.f += d;
+  // Dragging past the current end grows the timeline instead of stranding
+  // the clip outside the visible board.
+  growScene(sc, Math.max(...all.map((t) => t.out)));
+}
+/** Last frame occupied by any clip (picture or sound), or the scene length
+ * when the timeline is empty. The anchor for end-of-timeline actions. */
+export function roomEnd(sc: Scene) {
+  let end = 0;
+  for (const t of sc.layers) if (isClip(t)) end = Math.max(end, t.out);
+  return end || sc.n;
 }
 function following(sc: Scene, l: Layer, edge: number) {
   const rows = new Set(team(l, sc).map(laneId));

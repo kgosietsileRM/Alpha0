@@ -82,18 +82,18 @@ test('geometry: restores As is exactly, preserves live wires across tabs and sav
   const style = setting(out, 'style'),
     preview = page.locator('#preview');
   await expect(style).toHaveValue('As is');
-  await expect(out.locator('input[type=color]')).toHaveCount(0);
+  await expect(out.locator('[data-color-field]')).toHaveCount(0);
   await expect(out.locator('[data-source-paint]')).toContainText('10 px');
   await expect(props.locator('[data-result=geometry] small')).toHaveText('84 pts');
   const base = await canvasState(preview),
     first = await sceneFile(page, 'png');
   await style.selectOption('Fill & stroke');
-  await expect(out.locator('input[type=color]')).toHaveCount(2);
+  await expect(out.locator('[data-color-field]')).toHaveCount(2);
   await expect(setting(out, 'width')).toHaveValue('2');
   await color(out, 'color', '#11F');
   await color(out, 'stroke', 'fe8765');
-  await expect(setting(out, 'color')).toHaveValue('#1111ff');
-  await expect(setting(out, 'stroke')).toHaveValue('#fe8765');
+  await expect(setting(out, 'color')).toContainText('#1111FF');
+  await expect(setting(out, 'stroke')).toContainText('#FE8765');
   await changeNumber(setting(out, 'width'), 13);
   await changeNumber(setting(out, 'fillOpacity'), 70);
   await changeNumber(setting(out, 'strokeOpacity'), 45);
@@ -121,8 +121,8 @@ test('geometry: restores As is exactly, preserves live wires across tabs and sav
   await expect(style).toHaveValue('As is');
   await expect(page.locator('[data-parked]')).toHaveCount(1);
   await style.selectOption('Fill & stroke');
-  await expect(setting(out, 'color')).toHaveValue('#1111ff');
-  await expect(setting(out, 'stroke')).toHaveValue('#fe8765');
+  await expect(setting(out, 'color')).toContainText('#1111FF');
+  await expect(setting(out, 'stroke')).toContainText('#FE8765');
   await expect(socket(page, 'geometryOut', 'in', 'strokeOpacity')).toHaveAttribute('data-wired', 'true');
   expect(await canvasState(preview)).toEqual(dashed);
   await socket(page, 'geometryOut', 'in', 'strokeOpacity').click();

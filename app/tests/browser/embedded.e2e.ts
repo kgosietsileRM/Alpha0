@@ -429,7 +429,7 @@ if (!process.env.KINETIC_URL) {
     const framePNG = () => app.locator('#preview').evaluate((c: HTMLCanvasElement) => c.toDataURL());
     const styled = await framePNG();
     await out.locator('[data-setting=style]').selectOption('Fill & stroke');
-    await expect(out.locator('input[type=color]')).toHaveCount(2);
+    await expect(out.locator('[data-color-field]')).toHaveCount(2);
     expect((await framePNG()) === styled).toBe(false);
     await out.locator('[data-setting=style]').selectOption('As is');
     expect((await framePNG()) === styled).toBe(true);

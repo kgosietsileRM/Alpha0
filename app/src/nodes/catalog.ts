@@ -1004,6 +1004,28 @@ export const catalog = {
     [],
     'Component'
   ),
+  assetInput: spec(
+    'Input',
+    'Node Asset Properties',
+    'Every property of this node asset, as one socket per property. Values come from each linked instance.',
+    [],
+    [],
+    [],
+    'PackageOpen'
+  ),
+  assetOutput: spec(
+    'Output',
+    'Node Asset Output',
+    'Publish the processed layer, image or audio. Wire the result onward, or leave it terminal to render it.',
+    [
+      { ...socket('image', 'Image', 'image'), optional: true },
+      { ...socket('audio', 'Audio', 'audio'), optional: true },
+      { ...socket('layer', 'Layer', 'layer'), optional: true },
+    ],
+    [socket('image', 'Image', 'image'), socket('audio', 'Audio', 'audio'), socket('layer', 'Layer', 'layer')],
+    [],
+    'SquareArrowOutUpRight'
+  ),
   relay: spec(
     'Flow & Time',
     'Reroute',
@@ -1304,7 +1326,8 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
 };
 export const isBoundary = (n: GraphNode) => n.kind === 'groupInput' || n.kind === 'groupOutput';
 export const nodeKinds: NodeKind[] = (Object.keys(catalog) as NodeKind[]).filter(
-  (k) => k !== 'component' && k !== 'groupInput' && k !== 'groupOutput'
+  (k) =>
+    k !== 'component' && k !== 'groupInput' && k !== 'groupOutput' && k !== 'assetInput' && k !== 'assetOutput'
 );
 export const MAX_DYNAMIC_INPUTS = 12;
 /** Nodes whose repeated inputs can grow at runtime. `at` is how many base
@@ -1326,6 +1349,7 @@ export const dynamicInputs: Partial<Record<NodeKind, DynamicInputs>> = {
 export const dynamicExtraId = (meta: DynamicInputs, i: number) => `in${meta.at + i + 1}`;
 export function specFor(n: GraphNode): NodeSpec {
   if (n.kind === 'component' && n.component) return { ...catalog.component, ...n.component };
+  if (n.kind === 'assetInput') return { ...catalog.assetInput, outputs: n.slots ?? [] };
   if (n.kind === 'groupInput') return { ...catalog.groupInput, outputs: n.slots ?? [] };
   if (n.kind === 'groupOutput') return { ...catalog.groupOutput, inputs: n.slots ?? [] };
   if (n.kind === 'relay' && n.pipe)

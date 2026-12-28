@@ -5,8 +5,9 @@ import { setValue } from '@/state/access';
 import { val } from '@/model/interpolate';
 import type { Layer, AssetControl, Scene } from '@/model/types';
 import { Btn, Icon, KeyButton, LinkButton, cmd, tip } from '@/components/controls';
+import { Checkbox, Select } from '@/components/FormControls';
 import { Section, Slider, NumberField } from '@/components/PropertyFields';
-import { controlValue, linked, channelsFor } from './assets';
+import { controlValue, linked, channelsFor, assetValuesFor, conditionMet } from './assets';
 import s from './Studio.module.css';
 
 function Value({ layer: l, def: d, source }: { layer: Layer; def: AssetControl; source: Scene }) {
@@ -23,6 +24,20 @@ function Value({ layer: l, def: d, source }: { layer: Layer; def: AssetControl; 
         (layer) => layer.id === d.target?.id && channelsFor(layer).some(([k]) => k === d.target?.channel)
       )
     : d.states.some((t) => t.ids.some((id) => !source.layers.some((layer) => layer.id === id)));
+  // A property with a `when` condition is inert (and locked) while the
+  // controlling property's value does not satisfy it.
+  const active = useEditor((st) => {
+    if (!d.when) return true;
+    const sc = st.project.scenes[l.child || ''];
+    if (!sc?.character) return false;
+    const values = assetValuesFor(sc, (t) =>
+      l.props[t.key] ? val(l, t.key, st.ui.frame, st.project.scenes[st.ui.scene]) : t.initial
+    );
+    return conditionMet(d.when, values);
+  });
+  const waitingFor = d.when
+    ? source.character?.controls.find((t) => t.key === d.when!.property)
+    : undefined;
   return (
     <div className={s.control} data-control={d.key}>
       <div className={s.controlTitle}>
@@ -37,28 +52,22 @@ function Value({ layer: l, def: d, source }: { layer: Layer; def: AssetControl; 
       <div className={s.attach}>
         {d.kind === 'Switch' ? (
           <label className={s.switch}>
-            <input
-              aria-label={d.name}
-              type="checkbox"
+            <Checkbox
+              ariaLabel={d.name}
               checked={value === 1}
-              disabled={l.lock}
-              onChange={(e) => change(e.currentTarget.checked ? 1 : 0)}
+              disabled={l.lock || !active}
+              onChange={(checked) => change(checked ? 1 : 0)}
             />
             <span>{value ? 'On' : 'Off'}</span>
           </label>
         ) : d.kind === 'Variants' ? (
-          <select
-            aria-label={d.name}
-            value={value}
-            disabled={l.lock}
-            onChange={(e) => change(+e.target.value)}
-          >
-            {d.states.map((v, i) => (
-              <option key={i} value={i}>
-                {v.label}
-              </option>
-            ))}
-          </select>
+          <Select
+            ariaLabel={d.name}
+            value={String(value)}
+            disabled={l.lock || !active}
+            options={d.states.map((v, i) => ({ value: String(i), label: v.label }))}
+            onChange={(v) => change(+v)}
+          />
         ) : (
           <>
             <Slider layer={l} channel={d.key} min={d.min} max={d.max} />
@@ -71,6 +80,11 @@ function Value({ layer: l, def: d, source }: { layer: Layer; def: AssetControl; 
           <small {...tip('Static · enable animation in property settings')}>Static</small>
         )}
       </div>
+      {!active && (
+        <span className={s.warn}>
+          Waiting for {waitingFor?.name || 'another property'}
+        </span>
+      )}
       {stale && <span className={s.warn}>Source missing · edit this property</span>}
     </div>
   );

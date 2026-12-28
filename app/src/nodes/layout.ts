@@ -69,7 +69,7 @@ export function cardRows(n: GraphNode, pages?: PageMap): FieldRow[] {
     (r) => r.field.section
   );
   const outputs = spec.outputs.map((port) => ({ part: 'output' as const, port }));
-  if (isBoundary(n) || n.component) return [...inputs, ...outputs] as FieldRow[];
+  if (isBoundary(n) || n.kind === 'assetInput' || n.component) return [...inputs, ...outputs] as FieldRow[];
   const drawing = drawingSpec(n.kind);
   if (drawing || n.kind === 'pbrSurface') {
     const choices = drawing?.pages ?? finishPages;
@@ -136,7 +136,14 @@ export function rowHeights(n: GraphNode, pages?: PageMap): number[] {
 }
 export function cardHeight(n: GraphNode, pages?: PageMap) {
   if (n.collapsed) return HEADER;
-  const extra = isBoundary(n) ? (n.slots?.length ? 1 : 2) : fieldPreview(n) || isDrawing(n.kind) ? 3 : 0;
+  const extra =
+    isBoundary(n) || n.kind === 'assetInput'
+      ? n.slots?.length
+        ? 1
+        : 2
+      : fieldPreview(n) || isDrawing(n.kind)
+        ? 3
+        : 0;
   return HEADER + PAD * 2 + rowHeights(n, pages).reduce((sum, h) => sum + h, 0) + extra * ROW;
 }
 /** A live cable on another page docks at the page bar. An input that is

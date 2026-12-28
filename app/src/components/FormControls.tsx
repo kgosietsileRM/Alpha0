@@ -1,0 +1,636 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FocusEvent,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
+import { channels, hex as toHex } from '@/art/color';
+import { clamp } from '@/model/math';
+import { Icon } from './controls';
+import { isHexColor, PREDEFINED_PRESETS } from '@/fx/stylePresets';
+import s from './FormControls.module.css';
+
+/* Custom form controls. Dropdowns, checkboxes, switches, sliders and color
+   pickers are drawn by the app (no OS widgets). When a `name` is given a
+   hidden input mirrors the value so modal forms keep collecting values with
+   FormData exactly as before. Text fields remain real inputs for typing,
+   fully restyled through these components. */
+
+export type SelectOption = { value: string; label: string; disabled?: boolean };
+export const toOptions = (list: (string | (string | number)[])[]): SelectOption[] =>
+  list.map((item) => {
+    const [value, label] = Array.isArray(item) ? item : [item, item];
+    return { value: String(value), label: String(label) };
+  });
+
+/** Mirror a custom control's value into a bubbling input+change pair so
+ * enclosing forms (live preview dialogs, edited-state tracking) react
+ * exactly as they did to the native widgets these replaced. */
+function fireFormEvents(el: HTMLInputElement | null) {
+  if (!el) return;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function useDismiss(open: boolean, close: () => void, escape = true) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) close();
+    };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape' && escape) close();
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [open, close]);
+  return ref;
+}
+
+export function Select({
+  name,
+  value: controlled,
+  defaultValue = '',
+  options,
+  onChange,
+  disabled,
+  ariaLabel,
+  required,
+  placeholder,
+  className,
+}: {
+  name?: string;
+  value?: string;
+  defaultValue?: string;
+  options: SelectOption[];
+  onChange?: (v: string) => void;
+  disabled?: boolean;
+  ariaLabel?: string;
+  required?: boolean;
+  placeholder?: string;
+  className?: string;
+}) {
+  const [inner, setInner] = useState(defaultValue);
+  const value = controlled ?? inner;
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const close = useCallback(() => setOpen(false), []);
+  const ref = useDismiss(open, close);
+  const chosen = options.find((o) => o.value === value);
+  const hiddenRef = useRef<HTMLInputElement>(null);
+  const pick = (o: SelectOption) => {
+    if (controlled === undefined) setInner(o.value);
+    onChange?.(o.value);
+    if (hiddenRef.current) hiddenRef.current.value = o.value;
+    fireFormEvents(hiddenRef.current);
+    setOpen(false);
+  };
+  const onKeys = (e: KeyboardEvent) => {
+    if (disabled) return;
+    if (!open && (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      setActive(Math.max(0, options.findIndex((o) => o.value === value)));
+      setOpen(true);
+      return;
+    }
+    if (!open) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActive((a) => clamp(a + 1, 0, options.length - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((a) => clamp(a - 1, 0, options.length - 1));
+    } else if ((e.key === 'Enter' || e.key === ' ') && active >= 0 && options[active]) {
+      e.preventDefault();
+      pick(options[active]);
+    }
+  };
+  return (
+    <div ref={ref} className={`${s.wrap} ${className || ''}`}>
+      {name && <input ref={hiddenRef} type="hidden" name={name} value={value} required={required} />}
+      <button
+        type="button"
+        className={s.selectBtn}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => {
+          setActive(Math.max(0, options.findIndex((o) => o.value === value)));
+          setOpen((o) => !o);
+        }}
+        onKeyDown={onKeys}
+      >
+        <span className={s.selectLabel}>{chosen?.label ?? placeholder ?? value ?? '—'}</span>
+        <Icon name={open ? 'ChevronUp' : 'ChevronDown'} size={14} />
+      </button>
+      {open && (
+        <div className={s.selectMenu} role="listbox" aria-label={ariaLabel}>
+          {options.map((o, i) => (
+            <button
+              key={o.value + ':' + i}
+              type="button"
+              role="option"
+              aria-selected={o.value === value}
+              data-active={i === active}
+              disabled={o.disabled}
+              onMouseEnter={() => setActive(i)}
+              onClick={() => pick(o)}
+            >
+              <span className={s.selectLabel}>{o.label}</span>
+              {o.value === value && <Icon name="Check" size={13} />}
+            </button>
+          ))}
+          {!options.length && <div className={s.selectLabel}>No options</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Checkbox({
+  name,
+  checked: controlled,
+  defaultChecked,
+  onChange,
+  disabled,
+  ariaLabel,
+  children,
+}: {
+  name?: string;
+  checked?: boolean;
+  defaultChecked?: boolean;
+  onChange?: (v: boolean) => void;
+  disabled?: boolean;
+  ariaLabel?: string;
+  children?: ReactNode;
+}) {
+  const [inner, setInner] = useState(!!defaultChecked);
+  const checked = controlled ?? inner;
+  const hiddenRef = useRef<HTMLInputElement>(null);
+  const toggle = () => {
+    if (controlled === undefined) setInner((v) => !v);
+    onChange?.(!checked);
+    if (hiddenRef.current) hiddenRef.current.value = !checked ? '1' : '';
+    fireFormEvents(hiddenRef.current);
+  };
+  const body = (
+    <>
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={checked}
+        aria-label={ariaLabel}
+        className={s.checkBtn}
+        data-checked={checked}
+        disabled={disabled}
+        onClick={toggle}
+      >
+        <Icon name="Check" size={12} />
+      </button>
+      {children}
+    </>
+  );
+  return name ? (
+    <>
+      <input ref={hiddenRef} type="hidden" name={name} value={checked ? '1' : ''} />
+      {children ? (
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, cursor: disabled ? 'default' : 'pointer' }}>
+          {body}
+        </label>
+      ) : (
+        body
+      )}
+    </>
+  ) : children ? (
+    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, cursor: disabled ? 'default' : 'pointer' }}>
+      {body}
+    </label>
+  ) : (
+    body
+  );
+}
+
+export function Toggle({
+  checked,
+  onChange,
+  disabled,
+  ariaLabel,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+  ariaLabel?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      className={s.switchBtn}
+      data-checked={checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+    >
+      <i />
+    </button>
+  );
+}
+
+export function Range({
+  name,
+  min,
+  max,
+  step = 0,
+  value,
+  onChange,
+  disabled,
+  ariaLabel,
+  className,
+  style,
+  ...rest
+}: {
+  name?: string;
+  min: number;
+  max: number;
+  step?: number;
+  value: number;
+  onChange: (v: number) => void;
+  disabled?: boolean;
+  ariaLabel?: string;
+  className?: string;
+  style?: CSSProperties;
+  [key: string]: unknown;
+}) {
+  const span = max - min || 1;
+  const ratio = clamp((value - min) / span, 0, 1);
+  const snap = (v: number) => {
+    const raw = clamp(v, min, max);
+    if (!step) return raw;
+    return Math.round((raw - min) / step) * step + min;
+  };
+  const fromPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width) return;
+    onChange(snap(min + clamp((e.clientX - rect.left) / rect.width, 0, 1) * span));
+  };
+  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.buttons !== 1) return;
+    fromPointer(e);
+  };
+  const keys = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    const big = (e.shiftKey ? 10 : 1) * (step || span / 100);
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      onChange(snap(value + big));
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      onChange(snap(value - big));
+    } else if (e.key === 'Home') onChange(min);
+    else if (e.key === 'End') onChange(max);
+  };
+  return (
+    <>
+      {name && <input type="hidden" name={name} value={String(value)} />}
+      <div
+        className={`${s.range} ${className || ''}`}
+        style={style}
+        {...(rest as Record<string, unknown>)}
+        role="slider"
+        tabIndex={disabled ? -1 : 0}
+        aria-label={ariaLabel}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={Math.round(value * 1000) / 1000}
+        aria-valuetext={String(Math.round(value * 1000) / 1000)}
+        aria-disabled={disabled || undefined}
+        onPointerDown={(e) => {
+          if (disabled) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          fromPointer(e);
+        }}
+        onPointerMove={move}
+        onKeyDown={keys}
+      >
+        <div className={s.rangeTrack}>
+          <div className={s.rangeFill} style={{ width: `${ratio * 100}%` }} />
+          <div className={s.rangeThumb} style={{ left: `${ratio * 100}%` }} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function TextInput({
+  name,
+  value,
+  defaultValue,
+  onChange,
+  type = 'text',
+  disabled,
+  required,
+  maxLength,
+  min,
+  max,
+  step,
+  placeholder,
+  ariaLabel,
+  autoFocus,
+  className,
+  onBlur,
+}: {
+  name?: string;
+  value?: string;
+  defaultValue?: string;
+  onChange?: (v: string) => void;
+  type?: string;
+  disabled?: boolean;
+  required?: boolean;
+  maxLength?: number;
+  min?: number | string;
+  max?: number | string;
+  step?: number | string;
+  placeholder?: string;
+  ariaLabel?: string;
+  autoFocus?: boolean;
+  className?: string;
+  onBlur?: (e: FocusEvent<HTMLInputElement>) => void;
+}) {
+  const controlled = value !== undefined;
+  return (
+    <input
+      className={`${s.textInput} ${className || ''}`}
+      name={name}
+      type={type === 'number' ? 'number' : 'text'}
+      inputMode={type === 'number' ? 'decimal' : undefined}
+      value={controlled ? value : undefined}
+      defaultValue={controlled ? undefined : defaultValue}
+      disabled={disabled}
+      required={required}
+      maxLength={maxLength}
+      min={min}
+      max={max}
+      step={step}
+      placeholder={placeholder}
+      aria-label={ariaLabel}
+      autoFocus={autoFocus}
+      data-focus={autoFocus || undefined}
+      onBlur={onBlur}
+      onChange={onChange ? (e) => onChange(e.target.value) : undefined}
+    />
+  );
+}
+
+export function TextArea({
+  name,
+  value,
+  defaultValue,
+  onChange,
+  rows,
+  disabled,
+  required,
+  maxLength,
+  placeholder,
+  ariaLabel,
+  spellCheck,
+}: {
+  name?: string;
+  value?: string;
+  defaultValue?: string;
+  onChange?: (v: string) => void;
+  rows?: number;
+  disabled?: boolean;
+  required?: boolean;
+  maxLength?: number;
+  placeholder?: string;
+  ariaLabel?: string;
+  spellCheck?: boolean;
+}) {
+  const controlled = value !== undefined;
+  return (
+    <textarea
+      className={s.textArea}
+      name={name}
+      rows={rows}
+      value={controlled ? value : undefined}
+      defaultValue={controlled ? undefined : defaultValue}
+      disabled={disabled}
+      required={required}
+      maxLength={maxLength}
+      placeholder={placeholder}
+      aria-label={ariaLabel}
+      spellCheck={spellCheck}
+      onChange={onChange ? (e) => onChange(e.target.value) : undefined}
+    />
+  );
+}
+
+/* --- Color --- */
+type HSV = { h: number; s: number; v: number };
+const rgbToHsv = (hexValue: string): HSV => {
+  const [r, g, b] = channels(isHexColor(hexValue) ? hexValue : '#000000').map((c) => c / 255);
+  const max = Math.max(r, g, b),
+    min = Math.min(r, g, b),
+    d = max - min;
+  let h = 0;
+  if (d) {
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+    else if (max === g) h = ((b - r) / d + 2) * 60;
+    else h = ((r - g) / d + 4) * 60;
+  }
+  return { h, s: max ? d / max : 0, v: max };
+};
+const hsvToHex = ({ h, s, v }: HSV): string => {
+  const c = v * s,
+    x = c * (1 - Math.abs(((h / 60) % 2) - 1)),
+    m = v - c;
+  const [r, g, b] =
+    h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return toHex([(r + m) * 255, (g + m) * 255, (b + m) * 255]);
+};
+const checkerboard: CSSProperties = {
+  backgroundImage:
+    'linear-gradient(45deg,#888 25%,transparent 25%),linear-gradient(-45deg,#888 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#888 75%),linear-gradient(-45deg,transparent 75%,#888 75%)',
+  backgroundSize: '10px 10px',
+  backgroundPosition: '0 0, 0 5px, 5px -5px, -5px 0',
+  backgroundColor: '#555',
+};
+
+export function ColorField({
+  name,
+  value,
+  onChange,
+  onClose,
+  onCancel,
+  disabled,
+  ariaLabel,
+  swatches = PREDEFINED_PRESETS.flatMap((p) => p.colors),
+}: {
+  name?: string;
+  value: string;
+  onChange?: (hexValue: string) => void;
+  /** Fired when the picker closes by dismissal/toggle (accept the drag). */
+  onClose?: (hexValue: string) => void;
+  /** Fired when the picker is cancelled with Escape (roll the drag back). */
+  onCancel?: () => void;
+  disabled?: boolean;
+  ariaLabel?: string;
+  swatches?: string[];
+}) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => {
+    setOpen(false);
+    onClose?.(value);
+  }, [onClose, value]);
+  const cancel = useCallback(() => {
+    setOpen(false);
+    onCancel?.();
+  }, [onCancel]);
+  // Escape cancels rather than accepts, so the generic dismiss hook must
+  // not treat it as a close.
+  const ref = useDismiss(open, close, false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        cancel();
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [open, cancel]);
+  const safe = isHexColor(value) ? value.toLowerCase() : '#000000';
+  const [hsv, setHsv] = useState<HSV>(() => rgbToHsv(safe));
+  const [hexText, setHexText] = useState(safe);
+  useEffect(() => {
+    if (!open) return;
+    setHsv(rgbToHsv(safe));
+    setHexText(safe);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const hiddenRef = useRef<HTMLInputElement>(null);
+  const emitValue = (hex: string) => {
+    onChange?.(hex);
+    if (hiddenRef.current) hiddenRef.current.value = hex;
+    fireFormEvents(hiddenRef.current);
+  };
+  const emit = (next: HSV) => {
+    setHsv(next);
+    const out = hsvToHex(next);
+    setHexText(out);
+    emitValue(out);
+  };
+  const svPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    emit({
+      ...hsv,
+      s: clamp((e.clientX - rect.left) / rect.width, 0, 1),
+      v: 1 - clamp((e.clientY - rect.top) / rect.height, 0, 1),
+    });
+  };
+  const huePointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width) return;
+    emit({ ...hsv, h: clamp((e.clientX - rect.left) / rect.width, 0, 1) * 360 });
+  };
+  const commitHex = (text: string) => {
+    setHexText(text);
+    const t = text.trim().startsWith('#') ? text.trim() : '#' + text.trim();
+    if (isHexColor(t)) {
+      setHsv(rgbToHsv(t));
+      emitValue(t.toLowerCase());
+    }
+  };
+  return (
+    <div ref={ref} className={s.wrap}>
+      {name && <input ref={hiddenRef} type="hidden" name={name} value={value} />}
+      <button
+        type="button"
+        data-color-field=""
+        className={s.colorBtn}
+        disabled={disabled}
+        aria-label={ariaLabel || 'Color'}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => (open ? close() : setOpen(true))}
+      >
+        <span className={s.colorSwatch} style={{ ...checkerboard, backgroundColor: safe }} />
+        <span>{safe.toUpperCase()}</span>
+        <Icon name="ChevronDown" size={13} />
+      </button>
+      {open && (
+        <div className={s.colorPop} role="dialog" aria-label="Color picker">
+          <div
+            className={s.svSquare}
+            style={{
+              background: `linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,${hsvToHex({ h: hsv.h, s: 1, v: 1 })})`,
+            }}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              svPointer(e);
+            }}
+            onPointerMove={(e) => e.buttons === 1 && svPointer(e)}
+          >
+            <div
+              className={s.svThumb}
+              style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, background: hsvToHex(hsv) }}
+            />
+          </div>
+          <div
+            className={s.hueStrip}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              huePointer(e);
+            }}
+            onPointerMove={(e) => e.buttons === 1 && huePointer(e)}
+          >
+            <div className={s.hueThumb} style={{ left: `${(hsv.h / 360) * 100}%`, background: hsvToHex({ h: hsv.h, s: 1, v: 1 }) }} />
+          </div>
+          <div className={s.colorRow}>
+            <input
+              className={s.hexInput}
+              aria-label="Hex color"
+              value={hexText}
+              spellCheck={false}
+              onChange={(e) => commitHex(e.target.value)}
+              onBlur={(e) => setHexText(isHexColor(e.target.value.trim().startsWith('#') ? e.target.value.trim() : '#' + e.target.value.trim()) ? (e.target.value.trim().startsWith('#') ? e.target.value.trim() : '#' + e.target.value.trim()).toLowerCase() : safe)}
+            />
+            <span className={s.colorSwatch} style={{ ...checkerboard, backgroundColor: safe }} />
+          </div>
+          {swatches.length > 0 && (
+            <div className={s.swatchGrid}>
+              {[...new Set(swatches.map((c) => c.toLowerCase()))].slice(0, 48).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-label={'Use ' + c}
+                  title={c.toUpperCase()}
+                  style={{ backgroundColor: c }}
+                  onClick={() => {
+                    setHsv(rgbToHsv(c));
+                    setHexText(c);
+                    emitValue(c);
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -259,7 +259,12 @@ export function compileGraph(
         // Expressions and pick-whips may use any live visual property to
         // automate sound. Keep every driver in that case or for indirect refs.
         if (linked || !n.values.key || audioKeys.has(String(n.values.key))) visit(n);
-      } else if (n.kind === 'audioOut' || (n.kind === 'file' && incoming.get(n.id)?.has('audio'))) visit(n);
+      } else if (
+        n.kind === 'audioOut' ||
+        (n.kind === 'assetOutput' && incoming.get(n.id)?.has('audio')) ||
+        (n.kind === 'file' && incoming.get(n.id)?.has('audio'))
+      )
+        visit(n);
     }
   } else nodes.forEach(visit);
   return { group, sc, order, byId, keys, incoming, literals };
@@ -454,6 +459,34 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       }
       const problem = [...out.issues].find(([k]) => k.startsWith(n.id + '/'));
       if (problem) warn('Inside ' + spec.title + ': ' + problem[1]);
+      return values;
+    }
+    if (n.kind === 'assetInput') {
+      // One socket per asset property. A linked instance supplies live values
+      // through the frame-local scene clone; the source scene itself uses
+      // each property's default.
+      const live = sc.assetValues;
+      const values: Signals = {};
+      for (const port of spec.outputs)
+        values[port.id] = live?.[port.id] ?? n.values[port.id] ?? port.initial ?? 0;
+      return values;
+    }
+    if (n.kind === 'assetOutput') {
+      const values: Signals = {};
+      const image = asPicture(input.image);
+      if (image) {
+        replaceSpaceSources(image.parts);
+        out.images.push(image);
+        values.image = image;
+      }
+      const bus = asSound(input.audio);
+      if (bus) {
+        for (const part of bus.parts) if (part.id) out.replaceAudio.add(part.id);
+        out.audio.push(bus);
+        values.audio = bus;
+      }
+      const ref = asRef(input.layer);
+      if (ref) values.layer = ref;
       return values;
     }
     if (n.kind === 'relay') return { out: input.in };

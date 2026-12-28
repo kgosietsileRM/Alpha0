@@ -11,9 +11,10 @@ import type { Layer } from '@/model/types';
 import { setValue } from '@/state/access';
 import { selectScene, useEditor } from '@/state/editor';
 import { editLayer } from '@/state/history';
-import { LiveNumber, useRange } from './LiveFields';
+import { LiveNumber, LiveRange } from './LiveFields';
 import { type ReactNode } from 'react';
-import { Options, type Choices } from './Fields';
+import { type Choices } from './Fields';
+import { Checkbox, Select, toOptions } from './FormControls';
 import s from './Inspector.module.css';
 import { Btn, KeyButton, cmd, cx, styleVars, tip } from './controls';
 
@@ -111,25 +112,23 @@ export function NumberField({ layer, channel, unit, axis }: Channel & { unit?: s
 export function Slider({ layer, channel, min, max }: Channel & { min: number; max: number }) {
   const value = useChannel({ layer, channel });
   const controlled = useDriven({ layer, channel });
-  const control = useRange(value, (v) => editLayer((l) => applyField(channel, v, l)));
+  const step = layer.props[channel]?.control
+    ? 0
+    : layer.fx.some((f) => f.id === channel && f.type === 'exposure')
+      ? 0.01
+      : 1;
   return (
-    <input
+    <LiveRange
       className="rail accent"
-      type="range"
       data-range={channel}
-      step={
-        layer.props[channel]?.control
-          ? 'any'
-          : layer.fx.some((f) => f.id === channel && f.type === 'exposure')
-            ? 0.01
-            : 1
-      }
+      step={step}
       min={min}
       max={max}
-      {...control}
+      value={value}
+      set={(v) => editLayer((l) => applyField(channel, v, l))}
       disabled={layer.lock || controlled}
       style={styleVars({ '--pct': clamp(((value - min) * 100) / (max - min), 0, 100) + '%' })}
-      aria-label={trackLabel(layer, channel)}
+      ariaLabel={trackLabel(layer, channel)}
     />
   );
 }
@@ -138,17 +137,14 @@ function Controller({ layer, channel }: Channel) {
   const controlled = useDriven({ layer, channel });
   const value = useChannel({ layer, channel });
   return (
-    <input
-      type="checkbox"
-      data-controller={channel}
-      checked={value >= 0.5}
-      disabled={layer.lock || controlled}
-      aria-label={trackLabel(layer, channel)}
-      onChange={(e) => {
-        const checked = e.currentTarget.checked;
-        editLayer((l) => setValue(l, channel, checked ? 1 : 0));
-      }}
-    />
+    <span data-controller={channel} style={{ display: 'inline-flex' }}>
+      <Checkbox
+        checked={value >= 0.5}
+        disabled={layer.lock || controlled}
+        ariaLabel={trackLabel(layer, channel)}
+        onChange={(checked) => editLayer((l) => setValue(l, channel, checked ? 1 : 0))}
+      />
+    </span>
   );
 }
 interface PropertyProps extends Channel {
@@ -221,22 +217,21 @@ export function Choice({
   return (
     <label className={s.oneField}>
       <span>{label}</span>
-      <select
-        data-layer={field}
-        aria-label={label}
-        value={value}
-        disabled={layer.lock}
-        onChange={(e) => {
-          const next = e.currentTarget.value;
-          editLayer((l) => {
-            if (field === 'parent') setParent(l, next);
-            else if (field === 'align') l.align = next as CanvasTextAlign;
-            else l[field] = next;
-          });
-        }}
-      >
-        <Options list={items} />
-      </select>
+      <span data-layer={field} style={{ display: 'contents' }}>
+        <Select
+          ariaLabel={label}
+          value={String(value)}
+          disabled={layer.lock}
+          options={toOptions(items)}
+          onChange={(next) => {
+            editLayer((l) => {
+              if (field === 'parent') setParent(l, next);
+              else if (field === 'align') l.align = next as CanvasTextAlign;
+              else l[field] = next;
+            });
+          }}
+        />
+      </span>
     </label>
   );
 }
@@ -244,14 +239,12 @@ type LayerToggle =
   'bold' | 'italic' | 'blur' | 'blending' | 'guide' | 'draft' | 'orient' | 'reverse' | 'collapse';
 export function Toggle({ layer, field, label }: { layer: Layer; field: LayerToggle; label: string }) {
   return (
-    <label className={s.oneCheck}>
-      <input
-        type="checkbox"
-        data-layer={field}
+    <label className={s.oneCheck} data-layer={field}>
+      <Checkbox
         checked={!!layer[field]}
         disabled={layer.lock}
-        onChange={(e) => {
-          const checked = e.currentTarget.checked;
+        ariaLabel={label}
+        onChange={(checked) => {
           editLayer((l) => {
             l[field] = checked;
           });

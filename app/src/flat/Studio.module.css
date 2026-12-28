@@ -336,6 +336,96 @@
   height: 7px;
   border-radius: 2px;
 }
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.pickerBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pickerBar input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+}
+.pickerBar span {
+  color: var(--dim);
+  font-size: var(--xs);
+  white-space: nowrap;
+}
+.bulkbar,
+.ruleKinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.bulkbar button,
+.ruleKinds button {
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #2c2e35;
+  border: 1px solid #393c45;
+  color: #c7cad6;
+  font-size: var(--xs);
+  cursor: var(--cur-pointer, pointer);
+}
+.bulkbar button:hover,
+.ruleKinds button:hover {
+  border-color: #ff835847;
+  color: #ffa580;
+}
+.ruleKinds [aria-pressed='true'] {
+  background: #ff77481c;
+  border-color: #ff835847;
+  color: #ffa580;
+}
+.cond,
+.rules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.condRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.condRow select,
+.condRow input {
+  height: 32px;
+  min-width: 0;
+}
+.condRow select,
+.condRow > div {
+  flex: 1.4;
+  min-width: 0;
+}
+.condRow input {
+  flex: 0 1 84px;
+}
+.condRow button {
+  flex: 0 0 auto;
+}
+.rule {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid #31333b;
+  border-radius: 6px;
+  background: #191a1f;
+  min-width: 0;
+}
+.parts small {
+  color: var(--dim);
+  font-size: var(--xs);
+}
 .control {
   background: #22242a;
   border-radius: 6px;

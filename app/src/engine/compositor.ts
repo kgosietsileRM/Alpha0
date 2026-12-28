@@ -31,7 +31,7 @@ import { paintFrame, planeMesh } from '@/art/plane';
 import { isInk } from '@/ink/tools';
 import { drawGuides } from '@/ink/guide';
 import { paintArt } from '@/ink/render';
-import { applyControls } from '@/flat/assets';
+import { applyControls, assetValuesFor } from '@/flat/assets';
 import { fieldFor, skinOwners, jointBasis, unionBounds } from '@/flat/skin';
 import { rigGuides, type Plane2 } from '@/flat/guide';
 import { pointBounds } from '@/nodes/contours';
@@ -76,7 +76,15 @@ import { val } from '@/model/interpolate';
 import { fxKey, stylize, matteLevels, effectBlends } from '@/model/finishing';
 import { clamp, last, mix, mod, rgb, seedRand } from '@/model/math';
 import { animated, drawn, isCel, isIn, prop } from '@/model/tracks';
-import { type Box, type Effect, type Layer, type Scene, type Stroke, type Point } from '@/model/types';
+import {
+  type AssetControl,
+  type Box,
+  type Effect,
+  type Layer,
+  type Scene,
+  type Stroke,
+  type Point,
+} from '@/model/types';
 import { L, celAt, cur, media, scene } from '@/state/access';
 import { editor, patchUI, readUI, useEditor, workingProject } from '@/state/editor';
 
@@ -650,9 +658,13 @@ export function boxFor(l: Layer, f = readUI().frame, sc = scene()): Box {
 /** Instance overrides form a frame-local scene. Two copies of the same
  * composition may feed their child's graph different inputs at the same time. */
 export function instanceScene(l: Layer, sc: Scene, f: number, child: Scene) {
-  const base = applyControls(child, (d) => (l.props[d.key] ? val(l, d.key, f, sc) : d.initial));
+  const read = (d: AssetControl) => (l.props[d.key] ? val(l, d.key, f, sc) : d.initial);
+  const base = applyControls(child, read);
   const viewed = applyLocalMotion(base, l, f, sc);
-  if (!l.overrides?.length) return viewed;
+  // Node Asset Properties sockets read this instance's values, not the
+  // defaults shared by every linked copy.
+  const assetValues = assetValuesFor(child, read);
+  if (!l.overrides?.length) return { ...viewed, assetValues };
   const layers = viewed.layers.map((layer) => {
     const overrides = l.overrides!.filter((x) => x.id === layer.id);
     if (!overrides.length) return layer;
@@ -660,7 +672,7 @@ export function instanceScene(l: Layer, sc: Scene, f: number, child: Scene) {
     for (const x of overrides) props[x.k] = { v: val(l, x.key, f, sc), keys: [] };
     return { ...layer, props };
   });
-  return { ...child, layers };
+  return { ...child, layers, assetValues };
 }
 
 /** Graph pictures can contain transformed member layers as well as generated

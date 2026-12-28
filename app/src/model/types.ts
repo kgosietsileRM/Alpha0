@@ -126,6 +126,20 @@ export interface Skeleton2 extends RigFeatures {
   /** Painted samples supplement the automatic distance field. */
   weights?: { bone: string; point: Point; radius: number; strength: number }[];
 }
+export type AssetConditionOp = 'eq' | 'ne' | 'gt' | 'gte' | 'lt' | 'lte';
+export interface AssetCondition {
+  /** Key of another asset property on the same asset. */
+  property: string;
+  op: AssetConditionOp;
+  value: number;
+}
+/** A rule fired by an asset property's value: show/hide layers, or replace a
+ * channel on one layer, whenever the condition on the named property holds. */
+export interface AssetControlAction extends AssetCondition {
+  show?: string[];
+  hide?: string[];
+  target?: { id: string; channel: string; value: number };
+}
 export interface AssetControl {
   key: string;
   name: string;
@@ -136,6 +150,18 @@ export interface AssetControl {
   min: number;
   max: number;
   target?: { id: string; channel: string };
+  /** This property only takes effect (and is editable) while the condition
+   * on another property holds. */
+  when?: AssetCondition;
+  actions?: AssetControlAction[];
+}
+/** A named color palette. Predefined palettes ship with the app; user and
+ * project palettes are stored separately (device library vs. the project). */
+export interface StylePreset {
+  id: string;
+  name: string;
+  colors: string[];
+  source: 'predefined' | 'user' | 'project';
 }
 export interface Layer extends Contour {
   surface?: import('@/surface/model').Binding;
@@ -260,6 +286,9 @@ export interface Marker {
 export type NoteField = 'dialogue' | 'phoneme' | 'action' | 'notes';
 export type FrameNotes = Partial<Record<NoteField, string>>;
 export interface Scene {
+  /** Transient per-instance asset property values, attached only to the
+   * frame-local clone rendered for one composition instance. Never saved. */
+  assetValues?: Record<string, number | string>;
   /** An imported reusable composition: present in the project, but not an active scene. */
   libraryOnly?: boolean;
   mix?: import('@/reel/types').Strip[];
@@ -311,6 +340,7 @@ export interface Project {
   scenes: Record<string, Scene>;
   media: MediaItem[];
   presets: Record<string, Curve>;
+  stylePresets?: StylePreset[];
   favorites: string[];
   effectPresets?: (EffectSettings & { id: string; name: string })[];
   poses: Record<string, { id: string; name: string; channels: Record<string, number> }[]>;

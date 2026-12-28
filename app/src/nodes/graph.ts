@@ -244,6 +244,29 @@ export function validateGraph(g: NodeGraph) {
       )
         fail();
       sides.add(n.kind);
+    } else if (n.kind === 'assetInput') {
+      // Asset property sockets mirror the owning asset's definitions; their
+      // ids are property keys and titles/values stay user data.
+      if (
+        !Array.isArray(n.slots) ||
+        n.slots.length > 48 ||
+        new Set(n.slots.map((p) => p?.id)).size !== n.slots.length ||
+        n.slots.some(
+          (p) =>
+            !p ||
+            !safeKey(p.id) ||
+            typeof p.title !== 'string' ||
+            !p.title ||
+            p.title.length > 64 ||
+            !Object.hasOwn(portColors, p.type) ||
+            (p.initial !== undefined && typeof p.initial !== 'number' && typeof p.initial !== 'string') ||
+            (typeof p.initial === 'number' && !Number.isFinite(p.initial)) ||
+            (p.range !== undefined &&
+              (!Array.isArray(p.range) || p.range.length !== 3 || !Number.isFinite(p.range[0]) || !Number.isFinite(p.range[1])))
+        ) ||
+        Object.keys(n.values).some((k) => !(n.slots ?? []).some((p) => p.id === k))
+      )
+        fail();
     } else if (n.slots !== undefined) fail();
     if (
       n.dyn !== undefined &&
