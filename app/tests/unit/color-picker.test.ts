@@ -5,9 +5,9 @@
  * append deduped. 6-digit emission stays canonical at full opacity.
  */
 import { describe, expect, it } from 'vitest';
-import { alphaOf, hslToHsv, hsvToHsl, pushRecent, pushUserSwatch, withAlpha } from '@/components/FormControls';
+import { alphaOf, hslToHsv, hsvToHsl, pushRecent, pushUserSwatch, swatchGroups, withAlpha } from '@/components/FormControls';
 import { channels } from '@/art/color';
-import { isHexColor } from '@/fx/stylePresets';
+import { isHexColor, PREDEFINED_PRESETS } from '@/fx/stylePresets';
 
 const near = (a: number, b: number) => Math.abs(a - b) < 0.6;
 
@@ -102,5 +102,23 @@ describe('pushUserSwatch', () => {
     expect(list).toHaveLength(48);
     expect(list[0]).toBe('#000007');
     expect(list.at(-1)).toBe('#000036');
+  });
+});
+
+describe('swatchGroups', () => {
+  it('omits Recent until there are recents, then puts it first', () => {
+    expect(swatchGroups([], []).map((g) => g.id)).toEqual([
+      'mine',
+      ...PREDEFINED_PRESETS.map((p) => p.id),
+    ]);
+    const withRecents = swatchGroups(['#ff0000'], ['#00ff00']);
+    expect(withRecents[0]).toEqual({ id: 'recent', title: 'Recent', colors: ['#ff0000'] });
+    expect(withRecents[1]).toEqual({ id: 'mine', title: 'My colors', colors: ['#00ff00'] });
+  });
+
+  it('carries every preset palette after My colors', () => {
+    const presets = swatchGroups([], []).slice(1);
+    expect(presets.map((g) => g.title)).toEqual(PREDEFINED_PRESETS.map((p) => p.name));
+    expect(presets.map((g) => g.colors)).toEqual(PREDEFINED_PRESETS.map((p) => p.colors));
   });
 });

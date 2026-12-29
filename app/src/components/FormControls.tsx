@@ -132,6 +132,11 @@ export function Select({
       return;
     }
     if (!open) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setOpen(false);
+      return;
+    }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setActive((a) => clamp(a + 1, 0, options.length - 1));
@@ -168,8 +173,15 @@ export function Select({
           <div
             ref={menuRef}
             className={s.selectMenu}
+            data-select-menu=""
             role="listbox"
             aria-label={ariaLabel}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setOpen(false);
+              }
+            }}
             style={{
               position: 'fixed',
               zIndex: 500,
@@ -630,6 +642,23 @@ export function pushUserSwatch(list: string[], hexValue: string): string[] {
 const loadUserSwatches = () => loadColorList(USER_SWATCH_KEY).slice(0, 48);
 const saveUserSwatches = (list: string[]) => saveColorList(USER_SWATCH_KEY, list);
 
+export interface SwatchGroup {
+  id: string;
+  title: string;
+  colors: string[];
+}
+
+/** Palette groups offered by the picker's Swatches dropdown, in display
+ * order: Recent (only when there are recents), the user's own palette,
+ * then the built-in preset palettes. */
+export function swatchGroups(recents: string[], mine: string[]): SwatchGroup[] {
+  return [
+    ...(recents.length ? [{ id: 'recent', title: 'Recent', colors: recents }] : []),
+    { id: 'mine', title: 'My colors', colors: mine },
+    ...PREDEFINED_PRESETS.map((p) => ({ id: p.id, title: p.name, colors: p.colors })),
+  ];
+}
+
 /** Opacity carried by #rrggbbaa (1 for plain #rrggbb). withAlpha only
  * appends a byte below full opacity, so existing colors are untouched. */
 export function alphaOf(hexValue: string): number {
@@ -695,7 +724,8 @@ export function ColorField({
   const [copied, setCopied] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [mine, setMine] = useState<string[]>(loadUserSwatches);
-  const [openSecs, setOpenSecs] = useState<Set<string>>(() => new Set(['recent', 'mine', 'pre-warm']));
+  const [swOpen, setSwOpen] = useState(true);
+  const [group, setGroup] = useState(() => (recents.length ? 'recent' : 'mine'));
   const record = (hexValue: string) => {
     const next = pushRecent(recents, hexValue);
     if (next !== recents) {
@@ -725,6 +755,9 @@ export function ColorField({
     if (!open) return;
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
+      // The palette dropdown in the header renders its menu in a portal at
+      // the body root; clicks there belong to the picker, not a dismissal.
+      if ((t as Element).closest?.('[data-select-menu]')) return;
       if (!ref.current?.contains(t) && !popRef.current?.contains(t)) close();
     };
     document.addEventListener('pointerdown', onDown, true);
@@ -762,10 +795,12 @@ export function ColorField({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        cancel();
-      }
+      if (e.key !== 'Escape') return;
+      // A dropdown menu portal is open (the palette switcher): Escape
+      // closes that menu via its own handler instead of cancelling here.
+      if (document.querySelector('[data-select-menu]')) return;
+      e.preventDefault();
+      cancel();
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
@@ -860,26 +895,18 @@ export function ColorField({
       setMine(next);
       saveUserSwatches(next);
     }
-    setOpenSecs((prev) => new Set(prev).add('mine'));
+    setGroup('mine');
+    setSwOpen(true);
   };
   const removeMine = (c: string) => {
     const next = mine.filter((x) => x !== c);
     setMine(next);
     saveUserSwatches(next);
   };
-  const toggleSec = (id: string) =>
-    setOpenSecs((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
   const rgbNow = channels(hsvToHex(hsv));
-  const sections = [
-    ...(recents.length ? [{ id: 'recent', title: 'Recent', colors: recents }] : []),
-    { id: 'mine', title: 'My colors', colors: mine },
-    ...PREDEFINED_PRESETS.map((p) => ({ id: p.id, title: p.name, colors: p.colors })),
-  ];
+  const groups = swatchGroups(recents, mine);
+  const selGroup =
+    groups.find((g) => g.id === group) ?? { id: 'mine', title: 'My colors', colors: mine };
   const hslNow = hsvToHsl(hsv);
   const chan = (key: string, label: string, display: number, apply: (n: number) => void) => (
     <label key={key} className={s.chan}>
@@ -1089,63 +1116,65 @@ export function ColorField({
             {chan('l', 'Lightness', hslNow.l, (n) => emit(hslToHsv(hslNow.h, hslNow.s, n)))}
           </div>
           {swatches === undefined ? (
-            <div className={s.accList}>
-              {sections.map((sec) => {
-                const openSec = openSecs.has(sec.id);
-                return (
-                  <div className={s.accSection} key={sec.id}>
-                    <div className={s.accHead}>
-                      <button
-                        type="button"
-                        className={s.accToggle}
-                        aria-expanded={openSec}
-                        onClick={() => toggleSec(sec.id)}
-                      >
-                        <Icon name={openSec ? 'ChevronDown' : 'ChevronRight'} size={12} />
-                        <span>{sec.title}</span>
-                        <span className={s.accCount}>{sec.colors.length}</span>
-                      </button>
-                      {sec.id === 'mine' && (
+            <div className={s.accSection}>
+              <div className={s.accHead}>
+                <button
+                  type="button"
+                  className={s.accToggle}
+                  aria-expanded={swOpen}
+                  onClick={() => setSwOpen((o) => !o)}
+                >
+                  <Icon name={swOpen ? 'ChevronDown' : 'ChevronRight'} size={12} />
+                  <span>Swatches</span>
+                </button>
+                <Select
+                  value={selGroup.id}
+                  options={groups.map((g) => ({
+                    value: g.id,
+                    label: `${g.title} · ${g.colors.length}`,
+                  }))}
+                  onChange={setGroup}
+                  ariaLabel="Swatch palette"
+                  className={s.swatchSelect}
+                />
+                <button
+                  type="button"
+                  className={s.toolBtn}
+                  title="Save current color to My colors"
+                  aria-label="Save current color to My colors"
+                  onClick={addCurrent}
+                >
+                  <Icon name="Plus" size={13} />
+                </button>
+              </div>
+              {swOpen &&
+                (selGroup.colors.length ? (
+                  <div className={s.accBody}>
+                    <div className={s.swatchGrid}>
+                      {selGroup.colors.map((c) => (
                         <button
+                          key={c}
                           type="button"
-                          className={s.toolBtn}
-                          title="Save current color to My colors"
-                          aria-label="Save current color to My colors"
-                          onClick={addCurrent}
-                        >
-                          <Icon name="Plus" size={13} />
-                        </button>
-                      )}
-                    </div>
-                    {openSec &&
-                      (sec.colors.length ? (
-                        <div className={s.swatchGrid}>
-                          {sec.colors.map((c) => (
-                            <button
-                              key={c}
-                              type="button"
-                              aria-label={'Use ' + c}
-                              title={
-                                sec.id === 'mine'
-                                  ? c.toUpperCase() + ' · Alt-click to remove'
-                                  : c.toUpperCase()
-                              }
-                              style={{ backgroundColor: c }}
-                              onClick={(e) => {
-                                if (sec.id === 'mine' && e.altKey) removeMine(c);
-                                else applySwatch(c);
-                              }}
-                            />
-                          ))}
-                        </div>
-                      ) : (
-                        <div className={s.accHint}>
-                          No saved colors yet — choose a color above, then use + to save it here.
-                        </div>
+                          aria-label={'Use ' + c}
+                          title={
+                            selGroup.id === 'mine'
+                              ? c.toUpperCase() + ' · Alt-click to remove'
+                              : c.toUpperCase()
+                          }
+                          style={{ backgroundColor: c }}
+                          onClick={(e) => {
+                            if (selGroup.id === 'mine' && e.altKey) removeMine(c);
+                            else applySwatch(c);
+                          }}
+                        />
                       ))}
+                    </div>
                   </div>
-                );
-              })}
+                ) : (
+                  <div className={s.accHint}>
+                    No saved colors yet — choose a color above, then use + to save it here.
+                  </div>
+                ))}
             </div>
           ) : swatches.length > 0 ? (
             <div className={s.swatchGrid}>

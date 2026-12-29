@@ -440,10 +440,7 @@
   outline: 2px solid var(--accent, #7ab8ff);
   outline-offset: 1px;
 }
-.accList {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.accBody {
   max-height: 196px;
   overflow-y: auto;
   padding-right: 2px;
@@ -458,8 +455,17 @@
   width: 22px;
   height: 22px;
 }
-.accToggle {
+.swatchSelect {
   flex: 1;
+  min-width: 0;
+}
+.swatchSelect .selectBtn {
+  height: 24px;
+  min-height: 24px;
+  font-size: 11px;
+}
+.accToggle {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -473,10 +479,6 @@
   cursor: var(--cur-pointer, pointer);
   text-align: left;
   min-width: 0;
-}
-.accCount {
-  font-size: 9px;
-  color: var(--dim, #8b90a0);
 }
 .accSection .swatchGrid {
   margin: 2px 0 4px;
