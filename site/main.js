@@ -406,7 +406,7 @@ if (navSections.length && 'IntersectionObserver' in window) {
 const reducedMotion =
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (!reducedMotion && 'IntersectionObserver' in window) {
-  const targets = $$('.section-head, .card, .feature-row, .plan-card, .platform-card, .mini-card, .steps li, .own-panel, .license-explain');
+  const targets = $$('.section-head, .card, .feature-row, .plan-card, .platform-card, .mini-card, .steps li, .own-panel, .license-explain, [data-reveal]');
   for (const target of targets) target.classList.add('reveal');
   const observer = new IntersectionObserver(
     (entries) => {
@@ -502,6 +502,74 @@ function applyDeepLink() {
     /* file:// and sandboxed frames may refuse history updates */
   }
 }
+
+
+/* ------------------------------------------------------------------ */
+/* Cinematic motion: progress, parallax, tilt                          */
+/* ------------------------------------------------------------------ */
+
+function initCinematic() {
+  const reduce =
+    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const progress = $('[data-progress]');
+  const tiltTargets = $$('[data-tilt]');
+  const parallaxTargets = $$('[data-parallax]');
+  let queued = false;
+
+  const paint = () => {
+    queued = false;
+    if (progress) {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const value = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+      progress.style.width = `${(value * 100).toFixed(2)}%`;
+    }
+    if (reduce) return;
+    const middle = window.innerHeight / 2;
+    for (const element of parallaxTargets) {
+      const box = element.getBoundingClientRect();
+      const depth = Number(element.dataset.parallax) || 0;
+      const offset = box.top + box.height / 2 - middle;
+      element.style.setProperty('--py', `${(-offset * depth).toFixed(2)}px`);
+    }
+  };
+
+  const requestPaint = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(paint);
+  };
+
+  addEventListener('scroll', requestPaint, { passive: true });
+  addEventListener('resize', requestPaint, { passive: true });
+  paint();
+
+  if (reduce) return;
+
+  for (const target of tiltTargets) {
+    const zone = target.closest('.hero-stage2') ?? target;
+    zone.addEventListener(
+      'pointermove',
+      (event) => {
+        const box = target.getBoundingClientRect();
+        const x = Math.min(1, Math.max(-1, (event.clientX - box.left - box.width / 2) / (box.width / 2)));
+        const y = Math.min(1, Math.max(-1, (event.clientY - box.top - box.height / 2) / (box.height / 2)));
+        target.style.setProperty('--ry', (-5 + x * 8).toFixed(2));
+        target.style.setProperty('--rx', (2.5 - y * 6).toFixed(2));
+      },
+      { passive: true }
+    );
+    zone.addEventListener(
+      'pointerleave',
+      () => {
+        target.style.removeProperty('--ry');
+        target.style.removeProperty('--rx');
+      },
+      { passive: true }
+    );
+  }
+}
+
+initCinematic();
 
 /* ------------------------------------------------------------------ */
 /* Init                                                                */

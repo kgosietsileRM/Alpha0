@@ -9,13 +9,16 @@
     <meta property="og:title" content="Platforms — Alpha0 for macOS, Windows, Linux, iOS and Android" />
     <meta property="og:description" content="One license, five native platforms. System requirements and download details for Alpha0." />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="./assets/icon.png?v=20261229" />
-    <link rel="icon" href="./assets/favicon.svg?v=20261229" type="image/svg+xml" />
-    <link rel="stylesheet" href="./styles.css?v=20261229" />
-    <link rel="stylesheet" href="./site.css?v=20261229" />
+    <meta property="og:image" content="./assets/icon.png?v=20261229b" />
+    <link rel="icon" href="./assets/favicon.svg?v=20261229b" type="image/svg+xml" />
+    <script>document.documentElement.classList.add("js")</script>
+    <link rel="stylesheet" href="./styles.css?v=20261229b" />
+    <link rel="stylesheet" href="./site.css?v=20261229b" />
+    <link rel="stylesheet" href="./cinematic.css?v=20261229b" />
   </head>
-  <body id="top">
+  <body id="top" class="cinematic" data-page="platforms.html">
     <a class="skip" href="#main">Skip to content</a>
+    <div class="scroll-progress" aria-hidden="true"><i data-progress></i></div>
 
     <svg class="sprite" aria-hidden="true" focusable="false">
       <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
@@ -51,7 +54,7 @@
     <header class="site-header" data-header>
       <div class="wrap header-inner">
         <a class="brand" href="index.html" aria-label="Alpha0 home">
-          <img src="./assets/mark.svg?v=20261229" alt="" width="22" height="22" />
+          <img src="./assets/mark.svg?v=20261229b" alt="" width="22" height="22" />
           <span>Alpha0</span>
           <em class="brand-stage" data-release-chip>Preview</em>
         </a>
@@ -80,6 +83,7 @@
 
     <main id="main">
       <section class="page-hero">
+        <div class="page-char" aria-hidden="true" data-parallax="0.06"><img src="./assets/characters/vane.webp" alt="" width="500" height="1130" /></div>
         <div class="wrap page-hero-grid">
           <div>
             <p class="eyebrow">Platforms · one license, every screen</p>
@@ -216,7 +220,7 @@
 
       <section class="cta-band">
         <div class="wrap cta-inner">
-          <img src="./assets/mark.svg?v=20261229" alt="" width="44" height="44" />
+          <img src="./assets/mark.svg?v=20261229b" alt="" width="44" height="44" />
           <div><h2>One key. Every screen.</h2><p>Start on the machine in front of you; activate the rest when you need them.</p></div>
           <a class="btn btn-primary btn-lg" href="pricing.html#plans">See pricing</a>
         </div>
@@ -248,10 +252,10 @@
       <div class="wrap footer-grid">
         <div class="footer-brand">
           <a class="brand" href="index.html" aria-label="Alpha0 home">
-            <img src="./assets/mark.svg?v=20261229" alt="" width="22" height="22" />
+            <img src="./assets/mark.svg?v=20261229b" alt="" width="22" height="22" />
             <span>Alpha0</span>
           </a>
-          <p class="footer-blurb">A local-first creative studio for animation, compositing, writing and node-driven effects. One file, five platforms, no account required.</p>
+          <p class="footer-blurb">A local-first studio for animation, writing and everything between.</p>
           <p class="footer-meta">Version <span data-version>0.1.0</span> · Preview build</p>
         </div>
         <nav class="footer-col" aria-label="Product">
@@ -293,7 +297,7 @@
       </div>
     </footer>
 
-    <script src="./site.config.js?v=20261229"></script>
-    <script src="./main.js?v=20261229" type="module"></script>
+    <script src="./site.config.js?v=20261229b"></script>
+    <script src="./main.js?v=20261229b" type="module"></script>
   </body>
 </html>
