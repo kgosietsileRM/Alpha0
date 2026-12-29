@@ -1,11 +1,13 @@
 /**
  * Enhanced color picker evidence: HSV<->HSL conversions behind the numeric
- * channel fields round-trip, and the recents history dedupes/caps/validates.
- * (Alpha stays a separate opacity control app-wide: the color model is
- * strict #rrggbb, and 8-digit hex would corrupt channels() parsing.)
+ * channel fields round-trip, recents dedupe/cap/validate, alpha round-trips
+ * through #rrggbbaa without disturbing RGB parsing, and user swatches
+ * append deduped. 6-digit emission stays canonical at full opacity.
  */
 import { describe, expect, it } from 'vitest';
-import { hslToHsv, hsvToHsl, pushRecent } from '@/components/FormControls';
+import { alphaOf, hslToHsv, hsvToHsl, pushRecent, pushUserSwatch, withAlpha } from '@/components/FormControls';
+import { channels } from '@/art/color';
+import { isHexColor } from '@/fx/stylePresets';
 
 const near = (a: number, b: number) => Math.abs(a - b) < 0.6;
 
@@ -56,5 +58,49 @@ describe('pushRecent', () => {
     expect(list).toHaveLength(14);
     expect(list[0]).toBe('#000013');
     expect(list.at(-1)).toBe('#000006');
+  });
+});
+
+describe('alpha (#rrggbbaa)', () => {
+  it('parses opacity from the trailing byte, defaulting opaque', () => {
+    expect(alphaOf('#ff8000')).toBe(1);
+    expect(alphaOf('#ff8000ff')).toBe(1);
+    expect(alphaOf('#ff800080')).toBeCloseTo(128 / 255, 5);
+    expect(alphaOf('#ff800000')).toBe(0);
+    expect(alphaOf('junk')).toBe(1);
+  });
+
+  it('withAlpha only appends a byte below full opacity', () => {
+    expect(withAlpha('#FF8000', 1)).toBe('#ff8000');
+    expect(withAlpha('#ff8000', 0.9999)).toBe('#ff8000');
+    expect(withAlpha('#ff8000', 0)).toBe('#ff800000');
+    expect(withAlpha('#ff8000', 0.5)).toBe('#ff800080');
+    expect(alphaOf(withAlpha('#123456', 0.25))).toBeCloseTo(0.25, 1);
+  });
+
+  it('core parsing accepts 8-digit without corrupting RGB', () => {
+    expect(isHexColor('#ff800040')).toBe(true);
+    expect(isHexColor('#ff8000')).toBe(true);
+    expect(isHexColor('#ff800')).toBe(false);
+    expect(channels('#ff800040')).toEqual([255, 128, 0]);
+    expect(channels('#ff8000')).toEqual([255, 128, 0]);
+  });
+});
+
+describe('pushUserSwatch', () => {
+  it('appends in palette order, dedupes and validates', () => {
+    expect(pushUserSwatch([], '#AABBCC')).toEqual(['#aabbcc']);
+    expect(pushUserSwatch(['#aabbcc'], '#112233')).toEqual(['#aabbcc', '#112233']);
+    expect(pushUserSwatch(['#aabbcc'], '#AABBCC')).toEqual(['#aabbcc']);
+    expect(pushUserSwatch(['#aabbcc'], 'nope')).toEqual(['#aabbcc']);
+    expect(pushUserSwatch([], '#11223344')).toEqual(['#11223344']);
+  });
+
+  it('caps at 48 keeping the newest', () => {
+    let list: string[] = [];
+    for (let i = 0; i < 55; i++) list = pushUserSwatch(list, '#' + i.toString(16).padStart(6, '0'));
+    expect(list).toHaveLength(48);
+    expect(list[0]).toBe('#000007');
+    expect(list.at(-1)).toBe('#000036');
   });
 });

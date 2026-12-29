@@ -3,7 +3,7 @@ import type { Pigment } from './types';
 import type { Point } from '@/model/types';
 export type RGB = [number, number, number];
 export const channels = (color: string): RGB => {
-  const v = parseInt(color.slice(1), 16);
+  const v = parseInt(color.slice(1, 7), 16);
   return [v >> 16, (v >> 8) & 255, v & 255];
 };
 export const hex = (values: ArrayLike<number>) =>

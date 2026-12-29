@@ -400,30 +400,90 @@
   text-transform: uppercase;
   color: var(--dim, #8b90a0);
 }
-.presetGroups {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  max-height: 152px;
-  overflow-y: auto;
-  padding-right: 2px;
-  overscroll-behavior: contain;
-}
-.presetGroup {
+.alphaRow {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.presetGroup > span {
-  flex: 0 0 auto;
-  width: 60px;
+.alphaSlider {
+  position: relative;
+  flex: 1;
+  height: 14px;
+  border-radius: 6px;
+  border: 1px solid #0009;
+  touch-action: none;
+  cursor: ew-resize;
+}
+.alphaFill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.alphaThumb {
+  position: absolute;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px #0009;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.alphaNum {
+  flex: 0 0 54px;
+}
+.svSquare:focus-visible,
+.hueStrip:focus-visible,
+.alphaSlider:focus-visible {
+  outline: 2px solid var(--accent, #7ab8ff);
+  outline-offset: 1px;
+}
+.accList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 196px;
+  overflow-y: auto;
+  padding-right: 2px;
+  overscroll-behavior: contain;
+}
+.accHead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.accHead .toolBtn {
+  width: 22px;
+  height: 22px;
+}
+.accToggle {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 3px 2px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--ink, #e8e9ee);
+  cursor: var(--cur-pointer, pointer);
+  text-align: left;
+  min-width: 0;
+}
+.accCount {
   font-size: 9px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--dim, #8b90a0);
 }
-.presetGroup .swatchGrid {
-  flex: 1;
-  grid-template-columns: repeat(6, 1fr);
+.accSection .swatchGrid {
+  margin: 2px 0 4px;
+}
+.accHint {
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--dim, #8b90a0);
+  padding: 2px 2px 4px;
 }

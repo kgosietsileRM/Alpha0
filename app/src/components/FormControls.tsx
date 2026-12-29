@@ -599,23 +599,46 @@ export function pushRecent(list: string[], hexValue: string): string[] {
   const c = hexValue.toLowerCase();
   return [c, ...list.filter((x) => x !== c)].slice(0, 14);
 }
-function loadRecents(): string[] {
+function loadColorList(key: string): string[] {
   try {
-    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(RECENT_KEY);
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed)
-      ? parsed.filter((c): c is string => typeof c === 'string' && isHexColor(c)).slice(0, 14)
+      ? parsed.filter((c): c is string => typeof c === 'string' && isHexColor(c))
       : [];
   } catch {
     return [];
   }
 }
-function saveRecents(list: string[]) {
+function saveColorList(key: string, list: string[]) {
   try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+    localStorage.setItem(key, JSON.stringify(list));
   } catch {
-    /* private mode: recents are a convenience, never an error */
+    /* private mode: these lists are a convenience, never an error */
   }
+}
+const loadRecents = () => loadColorList(RECENT_KEY).slice(0, 14);
+const saveRecents = (list: string[]) => saveColorList(RECENT_KEY, list);
+
+const USER_SWATCH_KEY = 'alpha0.userSwatches.v1';
+/** The user's own saved swatches: append-order palette, deduped, capped. */
+export function pushUserSwatch(list: string[], hexValue: string): string[] {
+  if (!isHexColor(hexValue)) return list;
+  const c = hexValue.toLowerCase();
+  return list.includes(c) ? list : [...list, c].slice(-48);
+}
+const loadUserSwatches = () => loadColorList(USER_SWATCH_KEY).slice(0, 48);
+const saveUserSwatches = (list: string[]) => saveColorList(USER_SWATCH_KEY, list);
+
+/** Opacity carried by #rrggbbaa (1 for plain #rrggbb). withAlpha only
+ * appends a byte below full opacity, so existing colors are untouched. */
+export function alphaOf(hexValue: string): number {
+  const t = hexValue.trim();
+  return /^#[0-9a-f]{8}$/i.test(t) ? parseInt(t.slice(7), 16) / 255 : 1;
+}
+export function withAlpha(hex6: string, a: number): string {
+  const rgb = hex6.toLowerCase();
+  return a >= 0.999 ? rgb : rgb.slice(0, 7) + Math.round(clamp(a, 0, 1) * 255).toString(16).padStart(2, '0');
 }
 
 const checkerboard: CSSProperties = {
@@ -671,6 +694,8 @@ export function ColorField({
   const [recents, setRecents] = useState<string[]>(loadRecents);
   const [copied, setCopied] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [mine, setMine] = useState<string[]>(loadUserSwatches);
+  const [openSecs, setOpenSecs] = useState<Set<string>>(() => new Set(['recent', 'mine', 'pre-warm']));
   const record = (hexValue: string) => {
     const next = pushRecent(recents, hexValue);
     if (next !== recents) {
@@ -748,10 +773,12 @@ export function ColorField({
   const safe = isHexColor(value) ? value.toLowerCase() : '#000000';
   const [hsv, setHsv] = useState<HSV>(() => rgbToHsv(safe));
   const [hexText, setHexText] = useState(safe);
+  const [alpha, setAlpha] = useState(() => alphaOf(safe));
   useEffect(() => {
     if (!open) return;
     setHsv(rgbToHsv(safe));
     setHexText(safe);
+    setAlpha(alphaOf(safe));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const hiddenRef = useRef<HTMLInputElement>(null);
@@ -762,7 +789,13 @@ export function ColorField({
   };
   const emit = (next: HSV) => {
     setHsv(next);
-    const out = hsvToHex(next);
+    const out = withAlpha(hsvToHex(next), alpha);
+    setHexText(out);
+    emitValue(out);
+  };
+  const emitAlpha = (a: number) => {
+    setAlpha(a);
+    const out = withAlpha(hsvToHex(hsv), a);
     setHexText(out);
     emitValue(out);
   };
@@ -780,6 +813,11 @@ export function ColorField({
     if (!rect.width) return;
     emit({ ...hsv, h: clamp((e.clientX - rect.left) / rect.width, 0, 1) * 360 });
   };
+  const alphaPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width) return;
+    emitAlpha(clamp((e.clientX - rect.left) / rect.width, 0, 1));
+  };
   const hasEyedropper = typeof window !== 'undefined' && 'EyeDropper' in window;
   const pickScreen = async () => {
     try {
@@ -792,6 +830,7 @@ export function ColorField({
       if (isHexColor(sRGBHex)) {
         setHsv(rgbToHsv(sRGBHex));
         setHexText(sRGBHex);
+        setAlpha(1);
         emitValue(sRGBHex);
         record(sRGBHex);
       }
@@ -811,10 +850,36 @@ export function ColorField({
   const applySwatch = (c: string) => {
     setHsv(rgbToHsv(c));
     setHexText(c);
+    setAlpha(alphaOf(c));
     emitValue(c);
     record(c);
   };
+  const addCurrent = () => {
+    const next = pushUserSwatch(mine, withAlpha(hsvToHex(hsv), alpha));
+    if (next !== mine) {
+      setMine(next);
+      saveUserSwatches(next);
+    }
+    setOpenSecs((prev) => new Set(prev).add('mine'));
+  };
+  const removeMine = (c: string) => {
+    const next = mine.filter((x) => x !== c);
+    setMine(next);
+    saveUserSwatches(next);
+  };
+  const toggleSec = (id: string) =>
+    setOpenSecs((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const rgbNow = channels(hsvToHex(hsv));
+  const sections = [
+    ...(recents.length ? [{ id: 'recent', title: 'Recent', colors: recents }] : []),
+    { id: 'mine', title: 'My colors', colors: mine },
+    ...PREDEFINED_PRESETS.map((p) => ({ id: p.id, title: p.name, colors: p.colors })),
+  ];
   const hslNow = hsvToHsl(hsv);
   const chan = (key: string, label: string, display: number, apply: (n: number) => void) => (
     <label key={key} className={s.chan}>
@@ -845,6 +910,7 @@ export function ColorField({
     const t = text.trim().startsWith('#') ? text.trim() : '#' + text.trim();
     if (isHexColor(t)) {
       setHsv(rgbToHsv(t));
+      setAlpha(alphaOf(t));
       emitValue(t.toLowerCase());
     }
   };
@@ -934,6 +1000,46 @@ export function ColorField({
           >
             <div className={s.hueThumb} style={{ left: `${(hsv.h / 360) * 100}%`, background: hsvToHex({ h: hsv.h, s: 1, v: 1 }) }} />
           </div>
+          <div className={s.alphaRow}>
+            <div
+              className={s.alphaSlider}
+              style={checkerboard}
+              tabIndex={0}
+              role="slider"
+              aria-label="Opacity"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(alpha * 100)}
+              aria-valuetext={`Opacity ${Math.round(alpha * 100)}%`}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                alphaPointer(e);
+              }}
+              onPointerMove={(e) => e.buttons === 1 && alphaPointer(e)}
+              onKeyDown={(e) => {
+                const step = e.shiftKey ? 0.1 : 0.01;
+                if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') emitAlpha(clamp(alpha - step, 0, 1));
+                else if (e.key === 'ArrowRight' || e.key === 'ArrowUp')
+                  emitAlpha(clamp(alpha + step, 0, 1));
+                else return;
+                e.preventDefault();
+              }}
+            >
+              <div
+                className={s.alphaFill}
+                style={{
+                  background: `linear-gradient(to right, transparent, ${withAlpha(hsvToHex(hsv), 1)})`,
+                }}
+              />
+              <div
+                className={s.alphaThumb}
+                style={{ left: `${alpha * 100}%`, background: withAlpha(hsvToHex(hsv), alpha) }}
+              />
+            </div>
+            <div className={s.alphaNum}>
+              {chan('a', 'Opacity', alpha * 100, (n) => emitAlpha(clamp(n, 0, 100) / 100))}
+            </div>
+          </div>
           <div className={s.colorRow}>
             <input
               className={s.hexInput}
@@ -970,7 +1076,7 @@ export function ColorField({
               chan(label[0].toLowerCase(), label, rgbNow[i], (n) => {
                 const next = [...rgbNow] as [number, number, number];
                 next[i] = clamp(Math.round(n), 0, 255);
-                const hex = toHex(next);
+                const hex = withAlpha(toHex(next), alpha);
                 setHsv(rgbToHsv(hex));
                 setHexText(hex);
                 emitValue(hex);
@@ -982,42 +1088,64 @@ export function ColorField({
             {chan('s', 'Saturation', hslNow.s, (n) => emit(hslToHsv(hslNow.h, n, hslNow.l)))}
             {chan('l', 'Lightness', hslNow.l, (n) => emit(hslToHsv(hslNow.h, hslNow.s, n)))}
           </div>
-          {recents.length > 0 && (
-            <>
-              <div className={s.groupLabel}>Recent</div>
-              <div className={s.swatchGrid}>
-                {recents.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    aria-label={'Use recent color ' + c}
-                    title={c.toUpperCase()}
-                    style={{ backgroundColor: c }}
-                    onClick={() => applySwatch(c)}
-                  />
-                ))}
-              </div>
-            </>
-          )}
           {swatches === undefined ? (
-            <div className={s.presetGroups}>
-              {PREDEFINED_PRESETS.map((preset) => (
-                <div className={s.presetGroup} key={preset.id}>
-                  <span title={preset.name}>{preset.name}</span>
-                  <div className={s.swatchGrid}>
-                    {preset.colors.map((c) => (
+            <div className={s.accList}>
+              {sections.map((sec) => {
+                const openSec = openSecs.has(sec.id);
+                return (
+                  <div className={s.accSection} key={sec.id}>
+                    <div className={s.accHead}>
                       <button
-                        key={c}
                         type="button"
-                        aria-label={'Use ' + c}
-                        title={c.toUpperCase()}
-                        style={{ backgroundColor: c }}
-                        onClick={() => applySwatch(c)}
-                      />
-                    ))}
+                        className={s.accToggle}
+                        aria-expanded={openSec}
+                        onClick={() => toggleSec(sec.id)}
+                      >
+                        <Icon name={openSec ? 'ChevronDown' : 'ChevronRight'} size={12} />
+                        <span>{sec.title}</span>
+                        <span className={s.accCount}>{sec.colors.length}</span>
+                      </button>
+                      {sec.id === 'mine' && (
+                        <button
+                          type="button"
+                          className={s.toolBtn}
+                          title="Save current color to My colors"
+                          aria-label="Save current color to My colors"
+                          onClick={addCurrent}
+                        >
+                          <Icon name="Plus" size={13} />
+                        </button>
+                      )}
+                    </div>
+                    {openSec &&
+                      (sec.colors.length ? (
+                        <div className={s.swatchGrid}>
+                          {sec.colors.map((c) => (
+                            <button
+                              key={c}
+                              type="button"
+                              aria-label={'Use ' + c}
+                              title={
+                                sec.id === 'mine'
+                                  ? c.toUpperCase() + ' · Alt-click to remove'
+                                  : c.toUpperCase()
+                              }
+                              style={{ backgroundColor: c }}
+                              onClick={(e) => {
+                                if (sec.id === 'mine' && e.altKey) removeMine(c);
+                                else applySwatch(c);
+                              }}
+                            />
+                          ))}
+                        </div>
+                      ) : (
+                        <div className={s.accHint}>
+                          No saved colors yet — choose a color above, then use + to save it here.
+                        </div>
+                      ))}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : swatches.length > 0 ? (
             <div className={s.swatchGrid}>

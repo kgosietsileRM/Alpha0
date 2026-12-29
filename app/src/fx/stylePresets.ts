@@ -23,7 +23,7 @@ const USER_KEY = 'alpha0.stylePresets.v1';
 const MAX_PRESETS = 64;
 const MAX_COLORS = 24;
 
-export const isHexColor = (v: string) => /^#[0-9a-f]{6}$/i.test(v.trim());
+export const isHexColor = (v: string) => /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(v.trim());
 export const normalizeColors = (list: unknown): string[] =>
   (Array.isArray(list) ? list : [])
     .filter((c): c is string => typeof c === 'string' && isHexColor(c))
