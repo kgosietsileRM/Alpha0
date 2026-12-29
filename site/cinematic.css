@@ -1,3 +1,21 @@
+/* ==================================================================
+   PULSE — The Void Drawn typeface layer (self-hosted Barlow)
+   Display + label voice from the character sheets: heavy condensed
+   caps for titles, squared condensed for labels, semi-condensed body.
+   ================================================================== */
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:500;font-display:swap;src:url("./assets/fonts/barlow-condensed-latin-500-normal.woff2?v=20261229e") format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:600;font-display:swap;src:url("./assets/fonts/barlow-condensed-latin-600-normal.woff2?v=20261229e") format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:700;font-display:swap;src:url("./assets/fonts/barlow-condensed-latin-700-normal.woff2?v=20261229e") format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:800;font-display:swap;src:url("./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20261229e") format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:900;font-display:swap;src:url("./assets/fonts/barlow-condensed-latin-900-normal.woff2?v=20261229e") format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:italic;font-weight:700;font-display:swap;src:url("./assets/fonts/barlow-condensed-latin-700-italic.woff2?v=20261229e") format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:italic;font-weight:800;font-display:swap;src:url("./assets/fonts/barlow-condensed-latin-800-italic.woff2?v=20261229e") format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-style:normal;font-weight:400;font-display:swap;src:url("./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20261229e") format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-style:normal;font-weight:500;font-display:swap;src:url("./assets/fonts/barlow-semi-condensed-latin-500-normal.woff2?v=20261229e") format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-style:normal;font-weight:600;font-display:swap;src:url("./assets/fonts/barlow-semi-condensed-latin-600-normal.woff2?v=20261229e") format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-style:normal;font-weight:700;font-display:swap;src:url("./assets/fonts/barlow-semi-condensed-latin-700-normal.woff2?v=20261229e") format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-style:italic;font-weight:400;font-display:swap;src:url("./assets/fonts/barlow-semi-condensed-latin-400-italic.woff2?v=20261229e") format("woff2")}
+
 /* ------------------------------------------------------------------ */
 /* Alpha0 — cinematic layer                                            */
 /* Flat black surfaces, mint light, glass only where it earns it.      */
@@ -1333,4 +1351,134 @@ body.cinematic ::selection {
   .section-final h2 {
     font-size: 4rem;
   }
+}
+
+/* ==================================================================
+   Type application — PULSE sheet voice
+   ================================================================== */
+:root {
+  --font: "Barlow Semi Condensed", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: "Barlow Condensed", "Barlow Semi Condensed", ui-monospace, monospace;
+  --display: "Barlow Condensed", "Barlow Semi Condensed", system-ui, sans-serif;
+}
+
+code, kbd, pre, samp {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* Display voice: heavy condensed caps like the sheet titles */
+.cinematic h1, .cinematic h2, .cinematic h3 {
+  font-family: var(--display);
+}
+.cinematic .hero-copy h1 {
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 0.86;
+  max-width: 13ch;
+}
+.cinematic .page-hero h1,
+.cinematic .section-head h1 {
+  font-weight: 800;
+  letter-spacing: -0.014em;
+  line-height: 0.88;
+}
+.cinematic .section-head h2 {
+  font-weight: 800;
+  letter-spacing: -0.012em;
+  line-height: 0.9;
+}
+.cinematic .keep-title h2 {
+  font-weight: 800;
+  letter-spacing: -0.014em;
+  line-height: 0.84;
+}
+.cinematic .section-final h2 {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.cinematic .section-final h2 em,
+.cinematic h1 em {
+  font-style: italic;
+  font-weight: 800;
+}
+.cinematic .hero-copy h1 .hero-accent,
+.cinematic .page-hero h1 .hero-accent {
+  font-weight: 800;
+}
+.cinematic .keep-facts h3,
+.cinematic .feature-copy h3,
+.cinematic .world h3,
+.cinematic .plan-card h3,
+.cinematic .mini-card h3 {
+  font-weight: 700;
+  letter-spacing: 0.005em;
+}
+
+/* Sheet numerals: prices, stamp counters, monograms */
+.cinematic .plan-price .amount,
+.cinematic .marketplace-stamp span,
+.cinematic .forum-stamp span,
+.cinematic .detail-monogram {
+  font-family: var(--display);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+/* Brand wordmark */
+.cinematic .brand span {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 21px;
+  letter-spacing: 0.02em;
+}
+
+/* Label voice: condensed caps replace the old mono accents */
+.cinematic .eyebrow,
+.cinematic .micro,
+.cinematic .glass-chip,
+.cinematic .scroll-cue,
+.cinematic .room-line,
+.cinematic .hero-foot2 p,
+.cinematic .app-window figcaption,
+.cinematic .shot-wall figcaption,
+.cinematic .feature-shot figcaption,
+.cinematic .brand-stage,
+.cinematic .scroll-progress {
+  font-family: var(--mono);
+  font-weight: 600;
+}
+.cinematic .eyebrow {
+  font-size: 11.5px;
+  letter-spacing: 0.32em;
+}
+.cinematic .glass-chip {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+}
+.cinematic .hero-foot2 p,
+.cinematic .micro {
+  font-weight: 500;
+  letter-spacing: 0.18em;
+}
+.cinematic .app-window figcaption span:first-child,
+.cinematic .shot-wall figcaption span {
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+/* Nav + buttons: semi-condensed UI voice */
+.cinematic .nav a,
+.cinematic .btn {
+  font-family: var(--font);
+  letter-spacing: 0.01em;
+}
+.cinematic .nav a {
+  font-weight: 500;
+  font-size: 15px;
+}
+.cinematic .btn {
+  font-weight: 600;
+}
+.cinematic .footer-grid {
+  font-family: var(--font);
 }
