@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -10,6 +11,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { channels, hex as toHex } from '@/art/color';
 import { clamp } from '@/model/math';
 import { Icon } from './controls';
@@ -38,25 +40,6 @@ function fireFormEvents(el: HTMLInputElement | null) {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-function useDismiss(open: boolean, close: () => void, escape = true) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) close();
-    };
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape' && escape) close();
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    document.addEventListener('keydown', onKey, true);
-    return () => {
-      document.removeEventListener('pointerdown', onDown, true);
-      document.removeEventListener('keydown', onKey, true);
-    };
-  }, [open, close]);
-  return ref;
-}
 
 export function Select({
   name,
@@ -92,7 +75,45 @@ export function Select({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const close = useCallback(() => setOpen(false), []);
-  const ref = useDismiss(open, close);
+  // The menu renders in a portal (see ColorField), so dismissal checks the
+  // wrap and the menu element alike instead of useDismiss's single ref.
+  const ref = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; minWidth: number } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!ref.current?.contains(t) && !menuRef.current?.contains(t)) close();
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [open, close]);
+  const place = useCallback(() => {
+    const btn = btnRef.current,
+      menu = menuRef.current;
+    if (!btn || !menu) return;
+    const r = btn.getBoundingClientRect();
+    menu.style.minWidth = r.width + 'px';
+    setPos({
+      ...popoverPosition(r, menu.offsetWidth, menu.offsetHeight, window.innerWidth, window.innerHeight),
+      minWidth: r.width,
+    });
+  }, []);
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [open, place]);
   const chosen = options.find((o) => o.value === value);
   const hiddenRef = useRef<HTMLInputElement>(null);
   const pick = (o: SelectOption) => {
@@ -126,6 +147,7 @@ export function Select({
     <div ref={ref} {...rest} className={`${s.wrap} ${className || ''}`} data-setting={dataSetting} data-value={value} data-tip={dataTip}>
       {name && <input ref={hiddenRef} type="hidden" name={name} value={value} required={required} />}
       <button
+        ref={btnRef}
         type="button"
         className={s.selectBtn}
         disabled={disabled}
@@ -141,8 +163,22 @@ export function Select({
         <span className={s.selectLabel}>{chosen?.label ?? placeholder ?? value ?? '—'}</span>
         <Icon name={open ? 'ChevronUp' : 'ChevronDown'} size={14} />
       </button>
-      {open && (
-        <div className={s.selectMenu} role="listbox" aria-label={ariaLabel}>
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            className={s.selectMenu}
+            role="listbox"
+            aria-label={ariaLabel}
+            style={{
+              position: 'fixed',
+              zIndex: 500,
+              left: pos?.left ?? -9999,
+              top: pos?.top ?? -9999,
+              minWidth: pos?.minWidth,
+              visibility: pos ? 'visible' : 'hidden',
+            }}
+          >
           {options.map((o, i) => (
             <button
               key={o.value + ':' + i}
@@ -160,8 +196,9 @@ export function Select({
             </button>
           ))}
           {!options.length && <div className={s.selectLabel}>No options</div>}
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
@@ -549,6 +586,24 @@ const checkerboard: CSSProperties = {
   backgroundColor: '#555',
 };
 
+/** Viewport placement for a fixed popover anchored to its trigger: below
+ * by default, flipped above when it would overflow the bottom, always
+ * clamped inside the viewport. Rendering in a portal (below) is what keeps
+ * the picker from being clipped by scroll containers or pushed off-screen
+ * near edges — the previous in-flow absolute popover suffered both. */
+export function popoverPosition(
+  trigger: { left: number; top: number; bottom: number },
+  w: number,
+  h: number,
+  vw: number,
+  vh: number
+): { left: number; top: number } {
+  const left = clamp(trigger.left, 6, Math.max(6, vw - w - 6));
+  let top = trigger.bottom + 4;
+  if (top + h > vh - 6) top = Math.max(6, trigger.top - h - 4);
+  return { left, top: clamp(top, 6, Math.max(6, vh - h - 6)) };
+}
+
 export function ColorField({
   name,
   value,
@@ -582,8 +637,50 @@ export function ColorField({
     onCancel?.();
   }, [onCancel]);
   // Escape cancels rather than accepts, so the generic dismiss hook must
-  // not treat it as a close.
-  const ref = useDismiss(open, close, false);
+  // not treat it as a close. The popover renders in a portal at the body
+  // root, so dismissal checks the wrap and the popover element alike.
+  const ref = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!ref.current?.contains(t) && !popRef.current?.contains(t)) close();
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [open, close]);
+  const place = useCallback(() => {
+    const btn = btnRef.current,
+      pop = popRef.current;
+    if (!btn || !pop) return;
+    setPos(
+      popoverPosition(
+        btn.getBoundingClientRect(),
+        pop.offsetWidth,
+        pop.offsetHeight,
+        window.innerWidth,
+        window.innerHeight
+      )
+    );
+  }, []);
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
+    place();
+    // Re-anchor while open: window/panel resizes and inner scrolls move the
+    // trigger, and a detached picker would float over the wrong control.
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [open, place]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -642,6 +739,7 @@ export function ColorField({
     <div ref={ref} className={`${s.wrap} ${className || ''}`}>
       {name && <input ref={hiddenRef} type="hidden" name={name} value={value} />}
       <button
+        ref={btnRef}
         type="button"
         data-color-field=""
         className={s.colorBtn}
@@ -655,8 +753,21 @@ export function ColorField({
         <span>{safe.toUpperCase()}</span>
         <Icon name="ChevronDown" size={13} />
       </button>
-      {open && (
-        <div className={s.colorPop} role="dialog" aria-label="Color picker">
+      {open &&
+        createPortal(
+          <div
+            ref={popRef}
+            className={s.colorPop}
+            role="dialog"
+            aria-label="Color picker"
+            style={{
+              position: 'fixed',
+              zIndex: 500,
+              left: pos?.left ?? -9999,
+              top: pos?.top ?? -9999,
+              visibility: pos ? 'visible' : 'hidden',
+            }}
+          >
           <div
             className={s.svSquare}
             style={{
@@ -712,8 +823,9 @@ export function ColorField({
               ))}
             </div>
           )}
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
