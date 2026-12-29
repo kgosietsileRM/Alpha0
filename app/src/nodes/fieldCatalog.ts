@@ -470,4 +470,40 @@ export const fieldNodes = {
     [option('format', 'Format', ['OpenGL', 'DirectX'])],
     'Orbit'
   ),
+  generateUV: spec(
+    'Material',
+    'Generate UVs',
+    'Write stored texture coordinates onto the geometry: per shape, over the whole stream, or planar world units (100 units per tile). Stored UVs stick to points under later transforms; Texture Coordinate reads them.',
+    [geo, num('scale', 'UV Scale', 1)],
+    [geo],
+    [
+      option('projection', 'Projection', ['Per Shape', 'Whole Geometry', 'World Planar']),
+      option('flip', 'Flip V', ['Off', 'On']),
+    ],
+    'Grid2x2'
+  ),
+  textureFill: spec(
+    'Material',
+    'Texture Fill',
+    'Sample a texture inside the geometry in UV space: wire an image for a picture texture, or leave it unwired for the procedural pattern between Color A and B. UV projection uses Generate UVs (bounds per shape otherwise); World re-derives bounds at render. Scale, rotation and offset shape the mapping; wrap sets tiling outside 0–1.',
+    [
+      geo,
+      { ...image, optional: true },
+      color('a', 'Color A', '#1aaea7'),
+      color('b', 'Color B', '#ff8f56'),
+      num('scale', 'Scale', 1),
+      num('rotation', 'Rotation °'),
+      num('offsetU', 'Offset U'),
+      num('offsetV', 'Offset V'),
+    ],
+    [geo],
+    [
+      option('pattern', 'Pattern', ['Linear', 'Radial', 'Angular', 'Diamond', 'Reflected', 'Dots', 'Stripes', 'Checks']),
+      option('on', 'Texture On', ['Fill', 'Stroke', 'Both']),
+      option('projection', 'Projection', ['UV', 'World']),
+      option('wrap', 'Wrap', ['Repeat', 'Mirror', 'Clamp']),
+      option('flip', 'Flip V', ['Off', 'On']),
+    ],
+    'Palette'
+  ),
 };

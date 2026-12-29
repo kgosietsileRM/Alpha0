@@ -1202,6 +1202,7 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   pbrSurface: 'Surfaces',
   mixSurface: 'Surfaces',
   surfaceOut: 'Surfaces',
+  textureFill: 'Textures',
   materialMaps: 'Vector Material',
   materialUV: 'Vector Material',
   materialStyle: 'Vector Material',

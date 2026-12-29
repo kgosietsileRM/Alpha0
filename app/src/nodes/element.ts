@@ -5,6 +5,8 @@ import type { TextureSource } from '@/surface/model';
 import type { FieldOp, Geometry, GraphNode, Polyline, Signals, Signal } from './types';
 import { colorParts, noise3, objectSignal, rasterImage, smooth, unit, type Volume } from './fields';
 import { geometry, TAU } from './geometry';
+import { generateUVs } from './uv';
+import type { TexturePaint } from './types';
 
 /** A field is a scalar expression waiting for a domain. A single cable can be
  * evaluated on points, a UV tile, instances and mesh vertices in the same frame. */
@@ -105,8 +107,10 @@ export function pointDomain(g: Geometry) {
         nx: (orientation * dy) / d,
         ny: (-orientation * dx) / d,
         nz: 0,
-        u: x0 === x1 ? 0.5 : (x - x0) / (x1 - x0),
-        v: y0 === y1 ? 0.5 : (y - y0) / (y1 - y0),
+        // Stored UVs (Generate UVs) stick to points; the global-bounds
+        // mapping remains the fallback for geometry without them.
+        u: line.uv?.[local]?.[0] ?? (x0 === x1 ? 0.5 : (x - x0) / (x1 - x0)),
+        v: line.uv?.[local]?.[1] ?? (y0 === y1 ? 0.5 : (y - y0) / (y1 - y0)),
         index: index++,
         count: points.length,
         part,
@@ -711,6 +715,9 @@ export function fieldFlow(
                 ...line,
                 points: ps.map((p) => line.points[p.local]),
                 attributes: line.attributes && ps.map((p) => p.attributes!),
+                // VectorFX-style spreads keep the full UV list; geometry()
+                // would drop a misaligned list entirely, so filter here.
+                ...(line.uv ? { uv: ps.map((p) => line.uv![p.local]!) } : {}),
               },
             ];
           })
@@ -805,6 +812,9 @@ export function fieldFlow(
               points: [a, b],
               closed: false,
               paint: line.paint,
+              ...(line.uv
+                ? { uv: [line.uv[i]!, line.uv[(i + 1) % line.points.length]!] as [Point, Point] }
+                : {}),
               attributes: [stamp(i), stamp((i + 1) % line.points.length)],
             });
             units++;
@@ -817,6 +827,7 @@ export function fieldFlow(
               points: [pt],
               closed: false,
               paint: line.paint,
+              ...(line.uv ? { uv: [line.uv[i]!] } : {}),
               shapeAttributes: line.shapeAttributes,
               attributes: [new Map(domain[j]![i]!.attributes).set('unit', units)],
             });
@@ -835,7 +846,12 @@ export function fieldFlow(
         pt = line.points[p.local]!;
       return {
         geometry: geometry([
-          { ...line, points: [pt], attributes: [new Map(p.attributes)] },
+          {
+            ...line,
+            points: [pt],
+            ...(line.uv ? { uv: [line.uv[p.local]!] } : {}),
+            attributes: [new Map(p.attributes)],
+          },
         ]),
         position: { type: 'vec3' as const, x: p.x, y: p.y, z: p.z },
         x: p.x,
@@ -862,6 +878,9 @@ export function fieldFlow(
             points: [a, b],
             closed: false,
             paint: line.paint,
+            ...(line.uv
+              ? { uv: [line.uv[i]!, line.uv[(i + 1) % line.points.length]!] as [Point, Point] }
+              : {}),
             attributes: [
               new Map(domain[j]![i]!.attributes),
               new Map(domain[j]![(i + 1) % line.points.length]!.attributes),
@@ -903,11 +922,71 @@ export function fieldFlow(
             points: disc,
             closed: true,
             paint: line.paint,
+            // The disc samples its centre point's UV uniformly.
+            ...(line.uv ? { uv: disc.map(() => line.uv![i]!) } : {}),
             attributes: disc.map(() => new Map(domain[j]![i]!.attributes)),
           });
         });
       });
       return { geometry: geometry(paths), count: paths.length };
+    }
+    case 'generateUV':
+      return {
+        geometry: generateUVs(
+          g,
+          (String(c.projection ?? 'Per Shape') as 'Per Shape' | 'Whole Geometry' | 'World Planar'),
+          x('scale', 1),
+          c.flip === 'On'
+        ),
+      };
+    case 'textureFill': {
+      // One shared descriptor for the whole stream keeps paint runs grouped;
+      // the renderer fits each path's own UV affine at draw time. An image
+      // socket wins over the procedural pattern controls.
+      const pic = objectSignal(i.image, 'image');
+      const on = String(c.on ?? 'Fill');
+      const texOnFill = on !== 'Stroke',
+        texOnStroke = on !== 'Fill';
+      const texture: TexturePaint = {
+        source:
+          pic ??
+          ({
+            type: String(c.pattern ?? 'Linear'),
+            a: [0.5, 0.5],
+            b: [1.5, 0.5],
+            first: col('a'),
+            last: col('b'),
+          } as TexturePaint['source']),
+        on: on as TexturePaint['on'],
+        projection: String(c.projection ?? 'UV') === 'World' ? 'World' : 'UV',
+        scale: x('scale', 1),
+        rotation: x('rotation'),
+        offsetU: x('offsetU'),
+        offsetV: x('offsetV'),
+        flipV: c.flip === 'On',
+        wrap: (String(c.wrap ?? 'Repeat') as TexturePaint['wrap']),
+      };
+      return {
+        geometry: geometry(
+          g.paths.map((line) => ({
+            ...line,
+            paint: {
+              ...line.paint,
+              ...(texOnFill
+                ? {
+                    fill: line.paint?.fill ?? (pic ? '#ffffff' : col('a')),
+                    // The texture replaces any world-space pigment on fills.
+                    ...(line.paint?.pigment ? { pigment: undefined } : {}),
+                  }
+                : {}),
+              ...(texOnStroke
+                ? { stroke: line.paint?.stroke ?? col('b'), width: line.paint?.width ?? 2 }
+                : {}),
+              texture,
+            },
+          }))
+        ),
+      };
     }
     default:
       return warn('Choose a field node');
@@ -976,8 +1055,8 @@ const edgeSamples = (line: Polyline, part: number): ElementSample[] => {
       nx: dy / d,
       ny: -dx / d,
       nz: 0,
-      u: 0.5,
-      v: 0.5,
+      u: line.uv?.[i] && line.uv[(i + 1) % n] ? (line.uv[i]![0] + line.uv[(i + 1) % n]![0]) / 2 : 0.5,
+      v: line.uv?.[i] && line.uv[(i + 1) % n] ? (line.uv[i]![1] + line.uv[(i + 1) % n]![1]) / 2 : 0.5,
       index: 0,
       count: 0,
       part,
@@ -997,8 +1076,8 @@ const shapeSample = (line: Polyline, part: number, count: number): ElementSample
     nx: 0,
     ny: 0,
     nz: 0,
-    u: 0.5,
-    v: 0.5,
+    u: line.uv?.length === n && n ? line.uv.reduce((s2, p) => s2 + p[0], 0) / n : 0.5,
+    v: line.uv?.length === n && n ? line.uv.reduce((s2, p) => s2 + p[1], 0) / n : 0.5,
     index: part,
     count,
     part,

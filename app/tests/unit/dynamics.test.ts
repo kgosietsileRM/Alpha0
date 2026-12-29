@@ -47,8 +47,8 @@ const alpha = (pixels: Uint8ClampedArray) => pixels.reduce((v, p, i) => (i % 4 =
 describe('field nodes, sockets and document data', () => {
   it('registers distinct nodes with complete icons, controls, socket colors and bindings', () => {
     const count = (name: string) => nodeKinds.filter((k) => catalog[k].category === name).length;
-    expect(nodeKinds.length).toBe(637);
-    expect(count('Material')).toBe(64);
+    expect(nodeKinds.length).toBe(639);
+    expect(count('Material')).toBe(66);
     expect([count('Audio'), count('Video & Image')]).toEqual([33, 48]);
     expect(count('Rig')).toBe(32);
     expect(count('Create')).toBe(164);

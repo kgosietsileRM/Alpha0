@@ -209,11 +209,28 @@ export interface Reference {
 }
 /** A shared, immutable paint describes one run of paths. It travels with the
  * vertices rather than the renderer so arrays, branches and joins keep it. */
+export type TexturePaint = Readonly<{
+  /** Procedural pigment or image picture, sampled per pixel inside the shape
+   * in UV space (see Polyline.uv). The image form is a picture recipe; the
+   * compositor renders it once as the texture source. */
+  source: import('@/art/types').Pigment | Picture;
+  on: 'Fill' | 'Stroke' | 'Both';
+  /** UV uses the geometry's stored UVs (bounds fallback per shape); World
+   * re-derives a per-shape bounds mapping at render time. */
+  projection: 'UV' | 'World';
+  scale: number;
+  rotation: number;
+  offsetU: number;
+  offsetV: number;
+  flipV: boolean;
+  wrap: 'Repeat' | 'Mirror' | 'Clamp';
+}>;
 export type PathPaint = Readonly<{
   fill?: string;
   fillOpacity?: number;
   fillRule?: CanvasFillRule;
   pigment?: import('@/art/types').Pigment;
+  texture?: TexturePaint;
   stroke?: string;
   strokeOpacity?: number;
   width?: number;
@@ -233,6 +250,10 @@ export interface Polyline {
   edgeAttributes?: Map<string, number>[];
   /** Per-shape fields for the whole path. */
   shapeAttributes?: Map<string, number>;
+  /** Per-point texture coordinates, aligned with points when present. UVs
+   * stick to points under transforms (unlike a bounds re-derivation), so a
+   * texture stays registered to the artwork it was generated for. */
+  uv?: Point[];
   points: Point[];
   closed: boolean;
   paint?: PathPaint;

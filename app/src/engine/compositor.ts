@@ -1670,7 +1670,16 @@ function paintParts(
         c.imageSmoothingQuality = 'high';
         c.drawImage(surface(r), r.x - r.width / 2, r.y - r.height / 2, r.width, r.height);
       }
-      if (part.geometry) drawGeometry(c, part.geometry, shared);
+      if (part.geometry)
+        drawGeometry(c, part.geometry, shared, (pic, w2, h2) => {
+          // Image textures render the picture as a 0–1 unit texture, in
+          // local (untransformed) coordinates. The shared depth budget caps
+          // texture-in-texture recursion through nested geometry pictures.
+          if ((opt.depth ?? 0) >= 6) return undefined;
+          const cv = makeCanvas(w2, h2);
+          paintPicture(cv, pic, group, sc, f, { ...opt, depth: (opt.depth ?? 0) + 1 }, true);
+          return cv;
+        });
       c.restore();
       if (frame === dest) continue;
     } else continue;

@@ -40,6 +40,11 @@ export const geometry = (paths: Polyline[] = []): Geometry => {
     const points = path.points.length > budget ? path.points.slice(0, budget) : path.points;
     bounded.push({
       ...path,
+      // Misaligned UVs (points rewritten wholesale downstream) are dropped
+      // rather than trusted; aligned UVs slice with their points.
+      ...(path.uv && path.uv.length === path.points.length
+        ? { uv: path.uv.length > points.length ? path.uv.slice(0, points.length) : path.uv }
+        : { uv: undefined }),
       points,
       ...(path.attributes ? { attributes: path.attributes.slice(0, points.length) } : {}),
       ...(path.edgeAttributes
@@ -174,8 +179,12 @@ export function fromLayer(l: Layer, source: string, f: number, read: (key: strin
               paint: {
                 ...paint,
                 stroke: s.w ? s.color : undefined,
-                fill: p.closed ? s.art?.fill : undefined,
+                fill: p.closed ? (s.art?.fill ?? s.art?.paint?.first) : undefined,
                 fillOpacity: paint.strokeOpacity,
+                // Gradient/pattern artwork keeps its pigment as geometry
+                // paint (world-space, like the ink renderer) instead of
+                // flattening to the fallback colour at the layer boundary.
+                ...(s.art?.paint ? { pigment: s.art.paint } : {}),
               },
             }));
           return [{ closed: false, points: s.pts.length === 1 ? [s.pts[0], s.pts[0]] : s.pts, paint }];
