@@ -14,6 +14,7 @@
   color-scheme: dark;
   --accent: #62d7c2;
   --hot: #62d7c2;
+  --accent-ink: #111217;
   --bar: #1b1c20;
   --dock: #1c1d21;
   --deep: #101114;
@@ -246,13 +247,13 @@ svg.ic {
   color: #fff;
 }
 .button.primary {
-  color: var(--accent-ink, #231913);
+  color: var(--accent-ink, #111217);
   background: var(--accent);
   border: 1px solid var(--accent);
   font-weight: 650;
 }
 .button.primary:hover {
-  color: #26160c;
+  color: var(--accent-ink, #111217);
   background: var(--accent-light);
   border-color: var(--accent-light);
 }

@@ -29,7 +29,7 @@ export function deviceSnapshot() {
   return a;
 }
 const themes: Record<string, [string, string]> = {
-  Graphite: ['#1c1d21', '#ff8052'],
+  Graphite: ['#1c1d21', '#62d7c2'],
   Midnight: ['#182437', '#72bdff'],
   Ash: ['#39383d', '#fbb95c'],
   Plum: ['#302235', '#fc85ab'],

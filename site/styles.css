@@ -14,11 +14,11 @@
   --dim: #9a9ca8;
   --dim-2: #767986;
   --white: #f6f6f8;
-  --accent: #ff784b;
-  --accent-light: #ffa17b;
-  --accent-ink: #2a1408;
-  --accent-wash: rgba(255, 120, 75, 0.11);
-  --accent-edge: rgba(255, 120, 75, 0.32);
+  --accent: #62d7c2;
+  --accent-light: #9be9da;
+  --accent-ink: #06120e;
+  --accent-wash: rgba(98, 215, 194, 0.11);
+  --accent-edge: rgba(98, 215, 194, 0.32);
   --ok: #6fd08c;
   --warn: #e8c766;
   --sky: #6cb2ff;
@@ -49,7 +49,7 @@ body {
   line-height: 1.6;
   color: var(--text);
   background:
-    radial-gradient(1100px 620px at 82% -12%, rgba(255, 120, 75, 0.11), transparent 62%),
+    radial-gradient(1100px 620px at 82% -12%, rgba(98, 215, 194, 0.11), transparent 62%),
     radial-gradient(880px 520px at -12% 6%, rgba(108, 178, 255, 0.06), transparent 60%),
     var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -100,7 +100,7 @@ code {
 }
 
 ::selection {
-  background: rgba(255, 120, 75, 0.32);
+  background: rgba(98, 215, 194, 0.32);
   color: var(--white);
 }
 
@@ -189,11 +189,11 @@ code {
   height: 6px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 4px rgba(255, 120, 75, 0.14);
+  box-shadow: 0 0 0 4px rgba(98, 215, 194, 0.14);
 }
 
 .grad {
-  background: linear-gradient(100deg, #ffd2bd 0%, var(--accent) 46%, #ff5f3d 100%);
+  background: linear-gradient(100deg, #d6f7f0 0%, var(--accent) 46%, #3ec4ad 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -239,18 +239,18 @@ code {
   transform: translateY(0);
 }
 .btn-primary {
-  background: linear-gradient(180deg, #ff8a5f, var(--accent) 58%, #f2683d);
+  background: linear-gradient(180deg, #84e4d3, var(--accent) 58%, #3eb9a6);
   color: var(--accent-ink);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.25) inset,
-    0 10px 26px rgba(255, 104, 60, 0.24);
+    0 10px 26px rgba(98, 215, 194, 0.24);
   font-weight: 640;
 }
 .btn-primary:hover {
-  background: linear-gradient(180deg, #ffa27c, #ff8558 60%, #f97448);
+  background: linear-gradient(180deg, #a9eee2, #62d7c2 60%, #3eb9a6);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.3) inset,
-    0 14px 30px rgba(255, 104, 60, 0.3);
+    0 14px 30px rgba(98, 215, 194, 0.3);
 }
 .btn-outline {
   border-color: var(--stroke-strong);
@@ -397,7 +397,7 @@ code {
   inset: -180px 0 auto auto;
   width: 760px;
   height: 640px;
-  background: radial-gradient(closest-side, rgba(255, 120, 75, 0.2), transparent 72%);
+  background: radial-gradient(closest-side, rgba(98, 215, 194, 0.2), transparent 72%);
   pointer-events: none;
   filter: blur(10px);
 }
@@ -477,7 +477,7 @@ code {
   position: absolute;
   inset: 8% -6% -10% 6%;
   border-radius: 32px;
-  background: radial-gradient(closest-side, rgba(255, 120, 75, 0.24), transparent 74%);
+  background: radial-gradient(closest-side, rgba(98, 215, 194, 0.24), transparent 74%);
   filter: blur(26px);
   z-index: -1;
 }
@@ -745,8 +745,8 @@ code {
   top: 0;
   bottom: 0;
   border-radius: 3px;
-  background: rgba(255, 120, 75, 0.24);
-  border: 1px solid rgba(255, 120, 75, 0.4);
+  background: rgba(98, 215, 194, 0.24);
+  border: 1px solid rgba(98, 215, 194, 0.4);
 }
 .clips i[style*='--tone: 2'] {
   background: rgba(108, 178, 255, 0.18);
@@ -765,7 +765,7 @@ code {
   left: 42%;
   width: 1px;
   background: var(--accent-light);
-  box-shadow: 0 0 10px rgba(255, 140, 98, 0.5);
+  box-shadow: 0 0 10px rgba(98, 215, 194, 0.5);
 }
 .playhead i {
   position: absolute;
@@ -861,7 +861,7 @@ code {
   border-top: 1px solid var(--stroke);
   border-bottom: 1px solid var(--stroke);
   background:
-    radial-gradient(900px 480px at 50% 0%, rgba(255, 120, 75, 0.045), transparent 70%),
+    radial-gradient(900px 480px at 50% 0%, rgba(98, 215, 194, 0.045), transparent 70%),
     var(--bg-soft);
 }
 .section-head {
@@ -1016,7 +1016,7 @@ code {
   color: var(--dim);
 }
 .layer-row.on {
-  background: rgba(255, 120, 75, 0.07);
+  background: rgba(98, 215, 194, 0.07);
   color: var(--white);
 }
 .layer-row .swatch {
@@ -1054,8 +1054,8 @@ code {
   left: var(--x);
   width: var(--w);
   border-radius: 3px;
-  background: rgba(255, 120, 75, 0.26);
-  border: 1px solid rgba(255, 120, 75, 0.42);
+  background: rgba(98, 215, 194, 0.26);
+  border: 1px solid rgba(98, 215, 194, 0.42);
 }
 .mt-track i[style*='--tone: 2'] {
   background: rgba(108, 178, 255, 0.18);
@@ -1082,7 +1082,7 @@ code {
 .graph-panel {
   padding: 10px;
   background:
-    radial-gradient(60% 60% at 30% 20%, rgba(255, 120, 75, 0.07), transparent 70%),
+    radial-gradient(60% 60% at 30% 20%, rgba(98, 215, 194, 0.07), transparent 70%),
     #14151a;
 }
 .graph-svg {
@@ -1104,8 +1104,8 @@ code {
   stroke: #353845;
 }
 .graph-svg .node.accent rect {
-  fill: #2b1e19;
-  stroke: rgba(255, 120, 75, 0.45);
+  fill: #142c27;
+  stroke: rgba(98, 215, 194, 0.45);
 }
 .graph-svg .port-out {
   fill: var(--accent);
@@ -1244,7 +1244,7 @@ code {
 .platform-card.is-detected {
   border-color: var(--accent-edge);
   background:
-    radial-gradient(120% 90% at 100% 0%, rgba(255, 120, 75, 0.1), transparent 60%),
+    radial-gradient(120% 90% at 100% 0%, rgba(98, 215, 194, 0.1), transparent 60%),
     var(--panel);
 }
 .platform-top {
@@ -1368,10 +1368,10 @@ code {
 .plan-card.featured {
   border-color: var(--accent-edge);
   background:
-    radial-gradient(110% 70% at 50% 0%, rgba(255, 120, 75, 0.13), transparent 62%),
+    radial-gradient(110% 70% at 50% 0%, rgba(98, 215, 194, 0.13), transparent 62%),
     linear-gradient(180deg, #201c1d, #17181e);
   box-shadow:
-    0 1px 0 rgba(255, 158, 122, 0.22) inset,
+    0 1px 0 rgba(174, 240, 228, 0.22) inset,
     0 24px 60px rgba(0, 0, 0, 0.35);
   transform: translateY(-4px);
 }
@@ -1629,7 +1629,7 @@ code {
   border: 1px solid var(--accent-edge);
   border-radius: var(--radius);
   background:
-    radial-gradient(80% 120% at 0% 0%, rgba(255, 120, 75, 0.12), transparent 60%),
+    radial-gradient(80% 120% at 0% 0%, rgba(98, 215, 194, 0.12), transparent 60%),
     linear-gradient(180deg, #1b1819, #14151a);
 }
 .student-offer h3 {
@@ -1745,7 +1745,7 @@ code {
   border: 1px solid var(--stroke);
   border-radius: var(--radius);
   background:
-    radial-gradient(80% 80% at 50% 0%, rgba(255, 120, 75, 0.09), transparent 70%),
+    radial-gradient(80% 80% at 50% 0%, rgba(98, 215, 194, 0.09), transparent 70%),
     var(--well);
 }
 .diagram-row {
@@ -1921,7 +1921,7 @@ code {
   border: 1px solid var(--accent-edge);
   border-radius: calc(var(--radius) + 4px);
   background:
-    radial-gradient(120% 160% at 100% 0%, rgba(255, 120, 75, 0.22), transparent 62%),
+    radial-gradient(120% 160% at 100% 0%, rgba(98, 215, 194, 0.22), transparent 62%),
     linear-gradient(120deg, #1e1a1a, #16171c 60%);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.4);
 }
@@ -2129,7 +2129,7 @@ code {
 .dialog-field input:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(255, 120, 75, 0.16);
+  box-shadow: 0 0 0 3px rgba(98, 215, 194, 0.16);
 }
 .dialog-actions {
   display: flex;
@@ -2172,7 +2172,7 @@ code {
   background: var(--well);
 }
 .download-list li.is-detected {
-  background: rgba(255, 120, 75, 0.07);
+  background: rgba(98, 215, 194, 0.07);
 }
 .download-list span {
   color: var(--white);

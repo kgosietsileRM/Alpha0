@@ -149,7 +149,7 @@
 
     const avatar = document.createElement('span');
     avatar.className = 'avatar';
-    avatar.style.setProperty('--avatar', '#ff784b');
+    avatar.style.setProperty('--avatar', '#62d7c2');
     avatar.textContent = name.slice(0, 2).toUpperCase();
 
     const person = document.createElement('div');

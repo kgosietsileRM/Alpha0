@@ -134,7 +134,7 @@ test('the site markets every platform and the one-key promise', () => {
 
 test('the site stays ultra dark with the app accent', () => {
   assert.match(siteCss, /color-scheme: dark/);
-  assert.match(siteCss, /--accent: #ff784b/);
+  assert.match(siteCss, /--accent: #62d7c2/);
   assert.doesNotMatch(siteCss, /color-scheme: light/);
   assert.doesNotMatch(site, /refresh\.css/);
   for (const page of pageFiles) {

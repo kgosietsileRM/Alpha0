@@ -2,7 +2,7 @@
 /* Alpha0 site — ultra-dark layer                                      */
 /*                                                                     */
 /* The page uses the same token family as the application itself:      */
-/* near-black surfaces, one ember accent (#ff784b) and no light mode.  */
+/* near-black surfaces, one mint accent (#62d7c2) and no light mode.   */
 /* styles.css carries the product UI; this file sets the editorial      */
 /* frame around it and the marketplace / forum components.             */
 /* ------------------------------------------------------------------ */
@@ -20,11 +20,11 @@
   --dim: #9698a2;
   --dim-2: #838691;
   --white: #f2f3f6;
-  --accent: #ff784b;
-  --accent-light: #ffa17b;
-  --accent-ink: #1b0c05;
-  --accent-wash: rgba(255, 120, 75, 0.1);
-  --accent-edge: rgba(255, 120, 75, 0.3);
+  --accent: #62d7c2;
+  --accent-light: #9be9da;
+  --accent-ink: #06120e;
+  --accent-wash: rgba(98, 215, 194, 0.1);
+  --accent-edge: rgba(98, 215, 194, 0.3);
   --ok: #71d38f;
   --warn: #e6c466;
   --sky: #78b7ff;
@@ -41,13 +41,13 @@ html {
 
 body {
   background:
-    radial-gradient(1000px 560px at 82% -10%, rgba(255, 120, 75, 0.11), transparent 62%),
+    radial-gradient(1000px 560px at 82% -10%, rgba(98, 215, 194, 0.11), transparent 62%),
     radial-gradient(760px 460px at -8% 2%, rgba(255, 255, 255, 0.035), transparent 64%),
     var(--bg);
 }
 
 ::selection {
-  background: rgba(255, 120, 75, 0.35);
+  background: rgba(98, 215, 194, 0.35);
   color: #fff;
 }
 
@@ -89,7 +89,7 @@ h4 {
 }
 
 .grad {
-  background: linear-gradient(100deg, #ffd5c4 0%, var(--accent) 48%, #ff5f3d 100%);
+  background: linear-gradient(100deg, #d6f7f0 0%, var(--accent) 48%, #3ec4ad 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -303,7 +303,7 @@ h4 {
 }
 
 .hero-glow {
-  background: radial-gradient(closest-side, rgba(255, 120, 75, 0.17), transparent 72%);
+  background: radial-gradient(closest-side, rgba(98, 215, 194, 0.17), transparent 72%);
 }
 
 /* ------------------------------------------------------------------ */
@@ -316,7 +316,7 @@ h4 {
 
 .section-alt {
   background:
-    radial-gradient(760px 420px at 50% 0%, rgba(255, 120, 75, 0.04), transparent 70%),
+    radial-gradient(760px 420px at 50% 0%, rgba(98, 215, 194, 0.04), transparent 70%),
     var(--bg-soft);
 }
 
@@ -454,7 +454,7 @@ h4 {
   overflow: hidden;
   overflow: clip;
   background:
-    radial-gradient(760px 420px at 88% 0%, rgba(255, 120, 75, 0.09), transparent 68%),
+    radial-gradient(760px 420px at 88% 0%, rgba(98, 215, 194, 0.09), transparent 68%),
     var(--bg);
 }
 
@@ -555,7 +555,7 @@ h4 {
 .platform-card.is-detected {
   border-color: var(--accent-edge);
   background:
-    linear-gradient(180deg, rgba(255, 120, 75, 0.09), rgba(255, 120, 75, 0.02)),
+    linear-gradient(180deg, rgba(98, 215, 194, 0.09), rgba(98, 215, 194, 0.02)),
     var(--panel);
 }
 
@@ -581,7 +581,7 @@ h4 {
 
 .plan-card.featured {
   background:
-    radial-gradient(120% 100% at 50% 0%, rgba(255, 120, 75, 0.1), transparent 62%),
+    radial-gradient(120% 100% at 50% 0%, rgba(98, 215, 194, 0.1), transparent 62%),
     var(--panel);
 }
 
@@ -645,7 +645,7 @@ h4 {
 .student-offer {
   border-color: var(--accent-edge);
   background:
-    radial-gradient(100% 130% at 100% 0%, rgba(255, 120, 75, 0.11), transparent 66%),
+    radial-gradient(100% 130% at 100% 0%, rgba(98, 215, 194, 0.11), transparent 66%),
     var(--bg-soft);
 }
 
@@ -731,7 +731,7 @@ h4 {
 .marketplace-spotlight {
   border-color: var(--accent-edge);
   background:
-    radial-gradient(100% 120% at 100% 0%, rgba(255, 120, 75, 0.12), transparent 64%),
+    radial-gradient(100% 120% at 100% 0%, rgba(98, 215, 194, 0.12), transparent 64%),
     var(--panel);
 }
 
@@ -838,7 +838,7 @@ h4 {
 .plan-teaser-card.is-featured {
   border-color: var(--accent-edge);
   background:
-    radial-gradient(100% 130% at 100% 0%, rgba(255, 120, 75, 0.12), transparent 64%),
+    radial-gradient(100% 130% at 100% 0%, rgba(98, 215, 194, 0.12), transparent 64%),
     var(--panel);
 }
 
@@ -1299,7 +1299,7 @@ h4 {
   border: 1px solid var(--accent-edge);
   border-radius: var(--radius);
   background:
-    radial-gradient(90% 160% at 100% 0%, rgba(255, 120, 75, 0.12), transparent 64%),
+    radial-gradient(90% 160% at 100% 0%, rgba(98, 215, 194, 0.12), transparent 64%),
     var(--bg-soft);
 }
 
@@ -1493,10 +1493,10 @@ h4 {
   width: 32px;
   height: 32px;
   flex: none;
-  border: 1px solid color-mix(in srgb, var(--avatar, #ff784b) 36%, transparent);
+  border: 1px solid color-mix(in srgb, var(--avatar, #62d7c2) 36%, transparent);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--avatar, #ff784b) 14%, var(--panel));
-  color: color-mix(in srgb, var(--avatar, #ff784b) 78%, white);
+  background: color-mix(in srgb, var(--avatar, #62d7c2) 14%, var(--panel));
+  color: color-mix(in srgb, var(--avatar, #62d7c2) 78%, white);
   font-family: var(--mono);
   font-size: 9.5px;
   letter-spacing: 0.02em;
@@ -1549,7 +1549,7 @@ h4 {
   top: 86px;
   border-color: var(--accent-edge);
   background:
-    radial-gradient(100% 100% at 100% 0%, rgba(255, 120, 75, 0.09), transparent 64%),
+    radial-gradient(100% 100% at 100% 0%, rgba(98, 215, 194, 0.09), transparent 64%),
     var(--panel);
 }
 
@@ -2073,7 +2073,7 @@ h4 {
   border: 1px solid var(--accent-edge);
   border-radius: var(--radius);
   background:
-    radial-gradient(90% 120% at 100% 0%, rgba(255, 120, 75, 0.07), transparent 64%),
+    radial-gradient(90% 120% at 100% 0%, rgba(98, 215, 194, 0.07), transparent 64%),
     var(--panel);
 }
 

@@ -19,7 +19,7 @@ site/
   forum.html              categories, thread search, new-thread draft dialog
   forum-thread.html       sample thread, votes, reply composer
   styles.css              product-UI styles (dark panels, editor mock, plan cards)
-  site.css                ultra-dark site layer (#ff784b accent) + marketplace/forum
+  site.css                ultra-dark site layer (#62d7c2 accent) + marketplace/forum
   main.js                 shared chrome, pricing UI, dialogs, platform detection (module)
   pricing.js              price maths + fallback catalog shared with the tests
   marketplace-data.js     plain package catalogue data
@@ -174,7 +174,7 @@ analytics, update `legal.html` first.
 
 ## Design notes
 
-- **Ultra dark only.** The page uses the application's default accent (`#ff784b`)
+- **Ultra dark only.** The page uses the application's default accent (`#62d7c2`)
   and near-black surfaces; there is no light/paper theme or theme switch.
 - Type is a tight geometric sans for headings, a mono for labels and a serif italic
   only for package monograms — no third-party font requests.

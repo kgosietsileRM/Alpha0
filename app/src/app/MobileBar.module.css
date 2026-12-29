@@ -97,7 +97,7 @@
     height: 48px;
     justify-self: center;
     border-radius: 16px;
-    color: #25140c;
+    color: var(--accent-ink, #111217);
     background: var(--accent);
     border-color: color-mix(in srgb, var(--accent) 82%, white);
     box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 24%, transparent);

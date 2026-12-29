@@ -4,10 +4,10 @@ import { penCursor, toolIds, tools } from '@/ink/tools';
  * Browser/system cursors remain the fallback for touch and forced contrast. */
 const path = (d: string, fill = 'none', stroke = '#fbf9f3', w = 1.6) =>
   `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${w}"/>`;
-const circle = (x: number, y: number, r: number, fill = 'none', stroke = '#ff8558') =>
+const circle = (x: number, y: number, r: number, fill = 'none', stroke = '#62d7c2') =>
   `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="1.7"/>`;
 const white = '#fcf8ee',
-  hot = '#ff8358',
+  hot = '#62d7c2',
   dark = '#17181d';
 const pointer =
   path('M3 2 5.2 21 10 16 14 24 18 22 14 14 21 13Z', white, dark, 1.3) +
@@ -165,7 +165,7 @@ export function cursorGraphic(id: string, v: Settings, glyph?: string) {
         : symbols[id] || symbols.default;
   const size = Math.max(20, Math.min(48, Math.round(+v.cursorSize || 32)));
   const tint = String(v.cursorSync ? accent(v) : v.cursorTint);
-  const art = figure.replace(/#ff8(?:358|558)/gi, /^#[a-f\d]{6}$/i.test(tint) ? tint : hot);
+  const art = figure.replace(/#(?:ff8358|ff8558|62d7c2)/gi, /^#[a-f\d]{6}$/i.test(tint) ? tint : hot);
   // Replicate only the strokes. An opaque outer edge on both sides of light
   // strokes stays readable on snow or ink, without an SVG filter or blur.
   const edge = art

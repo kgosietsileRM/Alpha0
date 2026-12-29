@@ -110,8 +110,8 @@
 }
 
 .editor:focus {
-  border-color: #ff8558;
-  outline: 2px solid #ff855833;
+  border-color: var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .textarea {
@@ -125,10 +125,10 @@
   min-width: 64px;
   min-height: 44px;
   padding: 0 14px;
-  border: 1px solid #ff8558;
+  border: 1px solid var(--accent);
   border-radius: 9px;
-  background: #ff8558;
-  color: #24140f;
+  background: var(--accent);
+  color: var(--accent-ink, #111217);
   font-size: 13px;
   font-weight: 650;
 }
