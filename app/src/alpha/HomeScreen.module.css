@@ -266,6 +266,99 @@
   border-radius: 10px;
   background: color-mix(in srgb, var(--dock) 72%, transparent);
 }
+.accountPanel {
+  display: flex;
+  flex-direction: column;
+  padding: 5px;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  background: var(--dock);
+}
+.accountRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  text-align: left;
+  transition: background 0.12s ease;
+}
+.accountRow:hover {
+  background: var(--well);
+}
+.accountRow:hover .accountChevron {
+  color: var(--accent-light);
+}
+.accountAvatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 650;
+}
+.accountAvatarImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.accountLicenseIcon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--accent-light);
+  background: var(--accent-wash);
+  border: 1px solid var(--accent-edge);
+}
+.accountRow[data-status='unlicensed'] .accountLicenseIcon,
+.accountRow[data-status='invalid'] .accountLicenseIcon,
+.accountRow[data-status='expired'] .accountLicenseIcon,
+.accountRow[data-status='revoked'] .accountLicenseIcon {
+  color: var(--dim);
+  background: var(--well);
+  border-color: var(--stroke);
+}
+.accountMeta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.accountMeta strong {
+  font-size: var(--sm);
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.accountMeta small {
+  font-size: 11px;
+  color: var(--dim2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.accountChevron {
+  flex: none;
+  color: var(--dim2);
+}
+.accountDivider {
+  height: 1px;
+  margin: 2px 8px;
+  background: var(--stroke);
+}
 .utilityLink {
   display: inline-flex;
   align-items: center;

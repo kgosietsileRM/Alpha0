@@ -375,8 +375,9 @@ def _head_with_nav(title: str, description: str, active: str) -> str:
           <a class="header-search" href="search.html" aria-label="Search Alpha0">
             <svg class="ico"><use href="#i-search" /></svg>
           </a>
-          <a class="account-chip" href="auth.html" data-account-chip aria-label="Account">
+          <a class="account-chip" href="auth.html" data-account-chip aria-label="Account: sign in">
             <span class="account-avatar"><svg class="ico"><use href="#i-user" /></svg></span>
+            <span class="account-label">Sign in</span>
           </a>
           <a class="btn btn-primary btn-sm" href="pricing.html#plans">
             <svg class="ico"><use href="#i-download" /></svg>

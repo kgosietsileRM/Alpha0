@@ -535,6 +535,57 @@ export function HomeScreen() {
         <section className={s.wizardPanel} aria-label="New project">
           <Wizard embedded />
         </section>
+        <section className={s.accountPanel} aria-label="Profile and license">
+          <button
+            type="button"
+            className={s.accountRow}
+            onClick={openUserManager}
+            title="Switch profile"
+          >
+            {activeUser?.avatar ? (
+              <span className={s.accountAvatar} aria-hidden="true">
+                <img className={s.accountAvatarImg} src={activeUser.avatar} alt="" />
+              </span>
+            ) : (
+              <span
+                className={s.accountAvatar}
+                aria-hidden="true"
+                style={{
+                  background: `${activeUser?.color ?? '#ff784b'}26`,
+                  color: activeUser?.color ?? '#ff784b',
+                }}
+              >
+                {userName.trim()[0]?.toUpperCase() || 'A'}
+              </span>
+            )}
+            <span className={s.accountMeta}>
+              <strong>{userName}</strong>
+              <small>Local profile · switch or edit</small>
+            </span>
+            <Icon name="ChevronDown" size={15} className={s.accountChevron} />
+          </button>
+          <span className={s.accountDivider} aria-hidden="true" />
+          <button
+            type="button"
+            className={s.accountRow}
+            data-status={license.status}
+            title={license.detail}
+            onClick={() => openLicense()}
+          >
+            <span className={s.accountLicenseIcon} aria-hidden="true">
+              <Icon name={license.status === 'trial' ? 'Sparkles' : 'BadgeCheck'} size={16} />
+            </span>
+            <span className={s.accountMeta}>
+              <strong>{statusChip(license)}</strong>
+              <small>
+                {license.status === 'unlicensed'
+                  ? 'Activate a license or start the 3-month trial'
+                  : 'License, plans and devices'}
+              </small>
+            </span>
+            <Icon name="ChevronRight" size={15} className={s.accountChevron} />
+          </button>
+        </section>
         <div className={`${s.quickLinks} ${resourcesOpen ? s.quickLinksOpen : ''}`}>
           <button
             type="button"

@@ -53,6 +53,7 @@
     node.title = me ? `${me.name} · @${me.handle}` : 'Account';
     node.setAttribute('aria-label', me ? `Account: ${me.name}` : 'Account: sign in');
     node.classList.toggle('is-in', Boolean(me));
+    node.classList.toggle('has-label', !me);
     const disc = document.createElement('span');
     disc.className = 'account-avatar';
     if (me && me.avatar) {
@@ -73,6 +74,12 @@
       disc.append(svg);
     }
     node.append(disc);
+    if (!me) {
+      const label = document.createElement('span');
+      label.className = 'account-label';
+      label.textContent = 'Sign in';
+      node.append(label);
+    }
   };
 
   const notify = () => {

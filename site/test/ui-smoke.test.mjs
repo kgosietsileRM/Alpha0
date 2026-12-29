@@ -293,6 +293,7 @@ test(
     assert.ok($('[data-saved-grid]'), 'saved grid missing');
     assert.ok($('[data-signout]') && $('[data-delete-account]'), 'sign-out / delete controls missing');
     assert.ok($('[data-account-chip]'), 'header account chip missing');
+    assert.match($('[data-account-chip]').textContent, /Sign in/, 'signed-out chip should say Sign in');
     assert.ok($('img[src*="assets/characters/vane"]'), 'auth page should carry its character');
     assert.ok(window.document.querySelector('link[rel="canonical"]'), 'canonical missing');
   }

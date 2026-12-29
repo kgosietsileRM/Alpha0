@@ -4,6 +4,8 @@ import { HeaderTools } from '@/studio/ToolBuilder';
 import { useLook } from '@/studio/settings';
 import { StudioDocks } from '@/studio/HeaderDocks';
 import { timelineVisible } from '@/state/view';
+import { statusChip } from '@/licensing/status';
+import { useEvaluation } from '@/licensing/store';
 import { useUserProfiles } from '@/state/userProfiles';
 import { useEditor } from '@/state/editor';
 import { useEffect } from 'react';
@@ -37,6 +39,7 @@ function LogoMark() {
 
 export function Header({ timeline }: { timeline: boolean }) {
   const prefs = useLook();
+  const license = useEvaluation();
   const page = useAlpha((state) => state.page);
   const go = useAlpha((state) => state.go);
   const writerTab = useAlpha((state) => state.writerTab);
@@ -312,6 +315,18 @@ export function Header({ timeline }: { timeline: boolean }) {
           {page === 'Artist' && !editing && <StudioDocks timeline={timeline} />}
         </div>
         <Divider />
+        <Btn
+          act="license"
+          icon={license.status === 'trial' ? 'Sparkles' : 'BadgeCheck'}
+          label={`License & plans · ${statusChip(license)}`}
+          className={s.licenseChip}
+          data-status={license.status}
+          size={16}
+        >
+          <span>
+            {license.status === 'trial' ? `Trial · ${license.daysLeft ?? 0}d` : statusChip(license)}
+          </span>
+        </Btn>
         <Btn act="options" value="prefs" icon="Settings" label="Studio preferences" size={18} />
         {artistEditing ? (
           <Btn act="export" icon="ArrowUpFromLine" label="Export scene" className={s.export}>
