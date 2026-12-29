@@ -42,7 +42,7 @@
 }
 .actions button:hover:not(:disabled),
 .actions button:global(.popped) {
-  color: #fff;
+  color: var(--white);
   background: #ffffff0e;
 }
 .actions .add:hover:not(:disabled) {
