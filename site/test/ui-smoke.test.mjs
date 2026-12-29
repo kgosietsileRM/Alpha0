@@ -295,6 +295,8 @@ test(
     assert.ok($('[data-recover-link]') && $('[data-recover-form]'), 'password recovery missing');
     assert.ok($('[data-recovery-offer]') && $('[data-recovery-regen]'), 'recovery kit UI missing');
     assert.ok($('[data-delete-password]'), 'typed deletion confirmation missing');
+    assert.ok($('[data-email-form]') && $('[data-export-btn]'), 'email change + data export missing');
+    assert.ok($('[data-account-menu]')?.getAttribute('role') === 'menu', 'account menu semantics missing');
     assert.ok($('[data-stat-replies]') && $('[data-stat-votes]') && $('[data-stat-saved]') && $('[data-stat-installed]'), 'activity stats missing');
     assert.ok($('[data-saved-grid]') && $('[data-recent-replies]'), 'saved grid / reply trail missing');
     const csp = window.document.querySelector('meta[http-equiv="Content-Security-Policy"]');

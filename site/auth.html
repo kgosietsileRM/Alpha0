@@ -16,19 +16,19 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Alpha0" />
     <meta property="og:url" content="https://www.alpha0.studio/auth.html" />
-    <meta property="og:image" content="./assets/icon.png?v=20270106" />
+    <meta property="og:image" content="./assets/icon.png?v=20270107" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href="https://www.alpha0.studio/auth.html" />
-    <link rel="icon" href="./assets/favicon.svg?v=20270106" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="./assets/icon.png?v=20270106" />
+    <link rel="icon" href="./assets/favicon.svg?v=20270107" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./assets/icon.png?v=20270107" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20270106" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20270106" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20270107" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20270107" as="font" type="font/woff2" crossorigin />
     
     <script>document.documentElement.classList.add("js")</script>
-    <link rel="stylesheet" href="./styles.css?v=20270106" />
-    <link rel="stylesheet" href="./site.css?v=20270106" />
-    <link rel="stylesheet" href="./cinematic.css?v=20270106" />
+    <link rel="stylesheet" href="./styles.css?v=20270107" />
+    <link rel="stylesheet" href="./site.css?v=20270107" />
+    <link rel="stylesheet" href="./cinematic.css?v=20270107" />
   </head>
   <body id="top" class="cinematic" data-page="auth.html">
     <a class="skip" href="#main">Skip to content</a>
@@ -69,7 +69,7 @@
     <header class="site-header" data-header>
       <div class="wrap header-inner">
         <a class="brand" href="index.html" aria-label="Alpha0 home">
-          <img src="./assets/mark.svg?v=20270106" alt="" width="22" height="22" />
+          <img src="./assets/mark.svg?v=20270107" alt="" width="22" height="22" />
           <span>Alpha0</span>
           <em class="brand-stage" data-release-chip>Preview</em>
         </a>
@@ -93,7 +93,7 @@
               <span class="account-avatar"><svg class="ico"><use href="#i-user" /></svg></span>
               <span class="account-label">Sign in</span>
             </button>
-            <div class="account-menu" data-account-menu hidden></div>
+            <div class="account-menu" data-account-menu role="menu" hidden></div>
           </span>
           <a class="btn btn-primary btn-sm" href="pricing.html#plans">
             <svg class="ico"><use href="#i-download" /></svg>
@@ -108,7 +108,7 @@
 
     <main id="main">
       <section class="page-hero auth-hero">
-        <div class="page-char" aria-hidden="true" data-parallax="0.06"><img src="./assets/characters/vane.webp?v=20270106" alt="" width="500" height="1130" /></div>
+        <div class="page-char" aria-hidden="true" data-parallax="0.06"><img src="./assets/characters/vane.webp?v=20270107" alt="" width="500" height="1130" /></div>
         <div class="wrap">
           <p class="eyebrow">Account</p>
           <h1>Your work. Your name.</h1>
@@ -261,6 +261,20 @@
                   <div class="saved-grid" data-saved-grid></div>
                   <h3 class="trail-head">Reply trail</h3>
                   <div class="recent-replies" data-recent-replies></div>
+                  <div class="auth-card account-details">
+                    <h3 class="pane-title">Account &amp; data</h3>
+                    <p class="pane-sub">Signed in as <strong data-email-view>—</strong></p>
+                    <form class="email-form" data-email-form>
+                      <label>New email<input type="email" data-email-input autocomplete="email" placeholder="you@studio.com" required /></label>
+                      <label>Confirm with password<input type="password" data-email-pw autocomplete="current-password" placeholder="Your password" required /></label>
+                      <div class="pw-change-actions">
+                        <button class="btn btn-outline" type="submit" data-email-submit>Update email</button>
+                        <button class="btn btn-outline" type="button" data-export-btn>Download my data</button>
+                      </div>
+                      <output class="form-status" data-email-status aria-live="polite"></output>
+                    </form>
+                    <p class="auth-note">Export is a JSON file with your profile, replies, votes, library and audit trail.</p>
+                  </div>
                 </aside>
               </div>
 
@@ -334,7 +348,7 @@
       <div class="wrap footer-grid">
         <div class="footer-brand">
           <a class="brand" href="index.html" aria-label="Alpha0 home">
-            <img src="./assets/mark.svg?v=20270106" alt="" width="22" height="22" />
+            <img src="./assets/mark.svg?v=20270107" alt="" width="22" height="22" />
             <span>Alpha0</span>
           </a>
           <p class="footer-blurb">A local-first studio for animation, writing and everything between.</p>
@@ -381,11 +395,11 @@
       </div>
     </footer>
 
-    <script src="./site.config.js?v=20270106"></script>
-    <script src="./main.js?v=20270106" type="module"></script>
-    <script src="./store.js?v=20270106"></script>
-    <script src="./accounts.js?v=20270106"></script>
-    <script src="./marketplace-data.js?v=20270106"></script>
-    <script src="./forum-data.js?v=20270106"></script>
+    <script src="./site.config.js?v=20270107"></script>
+    <script src="./main.js?v=20270107" type="module"></script>
+    <script src="./store.js?v=20270107"></script>
+    <script src="./accounts.js?v=20270107"></script>
+    <script src="./marketplace-data.js?v=20270107"></script>
+    <script src="./forum-data.js?v=20270107"></script>
   </body>
 </html>

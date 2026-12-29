@@ -161,12 +161,34 @@
       menu.hidden = !opening;
       wrap.classList.toggle('is-open', opening);
       chip.setAttribute('aria-expanded', String(opening));
+      if (opening) menu.querySelector('.menu-item')?.focus();
     } else if (!menu.contains(event.target)) {
       closeMenu();
     }
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeMenu();
+    if (event.key === 'Escape') {
+      closeMenu();
+      return;
+    }
+    const menu = document.querySelector('[data-account-menu]');
+    if (!menu || menu.hidden) return;
+    const items = [...menu.querySelectorAll('.menu-item')];
+    if (!items.length) return;
+    const index = items.indexOf(document.activeElement);
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const next = event.key === 'ArrowDown'
+        ? items[(index + 1 + items.length) % items.length]
+        : items[(index - 1 + items.length) % items.length];
+      next.focus();
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      items[0].focus();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      items[items.length - 1].focus();
+    }
   });
 
   const paintChip = () => {
@@ -217,11 +239,13 @@
         head.append(name, handle);
         const settings = document.createElement('a');
         settings.className = 'menu-item';
+        settings.setAttribute('role', 'menuitem');
         settings.href = 'auth.html';
         settings.textContent = 'Account settings';
         const signout = document.createElement('button');
         signout.type = 'button';
         signout.className = 'menu-item menu-signout';
+        signout.setAttribute('role', 'menuitem');
         signout.textContent = 'Sign out';
         signout.addEventListener('click', () => {
           closeMenu();
@@ -234,6 +258,7 @@
         head.append(Object.assign(document.createElement('strong'), { textContent: 'Browsing as a guest' }));
         const signin = document.createElement('a');
         signin.className = 'menu-item';
+        signin.setAttribute('role', 'menuitem');
         signin.href = 'auth.html';
         signin.textContent = 'Sign in or create an account';
         menu.append(head, signin);
@@ -304,6 +329,7 @@
       path !== '/api/profile/password' &&
       path !== '/api/recovery' &&
       path !== '/api/account' &&
+      path !== '/api/profile/email' &&
       !path.startsWith('/api/auth/signin') &&
       !path.startsWith('/api/auth/signup')
     ) {
@@ -325,6 +351,15 @@
       api('/api/auth/recover', { method: 'POST', body: JSON.stringify({ email, code, nextPassword }) }),
     regenerateRecovery: (password) =>
       api('/api/recovery', { method: 'POST', body: JSON.stringify({ password }) }),
+    revokeSession: (sid) =>
+      api('/api/sessions/revoke', { method: 'POST', body: JSON.stringify({ sid }) }),
+    changeEmail: (email, password) =>
+      api('/api/profile/email', { method: 'POST', body: JSON.stringify({ email, password }) }),
+    exportData: async () => {
+      const response = await fetch('/api/export', { headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new Error('export failed');
+      return response.blob();
+    },
     deleteAccount: (password) =>
       api('/api/account', { method: 'DELETE', body: JSON.stringify({ password }) }),
     revokeOthers: () => api('/api/sessions/revoke-others', { method: 'POST' }),
@@ -874,8 +909,27 @@
           const seen = new Date(row.lastSeen);
           const elapsed = Date.now() - seen.getTime();
           const ago = elapsed < 90_000 ? 'active just now' : elapsed < 3_600_000 ? `active ${Math.max(1, Math.round(elapsed / 60_000))} min ago` : `active ${seen.toLocaleString()}`;
-          small.textContent = `${ago} · signed in ${new Date(row.created).toLocaleDateString()}${row.ip ? ` · ${row.ip}` : ''}`;
+          const days = Math.max(0, Math.round((row.expires - Date.now()) / 86_400_000));
+          small.textContent = `${ago} · signed in ${new Date(row.created).toLocaleDateString()}${row.ip ? ` · ${row.ip}` : ''} · expires in ${days} day${days === 1 ? '' : 's'}`;
           meta.append(strong, small);
+          if (!row.current && row.sid) {
+            const revoke = document.createElement('button');
+            revoke.type = 'button';
+            revoke.className = 'btn btn-ghost btn-sm device-revoke';
+            revoke.textContent = 'Revoke';
+            revoke.addEventListener('click', async () => {
+              revoke.disabled = true;
+              const out = await remote.revokeSession(row.sid).catch(() => ({ ok: false, body: { error: 'Could not reach the server.' } }));
+              if (out.ok) {
+                toast('That device was signed out.', 'ok');
+                paintDevices();
+              } else {
+                revoke.disabled = false;
+                toast(out.body?.error ?? 'Could not revoke that device.', 'error');
+              }
+            });
+            item.append(revoke);
+          }
           const badge = document.createElement('span');
           badge.className = 'device-badge';
           badge.textContent = row.current ? 'Current session' : 'Remote';
@@ -900,6 +954,11 @@
     /* Re-list devices whenever auth state changes (recovery, sign-in,
        sign-out) — the list is user-scoped, not just mode-scoped. */
     document.addEventListener('alpha0:auth', paintServerOnly);
+    /* Entering the Devices tab re-fetches: sessions may have changed
+       seconds ago on another device. */
+    panel.addEventListener('click', (event) => {
+      if (event.target.closest?.('[data-acct-tab="devices"]')) paintDevices();
+    });
 
     if (passwordForm) {
       passwordForm.addEventListener('submit', async (event) => {
@@ -920,7 +979,13 @@
           : out.body.error ?? 'Could not change the password.';
         output.classList.toggle('is-ok', out.ok);
         output.classList.toggle('is-error', !out.ok);
-        if (out.ok) passwordForm.reset();
+        if (out.ok) {
+          passwordForm.reset();
+          if (out.body?.recoveryCode) {
+            setRecoveryCode(out.body.recoveryCode);
+            toast('New recovery kit generated — the old code is dead.', 'ok');
+          }
+        }
       });
     }
 
@@ -1180,7 +1245,61 @@
       output.textContent = 'Password updated — you are signed back in.';
       output.classList.add('is-ok');
       toast('Password updated. Welcome back.', 'ok');
+      if (out.body?.recoveryCode) setRecoveryCode(out.body.recoveryCode);
       form.reset();
+    });
+
+    /* Email change + data export (server capabilities). */
+    const paintEmail = () => {
+      const view = panel.querySelector('[data-email-view]');
+      const me = current();
+      if (view) view.textContent = MODE === 'server' && me ? me.email : 'a device-local profile';
+    };
+    document.addEventListener('alpha0:mode', paintEmail);
+    document.addEventListener('alpha0:auth', paintEmail);
+    paintEmail();
+    panel.querySelector('[data-email-form]')?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const submit = form.querySelector('[data-email-submit]');
+      const output = panel.querySelector('[data-email-status]');
+      output.classList.remove('is-ok', 'is-error');
+      busy(submit, 'Working…', true);
+      const out = MODE === 'server'
+        ? await remote.changeEmail(form.querySelector('[data-email-input]').value.trim(), form.querySelector('[data-email-pw]').value).catch(() => ({ ok: false, body: { error: 'Could not reach the server.' } }))
+        : { ok: false, body: { error: 'Device-local profiles have no server email to change.' } };
+      busy(submit, '', false);
+      if (!out.ok) {
+        output.textContent = out.body?.error ?? 'Email change failed.';
+        output.classList.add('is-error');
+        return;
+      }
+      remoteUser = out.body.user;
+      notify();
+      output.textContent = 'Email updated. Use it the next time you sign in.';
+      output.classList.add('is-ok');
+      toast('Email updated.', 'ok');
+      form.reset();
+    });
+    panel.querySelector('[data-export-btn]')?.addEventListener('click', async () => {
+      if (MODE !== 'server') {
+        toast('Device-local profiles have nothing on the server to export yet.', 'error');
+        return;
+      }
+      try {
+        const blob = await remote.exportData();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'alpha0-account-export.json';
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        toast('Export downloaded.', 'ok');
+      } catch {
+        toast('Export failed — check the connection and try again.', 'error');
+      }
     });
 
     /* Recovery kit: offer after signup, regenerate in Security, copy. */

@@ -23,7 +23,7 @@ const DB_PATH = process.env.A0_DB ?? join(ROOT, 'server', 'data', 'alpha0.db');
 const PORT = Number(process.env.A0_PORT ?? 8787);
 const HOST = process.env.A0_HOST ?? '0.0.0.0';
 const COOKIE = 'a0_sid';
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 const BOOTED = Date.now();
 const TRUST_PROXY = process.env.A0_TRUST_PROXY === '1';
 const tokenHash = (token) => createHash('sha256').update(String(token)).digest('hex');
@@ -297,7 +297,8 @@ async function handleApi(req, res, pathname, url) {
     q.insertUser.run(id, name, handle, email, hash, salt, color, '', new Date().toISOString(), 'Founding member');
     const recoveryCode_ = await setRecovery(id);
     const token = randomBytes(32).toString('base64url');
-    q.insertSession.run(tokenHash(token), id, Date.now(), Date.now(), Date.now() + SESSION_TTL_MS, fingerprint(req), ip);
+    const sid = randomBytes(8).toString('hex');
+    q.insertSession.run(tokenHash(token), id, sid, Date.now(), Date.now(), Date.now() + SESSION_TTL_MS, fingerprint(req), ip);
     q.loginDelete.run(email);
     audit(id, 'profile created', email);
     return json(res, 201, { user: publicUser(q.userById.get(id)), recoveryCode: recoveryCode_ }, { 'Set-Cookie': sessionCookie(req, token, 2_592_000) });
@@ -327,7 +328,7 @@ async function handleApi(req, res, pathname, url) {
     }
     q.loginDelete.run(email);
     const token = randomBytes(32).toString('base64url');
-    q.insertSession.run(tokenHash(token), user.id, Date.now(), Date.now(), Date.now() + SESSION_TTL_MS, fingerprint(req), ip);
+    q.insertSession.run(tokenHash(token), user.id, randomBytes(8).toString('hex'), Date.now(), Date.now(), Date.now() + SESSION_TTL_MS, fingerprint(req), ip);
     audit(user.id, 'signed in', email);
     return json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(req, token, 2_592_000) });
   }
@@ -367,10 +368,11 @@ async function handleApi(req, res, pathname, url) {
     q.loginDelete.run(email);
     /* Every existing device loses access; this one signs in fresh. */
     q.deleteOtherSessions.run(user.id, '');
+    const nextKit = await setRecovery(user.id);
     const token = randomBytes(32).toString('base64url');
-    q.insertSession.run(tokenHash(token), user.id, Date.now(), Date.now(), Date.now() + SESSION_TTL_MS, fingerprint(req), ip);
+    q.insertSession.run(tokenHash(token), user.id, randomBytes(8).toString('hex'), Date.now(), Date.now(), Date.now() + SESSION_TTL_MS, fingerprint(req), ip);
     audit(user.id, 'password recovered');
-    return json(res, 200, { user: publicUser(q.userById.get(user.id)) }, { 'Set-Cookie': sessionCookie(req, token, 2_592_000) });
+    return json(res, 200, { user: publicUser(q.userById.get(user.id)), recoveryCode: nextKit }, { 'Set-Cookie': sessionCookie(req, token, 2_592_000) });
   }
 
   /* --- recovery kit: mint a fresh code (shown once) --- */
@@ -408,6 +410,47 @@ async function handleApi(req, res, pathname, url) {
     return json(res, 200, { user: publicUser(q.userById.get(me.id)) });
   }
 
+  /* --- email change: password-confirmed, uniqueness-checked --- */
+  if (pathname === '/api/profile/email' && method === 'POST') {
+    if (!needAuth()) return;
+    const body = await readBody(req);
+    const email = String(body.email ?? '').trim().toLowerCase();
+    if (!(await verifyPassword(String(body.password ?? ''), me.salt, me.hash))) {
+      return json(res, 401, { error: 'Password is not right. Changing your email needs your password.' });
+    }
+    if (!EMAIL_RE.test(email) || email.length > 120) return json(res, 400, { error: 'That email does not look right.' });
+    if (email === me.email) return json(res, 400, { error: 'That is already your email.' });
+    if (q.userByEmail.get(email)) return json(res, 409, { error: 'An account with that email already exists on this server.' });
+    q.updateUserEmail.run(email, me.id);
+    audit(me.id, 'email changed', email);
+    return json(res, 200, { user: publicUser(q.userById.get(me.id)) });
+  }
+
+  /* --- data export: everything this account owns, one JSON file --- */
+  if (pathname === '/api/export' && method === 'GET') {
+    if (!needAuth()) return;
+    const payload = {
+      exported: new Date().toISOString(),
+      profile: {
+        name: me.name,
+        handle: me.handle,
+        email: me.email,
+        bio: me.bio,
+        color: me.color,
+        joined: me.joined,
+        tier: me.tier,
+      },
+      replies: q.repliesForUser.all(me.id),
+      votes: q.votesForUser.all(me.id),
+      saved: q.savedFor.all(me.id),
+      installed: q.installsFor.all(me.id),
+      audit: q.auditForUser.all(me.id),
+    };
+    return json(res, 200, payload, {
+      'Content-Disposition': 'attachment; filename="alpha0-account-export.json"',
+    });
+  }
+
   if (pathname === '/api/profile/password' && method === 'POST') {
     if (!needAuth()) return;
     const body = await readBody(req);
@@ -424,17 +467,20 @@ async function handleApi(req, res, pathname, url) {
     }
     const { salt, hash } = await hashPassword(nextPassword);
     q.updateUserPassword.run(hash, salt, me.id);
-    /* Keep this device signed in; every other session dies. */
+    /* Keep this device signed in; every other session dies. The old kit
+       dies with it: a fresh one ships in this response. */
     q.deleteOtherSessions.run(me.id, tokenHash(token));
+    const nextKit = await setRecovery(me.id);
     audit(me.id, 'password changed');
-    return json(res, 200, { ok: true });
+    return json(res, 200, { ok: true, recoveryCode: nextKit });
   }
 
   /* --- device sessions: list + revoke others --- */
   if (pathname === '/api/sessions' && method === 'GET') {
     if (!needAuth()) return;
     const sessions = q.sessionsForUser.all(me.id).map((row) => ({
-      current: row.token_hash === tokenHash(token),
+      current: row.sid === auth.session.sid,
+      sid: row.sid,
       created: row.created_at,
       lastSeen: row.last_seen,
       expires: row.expires_at,
@@ -442,6 +488,23 @@ async function handleApi(req, res, pathname, url) {
       ip: row.ip ?? '',
     }));
     return json(res, 200, { sessions });
+  }
+
+  /* --- device sessions: revoke one specific device --- */
+  if (pathname === '/api/sessions/revoke' && method === 'POST') {
+    if (!needAuth()) return;
+    const body = await readBody(req);
+    const sid = String(body.sid ?? '');
+    const target = sid ? q.sessionBySid.get(sid) : null;
+    if (!target) return json(res, 404, { error: 'That session is already gone.' });
+    const isMine = db.prepare('SELECT 1 AS one FROM sessions WHERE sid = ? AND uid = ?').get(sid, me.id);
+    if (!isMine) return json(res, 403, { error: 'That session belongs to another account.' });
+    q.deleteSession.run(target.token_hash);
+    audit(me.id, 'session revoked', sid);
+    const clear = target.token_hash === tokenHash(token)
+      ? { 'Set-Cookie': sessionCookie(req, '', 0) }
+      : {};
+    return json(res, 200, { ok: true, self: Boolean(clear['Set-Cookie']) }, clear);
   }
 
   if (pathname === '/api/sessions/revoke-others' && method === 'POST') {

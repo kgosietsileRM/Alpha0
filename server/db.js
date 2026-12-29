@@ -33,6 +33,7 @@ export function openDatabase(path) {
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY,
       uid TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      sid TEXT NOT NULL UNIQUE,
       created_at INTEGER NOT NULL,
       last_seen INTEGER NOT NULL,
       expires_at INTEGER NOT NULL,
@@ -89,15 +90,36 @@ export function openDatabase(path) {
   if (!userColumns.includes('recovery_salt')) db.exec('ALTER TABLE users ADD COLUMN recovery_salt TEXT');
   if (!columns.includes('ua')) db.exec('ALTER TABLE sessions ADD COLUMN ua TEXT');
   if (!columns.includes('ip')) db.exec('ALTER TABLE sessions ADD COLUMN ip TEXT');
-  if (!columns.includes('token_hash')) {
-    db.exec('DROP TABLE IF EXISTS sessions');
-    db.exec(`CREATE TABLE IF NOT EXISTS sessions (
-      token_hash TEXT PRIMARY KEY,
-      uid TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      created_at INTEGER NOT NULL,
-      last_seen INTEGER NOT NULL,
-      expires_at INTEGER NOT NULL
-    )`);
+  if (!columns.includes('sid')) {
+    if (columns.includes('token_hash')) {
+      /* SQLite cannot ADD COLUMN UNIQUE; rebuild the table in place. */
+      db.exec(`CREATE TABLE sessions_new (
+        token_hash TEXT PRIMARY KEY,
+        uid TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        sid TEXT NOT NULL UNIQUE,
+        created_at INTEGER NOT NULL,
+        last_seen INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        ua TEXT,
+        ip TEXT
+      )`);
+      db.exec(`INSERT INTO sessions_new (token_hash, uid, sid, created_at, last_seen, expires_at, ua, ip)
+               SELECT token_hash, uid, lower(hex(randomblob(8))), created_at, last_seen, expires_at, ua, ip FROM sessions`);
+      db.exec('DROP TABLE sessions');
+      db.exec('ALTER TABLE sessions_new RENAME TO sessions');
+    } else {
+      db.exec('DROP TABLE IF EXISTS sessions');
+      db.exec(`CREATE TABLE IF NOT EXISTS sessions (
+        token_hash TEXT PRIMARY KEY,
+        uid TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        sid TEXT NOT NULL UNIQUE,
+        created_at INTEGER NOT NULL,
+        last_seen INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        ua TEXT,
+        ip TEXT
+      )`);
+    }
   }
   return db;
 }
@@ -138,14 +160,19 @@ export const queries = (db) => {
     updateUser: run('UPDATE users SET name = ?, bio = ?, color = ?, avatar = ? WHERE id = ?'),
     deleteUser: run('DELETE FROM users WHERE id = ?'),
     sessionByToken: run('SELECT * FROM sessions WHERE token_hash = ?'),
-    insertSession: run('INSERT INTO sessions (token_hash, uid, created_at, last_seen, expires_at, ua, ip) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    insertSession: run('INSERT INTO sessions (token_hash, uid, sid, created_at, last_seen, expires_at, ua, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
     touchSession: run('UPDATE sessions SET last_seen = ? WHERE token_hash = ?'),
     deleteSession: run('DELETE FROM sessions WHERE token_hash = ?'),
+    sessionBySid: run('SELECT token_hash FROM sessions WHERE sid = ?'),
     deleteExpiredSessions: run('DELETE FROM sessions WHERE expires_at <= ?'),
-    sessionsForUser: run('SELECT token_hash, created_at, last_seen, expires_at, ua, ip FROM sessions WHERE uid = ? ORDER BY last_seen DESC'),
+    sessionsForUser: run('SELECT sid, created_at, last_seen, expires_at, ua, ip FROM sessions WHERE uid = ? ORDER BY last_seen DESC'),
     deleteOtherSessions: run('DELETE FROM sessions WHERE uid = ? AND token_hash != ?'),
     updateUserPassword: run('UPDATE users SET hash = ?, salt = ? WHERE id = ?'),
     updateRecovery: run('UPDATE users SET recovery_hash = ?, recovery_salt = ? WHERE id = ?'),
+    updateUserEmail: run('UPDATE users SET email = ? WHERE id = ?'),
+    repliesForUser: run('SELECT slug, body, created_at FROM replies WHERE uid = ? ORDER BY created_at DESC'),
+    votesForUser: run('SELECT slug, post, created_at FROM votes WHERE uid = ?'),
+    auditForUser: run('SELECT kind, detail, at FROM audit WHERE uid = ? ORDER BY id DESC LIMIT 200'),
     clearRecovery: run('UPDATE users SET recovery_hash = NULL, recovery_salt = NULL WHERE id = ?'),
     anonymizeReplies: run("UPDATE replies SET name = 'Deleted member', uid = NULL WHERE uid = ?"),
     deleteVotesFor: run('DELETE FROM votes WHERE uid = ?'),

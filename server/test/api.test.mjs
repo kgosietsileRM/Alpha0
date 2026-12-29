@@ -177,6 +177,85 @@ test('password change verifies the current password and keeps this session', asy
   assert.equal(newOk.status, 200);
 });
 
+test('password change rotates the recovery kit', async () => {
+  // fetch a current kit by regenerating (password is AnotherVoid99 now)
+  const kit = await call('/api/recovery', { method: 'POST', body: JSON.stringify({ password: 'AnotherVoid99' }) });
+  assert.equal(kit.status, 200);
+  const oldCode = kit.body.recoveryCode;
+  const changed = await call('/api/profile/password', { method: 'POST', body: JSON.stringify({ currentPassword: 'AnotherVoid99', nextPassword: 'ThirdVoid100' }) });
+  assert.equal(changed.status, 200);
+  assert.ok(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(changed.body.recoveryCode), 'change response carries a fresh kit');
+  // the old kit is spent
+  const spent = await call('/api/auth/recover', { method: 'POST', body: JSON.stringify({ email: EMAIL, code: oldCode, nextPassword: 'FourthVoid100' }) });
+  assert.equal(spent.status, 401);
+  // the new kit works — and rotates again
+  const ok = await call('/api/auth/recover', { method: 'POST', body: JSON.stringify({ email: EMAIL, code: changed.body.recoveryCode, nextPassword: 'FourthVoid100' }) });
+  assert.equal(ok.status, 200);
+  assert.ok(ok.body.recoveryCode && ok.body.recoveryCode !== changed.body.recoveryCode, 'recovery mints a fresh kit so the user is never kitless');
+  // land back on a known password for the rest of the file
+  const back = await call('/api/profile/password', { method: 'POST', body: JSON.stringify({ currentPassword: 'FourthVoid100', nextPassword: 'AnotherVoid99' }) });
+  assert.equal(back.status, 200);
+});
+
+test('email change is password-gated and uniqueness-checked', async () => {
+  const wrong = await call('/api/profile/email', { method: 'POST', body: JSON.stringify({ email: 'new@alpha0.studio', password: 'nope' }) });
+  assert.equal(wrong.status, 401);
+  const bad = await call('/api/profile/email', { method: 'POST', body: JSON.stringify({ email: 'not-an-email', password: 'AnotherVoid99' }) });
+  assert.equal(bad.status, 400);
+  const same = await call('/api/profile/email', { method: 'POST', body: JSON.stringify({ email: EMAIL, password: 'AnotherVoid99' }) });
+  assert.equal(same.status, 400);
+  const mainCookie = jar.cookie;
+  jar.cookie = '';
+  const squatter = await call('/api/auth/signup', { method: 'POST', body: JSON.stringify({ name: 'Email Squatter', email: 'squatter@alpha0.studio', password: 'Squatting2026' }) });
+  assert.equal(squatter.status, 201);
+  jar.cookie = mainCookie;
+  const taken = await call('/api/profile/email', { method: 'POST', body: JSON.stringify({ email: 'squatter@alpha0.studio', password: 'AnotherVoid99' }) });
+  assert.equal(taken.status, 409);
+  const ok = await call('/api/profile/email', { method: 'POST', body: JSON.stringify({ email: 'kaya-v2@alpha0.studio', password: 'AnotherVoid99' }) });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.user.email, 'kaya-v2@alpha0.studio');
+  // sign-in works with the new email, old email is dead
+  await call('/api/auth/signout', { method: 'POST' });
+  const oldEmail = await call('/api/auth/signin', { method: 'POST', body: JSON.stringify({ email: EMAIL, password: 'AnotherVoid99' }) });
+  assert.equal(oldEmail.status, 401);
+  const newEmail = await call('/api/auth/signin', { method: 'POST', body: JSON.stringify({ email: 'kaya-v2@alpha0.studio', password: 'AnotherVoid99' }) });
+  assert.equal(newEmail.status, 200);
+  const back = await call('/api/profile/email', { method: 'POST', body: JSON.stringify({ email: EMAIL, password: 'AnotherVoid99' }) });
+  assert.equal(back.status, 200);
+});
+
+test('one device can revoke another by sid', async () => {
+  await call('/api/auth/signin', { method: 'POST', body: JSON.stringify({ email: EMAIL, password: 'AnotherVoid99' }) });
+  const savedCookie = jar.cookie;
+  jar.cookie = '';
+  await call('/api/auth/signin', { method: 'POST', body: JSON.stringify({ email: EMAIL, password: 'AnotherVoid99' }) });
+  const secondCookie = jar.cookie;
+  jar.cookie = savedCookie;
+  const list = await call('/api/sessions');
+  const other = list.body.sessions.find((row) => !row.current);
+  assert.ok(other && other.sid, 'the other device is listed with a sid');
+  const stranger = await call('/api/sessions/revoke', { method: 'POST', body: JSON.stringify({ sid: 'does-not-exist' }) });
+  assert.equal(stranger.status, 404);
+  const ok = await call('/api/sessions/revoke', { method: 'POST', body: JSON.stringify({ sid: other.sid }) });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.self, false);
+  jar.cookie = secondCookie;
+  const dead = await call('/api/auth/session');
+  assert.equal(dead.body.user, null, 'the revoked device is signed out');
+  jar.cookie = savedCookie;
+  const alive = await call('/api/auth/session');
+  assert.equal(alive.body.user.email, EMAIL);
+});
+
+test('data export returns everything the account owns', async () => {
+  const { response, body } = await call('/api/export');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-disposition'), 'attachment; filename="alpha0-account-export.json"');
+  assert.equal(body.profile.email, EMAIL);
+  assert.ok(Array.isArray(body.replies) && Array.isArray(body.votes) && Array.isArray(body.saved) && Array.isArray(body.installed) && Array.isArray(body.audit));
+  assert.ok(body.replies.some((r) => r.body === 'Pinning the comp fixed it for me.'), 'own replies are included');
+});
+
 test('sessions list marks current and revoke-others kills only the rest', async () => {
   // second session = second cookie jar
   const savedCookie = jar.cookie;

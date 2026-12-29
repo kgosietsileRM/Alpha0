@@ -1627,6 +1627,36 @@ code, kbd, pre, samp {
 .cinematic .btn-ghost { color: #e07a6a; }
 .cinematic .btn-ghost:hover { border-color: rgba(224, 122, 106, 0.6); color: #e07a6a; }
 
+/* Account details (email + export) --------------------------------------- */
+.cinematic .account-details { margin-top: 18px; }
+.cinematic .account-details .pane-sub strong { color: var(--white); font-family: var(--mono); font-weight: 600; font-size: 12.5px; letter-spacing: 0.02em; }
+.cinematic .email-form label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.cinematic .email-form input {
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius);
+  color: var(--white);
+  font-family: var(--font);
+  font-size: 14.5px;
+}
+.cinematic .email-form input:focus { border-color: rgba(98, 215, 194, 0.6); }
+.cinematic .device-revoke { margin-left: auto; }
+.cinematic .account-menu .menu-item:focus-visible {
+  outline: none;
+  background: rgba(98, 215, 194, 0.08);
+  color: var(--accent);
+}
+
 /* Toasts ----------------------------------------------------------------- */
 .toasts {
   position: fixed;
