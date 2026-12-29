@@ -114,8 +114,8 @@ export function cardRows(n: GraphNode, pages?: PageMap): FieldRow[] {
   ] as FieldRow[];
   if (n.kind === 'cloth') rows.splice(2, 0, { part: 'pins' });
   if (['data', 'media', 'file'].includes(n.kind)) rows.push({ part: 'action' });
-  // Point-field operations on any node whose main output is geometry.
-  if (spec.outputs.some((p) => p.type === 'geometry'))
+  // Field operations on any node whose main output is geometry or volume.
+  if (spec.outputs.some((p) => p.type === 'geometry' || p.type === 'volume'))
     rows.push(
       ...(n.fieldOps ?? []).map((_, index) => ({ part: 'fields' as const, index })),
       { part: 'fields-add' as const }
@@ -144,9 +144,7 @@ export function rowHeights(n: GraphNode, pages?: PageMap): number[] {
     row.part === 'field' && row.field.id === 'pose'
       ? (poseHeights[n.kind] ?? 86)
       : row.part === 'fields'
-        ? n.fieldOps?.[row.index]?.mode === 'delete'
-          ? ROW
-          : ROW * 2 + 4
+        ? ROW * 2 + 4
         : ROW
   );
 }

@@ -387,7 +387,10 @@ export function nodeFields(props: FieldProps) {
     });
   function addFieldOp() {
     if (group.lock) return;
-    setFieldOps([...fieldOps, { name: `field${fieldOps.length + 1}`, mode: 'direct', expr: 'x' }]);
+    setFieldOps([
+      ...fieldOps,
+      { name: `field${fieldOps.length + 1}`, mode: 'direct', domain: 'points', expr: 'x' },
+    ]);
   }
   function updateFieldOp(i: number, patch: Partial<FieldOp>) {
     if (group.lock) return;

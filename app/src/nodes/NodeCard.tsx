@@ -44,6 +44,7 @@ const FIELD_EXPRS: [string, string][] = [
   ['v', 'V'],
   ['radius', 'Radius'],
   ['angle', 'Angle'],
+  ['length', 'Length (edges)'],
   ['constant', 'Constant'],
   ['noise', 'Noise'],
 ];
@@ -435,37 +436,48 @@ export function NodeCard(props: CardProps) {
                       <Icon name="X" size={12} />
                     </button>
                   </div>
-                  {op.mode !== 'delete' && (
-                    <div className={s.fieldOpSrc}>
-                      {op.mode === 'direct' ? (
-                        <>
-                          <Select
-                            value={op.expr ?? 'x'}
-                            disabled={group.lock}
-                            ariaLabel="Direct field expression"
-                            onChange={(v) => updateFieldOp(row.index, { expr: v })}
-                            options={FIELD_EXPRS.map(([value, label]) => ({ value, label }))}
-                          />
-                          {(op.expr === 'constant' || op.expr === 'noise') && (
-                            <LiveNumber
-                              aria-label={op.expr === 'noise' ? 'Noise scale' : 'Field value'}
-                              value={op.value ?? 0}
-                              disabled={group.lock}
-                              set={(v) => updateFieldOp(row.index, { value: v })}
-                            />
-                          )}
-                        </>
-                      ) : (
-                        <TextInput
-                          value={op.source ?? ''}
+                  <div className={s.fieldOpSrc}>
+                    <Select
+                      value={op.domain ?? 'points'}
+                      disabled={group.lock}
+                      ariaLabel="Field domain"
+                      onChange={(v) =>
+                        updateFieldOp(row.index, { domain: v as FieldOp['domain'] })
+                      }
+                      options={[
+                        { value: 'points', label: 'Points' },
+                        { value: 'edges', label: 'Edges' },
+                        { value: 'shapes', label: 'Shapes' },
+                      ]}
+                    />
+                    {op.mode === 'direct' && (
+                      <Select
+                        value={op.expr ?? 'x'}
+                        disabled={group.lock}
+                        ariaLabel="Direct field expression"
+                        onChange={(v) => updateFieldOp(row.index, { expr: v })}
+                        options={FIELD_EXPRS.map(([value, label]) => ({ value, label }))}
+                      />
+                    )}
+                    {op.mode === 'indirect' && (
+                      <TextInput
+                        value={op.source ?? ''}
+                        disabled={group.lock}
+                        ariaLabel="Source field"
+                        placeholder="Source field"
+                        onChange={(v) => updateFieldOp(row.index, { source: v })}
+                      />
+                    )}
+                    {op.mode === 'direct' &&
+                      (op.expr === 'constant' || op.expr === 'noise') && (
+                        <LiveNumber
+                          aria-label={op.expr === 'noise' ? 'Noise scale' : 'Field value'}
+                          value={op.value ?? 0}
                           disabled={group.lock}
-                          ariaLabel="Source field"
-                          placeholder="Source field"
-                          onChange={(v) => updateFieldOp(row.index, { source: v })}
+                          set={(v) => updateFieldOp(row.index, { value: v })}
                         />
                       )}
-                    </div>
-                  )}
+                  </div>
                 </div>
               );
             }

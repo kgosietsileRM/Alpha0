@@ -254,19 +254,19 @@ export const fieldNodes = {
   captureField: spec(
     'Material',
     'Capture Attribute',
-    'Freeze a named numeric value per point. Read it downstream after moving or separating points.',
+    'Freeze a named numeric value on the chosen domain — per point, per edge or per shape. Read it downstream after moving or separating geometry.',
     [geo, value],
     [geo, result],
-    [field('name', 'Name', 'text', 'weight')],
+    [field('name', 'Name', 'text', 'weight'), option('domain', 'Domain', ['Points', 'Edges', 'Shapes'])],
     'BookMarked'
   ),
   attributeField: spec(
     'Material',
     'Named Attribute',
-    'Read a previously captured per-point attribute by name. Missing entries use the fallback.',
-    [num('fallback', 'Fallback')],
+    'Read a previously captured attribute by name. Points read per point; Edges and Shapes read from the wired geometry’s edge/shape fields (same geometry the field will sample). Missing entries use the fallback.',
+    [{ ...geo, optional: true }, num('fallback', 'Fallback')],
     [result, pin('exists', 'Exists')],
-    [field('name', 'Name', 'text', 'weight')],
+    [field('name', 'Name', 'text', 'weight'), option('domain', 'Domain', ['Points', 'Edges', 'Shapes'])],
     'BookOpenText'
   ),
   setPosition: spec(

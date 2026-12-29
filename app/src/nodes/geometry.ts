@@ -42,6 +42,14 @@ export const geometry = (paths: Polyline[] = []): Geometry => {
       ...path,
       points,
       ...(path.attributes ? { attributes: path.attributes.slice(0, points.length) } : {}),
+      ...(path.edgeAttributes
+        ? {
+            edgeAttributes: path.edgeAttributes.slice(
+              0,
+              path.closed ? points.length : Math.max(0, points.length - 1)
+            ),
+          }
+        : {}),
     });
     budget -= points.length;
   }

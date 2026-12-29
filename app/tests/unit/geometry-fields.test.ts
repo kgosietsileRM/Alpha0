@@ -7,9 +7,11 @@
  * geometry-carrying node's output.
  */
 import { describe, expect, it } from 'vitest';
+import { applyFieldOps } from '@/nodes/element';
+import type { Volume } from '@/nodes/fields';
 import { geometry } from '@/nodes/geometry';
 import { fixture } from './nodeFixture';
-import type { Geometry } from '@/nodes/types';
+import type { Geometry, GraphNode } from '@/nodes/types';
 
 const geoOf = (v: unknown) => v as Geometry;
 
@@ -179,5 +181,136 @@ describe('node point-field operations', () => {
     expect(attrs[1]!.get('copy')).toBe(3);
     // The captured field itself survives the transform.
     expect(attrs[0]!.get('orig')).toBe(3);
+  });
+});
+
+describe('domain fields (edges and shapes)', () => {
+  it('direct edge ops write per-edge fields (length)', () => {
+    const fx = fixture();
+    const line = fx.node('line', { x: 0, y: 0, endX: 200, endY: 0 });
+    line.fieldOps = [
+      { name: 'len', domain: 'edges', mode: 'direct', expr: 'length' },
+      { name: 'len2', domain: 'edges', mode: 'indirect', source: 'len' },
+      { name: 'len', domain: 'edges', mode: 'delete' },
+    ];
+    const g = geoOf(fx.at(0).values.get(line.id)?.geometry);
+    const edges = g.paths[0]!.edgeAttributes!;
+    expect(edges).toHaveLength(1);
+    expect(edges[0]!.get('len2')).toBe(200);
+    expect(edges[0]!.has('len')).toBe(false);
+  });
+
+  it('direct shape ops write per-shape fields (centroid)', () => {
+    const fx = fixture();
+    const line = fx.node('line', { x: 10, y: 0, endX: 30, endY: 0 });
+    line.fieldOps = [{ name: 'cx', domain: 'shapes', mode: 'direct', expr: 'x' }];
+    const g = geoOf(fx.at(0).values.get(line.id)?.geometry);
+    expect(g.paths[0]!.shapeAttributes?.get('cx')).toBe(20);
+  });
+
+  it('Shred Edges materializes edge fields onto endpoint points', () => {
+    const fx = fixture();
+    const line = fx.node('line', { x: 0, y: 0, endX: 200, endY: 0 });
+    line.x = -400;
+    line.fieldOps = [{ name: 'len', domain: 'edges', mode: 'direct', expr: 'length' }];
+    const shred = fx.node('shredGeometry', { domain: 'Edges' });
+    fx.wire(line, 'geometry', shred, 'geometry');
+    const g = geoOf(fx.at(0).values.get(shred.id)?.geometry);
+    const attrs = g.paths[0]!.attributes!;
+    expect(attrs[0]!.get('len')).toBe(200);
+    expect(attrs[1]!.get('len')).toBe(200);
+  });
+
+  it('Shred Shapes materializes shape fields onto points', () => {
+    const fx = fixture();
+    const line = fx.node('line', { x: 10, y: 0, endX: 30, endY: 0 });
+    line.x = -400;
+    line.fieldOps = [{ name: 'cx', domain: 'shapes', mode: 'direct', expr: 'x' }];
+    const shred = fx.node('shredGeometry', { domain: 'Shapes' });
+    fx.wire(line, 'geometry', shred, 'geometry');
+    const g = geoOf(fx.at(0).values.get(shred.id)?.geometry);
+    expect(g.paths[0]!.attributes?.[0].get('cx')).toBe(20);
+    expect(g.paths[0]!.attributes?.[1].get('cx')).toBe(20);
+  });
+
+  it('Capture Shapes + Named Attribute (Shapes) round-trips a shape field', () => {
+    const fx = fixture();
+    const line = fx.node('line', { x: 0, y: 0, endX: 200, endY: 0 });
+    line.x = -600;
+    const four = fx.node('numberField', { number: 4 });
+    four.x = -600;
+    four.y = 200;
+    const capture = fx.node('captureField', { name: 'w', domain: 'Shapes' });
+    capture.x = -400;
+    fx.wire(line, 'geometry', capture, 'geometry');
+    fx.wire(four, 'field', capture, 'field');
+    const read = fx.node('attributeField', { name: 'w', domain: 'Shapes', fallback: 0 });
+    read.x = -400;
+    read.y = 200;
+    fx.wire(capture, 'geometry', read, 'geometry');
+    const stats = fx.node('statsField');
+    stats.x = -200;
+    fx.wire(capture, 'geometry', stats, 'geometry');
+    fx.wire(read, 'field', stats, 'field');
+    expect(fx.at(0).values.get(stats.id)?.mean).toBe(4);
+    const g = geoOf(fx.at(0).values.get(capture.id)?.geometry);
+    expect(g.paths[0]!.shapeAttributes?.get('w')).toBe(4);
+  });
+
+  it('geometry() slices edge attributes with points', () => {
+    const points = Array.from({ length: 9000 }, (_, i) => [i, 0] as [number, number]);
+    const edgeAttributes = points.slice(0, -1).map((_, i) => new Map([['e', i]]));
+    const g = geometry([{ points, closed: false, edgeAttributes }]);
+    expect(g.paths[0]!.points).toHaveLength(8192);
+    expect(g.paths[0]!.edgeAttributes).toHaveLength(8191);
+    expect(g.paths[0]!.edgeAttributes![8190]!.get('e')).toBe(8190);
+  });
+});
+
+describe('volume field operations', () => {
+  it('direct ops set voxel values from the voxel sample', () => {
+    const side = 4;
+    const vol = {
+      type: 'volume',
+      x: 0,
+      y: 0,
+      z: 0,
+      width: 3,
+      height: 3,
+      depth: 3,
+      size: side,
+      material: {},
+      grid: () => new Float32Array(side ** 3).fill(0.5),
+    } as unknown as Volume;
+    const n = {
+      fieldOps: [{ name: 'd', mode: 'direct', expr: 'constant', value: 2 }],
+    } as GraphNode;
+    const out = applyFieldOps(n, { v: vol });
+    const grid = (out.v as Volume).grid();
+    expect(grid).toHaveLength(64);
+    expect(grid[0]).toBe(2);
+    expect(grid[63]).toBe(2);
+  });
+
+  it('direct x ops ramp density along the volume width', () => {
+    const side = 4;
+    const vol = {
+      type: 'volume',
+      x: 10,
+      y: 0,
+      z: 0,
+      width: 30,
+      height: 30,
+      depth: 30,
+      size: side,
+      material: {},
+      grid: () => new Float32Array(side ** 3),
+    } as unknown as Volume;
+    const n = { fieldOps: [{ name: 'd', mode: 'direct', expr: 'x' }] } as GraphNode;
+    const out = applyFieldOps(n, { v: vol });
+    const grid = (out.v as Volume).grid();
+    // Voxel i=0 -> x=10, i=3 -> x=40 (index = i + j*side + k*side^2).
+    expect(grid[0]).toBe(10);
+    expect(grid[3]).toBe(40);
   });
 });

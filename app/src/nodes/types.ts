@@ -62,8 +62,10 @@ export type NodeType = {
 export type NodeFace = { id: string; title: string; inputs: Port[]; outputs: Port[] };
 /** One point-field operation on a geometry-carrying node. */
 export interface FieldOp {
-  /** Attribute name written (or deleted) on every point of the output. */
+  /** Attribute name written (or deleted) on the output. */
   name: string;
+  /** Unit the field belongs to: per point (default), per edge, or per shape. */
+  domain?: 'points' | 'edges' | 'shapes';
   mode: 'direct' | 'indirect' | 'delete';
   /** Direct expression over the point sample: constant|x|y|z|nx|ny|index|
    * count|factor|part|local|u|v|radius|angle|noise. */
@@ -226,6 +228,11 @@ export type PathPaint = Readonly<{
 }>;
 export interface Polyline {
   attributes?: Map<string, number>[];
+  /** Per-edge fields: entry i belongs to the edge from point i to point i+1
+   * (a closed path also carries the closing edge as its last entry). */
+  edgeAttributes?: Map<string, number>[];
+  /** Per-shape fields for the whole path. */
+  shapeAttributes?: Map<string, number>;
   points: Point[];
   closed: boolean;
   paint?: PathPaint;

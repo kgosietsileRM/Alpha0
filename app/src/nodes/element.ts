@@ -3,7 +3,7 @@ import { clamp, mix, mod } from '@/model/math';
 import { pattern, noise } from '@/surface/patterns';
 import type { TextureSource } from '@/surface/model';
 import type { FieldOp, Geometry, GraphNode, Polyline, Signals, Signal } from './types';
-import { colorParts, noise3, objectSignal, rasterImage, smooth, unit } from './fields';
+import { colorParts, noise3, objectSignal, rasterImage, smooth, unit, type Volume } from './fields';
 import { geometry, TAU } from './geometry';
 
 /** A field is a scalar expression waiting for a domain. A single cable can be
@@ -22,6 +22,8 @@ export interface ElementSample {
   part: number;
   local: number;
   attributes?: Map<string, number>;
+  /** Edge samples only: the edge's length. */
+  length?: number;
 }
 export type Reader = (p: ElementSample) => number;
 export interface ElementField {
@@ -500,11 +502,30 @@ export function fieldFlow(
       );
       return { field, inside: fieldOf('Inside', (p) => +(field.read(p) <= 0)) };
     }
-    case 'attributeField':
+    case 'attributeField': {
+      const dom = String(c.domain ?? 'Points');
+      if (dom === 'Edges' || dom === 'Shapes') {
+        const geoIn = objectSignal(i.geometry, 'geometry');
+        if (!geoIn)
+          return { ...fn(() => x('fallback'), name), exists: fieldOf('Exists', () => 0) };
+        if (dom === 'Edges') {
+          const edges = geoIn.paths.map((line, j) => edgeSamples(line, j));
+          return {
+            ...fn((p) => edges[p.part]?.[p.local]?.attributes?.get(name) ?? x('fallback'), name),
+            exists: fieldOf('Exists', (p) => +!!edges[p.part]?.[p.local]?.attributes?.has(name)),
+          };
+        }
+        const shapes = geoIn.paths.map((line) => line.shapeAttributes);
+        return {
+          ...fn((p) => shapes[p.part]?.get(name) ?? x('fallback'), name),
+          exists: fieldOf('Exists', (p) => +!!shapes[p.part]?.has(name)),
+        };
+      }
       return {
         ...fn((p) => p.attributes?.get(name) ?? x('fallback'), name),
         exists: fieldOf('Exists', (p) => +!!p.attributes?.has(name)),
       };
+    }
     case 'evaluateField':
       return { value: F({ ...uvSample(x('u'), x('v'), Math.round(x('index'))), z: x('z') }) };
     case 'objectField':
@@ -623,7 +644,32 @@ export function fieldFlow(
     return total < 1 ? 0 : c.mode === 'Loop' ? mod(raw, total) : clamp(raw, 0, total - 1);
   };
   switch (n.kind) {
-    case 'captureField':
+    case 'captureField': {
+      const dom = String(c.domain ?? 'Points');
+      if (dom === 'Edges') {
+        const edges = g.paths.map((line, j) => edgeSamples(line, j));
+        return {
+          geometry: geometry(
+            g.paths.map((line, j) => ({
+              ...line,
+              edgeAttributes: edges[j]!.map((e) => new Map(e.attributes).set(name, F(e))),
+            }))
+          ),
+          field: fieldOf(name, (p) => edges[p.part]?.[p.local]?.attributes?.get(name) ?? 0),
+        };
+      }
+      if (dom === 'Shapes') {
+        const shapes = g.paths.map((line, j) => shapeSample(line, j, g.paths.length));
+        return {
+          geometry: geometry(
+            g.paths.map((line, j) => ({
+              ...line,
+              shapeAttributes: new Map(line.shapeAttributes).set(name, F(shapes[j]!)),
+            }))
+          ),
+          field: fieldOf(name, (p) => shapes[p.part]?.attributes?.get(name) ?? 0),
+        };
+      }
       return {
         geometry: geometry(
           g.paths.map((line, j) => ({
@@ -633,6 +679,7 @@ export function fieldFlow(
         ),
         field: fieldOf(name, (p) => p.attributes?.get(name) ?? 0),
       };
+    }
     case 'setPosition': {
       const D = r('normal'),
         strength = x('factor'),
@@ -733,7 +780,12 @@ export function fieldFlow(
         g.paths.forEach((line, j) => {
           paths.push({
             ...line,
-            attributes: line.points.map((_, i) => new Map(line.attributes?.[i]).set('unit', j)),
+            attributes: line.points.map((_, i) => {
+              const m = new Map(line.attributes?.[i]);
+              for (const [k2, v2] of line.shapeAttributes ?? []) m.set(k2, v2);
+              m.set('unit', j);
+              return m;
+            }),
           });
           units++;
         });
@@ -743,7 +795,12 @@ export function fieldFlow(
           for (let i = 0; i < count; i++) {
             const a = line.points[i]!,
               b = line.points[(i + 1) % line.points.length]!;
-            const stamp = (at: number) => new Map(domain[j]![at]!.attributes).set('unit', units);
+            const stamp = (at: number) => {
+              const m = new Map(domain[j]![at]!.attributes);
+              for (const [k2, v2] of line.edgeAttributes?.[i] ?? []) m.set(k2, v2);
+              m.set('unit', units);
+              return m;
+            };
             paths.push({
               points: [a, b],
               closed: false,
@@ -760,6 +817,7 @@ export function fieldFlow(
               points: [pt],
               closed: false,
               paint: line.paint,
+              shapeAttributes: line.shapeAttributes,
               attributes: [new Map(domain[j]![i]!.attributes).set('unit', units)],
             });
             units++;
@@ -808,6 +866,7 @@ export function fieldFlow(
               new Map(domain[j]![i]!.attributes),
               new Map(domain[j]![(i + 1) % line.points.length]!.attributes),
             ],
+            edgeAttributes: [new Map(line.edgeAttributes?.[i])],
           },
         ]),
         length: Math.hypot(b[0] - a[0], b[1] - a[1]),
@@ -856,6 +915,8 @@ export function fieldFlow(
 }
 const isGeometry = (v: Signal | undefined): v is Geometry =>
   typeof v === 'object' && !!v && v.type === 'geometry';
+const isVolume = (v: Signal | undefined): v is Volume =>
+  typeof v === 'object' && !!v && v.type === 'volume';
 const directValue = (op: FieldOp, p: ElementSample) => {
   switch (op.expr) {
     case 'constant':
@@ -888,6 +949,8 @@ const directValue = (op: FieldOp, p: ElementSample) => {
       return Math.hypot(p.u - 0.5, p.v - 0.5);
     case 'angle':
       return Math.atan2(p.v - 0.5, p.u - 0.5);
+    case 'length':
+      return p.length ?? 0;
     case 'noise': {
       const s = op.value ?? 0.05;
       return noise3(p.x * s, p.y * s, p.z * s, 0);
@@ -896,48 +959,182 @@ const directValue = (op: FieldOp, p: ElementSample) => {
       return 0;
   }
 };
-/** Apply a node's point-field operations to its (first) geometry output.
- * Direct ops compute a value per point from the point sample; indirect ops
- * copy a field already on the data (the output's own point fields first,
- * then the matching input point's); delete removes the field. Runs after
- * every node computes, so it works on any geometry-carrying kind. */
+/** Per-edge samples for one path: midpoint, direction normal and length. */
+const edgeSamples = (line: Polyline, part: number): ElementSample[] => {
+  const n = line.points.length;
+  const count = line.closed ? n : Math.max(0, n - 1);
+  return Array.from({ length: count }, (_, i) => {
+    const a = line.points[i]!,
+      b = line.points[(i + 1) % n]!;
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1],
+      d = Math.hypot(dx, dy) || 1;
+    return {
+      x: (a[0] + b[0]) / 2,
+      y: (a[1] + b[1]) / 2,
+      z: 0,
+      nx: dy / d,
+      ny: -dx / d,
+      nz: 0,
+      u: 0.5,
+      v: 0.5,
+      index: 0,
+      count: 0,
+      part,
+      local: i,
+      attributes: line.edgeAttributes?.[i],
+      length: Math.hypot(dx, dy),
+    };
+  });
+};
+/** Whole-shape sample (centroid) for shape-domain fields. */
+const shapeSample = (line: Polyline, part: number, count: number): ElementSample => {
+  const n = line.points.length;
+  return {
+    x: n ? line.points.reduce((s, p) => s + p[0], 0) / n : 0,
+    y: n ? line.points.reduce((s, p) => s + p[1], 0) / n : 0,
+    z: 0,
+    nx: 0,
+    ny: 0,
+    nz: 0,
+    u: 0.5,
+    v: 0.5,
+    index: part,
+    count,
+    part,
+    local: 0,
+    attributes: line.shapeAttributes,
+  };
+};
+/** Apply a node's field operations to its geometry output (per point, edge
+ * or shape) or, failing that, its volume output (per voxel). Direct ops
+ * compute a value from the unit sample; indirect ops copy a field already
+ * on the data (the output's own fields first, then the matching input
+ * unit's); delete removes the field. Runs after every node computes, so it
+ * works on any main-data kind. */
 export function applyFieldOps(n: GraphNode, values: Signals, inputs?: Signals): Signals {
   const ops = n.fieldOps;
   if (!ops?.length) return values;
-  const key = Object.keys(values).find((k) => isGeometry(values[k]));
-  if (!key) return values;
-  const src = values[key] as Geometry;
-  const inGeo = inputs
-    ? (Object.values(inputs).find(isGeometry) as Geometry | undefined)
-    : undefined;
+  const geoKey = Object.keys(values).find((k) => isGeometry(values[k]));
+  if (!geoKey) {
+    const vKey = Object.keys(values).find((k) => isVolume(values[k]));
+    if (!vKey) return values;
+    const vol = values[vKey] as Volume;
+    const grid = vol.grid();
+    const side = Math.max(1, Math.round(Math.cbrt(grid.length)));
+    const total = side * side * side;
+    const inVol = inputs ? Object.values(inputs).find(isVolume) : undefined;
+    const inGrid = inVol && inVol !== vol ? inVol.grid() : undefined;
+    const out = new Float32Array(grid);
+    for (const op of ops) {
+      if (!op.name?.trim()) continue;
+      for (let idx = 0; idx < Math.min(total, out.length); idx++) {
+        const i = idx % side,
+          jj = Math.floor(idx / side) % side,
+          kk = Math.floor(idx / (side * side));
+        const frac = (c: number) => (side > 1 ? c / (side - 1) : 0.5);
+        const sample: ElementSample = {
+          x: vol.x + frac(i) * vol.width,
+          y: vol.y + frac(jj) * vol.height,
+          z: vol.z + frac(kk) * vol.depth,
+          nx: 0,
+          ny: 0,
+          nz: 0,
+          u: frac(i),
+          v: frac(jj),
+          index: idx,
+          count: total,
+          part: 0,
+          local: idx,
+        };
+        let v: number | undefined;
+        if (op.mode === 'direct') v = directValue(op, sample);
+        else if (op.mode === 'indirect') v = inGrid?.[idx];
+        else v = 0;
+        out[idx] = v === undefined ? 0 : limit(v);
+      }
+    }
+    return { ...values, [vKey]: { ...vol, grid: () => out } };
+  }
+  const src = values[geoKey] as Geometry;
+  const inGeo = inputs ? (Object.values(inputs).find(isGeometry) as Geometry | undefined) : undefined;
   const domain = pointDomain(src);
+  const totalEdges = src.paths.reduce(
+    (s, line) => s + (line.closed ? line.points.length : Math.max(0, line.points.length - 1)),
+    0
+  );
+  let edgeBase = 0;
   const paths = src.paths.map((line, j) => {
     let attributes = line.attributes?.map((a) => new Map(a));
+    let edgeAttributes = line.edgeAttributes?.map((a) => new Map(a));
+    let shapeAttributes = line.shapeAttributes ? new Map(line.shapeAttributes) : undefined;
+    const edges = edgeSamples(line, j);
+    edges.forEach((e) => {
+      e.index = edgeBase + e.local;
+      e.count = totalEdges;
+    });
+    edgeBase += edges.length;
+    const shape = shapeSample(line, j, src.paths.length);
+    const inLine = inGeo?.paths[j];
+    const sameTopology = !!inLine && inLine.points.length === line.points.length;
     for (const op of ops) {
       const name = op.name?.trim();
       if (!name) continue;
+      const dom = op.domain ?? 'points';
+      const from = op.mode === 'indirect' ? op.source?.trim() || name : name;
+      if (dom === 'shapes') {
+        if (op.mode === 'delete') {
+          shapeAttributes?.delete(name);
+          continue;
+        }
+        shapeAttributes ??= new Map();
+        let v: number | undefined;
+        if (op.mode === 'direct') v = directValue(op, shape);
+        else v = shapeAttributes.get(from) ?? inLine?.shapeAttributes?.get(from);
+        if (v === undefined) shapeAttributes.delete(name);
+        else shapeAttributes.set(name, limit(v));
+        continue;
+      }
+      if (dom === 'edges') {
+        if (op.mode === 'delete') {
+          edgeAttributes?.forEach((a) => a.delete(name));
+          continue;
+        }
+        edgeAttributes ??= edges.map(() => new Map<string, number>());
+        for (let i = 0; i < edges.length; i++) {
+          let v: number | undefined;
+          if (op.mode === 'direct') v = directValue(op, edges[i]!);
+          else {
+            v = edgeAttributes[i]!.get(from);
+            if (v === undefined && sameTopology) v = inLine.edgeAttributes?.[i]?.get(from);
+          }
+          if (v === undefined) edgeAttributes[i]!.delete(name);
+          else edgeAttributes[i]!.set(name, limit(v));
+        }
+        continue;
+      }
+      // Point domain.
       if (op.mode === 'delete') {
         attributes?.forEach((a) => a.delete(name));
         continue;
       }
       attributes ??= line.points.map(() => new Map<string, number>());
-      const from = op.mode === 'indirect' ? op.source?.trim() || name : name;
       for (let i = 0; i < line.points.length; i++) {
         let v: number | undefined;
         if (op.mode === 'direct') v = directValue(op, domain[j]![i]!);
         else {
           v = attributes[i]!.get(from);
-          if (v === undefined && inGeo) {
-            const inLine = inGeo.paths[j];
-            if (inLine && inLine.points.length === line.points.length)
-              v = inLine.attributes?.[i]?.get(from);
-          }
+          if (v === undefined && sameTopology) v = inLine.attributes?.[i]?.get(from);
         }
         if (v === undefined) attributes[i]!.delete(name);
         else attributes[i]!.set(name, limit(v));
       }
     }
-    return attributes ? { ...line, attributes } : line;
+    const out: Polyline = { ...line };
+    if (attributes) out.attributes = attributes;
+    if (edgeAttributes) out.edgeAttributes = edgeAttributes;
+    if (shapeAttributes) out.shapeAttributes = shapeAttributes;
+    return out;
   });
-  return { ...values, [key]: geometry(paths) };
+  return { ...values, [geoKey]: geometry(paths) };
 }
