@@ -311,9 +311,9 @@ body.cinematic ::selection {
   bottom: -8%;
   z-index: 0;
   height: 104%;
-  opacity: 0.38;
-  mix-blend-mode: screen;
-  filter: drop-shadow(0 0 48px rgba(98, 215, 194, 0.3));
+  opacity: 0.92;
+  -webkit-mask-image: radial-gradient(98% 74% at 55% 42%, #000 40%, transparent 65%);
+  mask-image: radial-gradient(98% 74% at 55% 42%, #000 40%, transparent 65%);
   pointer-events: none;
   will-change: transform;
 }
@@ -813,9 +813,9 @@ body.cinematic ::selection {
   bottom: 0;
   z-index: 0;
   height: 90%;
-  opacity: 0.38;
-  mix-blend-mode: screen;
-  filter: drop-shadow(0 0 44px rgba(98, 215, 194, 0.26));
+  opacity: 0.85;
+  -webkit-mask-image: radial-gradient(96% 76% at 54% 44%, #000 42%, transparent 66%);
+  mask-image: radial-gradient(96% 76% at 54% 44%, #000 42%, transparent 66%);
   pointer-events: none;
 }
 
@@ -938,9 +938,9 @@ body.cinematic ::selection {
   z-index: 0;
   width: min(42vw, 620px);
   height: 100%;
-  opacity: 0.34;
-  mix-blend-mode: screen;
-  filter: drop-shadow(0 0 44px rgba(98, 215, 194, 0.24));
+  opacity: 0.8;
+  -webkit-mask-image: radial-gradient(98% 74% at 55% 42%, #000 42%, transparent 65%);
+  mask-image: radial-gradient(98% 74% at 55% 42%, #000 42%, transparent 65%);
   pointer-events: none;
   will-change: transform;
 }
@@ -1159,7 +1159,7 @@ body.cinematic ::selection {
   }
   .page-char {
     width: min(58vw, 480px);
-    opacity: 0.2;
+    opacity: 0.36;
   }
   .keep-grid {
     grid-template-columns: 1fr;
@@ -1180,7 +1180,7 @@ body.cinematic ::selection {
   }
   .final-char {
     right: -8%;
-    opacity: 0.2;
+    opacity: 0.5;
   }
   .section-final h2 {
     font-size: clamp(4.2rem, 18vw, 8rem);
@@ -1219,10 +1219,11 @@ body.cinematic ::selection {
   }
   .hero-char {
     right: -18%;
-    opacity: 0.26;
+    opacity: 0.34;
   }
   .final-char {
     right: -30%;
+    opacity: 0.4;
   }
   .cinematic .app-window {
     --rx: 0;
@@ -1299,14 +1300,14 @@ body.cinematic ::selection {
   }
   .page-char {
     width: 240px;
-    opacity: 0.12;
+    opacity: 0.32;
   }
   .section-final {
     min-height: 88svh;
   }
   .final-char {
     right: -22%;
-    opacity: 0.12;
+    opacity: 0.3;
   }
   .cinematic .site-footer {
     padding-top: 48px;
