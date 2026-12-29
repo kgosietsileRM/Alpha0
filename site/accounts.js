@@ -68,7 +68,21 @@
     }
   };
 
+  /* Storage health: private modes and sandboxed frames can block writes.
+     Never pretend otherwise — say it plainly. */
+  const storageWorks = (() => {
+    try {
+      window.localStorage.setItem('__a0probe', '1');
+      window.localStorage.removeItem('__a0probe');
+      return true;
+    } catch { return false; }
+  })();
+
   /* Security audit trail: a small ring buffer of what happened on this device. */
+  const wipe = (table) => {
+    try { localStorage.removeItem(`alpha0.db.${table}`); } catch { /* fine */ }
+  };
+
   const audit = (kind, detail = '') => {
     const list = store.read(AUDIT, []);
     list.unshift({ kind, detail, at: new Date().toISOString() });
@@ -123,9 +137,42 @@
     return me ? `${name}.${me.id}` : name;
   };
 
+  const menuEl = () => document.querySelector('[data-account-menu]');
+  const closeMenu = () => {
+    const wrap = document.querySelector('.account-menu-wrap');
+    if (!wrap) return;
+    wrap.classList.remove('is-open');
+    const menu = wrap.querySelector('[data-account-menu]');
+    const chip = wrap.querySelector('[data-account-chip]');
+    if (menu) menu.hidden = true;
+    if (chip) chip.setAttribute('aria-expanded', 'false');
+  };
+
+  /* One-time menu wiring: click toggles, outside click and Escape close,
+     an auth change repaints the contents. */
+  document.addEventListener('click', (event) => {
+    const wrap = document.querySelector('.account-menu-wrap');
+    if (!wrap) return;
+    const chip = wrap.querySelector('[data-account-chip]');
+    const menu = wrap.querySelector('[data-account-menu]');
+    if (!chip || !menu) return;
+    if (chip.contains(event.target)) {
+      const opening = menu.hidden;
+      menu.hidden = !opening;
+      wrap.classList.toggle('is-open', opening);
+      chip.setAttribute('aria-expanded', String(opening));
+    } else if (!menu.contains(event.target)) {
+      closeMenu();
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeMenu();
+  });
+
   const paintChip = () => {
     const node = document.querySelector('[data-account-chip]');
     if (!node) return;
+    const menu = menuEl();
     const me = current();
     node.replaceChildren();
     node.title = me ? `${me.name} · @${me.handle}` : 'Account';
@@ -151,12 +198,47 @@
       svg.append(use);
       disc.append(svg);
     }
-    node.append(disc);
-    if (!me) {
-      const label = document.createElement('span');
-      label.className = 'account-label';
-      label.textContent = 'Sign in';
-      node.append(label);
+    const label = document.createElement('span');
+    label.className = 'account-label';
+    label.textContent = me ? me.name : 'Sign in';
+    node.append(disc, label);
+
+    /* Dropdown menu: profile management one click away on every page. */
+    if (menu) {
+      menu.replaceChildren();
+      const meNow = current();
+      if (meNow) {
+        const head = document.createElement('div');
+        head.className = 'menu-head';
+        const name = document.createElement('strong');
+        name.textContent = meNow.name;
+        const handle = document.createElement('small');
+        handle.textContent = `@${meNow.handle} · ${meNow.tier}`;
+        head.append(name, handle);
+        const settings = document.createElement('a');
+        settings.className = 'menu-item';
+        settings.href = 'auth.html';
+        settings.textContent = 'Account settings';
+        const signout = document.createElement('button');
+        signout.type = 'button';
+        signout.className = 'menu-item menu-signout';
+        signout.textContent = 'Sign out';
+        signout.addEventListener('click', () => {
+          closeMenu();
+          void signOut();
+        });
+        menu.append(head, settings, signout);
+      } else {
+        const head = document.createElement('div');
+        head.className = 'menu-head';
+        head.append(Object.assign(document.createElement('strong'), { textContent: 'Browsing as a guest' }));
+        const signin = document.createElement('a');
+        signin.className = 'menu-item';
+        signin.href = 'auth.html';
+        signin.textContent = 'Sign in or create an account';
+        menu.append(head, signin);
+      }
+      node.setAttribute('aria-expanded', 'false');
     }
   };
 
@@ -205,6 +287,7 @@
     changePassword: (currentPassword, nextPassword) =>
       api('/api/profile/password', { method: 'POST', body: JSON.stringify({ currentPassword, nextPassword }) }),
     revokeOthers: () => api('/api/sessions/revoke-others', { method: 'POST' }),
+    sessions: () => api('/api/sessions').then((out) => (out.ok && out.body.sessions) || []).catch(() => []),
     fetchAudit: () => api('/api/audit').then((out) => (out.ok && out.body.audit) || []).catch(() => []),
     syncLibrary: async () => {
       if (MODE !== 'server' || !remoteUser) return;
@@ -439,11 +522,67 @@
     });
 
   const initAuthPage = () => {
-    const panel = document.querySelector('[data-auth-panel]');
+    const panel = document.querySelector('[data-account-panel]') || document.querySelector('[data-auth-panel]');
     if (!panel) return;
 
     const signedOut = panel.querySelector('[data-auth-signed-out]');
     const signedIn = panel.querySelector('[data-auth-signed-in]');
+
+    /* Tab switching for the entry card and the account center. */
+    const wireTabs = (tabAttr, paneAttr) => {
+      const tabs = [...panel.querySelectorAll(`[data-${tabAttr}]`)];
+      const activate = (key) => {
+        for (const tab of tabs) {
+          const on = tab.dataset[tabAttr.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] === key;
+          tab.setAttribute('aria-selected', String(on));
+        }
+        for (const pane of panel.querySelectorAll(`[data-${paneAttr}]`)) {
+          pane.hidden = pane.dataset[paneAttr.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] !== key;
+        }
+      };
+      for (const tab of tabs) tab.addEventListener('click', () => activate(tab.dataset[tabAttr.replace(/-([a-z])/g, (_, c) => c.toUpperCase())]));
+      return activate;
+    };
+    wireTabs('auth-tab', 'auth-pane');
+    wireTabs('acct-tab', 'acct-pane');
+
+    /* Password visibility toggles. */
+    for (const [toggle, input] of [
+      ['data-pw-toggle', '[data-pw-input]'],
+      ['data-signin-toggle', '[data-signin-pw]'],
+      ['data-change-toggle', '[data-pw-new]'],
+    ]) {
+      const button = panel.querySelector(`[${toggle}]`);
+      const field = panel.querySelector(input);
+      if (!button || !field) continue;
+      button.addEventListener('click', () => {
+        const show = field.type === 'password';
+        field.type = show ? 'text' : 'password';
+        button.textContent = show ? 'Hide' : 'Show';
+        button.setAttribute('aria-label', `${show ? 'Hide' : 'Show'} password`);
+        field.focus();
+      });
+    }
+
+    /* Submit buttons show busy state while async work runs. */
+    const busy = (button, label, running) => {
+      if (!button) return;
+      button.disabled = running;
+      if (running) {
+        button.dataset.label = button.textContent;
+        button.textContent = label;
+      } else if (button.dataset.label) {
+        button.textContent = button.dataset.label;
+      }
+    };
+
+    /* Say it plainly when this browser refuses storage. */
+    const storageNote = panel.querySelector('[data-storage-note]');
+    if (!storageWorks) {
+      storageNote.hidden = false;
+      storageNote.textContent =
+        'This browser or preview refuses local storage, so device-local profile details cannot be kept here. Server accounts still work.';
+    }
 
     const paint = () => {
       const me = current();
@@ -640,31 +779,93 @@
     document.addEventListener('alpha0:audit', paintSecurity);
     document.addEventListener('alpha0:mode', paintSecurity);
     document.querySelector('[data-signin-form]')?.addEventListener('input', paintSecurity);
-    /* Password change + device sign-out (server mode only). */
-    const serverOnly = panel.querySelectorAll('[data-server-only]');
+    /* Password change is a server capability; hide the form in local mode
+       and point at the truth instead. */
+    const passwordForm = panel.querySelector('[data-password-form]');
+    const serverNote = panel.querySelector('[data-server-note]');
     const paintServerOnly = () => {
-      for (const node of serverOnly) node.hidden = MODE !== 'server';
+      const isServer = MODE === 'server';
+      if (passwordForm) passwordForm.hidden = !isServer;
+      if (serverNote) {
+        serverNote.hidden = isServer;
+        serverNote.textContent = 'Password management opens with the Alpha0 server. Device-local profiles have no passwords to change.';
+      }
+      if (isServer) paintDevices();
+    };
+
+    /* Devices pane: live session list from the server. */
+    const paintDevices = () => {
+      if (MODE !== 'server' || !current()) return;
+      const list = panel.querySelector('[data-device-list]');
+      if (!list) return;
+      list.replaceChildren();
+      list.append(Object.assign(document.createElement('p'), { className: 'empty-note', textContent: 'Checking devices…' }));
+      void remote.sessions().then((sessions) => {
+        list.replaceChildren();
+        if (!sessions.length) {
+          list.append(Object.assign(document.createElement('p'), { className: 'empty-note', textContent: 'No active sessions found.' }));
+          return;
+        }
+        for (const row of sessions) {
+          const item = document.createElement('div');
+          item.className = 'device-row';
+          const icon = document.createElement('span');
+          icon.className = 'device-icon';
+          icon.textContent = row.current ? 'This device' : 'Device';
+          const meta = document.createElement('div');
+          meta.className = 'device-meta';
+          const strong = document.createElement('strong');
+          strong.textContent = row.current ? 'This device' : 'Another device';
+          const small = document.createElement('small');
+          const seen = new Date(row.lastSeen);
+          const elapsed = Date.now() - seen.getTime();
+          const ago = elapsed < 90_000 ? 'active just now' : elapsed < 3_600_000 ? `active ${Math.max(1, Math.round(elapsed / 60_000))} min ago` : `active ${seen.toLocaleString()}`;
+          small.textContent = `${ago} · signed in ${new Date(row.created).toLocaleDateString()}`;
+          meta.append(strong, small);
+          const badge = document.createElement('span');
+          badge.className = 'device-badge';
+          badge.textContent = row.current ? 'Current session' : 'Remote';
+          item.append(icon, meta, badge);
+          list.append(item);
+        }
+        const revoke = document.createElement('button');
+        revoke.type = 'button';
+        revoke.className = 'btn btn-outline';
+        revoke.textContent = 'Sign out every other device';
+        revoke.addEventListener('click', async () => {
+          const out = await remote.revokeOthers().catch(() => null);
+          revoke.textContent = out?.ok ? 'Revoked.' : 'Could not reach the server.';
+          setTimeout(() => { revoke.textContent = 'Sign out every other device'; }, 2400);
+          paintDevices();
+        });
+        list.append(revoke);
+      });
     };
     paintServerOnly();
     document.addEventListener('alpha0:mode', paintServerOnly);
 
-    const passwordForm = panel.querySelector('[data-password-form]');
-    passwordForm?.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const output = panel.querySelector('[data-pw-change-status]');
-      if (MODE !== 'server') return;
-      const out = await remote
-        .changePassword(
-          passwordForm.querySelector('[data-pw-current]').value,
-          passwordForm.querySelector('[data-pw-new]').value
-        )
-        .catch(() => ({ ok: false, body: { error: 'Could not reach the server.' } }));
-      output.textContent = out.ok
-        ? 'Password updated. Other devices were signed out; this one stays in.'
-        : out.body.error ?? 'Could not change the password.';
-      output.classList.toggle('is-ok', out.ok);
-      if (out.ok) passwordForm.reset();
-    });
+    if (passwordForm) {
+      passwordForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const output = panel.querySelector('[data-pw-change-status]');
+        const submit = passwordForm.querySelector('[data-pw-submit]');
+        if (MODE !== 'server') return;
+        busy(submit, 'Updating…', true);
+        const out = await remote
+          .changePassword(
+            passwordForm.querySelector('[data-pw-current]').value,
+            passwordForm.querySelector('[data-pw-new]').value
+          )
+          .catch(() => ({ ok: false, body: { error: 'Could not reach the server.' } }));
+        busy(submit, '', false);
+        output.textContent = out.ok
+          ? 'Password updated. Other devices were signed out; this one stays in.'
+          : out.body.error ?? 'Could not change the password.';
+        output.classList.toggle('is-ok', out.ok);
+        output.classList.toggle('is-error', !out.ok);
+        if (out.ok) passwordForm.reset();
+      });
+    }
 
     const signoutAll = panel.querySelector('[data-signout-all]');
     signoutAll?.addEventListener('click', async () => {
@@ -677,18 +878,23 @@
       }
     });
 
-    /* Server mode rewrites the honest-to-goodness notes. */
+    /* Server mode rewrites the honest-to-goodness notes everywhere. */
     document.addEventListener('alpha0:mode', () => {
       if (MODE !== 'server') return;
       const note = panel.querySelector('[data-auth-note]');
       if (note) note.textContent = 'Accounts live on the Alpha0 server: scrypt-hashed passwords, HttpOnly sessions, rate-limited sign-in.';
       const replyNote = document.querySelector('[data-reply-note]');
       if (replyNote) replyNote.textContent = 'Posted to the Alpha0 server and tied to your account.';
+      const modeFact = panel.querySelector('[data-mode-fact]');
+      if (modeFact) modeFact.textContent = 'Backed by the Alpha0 server · your profile follows you';
+      const secFact = panel.querySelector('[data-sec-fact]');
+      if (secFact) secFact.textContent = 'Scrypt-hashed passwords · sessions in HttpOnly cookies';
     });
 
-    /* Server audit trail replaces the local ring once the mode settles. */
-    document.addEventListener('alpha0:mode', () => {
-      if (MODE !== 'server') return;
+    /* Server audit trail replaces the local ring once the mode settles.
+       Guests stay quiet: no audit request until someone actually signs in. */
+    const paintAudit = () => {
+      if (MODE !== 'server' || !current()) return;
       const list = panel.querySelector('[data-audit-list]');
       if (!list) return;
       void remote.fetchAudit().then((entries) => {
@@ -714,7 +920,9 @@
           list.append(row);
         }
       });
-    });
+    };
+    document.addEventListener('alpha0:mode', paintAudit);
+    document.addEventListener('alpha0:auth', paintAudit);
 
     /* Password strength meter on the sign-up form. */
     const pwInput = panel.querySelector('[data-pw-input]');
@@ -742,30 +950,74 @@
       paintSecurity();
     });
 
+    /* After server auth, prove the session cookie actually stuck —
+       embedded previews sometimes refuse cookies; say so instead of
+       leaving the user wondering. */
+    const verifyCookie = async () => {
+      if (MODE !== 'server' || !current()) return true;
+      const out = await api('/api/auth/session').catch(() => ({ body: { user: null } }));
+      if (out.body && out.body.user) return true;
+      const note = panel.querySelector('[data-storage-note]');
+      if (note) {
+        note.hidden = false;
+        note.textContent =
+          'The account was created, but this preview is blocking session cookies, so sign-in cannot stick here. Open the preview in its own browser tab (outside the frame) and sign in again — everything will work.';
+      }
+      return false;
+    };
+
     panel.querySelector('[data-signup-form]').addEventListener('submit', async (event) => {
       event.preventDefault();
       const form = event.currentTarget;
+      const submit = form.querySelector('[data-signup-submit]');
       const data = new FormData(form);
-      const result = await signUp({ name: data.get('name'), email: data.get('email'), password: data.get('password') });
       const output = panel.querySelector('[data-signup-status]');
+      output.classList.remove('is-ok', 'is-error');
+      busy(submit, 'Creating account…', true);
+      let result;
+      try {
+        result = await signUp({ name: data.get('name'), email: data.get('email'), password: data.get('password') });
+      } catch {
+        result = { ok: false, error: 'Could not reach the server. Check the connection and try again.' };
+      }
+      busy(submit, '', false);
       output.textContent = result.ok
         ? MODE === 'server'
           ? 'Welcome in. This account lives on the Alpha0 server.'
           : 'Welcome in. This profile lives in this browser only.'
         : result.error;
       output.classList.toggle('is-ok', result.ok);
-      if (result.ok) form.reset();
+      output.classList.toggle('is-error', !result.ok);
+      if (result.ok) {
+        form.reset();
+        meter.dataset.strength = '0';
+        note.textContent = 'Minimum 8 characters, with at least one number.';
+        await verifyCookie();
+      }
     });
 
     panel.querySelector('[data-signin-form]').addEventListener('submit', async (event) => {
       event.preventDefault();
       const form = event.currentTarget;
+      const submit = form.querySelector('[data-signin-submit]');
       const data = new FormData(form);
-      const result = await signIn({ email: data.get('email'), password: data.get('password') });
       const output = panel.querySelector('[data-signin-status]');
+      output.classList.remove('is-ok', 'is-error');
+      busy(submit, 'Signing in…', true);
+      let result;
+      try {
+        result = await signIn({ email: data.get('email'), password: data.get('password') });
+      } catch {
+        result = { ok: false, error: 'Could not reach the server. Check the connection and try again.' };
+      }
+      busy(submit, '', false);
       output.textContent = result.ok ? `Back online as ${result.user.name}.` : result.error;
       output.classList.toggle('is-ok', result.ok);
-      if (result.ok) form.reset();
+      output.classList.toggle('is-error', !result.ok);
+      if (result.ok) {
+        form.reset();
+        await verifyCookie();
+      }
     });
 
     panel.querySelector('[data-profile-form]').addEventListener('submit', async (event) => {
@@ -782,15 +1034,35 @@
           : 'Saved. Still local, still yours.'
         : result.error;
       output.classList.toggle('is-ok', result.ok);
+      output.classList.toggle('is-error', !result.ok);
     });
 
+    panel.querySelector('[data-avatar-btn]').addEventListener('click', () => {
+      panel.querySelector('[data-avatar-input]').click();
+    });
     panel.querySelector('[data-avatar-input]').addEventListener('change', async (event) => {
       const file = event.currentTarget.files && event.currentTarget.files[0];
       if (!file) return;
       const dataUrl = await shrinkAvatar(file);
-      if (dataUrl) update({ avatar: dataUrl });
+      if (dataUrl) {
+        const result = await update({ avatar: dataUrl });
+        const output = panel.querySelector('[data-profile-status]');
+        if (output) {
+          output.textContent = result.ok ? 'Avatar updated.' : result.error;
+          output.classList.toggle('is-ok', result.ok);
+          output.classList.toggle('is-error', !result.ok);
+        }
+      }
     });
-    panel.querySelector('[data-avatar-clear]').addEventListener('click', () => update({ avatar: null }));
+    panel.querySelector('[data-avatar-clear]').addEventListener('click', async () => {
+      const result = await update({ avatar: null });
+      const output = panel.querySelector('[data-profile-status]');
+      if (output) {
+        output.textContent = result.ok ? 'Avatar removed.' : result.error;
+        output.classList.toggle('is-ok', result.ok);
+        output.classList.toggle('is-error', !result.ok);
+      }
+    });
 
     for (const swatch of panel.querySelectorAll('[data-color]')) {
       swatch.addEventListener('click', () => update({ color: swatch.dataset.color }));

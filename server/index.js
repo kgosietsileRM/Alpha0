@@ -112,8 +112,16 @@ const isSecure = (req) =>
   (TRUST_PROXY && String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() === 'https');
 
 const sessionCookie = (req, token, maxAge) => {
-  let cookie = `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
-  if (isSecure(req)) cookie += '; Secure';
+  const secure = isSecure(req) || process.env.A0_FORCE_SECURE_COOKIES === '1';
+  /* Embedded previews (agent harnesses, docs frames) host the site in a
+     cross-site iframe. SameSite=None keeps the session there and Partitioned
+     (CHIPS) keeps it working even while browsers block third-party cookies.
+     Browsers that ignore Partitioned simply get the None+Secure behavior.
+     Plain-HTTP local use falls back to Lax. */
+  const sameSite = secure ? 'None' : 'Lax';
+  let cookie = `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=${sameSite}; Max-Age=${maxAge}`;
+  if (secure) cookie += '; Secure';
+  if (secure) cookie += '; Partitioned';
   return cookie;
 };
 
@@ -518,7 +526,10 @@ const serveStatic = async (req, res, pathname) => {
     'Content-Type': type,
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'X-Frame-Options': 'SAMEORIGIN',
+    /* The site is meant to run inside embedded preview frames, so framing
+       is allowed for everyone via CSP (X-Frame-Options would hard-block
+       every cross-origin host with no way to relax it). */
+    'Content-Security-Policy': "frame-ancestors *",
     'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
     ETag: `"${createHash('sha1').update(raw).digest('hex')}"`,
   };
