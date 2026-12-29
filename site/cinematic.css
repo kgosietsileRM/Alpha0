@@ -1892,6 +1892,75 @@ code, kbd, pre, samp {
 .cinematic .browse-line { margin-top: 40px; }
 .cinematic .browse-line .eyebrow { margin-bottom: 12px; }
 
+/* Security layer ---------------------------------------------------------- */
+.cinematic .security-facts {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 18px;
+}
+.cinematic .security-facts div {
+  padding: 12px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius);
+}
+.cinematic .security-facts dt {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.cinematic .security-facts dd {
+  margin: 5px 0 0;
+  color: var(--dim);
+  font-size: 13px;
+}
+.cinematic .audit-list { display: grid; gap: 6px; }
+.cinematic .audit-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+.cinematic .audit-row b { color: var(--white); font-weight: 600; }
+.cinematic .audit-row span { color: var(--dim); font-size: 12px; font-family: var(--mono); }
+.cinematic .pw-meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -6px 0 14px;
+}
+.cinematic .pw-bars {
+  display: inline-flex;
+  gap: 4px;
+}
+.cinematic .pw-bars i {
+  width: 26px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  transition: background 0.2s var(--ease);
+}
+.cinematic .pw-meter[data-strength='1'] .pw-bars i:nth-child(-n+1),
+.cinematic .pw-meter[data-strength='2'] .pw-bars i:nth-child(-n+2),
+.cinematic .pw-meter[data-strength='3'] .pw-bars i:nth-child(-n+3),
+.cinematic .pw-meter[data-strength='4'] .pw-bars i:nth-child(-n+4) {
+  background: var(--accent);
+}
+.cinematic .pw-meter[data-strength='1'] .pw-note,
+.cinematic .pw-meter[data-strength='2'] .pw-note {
+  color: #e8b26a;
+}
+.cinematic .pw-note {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--dim);
+}
+
 /* Account reply trail ---------------------------------------------------- */
 .cinematic .trail-head {
   margin-top: 24px;

@@ -114,6 +114,8 @@
     }
   };
 
+  const form = document.querySelector('[data-search-form]');
+  form?.addEventListener('submit', (event) => event.preventDefault());
   input.addEventListener('input', run);
 
   /* Keyboard: "/" or Ctrl/Cmd+K focuses the field; Escape clears; the

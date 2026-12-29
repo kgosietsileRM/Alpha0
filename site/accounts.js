@@ -11,7 +11,70 @@
 
   const USERS = 'users';
   const SESSION = 'session';
+  const FAILS = 'authfails';
+  const AUDIT = 'audit';
   const PALETTE = ['#62d7c2', '#9be9da', '#3eb9a6', '#a9eee2', '#7fe3cf', '#c5c7cf'];
+  const FAIL_LIMIT = 5;
+  const FAIL_WINDOW = 10 * 60_000;
+  const LOCKOUT = 5 * 60_000;
+  const SESSION_TTL = 30 * 86_400_000;
+  const SESSION_TOUCH = 3_600_000;
+
+  /* Length-independent comparison so password checks do not leak timing. */
+  const equal = (left, right) => {
+    const a = String(left);
+    const b = String(right);
+    if (a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    return diff === 0;
+  };
+
+  /* Brute-force throttle per email: FAIL_LIMIT wrong passwords inside
+     FAIL_WINDOW lock sign-in for LOCKOUT. */
+  const failRecord = (email) => store.read(FAILS, {})[email] ?? null;
+  const lockoutFor = (email) => {
+    const record = failRecord(email);
+    if (record && record.until > Date.now()) return Math.max(1, Math.ceil((record.until - Date.now()) / 60_000));
+    return 0;
+  };
+  const pruneFails = (email) => {
+    const all = store.read(FAILS, {});
+    const record = all[email];
+    if (!record) return;
+    if (record.until && record.until <= Date.now()) {
+      delete all[email];
+      store.write(FAILS, all);
+    } else if (!record.until && Date.now() - record.first > FAIL_WINDOW) {
+      delete all[email];
+      store.write(FAILS, all);
+    }
+  };
+  const recordFail = (email) => {
+    const all = store.read(FAILS, {});
+    const record = all[email] ?? { n: 0, first: Date.now(), until: 0 };
+    record.n += 1;
+    if (record.n >= FAIL_LIMIT) record.until = Date.now() + LOCKOUT;
+    all[email] = record;
+    store.write(FAILS, all);
+    if (record.until) audit('sign-in locked', email);
+    return record;
+  };
+  const clearFails = (email) => {
+    const all = store.read(FAILS, {});
+    if (all[email]) {
+      delete all[email];
+      store.write(FAILS, all);
+    }
+  };
+
+  /* Security audit trail: a small ring buffer of what happened on this device. */
+  const audit = (kind, detail = '') => {
+    const list = store.read(AUDIT, []);
+    list.unshift({ kind, detail, at: new Date().toISOString() });
+    store.write(AUDIT, list.slice(0, 12));
+    document.dispatchEvent(new CustomEvent('alpha0:audit'));
+  };
 
   const digest = async (text) => {
     try {
@@ -33,10 +96,24 @@
   const users = () => store.read(USERS, {});
   const session = () => store.read(SESSION, null);
 
+  let expiryAnnounced = false;
   const current = () => {
     const active = session();
     if (!active) return null;
-    return users()[active.uid] ?? null;
+    const user = users()[active.uid] ?? null;
+    if (!user) return null;
+    const age = Date.now() - (active.at || 0);
+    if (age > SESSION_TTL) {
+      store.write(SESSION, null);
+      audit('session expired', user.email);
+      if (!expiryAnnounced) {
+        expiryAnnounced = true;
+        setTimeout(notify, 0);
+      }
+      return null;
+    }
+    if (age > SESSION_TOUCH) store.write(SESSION, { ...active, at: Date.now() });
+    return user;
   };
 
   /* Personal tables are namespaced per account: saved.<uid>, installs.<uid>. */
@@ -101,7 +178,9 @@
     const cleanEmail = String(email ?? '').trim().toLowerCase();
     if (cleanName.length < 2) return { ok: false, error: 'Tell us your name — two characters at least.' };
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return { ok: false, error: 'That email does not look right.' };
-    if (String(password ?? '').length < 8) return { ok: false, error: 'Passwords need eight characters or more.' };
+    if (!/^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(String(password ?? ''))) {
+      return { ok: false, error: 'Passwords need eight characters or more, with at least one letter and one number.' };
+    }
     const map = users();
     if (Object.values(map).some((user) => user.email === cleanEmail)) {
       return { ok: false, error: 'An account with that email already exists on this device.' };
@@ -127,22 +206,46 @@
     map[id] = user;
     store.write(USERS, map);
     migratePersonal(id);
+    clearFails(cleanEmail);
     store.write(SESSION, { uid: id, at: Date.now() });
+    audit('profile created', cleanEmail);
     notify();
     return { ok: true, user };
   };
 
   const signIn = async ({ email, password }) => {
     const cleanEmail = String(email ?? '').trim().toLowerCase();
+    pruneFails(cleanEmail);
+    const locked = lockoutFor(cleanEmail);
+    if (locked) {
+      return {
+        ok: false,
+        error: `Too many failed attempts. Sign-in for that email is locked for ${locked} more minute${locked === 1 ? '' : 's'}.`,
+      };
+    }
     const user = Object.values(users()).find((entry) => entry.email === cleanEmail);
     if (!user) return { ok: false, error: 'No account with that email on this device.' };
-    if (user.hash !== (await digest(String(password)))) return { ok: false, error: 'Wrong password. Try again.' };
+    if (!equal(user.hash, await digest(String(password)))) {
+      const record = recordFail(cleanEmail);
+      audit('failed sign-in', cleanEmail);
+      const left = Math.max(0, FAIL_LIMIT - record.n);
+      return {
+        ok: false,
+        error: record.until
+          ? `Too many failed attempts. Sign-in is locked for 5 minutes.`
+          : `Wrong password. ${left} attempt${left === 1 ? '' : 's'} left before a 5-minute lock.`,
+      };
+    }
+    clearFails(cleanEmail);
     store.write(SESSION, { uid: user.id, at: Date.now() });
+    audit('signed in', cleanEmail);
     notify();
     return { ok: true, user };
   };
 
   const signOut = () => {
+    const me = current();
+    if (me) audit('signed out', me.email);
     store.write(SESSION, null);
     notify();
   };
@@ -326,11 +429,90 @@
     };
     paintTrail();
     document.addEventListener('alpha0:auth', paintTrail);
+
+    /* Security card: live session + lockout facts and the audit trail. */
+    const KINDS = {
+      'profile created': 'Profile created',
+      'signed in': 'Signed in',
+      'signed out': 'Signed out',
+      'failed sign-in': 'Failed sign-in attempt',
+      'sign-in locked': 'Sign-in locked (too many attempts)',
+      'session expired': 'Session expired after 30 idle days',
+      'profile updated': 'Profile details changed',
+      'profile deleted': 'Profile deleted',
+    };
+    const paintSecurity = () => {
+      const sessionNote = panel.querySelector('[data-sec-session]');
+      if (sessionNote) {
+        const me = current();
+        const active = session();
+        sessionNote.textContent = me && active
+          ? `Signed in. Auto signs out after 30 idle days — last confirmed ${new Date(active.at).toLocaleString()}.`
+          : 'Signed out. Sign-in auto-expires after 30 days of inactivity.';
+      }
+      const lockNote = panel.querySelector('[data-sec-lock]');
+      if (lockNote) {
+        const email = String(panel.querySelector('[data-signin-form] input[type="email"]')?.value ?? '').trim().toLowerCase();
+        const minutes = email ? lockoutFor(email) : 0;
+        lockNote.textContent = minutes
+          ? `Locked for ${minutes} more minute${minutes === 1 ? '' : 's'} for that email.`
+          : 'Five wrong attempts lock sign-in for five minutes. Attempts reset on success.';
+      }
+      const list = panel.querySelector('[data-audit-list]');
+      if (list) {
+        list.replaceChildren();
+        const entries = store.read(AUDIT, []);
+        if (!entries.length) {
+          const empty = document.createElement('p');
+          empty.className = 'empty-note';
+          empty.textContent = 'Nothing logged yet on this device.';
+          list.append(empty);
+        } else {
+          for (const entry of entries.slice(0, 8)) {
+            const row = document.createElement('p');
+            row.className = 'audit-row';
+            const kind = document.createElement('b');
+            kind.textContent = KINDS[entry.kind] ?? entry.kind;
+            const meta = document.createElement('span');
+            const then = new Date(entry.at);
+            const elapsed = Date.now() - then.getTime();
+            const ago = elapsed < 90_000 ? 'just now' : elapsed < 3_600_000 ? `${Math.round(elapsed / 60_000)} min ago` : then.toLocaleString();
+            meta.textContent = `${ago}${entry.detail ? ` · ${entry.detail}` : ''}`;
+            row.append(kind, meta);
+            list.append(row);
+          }
+        }
+      }
+    };
+    paintSecurity();
+    document.addEventListener('alpha0:auth', paintSecurity);
+    document.addEventListener('alpha0:audit', paintSecurity);
+    document.querySelector('[data-signin-form]')?.addEventListener('input', paintSecurity);
+
+    /* Password strength meter on the sign-up form. */
+    const pwInput = panel.querySelector('[data-pw-input]');
+    const meter = panel.querySelector('[data-pw-meter]');
+    const note = panel.querySelector('[data-pw-note]');
+    if (pwInput && meter && note) {
+      const grade = (value) => {
+        if (value.length < 8) return [0, 'Minimum 8 characters, with at least one number.'];
+        const variety = [/[a-z]/.test(value), /[A-Z]/.test(value), /\d/.test(value), /[^A-Za-z0-9]/.test(value)].filter(Boolean).length;
+        const score = Math.min(4, (value.length >= 12 ? 2 : 1) + (variety >= 3 ? 1 : 0) + (variety >= 4 ? 1 : 0));
+        return [score, ['Weak', 'Weak', 'Fair', 'Strong', 'Excellent'][score]];
+      };
+      pwInput.addEventListener('input', () => {
+        const [score, label] = grade(pwInput.value);
+        meter.dataset.strength = String(score);
+        note.textContent = score === 0 ? 'Minimum 8 characters, with at least one number.' : `${label} password.`;
+      });
+    }
+
     /* store.js and accounts.js run before the data bundles, so repaint once
        the page has fully loaded and ALPHA0_PACKAGES/THREADS exist. */
     window.addEventListener('load', () => {
       paint();
       paintTrail();
+      paintSecurity();
     });
 
     panel.querySelector('[data-signup-form]').addEventListener('submit', async (event) => {
@@ -392,5 +574,5 @@
   initAuthPage();
   document.addEventListener('alpha0:auth', paintChip);
 
-  window.ALPHA0_ACCOUNTS = { current, table, signUp, signIn, signOut, update, remove, PALETTE };
+  window.ALPHA0_ACCOUNTS = { current, table, signUp, signIn, signOut, update, remove, PALETTE, lockoutFor, audit, SESSION_TTL };
 })();

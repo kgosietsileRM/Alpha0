@@ -6,24 +6,29 @@
     <title>Account — Alpha0</title>
     <meta name="description" content="Create a local Alpha0 profile: your name, avatar, saved packages and forum identity. Lives in this browser only." />
     <meta name="theme-color" content="#08090b" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'sha256-qOhFsq0QMV2REqNwk5hGH5bZE9SkX6gt6yeyKdYPv+U='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta property="og:title" content="Account — Alpha0" />
     <meta property="og:description" content="Create a local Alpha0 profile: your name, avatar, saved packages and forum identity. Lives in this browser only." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Alpha0" />
     <meta property="og:url" content="https://www.alpha0.studio/auth.html" />
-    <meta property="og:image" content="./assets/icon.png?v=20270101" />
+    <meta property="og:image" content="./assets/icon.png?v=20270102" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href="https://www.alpha0.studio/auth.html" />
-    <link rel="icon" href="./assets/favicon.svg?v=20270101" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="./assets/icon.png?v=20270101" />
+    <link rel="icon" href="./assets/favicon.svg?v=20270102" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./assets/icon.png?v=20270102" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20270101" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20270101" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20270102" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20270102" as="font" type="font/woff2" crossorigin />
     
     <script>document.documentElement.classList.add("js")</script>
-    <link rel="stylesheet" href="./styles.css?v=20270101" />
-    <link rel="stylesheet" href="./site.css?v=20270101" />
-    <link rel="stylesheet" href="./cinematic.css?v=20270101" />
+    <link rel="stylesheet" href="./styles.css?v=20270102" />
+    <link rel="stylesheet" href="./site.css?v=20270102" />
+    <link rel="stylesheet" href="./cinematic.css?v=20270102" />
   </head>
   <body id="top" class="cinematic" data-page="auth.html">
     <a class="skip" href="#main">Skip to content</a>
@@ -64,7 +69,7 @@
     <header class="site-header" data-header>
       <div class="wrap header-inner">
         <a class="brand" href="index.html" aria-label="Alpha0 home">
-          <img src="./assets/mark.svg?v=20270101" alt="" width="22" height="22" />
+          <img src="./assets/mark.svg?v=20270102" alt="" width="22" height="22" />
           <span>Alpha0</span>
           <em class="brand-stage" data-release-chip>Preview</em>
         </a>
@@ -100,7 +105,7 @@
 
     <main id="main">
       <section class="page-hero auth-hero">
-        <div class="page-char" aria-hidden="true" data-parallax="0.06"><img src="./assets/characters/vane.webp?v=20270101" alt="" width="500" height="1130" /></div>
+        <div class="page-char" aria-hidden="true" data-parallax="0.06"><img src="./assets/characters/vane.webp?v=20270102" alt="" width="500" height="1130" /></div>
         <div class="wrap">
           <p class="eyebrow">Account · local preview</p>
           <h1>You, on this device.</h1>
@@ -124,7 +129,11 @@
                 <form data-signup-form novalidate>
                   <label>Display name<input type="text" name="name" required minlength="2" maxlength="40" placeholder="Kosi" autocomplete="name" /></label>
                   <label>Email<input type="email" name="email" required placeholder="you@studio.com" autocomplete="email" /></label>
-                  <label>Password<input type="password" name="password" required minlength="8" placeholder="At least 8 characters" autocomplete="new-password" /></label>
+                  <label>Password<input type="password" name="password" required minlength="8" placeholder="At least 8 characters" autocomplete="new-password" data-pw-input /></label>
+                  <span class="pw-meter" data-pw-meter data-strength="0" aria-live="polite">
+                    <span class="pw-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                    <span class="pw-note" data-pw-note>Minimum 8 characters, with at least one number.</span>
+                  </span>
                   <button class="btn btn-primary btn-block" type="submit">Create account</button>
                   <output class="form-status" data-signup-status aria-live="polite">Hashed with SHA-256 in this browser. It never leaves.</output>
                 </form>
@@ -195,6 +204,19 @@
                 </div>
                 <p class="auth-note">Signing out keeps your replies and votes on this device. Deleting removes the profile only.</p>
               </article>
+
+              <article class="auth-card security-card" id="security">
+                <p class="eyebrow">05 · Security</p>
+                <h2>Locks on.</h2>
+                <dl class="security-facts">
+                  <div><dt>Session</dt><dd data-sec-session>Auto signs out after 30 days of inactivity.</dd></div>
+                  <div><dt>Passwords</dt><dd>SHA-256 hashed in this browser. Never stored raw, never sent anywhere — there is no server to send to.</dd></div>
+                  <div><dt>Brute force</dt><dd data-sec-lock>Five wrong attempts lock sign-in for five minutes.</dd></div>
+                  <div><dt>Storage</dt><dd>Profiles live under alpha0.db.* in this browser's localStorage. Clearing site data clears them.</dd></div>
+                </dl>
+                <h3 class="trail-head">Recent security activity</h3>
+                <div class="audit-list" data-audit-list></div>
+              </article>
             </div>
 
           </div>
@@ -217,7 +239,7 @@
 
       <section class="cta-band">
         <div class="wrap cta-inner">
-          <img src="./assets/mark.svg?v=20270101" alt="" width="44" height="44" />
+          <img src="./assets/mark.svg?v=20270102" alt="" width="44" height="44" />
           <div><h2>Real accounts ship with the app.</h2><p>Same profile, synced when you ask for it.</p></div>
           <a class="btn btn-primary btn-lg" href="pricing.html#plans">Get Alpha0</a>
         </div>
@@ -228,7 +250,7 @@
       <div class="wrap footer-grid">
         <div class="footer-brand">
           <a class="brand" href="index.html" aria-label="Alpha0 home">
-            <img src="./assets/mark.svg?v=20270101" alt="" width="22" height="22" />
+            <img src="./assets/mark.svg?v=20270102" alt="" width="22" height="22" />
             <span>Alpha0</span>
           </a>
           <p class="footer-blurb">A local-first studio for animation, writing and everything between.</p>
@@ -275,11 +297,11 @@
       </div>
     </footer>
 
-    <script src="./site.config.js?v=20270101"></script>
-    <script src="./main.js?v=20270101" type="module"></script>
-    <script src="./store.js?v=20270101"></script>
-    <script src="./accounts.js?v=20270101"></script>
-    <script src="./marketplace-data.js?v=20270101"></script>
-    <script src="./forum-data.js?v=20270101"></script>
+    <script src="./site.config.js?v=20270102"></script>
+    <script src="./main.js?v=20270102" type="module"></script>
+    <script src="./store.js?v=20270102"></script>
+    <script src="./accounts.js?v=20270102"></script>
+    <script src="./marketplace-data.js?v=20270102"></script>
+    <script src="./forum-data.js?v=20270102"></script>
   </body>
 </html>

@@ -291,6 +291,10 @@ test(
     assert.ok($('[data-avatar-input]') && $('[data-avatar-clear]'), 'avatar controls missing');
     assert.ok($('[data-stat-replies]') && $('[data-stat-votes]') && $('[data-stat-saved]') && $('[data-stat-installed]'), 'activity stats missing');
     assert.ok($('[data-saved-grid]') && $('[data-recent-replies]'), 'saved grid / reply trail missing');
+    const csp = window.document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+    assert.ok(csp && csp.content.includes("script-src 'self'"), 'CSP with self scripts missing');
+    assert.ok(window.document.querySelector('meta[name="referrer"]'), 'referrer meta missing');
+    assert.ok($('[data-pw-meter]') && $('[data-audit-list]') && $('[data-sec-session]'), 'security layer markup missing');
     assert.ok($('[data-signout]') && $('[data-delete-account]'), 'sign-out / delete controls missing');
     assert.ok($('[data-account-chip]'), 'header account chip missing');
     assert.match($('[data-account-chip]').textContent, /Sign in/, 'signed-out chip should say Sign in');
@@ -310,6 +314,7 @@ test(
     assert.ok($('[data-search-form] [data-search-input]'), 'search input missing');
     assert.ok($('[data-search-count]') && $('[data-search-results]'), 'result scaffolding missing');
     assert.ok($('[data-account-chip]'), 'header account chip missing');
+    assert.ok(window.document.querySelector('meta[http-equiv="Content-Security-Policy"]'), 'CSP meta missing');
     const island = window.document.getElementById('search-pages');
     assert.ok(island, 'search-pages island missing');
     const pages = JSON.parse(island.textContent);
