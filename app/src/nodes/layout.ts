@@ -29,6 +29,8 @@ type FieldRow =
   | { part: 'pins' }
   | { part: 'action' }
   | { part: 'dynamic' }
+  | { part: 'fields'; index: number }
+  | { part: 'fields-add' }
   | { part: 'section'; title: string };
 export const finishPages: PropertyPage[] = [
   { name: 'Finish', keys: ['shading', 'color', 'roughness', 'metallic', 'opacity', 'radiance', 'glow'] },
@@ -44,7 +46,36 @@ export const cardMinWidth = 150,
   cardMaxWidth = 560;
 export const cardWidth = (n: GraphNode) =>
   junction(n) ? relayWidth : clamp(n.w ?? WIDTH, cardMinWidth, cardMaxWidth);
+function applySecClosed(n: GraphNode, rows: FieldRow[]): FieldRow[] {
+  const closed = n.secClosed;
+  if (!closed?.length) return rows;
+  const folded = new Set(closed),
+    out: FieldRow[] = [];
+  let current: string | undefined, skipping = false;
+  for (const row of rows) {
+    if (row.part === 'section') {
+      current = row.title;
+      skipping = folded.has(current);
+      out.push(row);
+      continue;
+    }
+    const sec =
+      row.part === 'input' || row.part === 'output' ? row.port.section : row.part === 'field' ? row.field.section : undefined;
+    if (sec === undefined) {
+      current = undefined;
+      skipping = false;
+    } else if (sec !== current) {
+      current = sec;
+      skipping = folded.has(sec);
+    }
+    if (!skipping) out.push(row);
+  }
+  return out;
+}
 export function cardRows(n: GraphNode, pages?: PageMap): FieldRow[] {
+  return applySecClosed(n, cardRowsOpen(n, pages));
+}
+function cardRowsOpen(n: GraphNode, pages?: PageMap): FieldRow[] {
   if (n.collapsed) return [];
   const spec = specFor(n);
   const withSections = <T extends object>(rows: T[], sectionOf: (r: T) => string | undefined): (T | { part: 'section'; title: string })[] => {
@@ -68,7 +99,10 @@ export function cardRows(n: GraphNode, pages?: PageMap): FieldRow[] {
     spec.controls.map((field) => ({ part: 'field' as const, field })),
     (r) => r.field.section
   );
-  const outputs = spec.outputs.map((port) => ({ part: 'output' as const, port }));
+  const outputs = withSections(
+    spec.outputs.map((port) => ({ part: 'output' as const, port })),
+    (r) => r.port.section
+  );
   if (isBoundary(n) || n.kind === 'assetInput' || n.component) return [...inputs, ...outputs] as FieldRow[];
   const drawing = drawingSpec(n.kind);
   if (drawing || n.kind === 'pbrSurface') {
@@ -86,9 +120,11 @@ export function cardRows(n: GraphNode, pages?: PageMap): FieldRow[] {
   if (hasPaint(n)) {
     const choices = propertyPages(n);
     const active = choices.find((p) => p.name === pages?.get(n.id)) ?? choices[0];
+    const firstInput = inputs.find((r) => r.part === 'input'),
+      firstField = controls.find((r) => r.part === 'field');
     const rows: FieldRow[] = [
-      ...(inputs[0] ? [inputs[0]] : []),
-      ...(controls[0] ? [controls[0]] : []),
+      ...(firstInput ? [firstInput] : []),
+      ...(firstField ? [firstField] : []),
     ] as FieldRow[];
     if (active) {
       rows.push({ part: 'pages', choices, active });
@@ -101,15 +137,23 @@ export function cardRows(n: GraphNode, pages?: PageMap): FieldRow[] {
     } else rows.push({ part: 'inherited' });
     return [...rows, ...outputs];
   }
+  const dynMeta = dynamicInputs[n.kind];
   const rows = [
     ...inputs.filter((r) => r.part === 'section' || (r.part === 'input' && r.port.type === 'layer')),
     ...controls,
     ...inputs.filter((r) => r.part === 'input' && r.port.type !== 'layer'),
-    ...(dynamicInputs[n.kind] ? [{ part: 'dynamic' as const }] : []),
+    ...(dynMeta && !dynMeta.outputs ? [{ part: 'dynamic' as const }] : []),
     ...outputs,
+    ...(dynMeta?.outputs ? [{ part: 'dynamic' as const }] : []),
   ] as FieldRow[];
   if (n.kind === 'cloth') rows.splice(2, 0, { part: 'pins' });
   if (['data', 'media', 'file'].includes(n.kind)) rows.push({ part: 'action' });
+  // Field operations on any node whose main output is geometry or volume.
+  if (spec.outputs.some((p) => p.type === 'geometry' || p.type === 'volume'))
+    rows.push(
+      ...(n.fieldOps ?? []).map((_, index) => ({ part: 'fields' as const, index })),
+      { part: 'fields-add' as const }
+    );
   return rows;
 }
 export const fieldPreview = (n: GraphNode) =>
@@ -131,7 +175,11 @@ const poseHeights: Partial<Record<string, number>> = {
  * except gizmo pose rows, whose pads/dials render as blocks. */
 export function rowHeights(n: GraphNode, pages?: PageMap): number[] {
   return cardRows(n, pages).map((row) =>
-    row.part === 'field' && row.field.id === 'pose' ? (poseHeights[n.kind] ?? 86) : ROW
+    row.part === 'field' && row.field.id === 'pose'
+      ? (poseHeights[n.kind] ?? 86)
+      : row.part === 'fields'
+        ? ROW * 2 + 4
+        : ROW
   );
 }
 export function cardHeight(n: GraphNode, pages?: PageMap) {

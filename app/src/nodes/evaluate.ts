@@ -3,7 +3,7 @@ import { FX } from '@/model/constants';
 import { shaderNodes } from '@/surface/shaderNodes';
 import { shaderFlow, type TileReader } from '@/surface/shaderFlow';
 import { fieldNodes } from './fieldCatalog';
-import { fieldFlow } from './element';
+import { applyFieldOps, fieldFlow, fieldOf } from './element';
 import { ids as mapIDs } from '@/surface/model';
 import type { SurfacePass, Style, LightType } from '@/surface/model';
 import { isProcessor, processors, fxKey, pass } from '@/reel/specs';
@@ -257,18 +257,19 @@ export function compileGraph(
   group: GraphLayer,
   audioOnly = false,
   definitions: import('./types').NodeType[] = [],
-  focus?: string
+  focus?: string,
+  options?: { timing?: boolean }
 ) {
-  const { nodes, links, literals } = expand(group.nodeGraph, definitions, !!focus);
+  const { nodes, links, literals, groupStrict, defaultAttrs } = expand(group.nodeGraph, definitions, !!focus);
   const list = members(sc, group.id);
   const byId = new Map(list.map((l) => [l.id, l]));
   const keys = new Map(list.map((l) => [l.id, new Set(channelsFor(l).map(([k]) => k))]));
-  const byNode = new Map(nodes.map((n) => [n.id, n]));
+  const everyNode = new Map(nodes.map((n) => [n.id, n]));
   const incoming = new Map<string, Map<string, Wire>>();
   for (const link of links) {
     // A parked paint cable must not invalidate As is (even if its source is
     // disconnected or muted). It stays in the document for switching back.
-    const target = byNode.get(link.to);
+    const target = everyNode.get(link.to);
     if (target && !activePaintPort(target, link.input)) continue;
     let m = incoming.get(link.to);
     if (!m) incoming.set(link.to, (m = new Map()));
@@ -281,13 +282,13 @@ export function compileGraph(
     seen.add(node.id);
     for (const l of incoming.get(node.id)?.values() ?? []) {
       if (audioOnly && node.kind === 'file' && l.input !== 'audio') continue;
-      visit(byNode.get(l.from));
+      visit(everyNode.get(l.from));
     }
     order.push(node);
   }
   // Monitor blocks and offline mixes can both skip unrelated
   // geometry, fluids and shaders; keep property automation and audio taps.
-  if (focus) visit(byNode.get(focus));
+  if (focus) visit(everyNode.get(focus));
   else if (audioOnly) {
     const linked = sc.layers.some((l) => Object.values(l.props).some((t) => t.expr || t.link));
     for (const n of nodes) {
@@ -303,21 +304,23 @@ export function compileGraph(
         visit(n);
     }
   } else nodes.forEach(visit);
-  return { group, sc, order, byId, keys, incoming, literals };
+  // Everything evaluateGraph used to rebuild on every frame (node lookup,
+  // consumed-output set, per-node specs) is static for a compiled program:
+  // programs are cached per project revision and reused across frames, so
+  // precompute here and keep per-frame evaluation allocation-light.
+  const byNode = new Map(order.map((n) => [n.id, n]));
+  const consumed = new Set<string>();
+  for (const node of order)
+    for (const wire of incoming.get(node.id)?.values() ?? []) consumed.add(`${wire.from}:${wire.output}`);
+  const specs = new Map(order.map((n) => [n.id, specFor(n)]));
+  return { group, sc, order, byId, keys, incoming, literals, groupStrict, defaultAttrs, byNode, consumed, specs, timing: !!options?.timing };
 }
 export type Program = ReturnType<typeof compileGraph>;
 
 /** Pure data flow: reads always sample the original curves, never a partially
  * evaluated scene. Side-effecting file operations are deliberately not here. */
 export function evaluateGraph(program: Program, f: number, sampler: Sampler): GraphResult {
-  const { sc, byId, keys, incoming, order } = program;
-  const byNode = new Map(order.map((n) => [n.id, n]));
-  // A node asset output is a terminal only for sockets not routed onward.
-  const consumed = new Set(
-    order.flatMap((node) =>
-      [...(incoming.get(node.id)?.values() ?? [])].map((wire) => `${wire.from}:${wire.output}`)
-    )
-  );
+  const { sc, byId, keys, incoming, order, byNode, consumed } = program;
   const shapes = memberInputs(sc, program.group, sampler, f);
   const out: GraphResult = {
     cloth: new Map(),
@@ -331,6 +334,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     replaceImage: new Set(),
     replaceAudio: new Set(),
   };
+  if (program.timing) out.times = new Map();
   function replaceSpaceSources(parts: PicturePart[], seen = new Set<PicturePart>()) {
     for (const p of parts) {
       if (seen.has(p)) continue;
@@ -369,7 +373,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
   }
   function compute(n: GraphNode): Signals {
     const config = n.values,
-      spec = specFor(n),
+      spec = program.specs.get(n.id) ?? specFor(n),
       wires = incoming.get(n.id),
       assigned = program.literals?.get(n.id);
     const has = (key: string) => !!(wires?.has(key) || assigned?.has(key));
@@ -401,6 +405,21 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
               ? { type: 'layer' as const, id: String(literal), channel: '' }
               : undefined
             : (keyed ?? literal ?? defaultFrame(p.id, f, sc))));
+      // A field port with a default attribute reads that attribute from the
+      // elements when unwired (same signal shape as a named-attribute node).
+      // Inside a custom node the attribute may arrive via the outer slot.
+      const suppliedAttr =
+        p.type === 'field' ? program.defaultAttrs?.get(n.id + ':' + p.id) : undefined;
+      const attrName = p.type === 'field' ? (p.defaultAttribute ?? suppliedAttr) : undefined;
+      // Direct ports apply only unwired; a slot-supplied attribute also
+      // applies when the slot itself was fed by its literal default (the
+      // boundary wire then carries a plain number, not a real field).
+      const useAttr =
+        !!attrName &&
+        keyed === undefined &&
+        (!link || (!!suppliedAttr && !!program.literals?.get(link.from)?.has(link.output)));
+      if (useAttr)
+        data = fieldOf(attrName!, (sample) => sample.attributes?.get(attrName!) ?? 0);
       if (!link && data === undefined && (p.type === 'vec2' || p.type === 'vec3')) {
         const axes = p.axes ?? [0, 0, 0];
         data =
@@ -421,15 +440,26 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     }
     const linkRef = asRef(input.layer);
     let source = byId.get(has('layer') ? (linkRef?.id ?? '') : String(config.layer ?? ''));
-    // A linked group (even nested) works through its contained leaves for
-    // single-layer nodes: pick the first leaf of the required kind, and
-    // reject the operation when the group contains no such layer.
+    // A linked group (even nested) works through its contained leaves: the
+    // node goes into the group and operates on what lives inside it.
+    // Domain-bound nodes (geometry/image/text, or an explicit layer-group
+    // slot) reject the operation when the group holds wrong-type layers or
+    // none of the right kind; single-layer readers pick the first match.
     const groupNeeds: Record<string, [string, string[]]> = {
       getText: ['text', ['text']],
       setText: ['text', ['text']],
       setPath: ['shape or guide', ['shape', 'guide']],
       layerPath: ['drawing, vector or shape', ['drawing', 'vector', 'shape', 'image', 'text']],
     };
+    const neutralTypes = ['null', 'guide', 'camera', 'light', 'environment', 'bone'];
+    const domainOf = (): [string, string[]] | undefined => {
+      const types = [...spec.inputs, ...spec.outputs].map((q) => q.type);
+      if (types.includes('geometry')) return ['vector', ['drawing', 'vector', 'shape', 'text']];
+      if (types.includes('image')) return ['pixel or asset', ['image', 'video', 'solid']];
+      if (types.includes('text')) return ['text', ['text']];
+      return undefined;
+    };
+    let groupLeaves: Layer[] | undefined;
     if (
       source?.type === 'group' &&
       !['ref', 'media', 'clipInput', 'constLayer', 'constImage', 'constObject'].includes(n.kind) &&
@@ -439,6 +469,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     ) {
       const leaves = leafLayers(sc, source);
       const need = groupNeeds[n.kind];
+      const slotPort = spec.inputs.find((q) => q.slot === 'layerGroup');
       const singleKinds = [
         'set',
         'read',
@@ -453,12 +484,37 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         'surfaceOut',
         'clipBands',
       ];
-      if (!leaves.length && (need || singleKinds.includes(n.kind))) return warn('Linked group is empty');
-      if (need) {
-        const picked = leaves.find((l) => need[1].includes(l.type));
-        if (!picked) return warn(`Linked group contains no ${need[0]} layer`);
-        source = picked;
+      const strict = !!need || !!slotPort || !!program.groupStrict?.has(n.id),
+        union = n.kind === 'layerPath' || n.kind === 'collectLayers';
+      if (!leaves.length && (strict || singleKinds.includes(n.kind)))
+        return warn('Linked group is empty — add a layer to the group');
+      if (strict) {
+        const [label, types] = need ?? domainOf() ?? ['layer', leaves.map((l) => l.type)];
+        const matching = leaves.filter((l) => types.includes(l.type)),
+          wrong = leaves.filter((l) => !types.includes(l.type) && !neutralTypes.includes(l.type));
+        if (!matching.length)
+          return warn(
+            `Linked group contains no ${label} layer` +
+              (leaves.length ? ` (has ${[...new Set(leaves.map((l) => l.type))].join(', ')})` : '')
+          );
+        if (wrong.length && (union || slotPort))
+          return warn(
+            `Linked group contains ${[...new Set(wrong.map((l) => l.type))].join(', ')} layers — ` +
+              `this node works with ${label} layers only; remove or regroup them`
+          );
+        if (union) groupLeaves = matching;
+        else source = matching[0];
       } else if (singleKinds.includes(n.kind) && leaves.length) source = leaves[0];
+      else if (
+        leaves.length &&
+        n.kind !== 'collectLayers' &&
+        (spec.inputs.some((q) => q.type === 'layer') || spec.controls.some((c) => c.type === 'layer'))
+      ) {
+        // Generic layer-consuming node: work through the first contained
+        // leaf of its domain instead of reading defaults off the group.
+        const dom = domainOf();
+        source = (dom && leaves.find((l) => dom[1].includes(l.type))) || leaves[0];
+      }
     }
     let target = source ? String(config.key || linkRef?.channel || defaultChannel(source)) : '';
     const read = (k: string, at = f) => (source ? sampler.read(source, k, at, sc) : 0);
@@ -508,14 +564,104 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       });
       return passed;
     }
-    if (n.kind === 'component') {
+    // Encapsule input halves pass their inputs through (and echo inN
+    // values) when read directly; expanded copy sets rewire these anyway.
+    if (n.kind === 'closureIn' || n.kind === 'repeatIn' || n.kind === 'forEachIn') {
+      const values: Signals = {};
+      for (const port of spec.outputs)
+        if (input[port.id] !== undefined) values[port.id] = input[port.id];
+      for (const p of spec.inputs) {
+        const echo = /^in(\d+)$/.exec(p.id);
+        if (echo && input[p.id] !== undefined) values['echo' + echo[1]] = input[p.id];
+      }
+      if (n.kind === 'forEachIn') {
+        if (values.element === undefined && input.main !== undefined) values.element = input.main;
+        if (values.index === undefined) values.index = 0;
+      }
+      return values;
+    }
+    // For Each Output (Geometry payload): re-run the enclosed copy set
+    // once per point of the main geometry, feeding Element/Index through
+    // the For Each Input node, then assemble the per-point Generated
+    // geometry back into one output. Other payloads ran a single pass.
+    if (n.kind === 'forEachOut') {
+      const outSignal = wires?.get('$main');
+      const generated = () =>
+        outSignal ? out.values.get(outSignal.from)?.[outSignal.output] : undefined;
+      const leftId = String(n.values.partner ?? '');
+      const leftNode = leftId ? byNode.get(leftId) : undefined;
+      const leftVals = leftId ? out.values.get(leftId) : undefined;
+      const payload = String((leftNode?.values.payload as string) ?? n.values.payload ?? 'Geometry');
+      const mainGeo = leftVals?.main as Geometry | undefined;
+      if (
+        payload === 'Geometry' &&
+        mainGeo &&
+        mainGeo.type === 'geometry' &&
+        Array.isArray(mainGeo.paths) &&
+        outSignal &&
+        leftVals
+      ) {
+        const points: { p: [number, number]; z: number }[] = [];
+        for (const path of mainGeo.paths)
+          for (const pt of path.points ?? []) {
+            const arr = pt as unknown as [number, number, number?];
+            points.push({ p: [Number(arr[0]) || 0, Number(arr[1]) || 0], z: Number(arr[2]) || 0 });
+          }
+        const CAP = 4096;
+        if (points.length > CAP)
+          out.issues.set(
+            n.id,
+            `For Each: ${points.length} points requested, ${CAP} processed`
+          );
+        const copies = order.filter((o) => o.id.startsWith(leftId + '/'));
+        const sel = out.inputs.get(leftId)?.selection ?? leftVals.selection;
+        const prevElement = leftVals.element,
+          prevIndex = leftVals.index;
+        const paths: Geometry['paths'] = [];
+        const total = Math.min(points.length, CAP);
+        for (let i = 0; i < total; i++) {
+          leftVals.element = { type: 'vec3', x: points[i]!.p[0], y: points[i]!.p[1], z: points[i]!.z };
+          leftVals.index = i;
+          for (const m of copies) out.values.set(m.id, compute(m));
+          const selected = Array.isArray(sel)
+            ? sel[i] !== false && sel[i] !== 0
+            : sel === undefined
+              ? true
+              : !!sel;
+          const gen = generated() as Geometry | undefined;
+          if (selected && gen && gen.type === 'geometry' && Array.isArray(gen.paths))
+            paths.push(...gen.paths);
+          else paths.push({ points: [points[i]!.p], closed: false });
+        }
+        leftVals.element = prevElement;
+        leftVals.index = prevIndex;
+        return { main: { type: 'geometry', paths } };
+      }
+      const single = generated();
+      return single !== undefined ? { main: single } : {};
+    }
+    if (n.kind === 'component' || n.kind === 'closureOut' || n.kind === 'closureEval' || n.kind === 'repeatOut') {
+      // Compiled bodies (custom components, zone copies) report their
+      // results through '$slot' wires into the host node.
       const values: Signals = {};
       for (const port of spec.outputs) {
         const w = wires?.get('$' + port.id);
         const data = w ? out.values.get(w.from)?.[w.output] : assigned?.get('$' + port.id);
         if (data !== undefined) values[port.id] = data;
       }
-      const problem = [...out.issues].find(([k]) => k.startsWith(n.id + '/'));
+      if (n.kind === 'repeatOut' && values.index === undefined) {
+        const count = Number(config.count);
+        values.index = Math.max(0, (Number.isFinite(count) ? Math.round(count) : 3) - 1);
+      }
+      // Parameter echoes pass the zone's inputs through for any external
+      // consumers; enclosed copies were rewired to the sources directly.
+      if (n.kind === 'repeatOut')
+        for (const p of spec.inputs)
+          if (/^in\d+$/.test(p.id) && input[p.id] !== undefined) {
+            const echo = 'echo' + p.id.slice(2);
+            if (values[echo] === undefined) values[echo] = input[p.id];
+          }
+      const problem = [...out.issues].find(([k]) => k.startsWith(n.id + '/') || k.startsWith(n.id + '#'));
       if (problem) warn('Inside ' + spec.title + ': ' + problem[1]);
       return values;
     }
@@ -1015,6 +1161,26 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         const [r, g, b] = rgb(color('color'));
         return { r, g, b };
       }
+      case 'bundleIn':
+        return {
+          bundle: {
+            type: 'bundle',
+            values: spec.inputs.map((p) => input[p.id] ?? 0),
+          } as import('./types').BundleSignal,
+        };
+      case 'bundleOut': {
+        const b = input.bundle;
+        const vals =
+          b && typeof b === 'object' && (b as { type?: string }).type === 'bundle'
+            ? (b as import('./types').BundleSignal).values
+            : undefined;
+        const values: Signals = {};
+        spec.outputs.forEach((p, i) => {
+          const v = vals ? vals[i] : i === 0 ? b : undefined;
+          if (v !== undefined) values[p.id] = v;
+        });
+        return values;
+      }
       case 'mixColor': {
         const b = rgb(color('b'));
         return { color: hex(rgb(color('a')).map((v, i) => mix(v, b[i], clamp(x('factor'), 0, 1)))) };
@@ -1037,8 +1203,16 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
             false
           ),
         };
-      case 'layerPath':
-        return { geometry: fromLayer(source!, String(config.source), f, read) };
+      case 'layerPath': {
+        const src = String(config.source);
+        return {
+          geometry: groupLeaves?.length
+            ? geometry(
+                groupLeaves.flatMap((l) => fromLayer(l, src, f, (k) => sampler.read(l, k, f, sc)).paths)
+              )
+            : fromLayer(source!, src, f, read),
+        };
+      }
       case 'array':
       case 'transform':
         return {
@@ -2002,6 +2176,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     partLimitListener = (kind, requested) =>
       limits.push(`${kind === 'image' ? 'Image' : 'Audio'} chain limit: ${requested} parts requested, 64 kept`);
     let values: ReturnType<typeof compute>;
+    const started = program.timing ? performance.now() : 0;
     try {
       values = compute(n);
     } finally {
@@ -2014,7 +2189,9 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       out.issues.set(n.id, prevIssue ? prevIssue + ' · ' + note : note);
     }
     for (const [key, v] of Object.entries(values)) if (typeof v === 'number') values[key] = bounded(v);
+    values = applyFieldOps(n, values, out.inputs.get(n.id));
     out.values.set(n.id, values);
+    if (program.timing) out.times!.set(n.id, Math.max(0, performance.now() - started));
   }
   return out;
 }

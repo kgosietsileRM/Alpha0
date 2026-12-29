@@ -73,7 +73,7 @@ register({
     });
   },
   'view-fit': () => {
-    patchUI({ canvasZoom: 1, panX: 0, panY: 0, viewAngle: 0 });
+    patchUI({ canvasZoom: 1, panX: 0, panY: 0, viewAngle: 0, fitNonce: (readUI().fitNonce ?? 0) + 1 });
     sceneSize();
     paintPreview();
   },

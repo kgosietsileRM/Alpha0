@@ -5,7 +5,7 @@ import { prop } from '@/model/tracks';
 import { mixAudio } from '@/engine/audio';
 import { makeLayer, makeScene } from '@/model/factory';
 import { baseValue } from '@/model/interpolate';
-import { compileGraph, evaluateGraph } from '@/nodes/evaluate';
+import { compileGraph, evaluateGraph, type Program } from '@/nodes/evaluate';
 import type { CreativePackage } from './creativePlugins';
 import c from './CreativeDeveloper.module.css';
 import { Range } from '@/components/FormControls';
@@ -40,6 +40,17 @@ export function CreativePreview({ plugin }: { plugin: CreativePackage }) {
   const [playing, setPlaying] = useState(false);
   const [photo, setPhoto] = useState(0);
   const sourceId = useRef(`alpha0_preview_${uid()}`);
+  // Reuse one compiled preview scene per plugin/photo across ticks instead
+  // of rebuilding the scene and recompiling the graph on every frame.
+  const programCache = useRef<
+    | {
+        plugin: CreativePackage;
+        key: string;
+        scene: ReturnType<typeof previewScene>;
+        program: Program;
+      }
+    | undefined
+  >(undefined);
   const imageSequence = useRef(0);
   const [info, setInfo] = useState('');
   const [error, setError] = useState('');
@@ -48,8 +59,22 @@ export function CreativePreview({ plugin }: { plugin: CreativePackage }) {
     const timer = window.setTimeout(() => {
       if (cancelled || !canvas.current) return;
       try {
-        const { sc, group } = previewScene(plugin, photo ? sourceId.current : undefined);
-        const result = evaluateGraph(compileGraph(sc, group), frame, {
+        const photoId = photo ? sourceId.current : undefined;
+        if (
+          !programCache.current ||
+          programCache.current.plugin !== plugin ||
+          programCache.current.key !== (photoId ?? '')
+        ) {
+          const scene = previewScene(plugin, photoId);
+          programCache.current = {
+            plugin,
+            key: photoId ?? '',
+            scene,
+            program: compileGraph(scene.sc, scene.group),
+          };
+        }
+        const { sc, group } = programCache.current.scene;
+        const result = evaluateGraph(programCache.current.program, frame, {
           read: (layer, name, f, scene) => baseValue(layer, name, f, scene, 0, true),
         });
         const ctx = canvas.current.getContext('2d')!;

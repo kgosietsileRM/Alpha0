@@ -493,6 +493,101 @@ const boolOut = (id: string, title: string) => socket(id, title, 'boolean');
 /** Flow control: typed switches plus stateful loop/feedback nodes.
  * Stateful nodes advance one frame at a time during playback; seeking
  * backward (or jumping) resets them to their initial value. */
+/** Bundle pack/unpack: many sockets combined into one bundle socket, and
+ * a bundle unpacked back into separate outputs by position. */
+export const bundleNodes = {
+  bundleIn: spec(
+    'Flow & Time',
+    'Bundle Input',
+    'Combine several sockets into one bundle socket. Starts with no inputs — use + on the card to add them; each takes the type (and color) of what you wire into it. Unpack with Bundle Output.',
+    [],
+    [socket('bundle', 'Bundle', 'bundle')],
+    [],
+    'PackageOpen'
+  ),
+  bundleOut: spec(
+    'Flow & Time',
+    'Bundle Output',
+    'Unpack a bundle into separate outputs by position. Starts with no outputs — use + on the card to add them; comma-separated Field names label them.',
+    [socket('bundle', 'Bundle', 'bundle')],
+    [],
+    [field('names', 'Field names', 'text')],
+    'PackageOpen'
+  ),
+};
+
+/** Encapsules: paired boundary nodes (Input left, Output right) wrapping
+ * the nodes placed between them. Closure collects results and emits a
+ * callable closure for Evaluate Closure; Repeat re-runs the enclosed
+ * nodes a fixed number of passes with loop-carried values; For Each runs
+ * them once per element of the main payload. The Payload field selects
+ * what the loop carries. */
+export const zoneNodes = {
+  closureIn: spec(
+    'Flow & Time',
+    'Closure Input',
+    'Input half of a Closure encapsule: outputs only, starting with no sockets. Add an output with + (or drag an enclosed node’s input onto this card); enclosed nodes read the closure’s parameters from them. Name the closure here; Evaluate Closure picks it by name.',
+    [],
+    [],
+    [],
+    'Braces'
+  ),
+  closureOut: spec(
+    'Flow & Time',
+    'Closure Output',
+    'Output half of a Closure encapsule: inputs only, starting with no sockets. Add a result input with + (or drag an enclosed node’s output onto this card); enclosed nodes feed results into them. They become outputs on Evaluate Closure.',
+    [],
+    [],
+    [],
+    'Braces'
+  ),
+  closureEval: spec(
+    'Flow & Time',
+    'Evaluate Closure',
+    'Run a named Closure’s wrapped nodes here. Pick the closure from the dropdown; its inputs and outputs appear on this node. Wire arguments in on the left; results come out on the right.',
+    [],
+    [],
+    [],
+    'Braces'
+  ),
+  repeatIn: spec(
+    'Flow & Time',
+    'Repeat Input',
+    'Left half of a Repeat encapsule: repeats the enclosed nodes Iterations times. The Payload field chooses what the loop carries. Enclosed nodes read carried values from the output sockets and the current pass from Iteration; a result wired back also feeds the matching input on the next pass.',
+    [int('count', 'Iterations', 3)],
+    [],
+    [option('payload', 'Payload', ['Geometry', 'Image', 'Volume', 'Fluid', 'Field'])],
+    'Repeat'
+  ),
+  repeatOut: spec(
+    'Flow & Time',
+    'Repeat Output',
+    'Right half of a Repeat encapsule: final pass values leave here. Keep its Results count and Payload matching the Repeat Input side.',
+    [int('results', 'Results', 1)],
+    [],
+    [option('payload', 'Payload', ['Geometry', 'Image', 'Volume', 'Fluid', 'Field'])],
+    'Repeat'
+  ),
+  forEachIn: spec(
+    'Flow & Time',
+    'For Each Input',
+    'Left half of a For Each encapsule. Runs the enclosed nodes once per element of the Geometry (Point domain: one run per point), reading Element and Index from here. Selection false passes every point through untouched. Other payloads pass through whole for now.',
+    [socket('selection', 'Selection', 'boolean')],
+    [],
+    [option('payload', 'Payload', ['Geometry', 'Image', 'Volume', 'Fluid'])],
+    'Repeat2'
+  ),
+  forEachOut: spec(
+    'Flow & Time',
+    'For Each Output',
+    'Right half of a For Each encapsule. Wire the per-point Generated geometry in; the points assemble into the final output. Keep its Payload matching the For Each Input side.',
+    [],
+    [],
+    [option('payload', 'Payload', ['Geometry', 'Image', 'Volume', 'Fluid'])],
+    'Repeat2'
+  ),
+};
+
 export const flowNodes = {
   ifColor: spec(
     'Flow & Time',

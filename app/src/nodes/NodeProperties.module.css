@@ -77,7 +77,8 @@
   padding-bottom: 8px;
 }
 .indexHeading,
-.section h4 {
+.section h4,
+.section summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -87,6 +88,22 @@
   font-size: 11.5px;
   line-height: 1.25;
   font-weight: 600;
+}
+.section summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+.section summary::-webkit-details-marker {
+  display: none;
+}
+.section summary::before {
+  content: '▾ ';
+  font-size: 9px;
+  color: var(--muted, #8a93a6);
+}
+.section:not([open]) summary::before {
+  content: '▸ ';
 }
 .indexHeading {
   padding-block: 13px 8px;
@@ -365,7 +382,8 @@
   .current {
     height: 32px;
   }
-  .section h4 {
+  .section h4,
+  .section summary {
     padding-block: 6px 3px;
   }
 }

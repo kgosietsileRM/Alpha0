@@ -19,7 +19,7 @@ import { editor, type EditorState } from '@/state/editor';
 import { applySwitch, isBaked, limitProperty } from './channels';
 import { compileGraph, evaluateGraph, type Program, type Sampler } from './evaluate';
 import { ancestors, isGraph } from './graph';
-import type { Driver, GraphResult } from './types';
+import type { Driver, GraphResult, NodeGraph, NodeType } from './types';
 
 interface SceneFrame {
   surfaces: Map<string, import('@/space/data').Surface3>;
@@ -114,6 +114,56 @@ const sampler: Sampler = {
     return s.peaks[i] ?? 0;
   },
 };
+/** Programs for isolated previews, keyed by scene, graph identity and
+ * definition set: playback re-evaluates the same study graph every frame,
+ * so compiling once per study (instead of per frame) keeps the preview
+ * smooth. Tweaks replace the graph object, which misses the cache. */
+const previewPrograms = new WeakMap<Scene, WeakMap<object, Map<string, Program>>>();
+const definitionIds = new WeakMap<object, number>();
+let definitionSeq = 0;
+const definitionId = (defs: object) => {
+  let id = definitionIds.get(defs);
+  if (id === undefined) definitionIds.set(defs, (id = ++definitionSeq));
+  return id;
+};
+const overriddenDefinitions = new WeakMap<object, WeakMap<object, NodeType[]>>();
+function previewDefinitions(type: string | undefined, body: NodeGraph): NodeType[] {
+  const base = editor().project.nodeTypes ?? [];
+  if (!type) return base;
+  let byBody = overriddenDefinitions.get(base);
+  if (!byBody) overriddenDefinitions.set(base, (byBody = new WeakMap()));
+  let mapped = byBody.get(body);
+  if (!mapped) {
+    mapped = base.map((d) => (d.id === type ? { ...d, body } : d));
+    byBody.set(body, mapped);
+  }
+  return mapped;
+}
+function previewProgram(
+  sc: Scene,
+  g: import('./graph').GraphLayer,
+  definitions: NodeType[],
+  focus: string
+): Program {
+  const [owner, type] = g.id.split(':');
+  const root = type && sc.layers.find((l) => l.id === owner);
+  let byGraph = previewPrograms.get(sc);
+  if (!byGraph) previewPrograms.set(sc, (byGraph = new WeakMap()));
+  let byKey = byGraph.get(g.nodeGraph);
+  if (!byKey) byGraph.set(g.nodeGraph, (byKey = new Map()));
+  const key = g.id + '·' + definitionId(definitions) + '·' + focus;
+  let program = byKey.get(key);
+  if (!program) {
+    program = compileGraph(sc, root && isGraph(root) ? root : g, false, definitions, focus);
+    byKey.set(key, program);
+  }
+  return program;
+}
+function previewRoot(sc: Scene, g: import('./graph').GraphLayer) {
+  const [owner, type] = g.id.split(':');
+  const root = type && sc.layers.find((l) => l.id === owner);
+  return { root: root && isGraph(root) ? root : g, type, prefix: g.instancePath ?? '' };
+}
 /** Isolated material study. A draft cannot apply outputs, replace the scene
  * cache or feed back into itself through an animated property. */
 export function previewNetwork(sc: Scene, g: import('./graph').GraphLayer, f: number, focus: string) {
@@ -122,13 +172,28 @@ export function previewNetwork(sc: Scene, g: import('./graph').GraphLayer, f: nu
   try {
     // Compile in the real member context so incoming wires and overrides on
     // this particular instance remain visible in a shared material study.
-    const [owner, type] = g.id.split(':'),
-      prefix = g.instancePath ?? '';
-    const root = type && sc.layers.find((l) => l.id === owner);
-    let definitions = editor().project.nodeTypes ?? [];
-    if (type) definitions = definitions.map((d) => (d.id === type ? { ...d, body: g.nodeGraph } : d));
-    const program = compileGraph(sc, root && isGraph(root) ? root : g, false, definitions, prefix + focus);
+    const { prefix } = previewRoot(sc, g);
+    const program = previewProgram(sc, g, previewDefinitions(g.id.split(':')[1], g.nodeGraph), prefix + focus);
     return innerSignals(evaluateGraph(program, f, sampler), prefix);
+  } finally {
+    sampling = old;
+  }
+}
+/** One timed evaluation for the Profile graph action: per-node milliseconds,
+ * slowest first, plus the total. Always compiles fresh with timing on. */
+export function profileNetwork(sc: Scene, g: import('./graph').GraphLayer, f: number) {
+  const old = sampling;
+  sampling = true;
+  try {
+    const { root, type } = previewRoot(sc, g);
+    const program = compileGraph(sc, root, false, previewDefinitions(type, g.nodeGraph), undefined, {
+      timing: true,
+    });
+    const result = evaluateGraph(program, f, sampler);
+    const rows = [...(result.times ?? [])]
+      .map(([id, ms]) => ({ id, ms }))
+      .sort((a, b) => b.ms - a.ms);
+    return { total: rows.reduce((sum, r) => sum + r.ms, 0), rows };
   } finally {
     sampling = old;
   }

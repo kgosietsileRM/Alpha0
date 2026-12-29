@@ -57,6 +57,54 @@ version, a removed plugin node) degrade to an *Unknown Node* placeholder:
 evaluation warns, the node and its settings stay in the document, and
 nothing crashes.
 
+## Slots, units and grouped layers
+
+Custom-node slots carry a flavour (`Port.slot`) on a wire type: float and
+integer ride on `value`, string on `text`, layer-group on `layer`, and
+enum/menu/collection/list/vec2/vec3 are their own types
+(`slotKindType` in `groupSlots.ts`; `bindSlots` rejects mismatches).
+Integer slots round through `fieldNumber` in the editors. Collection slots
+store comma-joined layer ids; list slots store multi-line text.
+
+Number fields display in a per-node unit (`values[<id>Unit']`, validated in
+`graph.ts` to a string of at most 24 chars and only on ports carrying a
+unit). Stored values always stay in the port's canonical unit (authored
+`Port.unit`, else the unit inferred from the title or id by
+`inferredUnit` in `units.ts`); the editors convert between family members
+for display only, so wires and engines never change meaning. Unknown
+(custom) unit labels convert by identity and display as written.
+
+Consecutive ports/controls sharing `section` render under one header on
+the card and as an accordion group in the inspector; folded card sections
+persist as `GraphNode.secClosed` (validated) and filter `cardRows`.
+
+A group layer linked to a node is evaluated through its contained leaves
+(`leafLayers`, recursive through nested groups). Domain-bound nodes
+(`layerPath`, `getText`/`setText`, `setPath`, and any node fed by a
+layer-group slot — including inside custom nodes via the `groupStrict` set
+from `expand`) pick leaves of their domain; union nodes (`layerPath`)
+combine all matching leaves, and wrong-type contents (other than neutral
+null/guide/camera/light/environment/bone leaves) reject the operation
+with an issue naming the offending types. Single-layer readers
+(set/read/getColor/…) take the first leaf, and an empty group is rejected
+wherever the node actually consumes the layer.
+
+Socket glyphs follow the signal family unless a port pins `Port.shape`:
+field = diamond, geometry = vertical rectangle, dynamic-input extras =
+square, fluid = triangle, volume = 2x2 grid, everything else circle
+(`socketShapeOf` in `schema.ts`). Custom-node definitions carry optional
+`color` (`#rrggbb` card-header/library tint), `subcategory` (Add Node
+grouping below the category), `width` (default card width, applied by
+`instance`) and `exported`; `face()` copies the presentation fields onto
+placements and `bindTypes` validates their shapes. Exporting packs deep
+copies flagged `exported: true`, and the group editor locks metadata
+fields on exported definitions. Socket authoring metadata —
+`description`, `step`, `shape`, `defaultAttribute` — is validated by
+`bindSlots`; authored min/max (`range`) clamps in `fieldNumber` for
+slotted/component ports only, and a field port's `defaultAttribute`
+synthesizes an attribute-reading field signal when unwired (threaded
+through custom-node expansion via the `defaultAttrs` map in `expand`).
+
 ## Artist parity
 
 Every Artist layer effect in the FX catalog is reachable in the graph:
@@ -64,6 +112,22 @@ picture-processor effects as dedicated nodes, the remaining classic
 effects through the **Layer Effect** node. `tests/unit/artist-parity.test.ts`
 is the ratchet — a new effect that is neither fails the suite until it is
 wired up.
+
+## Performance notes
+
+`compileGraph` precomputes everything evaluation needs per program — the
+node lookup (`byNode`), the consumed-output set and each node's resolved
+spec (`specs`) — so `evaluateGraph` does no per-frame map/set building;
+programs are cached per project revision in the runtime and reused across
+frames. Compiling with `{ timing: true }` records per-node evaluation
+milliseconds on `GraphResult.times` (used by the editor's Profile graph
+action via `profileNetwork`); untimed programs pay nothing. Isolated
+previews (`previewNetwork`, the material study, the creative-plugin
+preview) cache their compiled programs keyed by scene/graph identity and
+definition set, so playback frames evaluate without recompiling. In the
+editor, `NodeCard` is memoized and receives stable handler props (via
+latest-ref dispatch), so pan/zoom/drag/selection re-render only the cards
+they affect; `innerSignals` views are memoized per result.
 
 ## Performance harness
 

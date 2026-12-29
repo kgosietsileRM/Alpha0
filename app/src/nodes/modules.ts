@@ -2,7 +2,7 @@ import { copy, uid } from '@/model/math';
 import type { Project } from '@/model/types';
 import { isBoundary, specFor } from './catalog';
 import { placeNode, WIDTH } from './layout';
-import { type GraphLayer, createNode, loadGraph, MAX_NODES, safeKey, validateGraph } from './graph';
+import { type GraphLayer, createNode, loadGraph, MAX_NODES, safeKey, validateGraph, zoneLeftKind, zoneMembers, zonePartner } from './graph';
 import type {
   GraphResult,
   GraphNode,
@@ -43,10 +43,15 @@ export function face(d: NodeType): NodeFace {
     title: d.name,
     inputs: d.inputs.map((p) => ({ ...p })),
     outputs: d.outputs.map((p) => ({ ...p })),
+    ...(d.color ? { color: d.color } : {}),
+    ...(d.subcategory ? { subcategory: d.subcategory } : {}),
+    ...(d.width ? { width: d.width } : {}),
   };
 }
 export function instance(d: NodeType, x = 0, y = 0): GraphNode {
-  return { ...createNode('component', x, y), component: face(d) };
+  const n: GraphNode = { ...createNode('component', x, y), component: face(d) };
+  if (d.width) n.w = Math.round(d.width);
+  return n;
 }
 export function uses(project: Project) {
   return [
@@ -75,6 +80,11 @@ export function bindTypes(types: NodeType[], roots: NodeGraph[], load = false) {
     )
       error();
     if (t.hidden !== undefined && typeof t.hidden !== 'boolean') error();
+    if (t.exported !== undefined && typeof t.exported !== 'boolean') error();
+    if (t.color !== undefined && (typeof t.color !== 'string' || !/^#[\da-f]{6}$/i.test(t.color))) error();
+    if (t.subcategory !== undefined && (typeof t.subcategory !== 'string' || !isTitle(t.subcategory, 32)))
+      error();
+    if (t.width !== undefined && (!Number.isFinite(t.width) || t.width < 120 || t.width > 800)) error();
     if (
       t.metadata !== undefined &&
       (!t.metadata ||
@@ -382,26 +392,272 @@ export function expand(
   g: NodeGraph,
   types: NodeType[],
   includeMuted = false
-): Pick<NodeGraph, 'nodes' | 'links'> & { literals?: Map<string, Map<string, Signal>> } {
-  if (!g.nodes.some((n) => n.component)) return { nodes: g.nodes, links: g.links };
+): Pick<NodeGraph, 'nodes' | 'links'> & {
+  literals?: Map<string, Map<string, Signal>>;
+  groupStrict?: Set<string>;
+  defaultAttrs?: Map<string, string>;
+} {
+  if (
+    !g.nodes.some(
+      (n) =>
+        n.component ||
+        n.kind === 'closureIn' ||
+        n.kind === 'closureEval' ||
+        n.kind === 'repeatIn' ||
+        n.kind === 'forEachIn'
+    )
+  )
+    return { nodes: g.nodes, links: g.links };
   // Explicit defaults are still signals on real internal wires. Keep them
   // separate from node settings so e.g. Set Property can distinguish a
   // wired zero from a disconnected inlet. This map is never serialized.
   const literals = new Map<string, Map<string, Signal>>();
+  // Inner nodes fed by an outer layer-group slot: their evaluation must
+  // reject wrong-type group contents just like a direct layer-group link.
+  const groupStrict = new Set<string>();
+  // Inner field ports fed by an outer slot with a default attribute: the
+  // attribute name they should read when the slot is unwired.
+  const defaultAttrs = new Map<string, string>();
   function supply(id: string, key: string, port: Port, value: Setting) {
     if (port.type === 'layer' && !value) return;
     const signals = literals.get(id) ?? new Map<string, Signal>();
+    if (port.type === 'field' && port.defaultAttribute) defaultAttrs.set(id + ':' + key, port.defaultAttribute);
     signals.set(key, port.type === 'layer' ? { type: 'layer', id: String(value), channel: '' } : value);
     literals.set(id, signals);
   }
   const defs = new Map(types.map((d) => [d.id, d]));
   const nodes: GraphNode[] = [],
     links: Wire[] = [];
+  // --- Zones -------------------------------------------------------------
+  // A Closure / For Loop zone node wraps the enclosed nodes (top-left
+  // corner inside its rectangle). Compilation replaces their evaluation
+  // with namespaced copies: parameter echoes rewire to the sources feeding
+  // the zone, result inlets report back through '$resN' wires, and loop
+  // passes chain result i of pass k into parameter i of pass k+1 with the
+  // Index socket supplied as a literal. Evaluate Closure inlines another
+  // copy set bound to its own parameters, falling back to the values
+  // captured at the Closure.
+  type ZoneSupply = { from: string; output: string } | { port: Port; value: Setting };
+  const loopIterations = (z: GraphNode) => {
+    const c = Number(z.values.count);
+    return Math.max(0, Math.min(64, Number.isFinite(c) ? Math.round(c) : 3));
+  };
+  const paramIdsOf = (n: GraphNode) =>
+    specFor(n).inputs.filter((p) => /^in\d+$/.test(p.id)).map((p) => p.id);
+  function paramSupply(
+    host: GraphNode,
+    hostParamId: string | undefined,
+    fallback: GraphNode | undefined,
+    fallbackParamId: string | undefined,
+    chunk: NodeGraph
+  ): ZoneSupply | undefined {
+    const wire =
+      hostParamId && chunk.links.find((w) => w.to === host.id && w.input === hostParamId);
+    if (wire) return { from: wire.from, output: wire.output };
+    const fw =
+      fallback &&
+      fallbackParamId &&
+      chunk.links.find((w) => w.to === fallback.id && w.input === fallbackParamId);
+    if (fw) return { from: fw.from, output: fw.output };
+    const port =
+      (hostParamId && specFor(host).inputs.find((p) => p.id === hostParamId)) ||
+      (fallback &&
+        fallbackParamId &&
+        specFor(fallback).inputs.find((p) => p.id === fallbackParamId)) ||
+      undefined;
+    const value =
+      (hostParamId ? host.values[hostParamId] : undefined) ??
+      (fallback && fallbackParamId ? fallback.values[fallbackParamId] : undefined) ??
+      port?.initial;
+    return port && value !== undefined ? { port, value } : undefined;
+  }
+  function applyAssigned(list: { node: GraphNode; input: string; port: Port; value: Setting }[]) {
+    for (const { node, input, port, value } of list) {
+      if (port.type !== 'layer' || node.component || input === 'layer') node.values[input] = value;
+      supply(node.id, input, port, value);
+    }
+  }
+  function zoneCopySet(
+    inNode: GraphNode,
+    outNode: GraphNode,
+    members: GraphNode[],
+    chunk: NodeGraph,
+    ns: string,
+    paramAt: (i: number) => ZoneSupply | undefined,
+    opts: { indexValue?: number; mainSource?: ZoneSupply; boundaryPassthrough?: boolean } = {}
+  ) {
+    const memberIds = new Set(members.map((m) => m.id));
+    const ids = new Map(members.map((m) => [m.id, `${ns}/${m.id}`]));
+    const copies = members.map((m) => ({ ...m, id: ids.get(m.id)!, values: { ...m.values } }));
+    const byId = new Map(copies.map((c) => [c.id, c]));
+    const setLinks: Wire[] = [];
+    const assigned: { node: GraphNode; input: string; port: Port; value: Setting }[] = [];
+    const res = new Map<number, { from: string; output: string }>();
+    let main: { from: string; output: string } | undefined;
+    const supplyInput = (toId: string, input: string, src: ZoneSupply) => {
+      if ('from' in src) setLinks.push({ from: src.from, output: src.output, to: toId, input });
+      else assigned.push({ node: byId.get(toId)!, input, port: src.port, value: src.value });
+    };
+    // Closure halves carry bare dyn ids (outN parameters / inN results);
+    // Repeat uses echoN/toN. Anything else on a boundary is dropped.
+    const echoRe = inNode.kind === 'closureIn' ? /^out(\d+)$/ : /^echo(\d+)$/;
+    const sinkRe = outNode.kind === 'closureOut' ? /^in(\d+)$/ : /^to(\d+)$/;
+    for (const w of chunk.links) {
+      if (memberIds.has(w.from) && memberIds.has(w.to)) {
+        setLinks.push({ from: ids.get(w.from)!, output: w.output, to: ids.get(w.to)!, input: w.input });
+      } else if (w.from === inNode.id && memberIds.has(w.to)) {
+        const echo = echoRe.exec(w.output);
+        if (echo) {
+          const src = paramAt(Number(echo[1]!) - 1);
+          if (src) supplyInput(ids.get(w.to)!, w.input, src);
+        } else if ((w.output === 'index' || w.output === 'iteration') && opts.indexValue !== undefined) {
+          const node = byId.get(ids.get(w.to)!)!;
+          const port = specFor(node).inputs.find((p) => p.id === w.input);
+          if (port) assigned.push({ node, input: w.input, port, value: opts.indexValue });
+        } else if (w.output === 'main' && opts.mainSource) {
+          supplyInput(ids.get(w.to)!, w.input, opts.mainSource);
+        } else if (opts.boundaryPassthrough) {
+          setLinks.push({ from: inNode.id, output: w.output, to: ids.get(w.to)!, input: w.input });
+        }
+      } else if (w.to === outNode.id && memberIds.has(w.from)) {
+        const sink = sinkRe.exec(w.input);
+        if (sink) res.set(Number(sink[1]!) - 1, { from: ids.get(w.from)!, output: w.output });
+        else if (w.input === 'main' || w.input === 'generated')
+          main = { from: ids.get(w.from)!, output: w.output };
+      }
+    }
+    return { copies, links: setLinks, assigned, sinks: { res, main } };
+  }
+  const emitResults = (
+    host: GraphNode,
+    sinks: {
+      res: Map<number, { from: string; output: string }>;
+      main?: { from: string; output: string };
+    }
+  ) => {
+    for (const [j, src] of sinks.res) links.push({ ...src, to: host.id, input: '$res' + (j + 1) });
+    if (sinks.main) links.push({ ...sinks.main, to: host.id, input: '$main' });
+  };
+  function expandSelfZone(
+    left: GraphNode,
+    right: GraphNode,
+    members: GraphNode[],
+    chunk: NodeGraph,
+    depth: number
+  ) {
+    const paramIds = paramIdsOf(left);
+    const external = (i: number) => paramSupply(left, paramIds[i], undefined, undefined, chunk);
+    if (left.kind === 'closureIn') {
+      // A Closure is a definition only: enclosed originals are consumed
+      // (planned) and never run in place. Evaluate Closure nodes that
+      // select this closure expand their own copy sets (below).
+    } else if (left.kind === 'repeatIn') {
+      const total = loopIterations(left);
+      const externalMain = (): ZoneSupply | undefined => {
+        const w = chunk.links.find((w) => w.to === left.id && w.input === 'main');
+        return w ? { from: w.from, output: w.output } : undefined;
+      };
+      let prevRes: Map<number, { from: string; output: string }> | undefined;
+      let prevMain: ZoneSupply | undefined;
+      for (let k = 0; k < total; k++) {
+        const set = zoneCopySet(
+          left,
+          right,
+          members,
+          chunk,
+          `${left.id}#${k}`,
+          (i) => prevRes?.get(i) ?? external(i),
+          { indexValue: k, mainSource: prevMain ?? externalMain() }
+        );
+        applyAssigned(set.assigned);
+        add({ version: 1, nodes: set.copies, links: set.links }, depth + 1);
+        prevRes = set.sinks.res;
+        if (set.sinks.main) prevMain = set.sinks.main;
+        if (k === total - 1) {
+          emitResults(right, set.sinks);
+          if (!set.sinks.main) {
+            const em = externalMain();
+            if (em && 'from' in em)
+              links.push({ from: em.from, output: em.output, to: right.id, input: '$main' });
+          }
+        }
+      }
+      if (total === 0) {
+        const em = externalMain();
+        if (em && 'from' in em)
+          links.push({ from: em.from, output: em.output, to: right.id, input: '$main' });
+      }
+    } else {
+      // For Each: one copy set; the For Each Output node re-runs it once
+      // per element at evaluation time (see evaluate.ts).
+      const set = zoneCopySet(left, right, members, chunk, left.id, external, {
+        boundaryPassthrough: true,
+      });
+      applyAssigned(set.assigned);
+      add({ version: 1, nodes: set.copies, links: set.links }, depth + 1);
+      emitResults(right, set.sinks);
+    }
+    nodes.push(left, right);
+  }
+  function expandClosureEval(ev: GraphNode, chunk: NodeGraph, depth: number): boolean {
+    // Selection is by name/id (values.closureId), not by wire: the closure's
+    // halves have no sockets facing the Evaluate node.
+    const zone = chunk.nodes.find(
+      (n) => n.id === String(ev.values.closureId ?? '') && n.kind === 'closureIn'
+    );
+    if (!zone) return false;
+    const outNode = zonePartner(chunk, zone);
+    if (!outNode || outNode.kind !== 'closureOut') return false;
+    const members = zoneMembers(chunk, zone);
+    if (nodes.length + members.length > expandedLimit) return false;
+    // Mirror the closure's current socket counts onto the compiled host so
+    // its spec matches the halves even if the saved graph predates syncing.
+    const host: GraphNode = {
+      ...ev,
+      values: {
+        ...ev.values,
+        results: Math.max(0, Math.floor(outNode.dyn ?? 0) || 0),
+      },
+    };
+    const ndyn = Math.max(0, Math.floor(zone.dyn ?? 0) || 0);
+    if (ndyn) host.dyn = ndyn;
+    else delete host.dyn;
+    const set = zoneCopySet(zone, outNode, members, chunk, ev.id, (i) =>
+      paramSupply(host, paramIdsOf(host)[i], undefined, undefined, chunk)
+    );
+    applyAssigned(set.assigned);
+    add({ version: 1, nodes: set.copies, links: set.links }, depth + 1);
+    emitResults(host, set.sinks);
+    nodes.push(host);
+    return true;
+  }
   function add(chunk: NodeGraph, depth: number) {
     if (depth > depthLimit || nodes.length + chunk.nodes.length > expandedLimit)
       return error('Custom network is too large');
     links.push(...chunk.links);
+    // Zones expand only in the top-level graph: pre-plan the ones that fit
+    // and consume their enclosed originals (copies replace them below).
+    const planned = new Map<string, { members: GraphNode[]; partner: GraphNode }>();
+    const consumed = new Set<string>();
+    if (depth === 0)
+      for (const z of chunk.nodes) {
+        if (!zoneLeftKind(z.kind)) continue;
+        const partner = zonePartner(chunk, z);
+        if (!partner) continue;
+        const members = zoneMembers(chunk, z);
+        const copies = z.kind === 'repeatIn' ? members.length * loopIterations(z) : members.length;
+        if (nodes.length + copies > expandedLimit) continue;
+        planned.set(z.id, { members, partner });
+        for (const m of members) consumed.add(m.id);
+        consumed.add(partner.id);
+      }
     for (const n of chunk.nodes) {
+      if (consumed.has(n.id)) continue;
+      if (depth === 0 && planned.has(n.id)) {
+        expandSelfZone(n, planned.get(n.id)!.partner, planned.get(n.id)!.members, chunk, depth);
+        continue;
+      }
+      if (depth === 0 && n.kind === 'closureEval' && expandClosureEval(n, chunk, depth)) continue;
       const d = n.component && defs.get(n.component.id);
       if (!d || (!includeMuted && n.muted)) {
         nodes.push(n);
@@ -413,6 +669,7 @@ export function expand(
         // Keep settings in sync on the compiled copy as well. Nested
         // placements need them while expanding their own children.
         if (port.type !== 'layer' || node.component || input === 'layer') node.values[input] = value;
+        if (port.slot === 'layerGroup') groupStrict.add(node.id);
         supply(node.id, input, port, value);
       }
       add({ version: 1, nodes: child.nodes, links: child.links }, depth + 1);
@@ -424,7 +681,7 @@ export function expand(
     }
   }
   add(g, 0);
-  return { nodes, links, literals };
+  return { nodes, links, literals, groupStrict, defaultAttrs };
 }
 export function bundled(types: NodeType[], ids: string[]) {
   const chosen = new Set<string>();
@@ -471,8 +728,17 @@ export function makeUnique(project: Project, n: GraphNode) {
 /** The current instance is just a view into the expanded run. Keep the full
  * Eval result (including inputs coming from ancestors) and strip only this
  * breadcrumb prefix. Edits go to a single definition, never this evaluation. */
+/** Results are immutable once evaluation (and the runtime's override
+ * notes) finish, so the prefixed views can be memoized per result object:
+ * the node editor asks on every render, scoped editing included. */
+const innerCache = new WeakMap<GraphResult, Map<string, GraphResult>>();
 export function innerSignals(root: GraphResult, prefix: string, scope?: NodeType): GraphResult {
   if (!prefix) return root;
+  let seen = innerCache.get(root);
+  if (!seen) innerCache.set(root, (seen = new Map()));
+  const cacheKey = prefix + '|' + (scope?.id ?? '');
+  const hit = seen.get(cacheKey);
+  if (hit) return hit;
   const local = <T>(m: Map<string, T>) =>
     new Map([...m].flatMap(([k, t]) => (k.startsWith(prefix) ? [[k.slice(prefix.length), t] as const] : [])));
   const values = local(root.values),
@@ -482,13 +748,15 @@ export function innerSignals(root: GraphResult, prefix: string, scope?: NodeType
     values.set(terminal(scope.body, 'inputs').id, root.inputs.get(key) ?? {});
     inputs.set(terminal(scope.body, 'outputs').id, root.values.get(key) ?? {});
   }
-  return {
+  const out: GraphResult = {
     ...root,
     values,
     inputs,
     issues: local(root.issues),
     cloth: local(root.cloth),
   };
+  seen.set(cacheKey, out);
+  return out;
 }
 export type Place = { id: string; type: string };
 /** Resolve a stable breadcrumb or an evaluated slash-qualified node ID.

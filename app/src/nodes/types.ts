@@ -46,6 +46,15 @@ export type NodeType = {
   description: string;
   /** Hidden definitions stay in the project but leave the Add Node library. */
   hidden?: boolean;
+  /** Card-header / library tint for this definition (`#rrggbb`). */
+  color?: string;
+  /** Add Node subcategory below the category (defaults to 'Custom'). */
+  subcategory?: string;
+  /** Default card width for new placements (scene units). */
+  width?: number;
+  /** Exported copies are frozen: their metadata cannot be changed. Set by
+   * the exporter on packed copies; project originals stay editable. */
+  exported?: boolean;
   metadata?: {
     author?: string;
     version?: string;
@@ -59,7 +68,30 @@ export type NodeType = {
   inputs: Port[];
   outputs: Port[];
 };
-export type NodeFace = { id: string; title: string; inputs: Port[]; outputs: Port[] };
+export type NodeFace = {
+  id: string;
+  title: string;
+  inputs: Port[];
+  outputs: Port[];
+  color?: string;
+  subcategory?: string;
+  width?: number;
+};
+/** One point-field operation on a geometry-carrying node. */
+export interface FieldOp {
+  /** Attribute name written (or deleted) on the output. */
+  name: string;
+  /** Unit the field belongs to: per point (default), per edge, or per shape. */
+  domain?: 'points' | 'edges' | 'shapes';
+  mode: 'direct' | 'indirect' | 'delete';
+  /** Direct expression over the point sample: constant|x|y|z|nx|ny|index|
+   * count|factor|part|local|u|v|radius|angle|noise. */
+  expr?: string;
+  /** Constant value, or noise scale when expr is 'noise'. */
+  value?: number;
+  /** Indirect: attribute name copied from the point's existing fields. */
+  source?: string;
+}
 export interface GraphNode {
   /** Small socket snapshot for layout and type checking. Rebuilt from the project definition on load. */
   component?: NodeFace;
@@ -69,6 +101,10 @@ export interface GraphNode {
   keys?: Partial<Record<string, Keyframe[]>>;
   /** Extra generated inputs for dynamic-input nodes (see dynamicInputs in catalog). Count only; specFor generates the ports. */
   dyn?: number;
+  /** Point-field operations applied to this node's geometry output after it
+   * computes: direct (built-in expression per point), indirect (copy a field
+   * already on the data), or delete. See applyFieldOps in element.ts. */
+  fieldOps?: FieldOp[];
   pipe?: PortType;
   lane?: Exclude<GraphMode, 'Complete'>;
   av?: import('@/reel/routes').PathTag;
@@ -82,6 +118,9 @@ export interface GraphNode {
   values: Record<string, Setting>;
   muted?: boolean;
   collapsed?: boolean;
+  /** Section headers (Port.section / Control.section names) the user folded
+   * on this card; their rows stay hidden until reopened. */
+  secClosed?: string[];
   label?: string;
   samples?: number[];
   /** Cloth pins are normalized to the undeformed contour's bounding box. */
@@ -124,7 +163,10 @@ export type PortType =
   | 'enum'
   | 'menu'
   | 'collection'
-  | 'list';
+  | 'list'
+  | 'bundle'
+  | 'closure'
+  | 'any';
 /** Editor slot flavour layered on a port type (custom-node slots and a few
  * regular nodes). Float/integer ride on `value`, string on `text`, and a
  * layer-group slot rides on `layer`. */
@@ -139,10 +181,22 @@ export type SlotKind =
   | 'layerGroup'
   | 'vec2'
   | 'vec3';
+/** Socket glyphs on node cards. `field` sockets are diamonds, `geometry`
+ * vertical rectangles, dynamic extras squares, `fluid` triangles, `volume`
+ * a 2x2 grid, and everything else a circle unless a port pins its shape. */
+export type SocketShape = 'circle' | 'diamond' | 'rectangle' | 'square' | 'triangle' | 'grid';
 export interface Port {
   id: string;
   title: string;
   type: PortType;
+  /** Socket shape override (see SocketShape); authored per custom slot. */
+  shape?: SocketShape;
+  /** Authored help shown on the socket tooltip and inspector row. */
+  description?: string;
+  /** Editor step for numeric ports (drag and arrow increments). */
+  step?: number;
+  /** `field` ports only: attribute read when the port is unwired. */
+  defaultAttribute?: string;
   initial?: Setting;
   optional?: boolean;
   /** Drawing controls apply the same limits to hand-entered and wired values. */
@@ -187,11 +241,28 @@ export interface Reference {
 }
 /** A shared, immutable paint describes one run of paths. It travels with the
  * vertices rather than the renderer so arrays, branches and joins keep it. */
+export type TexturePaint = Readonly<{
+  /** Procedural pigment or image picture, sampled per pixel inside the shape
+   * in UV space (see Polyline.uv). The image form is a picture recipe; the
+   * compositor renders it once as the texture source. */
+  source: import('@/art/types').Pigment | Picture;
+  on: 'Fill' | 'Stroke' | 'Both';
+  /** UV uses the geometry's stored UVs (bounds fallback per shape); World
+   * re-derives a per-shape bounds mapping at render time. */
+  projection: 'UV' | 'World';
+  scale: number;
+  rotation: number;
+  offsetU: number;
+  offsetV: number;
+  flipV: boolean;
+  wrap: 'Repeat' | 'Mirror' | 'Clamp';
+}>;
 export type PathPaint = Readonly<{
   fill?: string;
   fillOpacity?: number;
   fillRule?: CanvasFillRule;
   pigment?: import('@/art/types').Pigment;
+  texture?: TexturePaint;
   stroke?: string;
   strokeOpacity?: number;
   width?: number;
@@ -206,6 +277,15 @@ export type PathPaint = Readonly<{
 }>;
 export interface Polyline {
   attributes?: Map<string, number>[];
+  /** Per-edge fields: entry i belongs to the edge from point i to point i+1
+   * (a closed path also carries the closing edge as its last entry). */
+  edgeAttributes?: Map<string, number>[];
+  /** Per-shape fields for the whole path. */
+  shapeAttributes?: Map<string, number>;
+  /** Per-point texture coordinates, aligned with points when present. UVs
+   * stick to points under transforms (unlike a bounds re-derivation), so a
+   * texture stays registered to the artwork it was generated for. */
+  uv?: Point[];
   points: Point[];
   closed: boolean;
   paint?: PathPaint;
@@ -286,9 +366,21 @@ export interface SoundBus {
   type: 'audio';
   parts: SoundPart[];
 }
+export interface BundleSignal {
+  type: 'bundle';
+  values: Signal[];
+}
+/** A wrapped subgraph produced by a Closure zone: the zone node's id.
+ * Evaluate Closure resolves it back to the enclosed nodes at compile time. */
+export interface ClosureSignal {
+  type: 'closure';
+  zone: string;
+}
 export interface Vec2Signal { type: 'vec2'; x: number; y: number }
 export interface Vec3Signal { type: 'vec3'; x: number; y: number; z: number }
 export type Signal =
+  | BundleSignal
+  | ClosureSignal
   | Vec2Signal
   | Vec3Signal
   | import('./element').ElementField
@@ -326,4 +418,7 @@ export interface GraphResult {
   audio: SoundBus[];
   replaceImage: Set<string>;
   replaceAudio: Set<string>;
+  /** Per-node evaluation milliseconds; only filled when the program was
+   * compiled with `{ timing: true }` (the Profile graph action). */
+  times?: Map<string, number>;
 }

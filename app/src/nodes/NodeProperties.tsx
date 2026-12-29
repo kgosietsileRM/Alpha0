@@ -79,12 +79,12 @@ export function NodeProperties(props: Props) {
           {panel && props.tools && (
             <GroupProperties tools={props.tools} members={props.members} boundary={n} zoom={props.onZoom} />
           )}
-          <div className={s.indexHeading}>
-            {panel ? 'Inside this group' : selected.length ? `${selected.length} selected` : 'Select a node'}
-            <small>
-              {panel ? group.nodeGraph.nodes.length : selected.length ? 'Inspect one' : nodes.length}
-            </small>
-          </div>
+          {!panel && (
+            <div className={s.indexHeading}>
+              {selected.length ? `${selected.length} selected` : 'Select a node'}
+              <small>{selected.length ? 'Inspect one' : nodes.length}</small>
+            </div>
+          )}
           {props.multi}
           {!panel && gizmoNodes.length > 0 && (
             <section className={s.gizmos} aria-label="Graph gizmos">
@@ -97,7 +97,8 @@ export function NodeProperties(props: Props) {
               ))}
             </section>
           )}
-          {(panel ? group.nodeGraph.nodes : nodes).map((item) => (
+          {!panel &&
+            nodes.map((item) => (
             <button
               className={s.choose}
               type="button"
@@ -118,7 +119,7 @@ export function NodeProperties(props: Props) {
               )}
             </button>
           ))}
-          {!nodes.length && <p className={s.info}>Use Add Node to start a graph.</p>}
+          {!panel && !nodes.length && <p className={s.info}>Use Add Node to start a graph.</p>}
         </div>
       )}
     </aside>
@@ -219,7 +220,12 @@ function Inspector(props: Props & { n: GraphNode }) {
       !['time', 'frame'].includes(p.id) &&
       !(n.kind === 'set' && p.id === 'value');
     const member = p.type === 'layer';
-    const hint = p.type === 'collider' ? 'Geometry, layer or Collider force' : p.title;
+    const hint =
+      p.type === 'collider'
+        ? 'Geometry, layer or Collider force'
+        : p.description?.trim()
+          ? `${p.title} — ${p.description}`
+          : p.title;
     return (
       <div
         key={'i' + p.id}
@@ -281,14 +287,42 @@ function Inspector(props: Props & { n: GraphNode }) {
       </div>
     );
   }
-  function section(name: string, items: ReactNode[]) {
+  function section(name: string, items: ReactNode[], key?: string) {
     if (!items.length) return null;
     return (
-      <section key={name} className={s.section}>
-        <h4>{name}</h4>
+      <details key={key ?? name} className={s.section} open>
+        <summary>{name}</summary>
         {items}
-      </section>
+      </details>
     );
+  }
+  /** Consecutive runs sharing a declared section render under that header;
+   * unsectioned runs keep the given fallback title. */
+  function grouped<T extends { section?: string }>(
+    items: T[],
+    render: (x: T) => ReactNode,
+    fallback: string
+  ): ReactNode[] {
+    const out: ReactNode[] = [];
+    let current: string | undefined,
+      run: ReactNode[] = [],
+      title = fallback,
+      n = 0;
+    const flush = () => {
+      if (run.length) out.push(section(title, run, `${title}:${n++}`));
+      run = [];
+    };
+    for (const item of items) {
+      const sec = item.section;
+      if (sec !== current) {
+        flush();
+        current = sec;
+        title = sec ?? fallback;
+      }
+      run.push(render(item));
+    }
+    flush();
+    return out;
   }
   const fields = (ids: string[]) =>
     ids.flatMap((id) => {
@@ -499,28 +533,26 @@ function Inspector(props: Props & { n: GraphNode }) {
         ) : (
           <>
             {section('Gizmos', gizmoPose ? [<div key="pose">{control(gizmoPose)}</div>] : [])}
-            {section(
-              'Settings',
-              spec.controls.filter((c) => c !== gizmoPose).map(property)
+            {grouped(
+              spec.controls.filter((c) => c !== gizmoPose),
+              property,
+              'Settings'
             )}
-            {section('Inputs', [
-              ...spec.inputs.map(input),
-              ...(dynMeta
-                ? [
-                    <button
-                      key="dyn-add"
-                      type="button"
-                      className={s.pick}
-                      disabled={group.lock || dynCount >= dynMax}
-                      onClick={() => addDynamicInput()}
-                      {...tip('Add another input')}
-                    >
-                      <Icon name="Plus" size={13} />
-                      Add input
-                    </button>,
-                  ]
-                : []),
-            ])}
+            {grouped(spec.inputs, input, 'Inputs')}
+            {dynMeta &&
+              section('Inputs', [
+                <button
+                  key="dyn-add"
+                  type="button"
+                  className={s.pick}
+                  disabled={group.lock || dynCount >= dynMax}
+                  onClick={() => addDynamicInput()}
+                  {...tip('Add another input')}
+                >
+                  <Icon name="Plus" size={13} />
+                  Add input
+                </button>,
+              ])}
           </>
         )}
         {['data', 'media', 'file'].includes(n.kind) && (

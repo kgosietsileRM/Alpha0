@@ -28,15 +28,34 @@ export const setGeometryLimitListener = (fn: ((limit: GeometryLimit) => void) | 
 export const geometry = (paths: Polyline[] = []): Geometry => {
   let budget = pointLimit;
   const bounded: Polyline[] = [];
-  const requestedPaths = paths.reduce((n, p) => n + (p.points.length >= 2 ? 1 : 0), 0);
-  const requestedPoints = paths.reduce((n, p) => n + (p.points.length >= 2 ? p.points.length : 0), 0);
+  const requestedPaths = paths.reduce((n, p) => n + (p.points.length >= 1 ? 1 : 0), 0);
+  const requestedPoints = paths.reduce((n, p) => n + (p.points.length >= 1 ? p.points.length : 0), 0);
   let cutContours = 0;
   for (const path of paths) {
-    if (path.points.length < 2) continue;
-    if (bounded.length >= pathLimit || budget < 2) break;
+    // A single point is a valid path (the smallest geometry unit); only
+    // empty paths are dropped. Attributes slice alongside their points.
+    if (path.points.length < 1) continue;
+    if (bounded.length >= pathLimit || budget < 1) break;
     if (path.points.length > budget) cutContours++;
     const points = path.points.length > budget ? path.points.slice(0, budget) : path.points;
-    bounded.push({ ...path, points });
+    bounded.push({
+      ...path,
+      // Misaligned UVs (points rewritten wholesale downstream) are dropped
+      // rather than trusted; aligned UVs slice with their points.
+      ...(path.uv && path.uv.length === path.points.length
+        ? { uv: path.uv.length > points.length ? path.uv.slice(0, points.length) : path.uv }
+        : { uv: undefined }),
+      points,
+      ...(path.attributes ? { attributes: path.attributes.slice(0, points.length) } : {}),
+      ...(path.edgeAttributes
+        ? {
+            edgeAttributes: path.edgeAttributes.slice(
+              0,
+              path.closed ? points.length : Math.max(0, points.length - 1)
+            ),
+          }
+        : {}),
+    });
     budget -= points.length;
   }
   const keptPoints = pointLimit - budget;
@@ -160,8 +179,12 @@ export function fromLayer(l: Layer, source: string, f: number, read: (key: strin
               paint: {
                 ...paint,
                 stroke: s.w ? s.color : undefined,
-                fill: p.closed ? s.art?.fill : undefined,
+                fill: p.closed ? (s.art?.fill ?? s.art?.paint?.first) : undefined,
                 fillOpacity: paint.strokeOpacity,
+                // Gradient/pattern artwork keeps its pigment as geometry
+                // paint (world-space, like the ink renderer) instead of
+                // flattening to the fallback colour at the layer boundary.
+                ...(s.art?.paint ? { pigment: s.art.paint } : {}),
               },
             }));
           return [{ closed: false, points: s.pts.length === 1 ? [s.pts[0], s.pts[0]] : s.pts, paint }];

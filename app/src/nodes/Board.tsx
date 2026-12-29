@@ -9,10 +9,11 @@ import type { Anchor } from '@/commands/registry';
 import type { Point } from '@/model/types';
 import type { PageMap } from './appearance';
 import { bounds, enclose, frameColor, release, type Region } from './network';
+import { cardHeight, WIDTH } from './layout';
 import type { XY, View } from './layout';
 import type { FrameGroup, GraphNode, GraphNote, GuideMark, NodeGraph } from './types';
 import { guideSpan } from './types';
-import { maxFrames, maxMarks, maxNotes } from './graph';
+import { isZoneNode, maxFrames, maxMarks, maxNotes, zoneMembers, zonePartner } from './graph';
 import { actionMenu, type MenuAction } from './NodeLibrary';
 import s from './Board.module.css';
 
@@ -544,6 +545,96 @@ export function Frames({
           </div>
         ) : null
       )}
+    </>
+  );
+}
+/** Monotone-chain convex hull — the rough outline hugging a set of cards. */
+function hullOf(points: { x: number; y: number }[]) {
+  const seen = new Set<string>();
+  const pts = points
+    .filter((p) => {
+      const k = p.x + ',' + p.y;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .sort((a, b) => a.x - b.x || a.y - b.y);
+  if (pts.length < 3) return pts;
+  const cross = (o: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }) =>
+    (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lower: typeof pts = [],
+    upper: typeof pts = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2]!, lower[lower.length - 1]!, p) <= 0)
+      lower.pop();
+    lower.push(p);
+  }
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i]!;
+    while (upper.length >= 2 && cross(upper[upper.length - 2]!, upper[upper.length - 1]!, p) <= 0)
+      upper.pop();
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+}
+/** Paired encapsule outlines (Closure / Repeat / For Each): headerless and
+ * elastic — a faint filled polygon takes the rough convex shape of the
+ * enclosed cards plus the boundary pair, morphing as nodes move. */
+export function Zones({
+  graph,
+  selection,
+  pages,
+}: {
+  graph: NodeGraph;
+  selection: string[];
+  pages?: PageMap;
+}) {
+  return (
+    <>
+      {graph.nodes
+        .filter((n) => isZoneNode(n))
+        .map((z) => {
+          const partner = zonePartner(graph, z),
+            members = zoneMembers(graph, z),
+            PAD = 18,
+            corners: { x: number; y: number }[] = [];
+          for (const n of [z, ...(partner ? [partner] : []), ...members]) {
+            const h = cardHeight(n, pages);
+            corners.push(
+              { x: n.x - PAD, y: n.y - PAD },
+              { x: n.x + WIDTH + PAD, y: n.y - PAD },
+              { x: n.x - PAD, y: n.y + h + PAD },
+              { x: n.x + WIDTH + PAD, y: n.y + h + PAD }
+            );
+          }
+          const hull = hullOf(corners),
+            minX = Math.min(...hull.map((p) => p.x)),
+            minY = Math.min(...hull.map((p) => p.y)),
+            maxX = Math.max(...hull.map((p) => p.x)),
+            maxY = Math.max(...hull.map((p) => p.y));
+          return (
+            <div
+              key={z.id}
+              data-zone={z.id}
+              className={s.zonePoly}
+              data-kind={z.kind}
+              data-active={selection.includes(z.id) || undefined}
+              style={styleVars({
+                left: minX,
+                top: minY,
+                width: Math.max(1, maxX - minX),
+                height: Math.max(1, maxY - minY),
+              })}
+            >
+              <svg viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} aria-hidden="true">
+                <polygon points={hull.map((p) => `${p.x},${p.y}`).join(' ')} />
+              </svg>
+              <small className={s.zoneCount}>{members.length}</small>
+            </div>
+          );
+        })}
     </>
   );
 }

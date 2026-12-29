@@ -58,7 +58,10 @@ export function fromFile(text: string) {
   );
 }
 function pack(type: NodeType, all: NodeType[]): Bundle {
-  return { kineticCustomNodes: 1, root: type.id, types: copy(bundled(all, [type.id])) };
+  const types = copy(bundled(all, [type.id])) as NodeType[];
+  // Exported snapshots are frozen: their metadata cannot be changed later.
+  for (const t of types) t.exported = true;
+  return { kineticCustomNodes: 1, root: type.id, types };
 }
 const root = (b: Bundle) => b.types.find((d) => d.id === b.root)!;
 export function exportType(type: NodeType) {
@@ -152,6 +155,24 @@ function Library({ add, locked, jump }: LibraryProps) {
     (d.name + ' ' + d.category + ' ' + d.description).toLowerCase().includes(q.trim().toLowerCase())
   );
   const refresh = () => update(readLibrary());
+  function toggleHidden(d: NodeType) {
+    if (page === 'Library') {
+      const b = saved.find((x) => x.root === d.id);
+      if (!b) return;
+      try {
+        const next = saved.map((x) => (x === b ? { ...x, types: x.types.map((t) => (t.id === d.id ? { ...t, hidden: !t.hidden } : t)) } : x));
+        persist(next);
+        refresh();
+      } catch (e) {
+        say(e instanceof Error ? e.message : 'Could not update the library copy', 'Info');
+      }
+      return;
+    }
+    mutate(() => {
+      const target = (workingProject().nodeTypes ?? []).find((t) => t.id === d.id);
+      if (target) target.hidden = !target.hidden;
+    }, `${d.name} ${d.hidden ? 'shown in' : 'hidden from'} the node library`);
+  }
   function install(b: Bundle) {
     try {
       importPack(b);
@@ -226,7 +247,7 @@ function Library({ add, locked, jump }: LibraryProps) {
           const b = saved.find((b) => b.root === d.id),
             count = all.filter((n) => n.component?.id === d.id).length;
           return (
-            <section key={d.id} className={s.definition}>
+            <section key={d.id} className={s.definition + (d.hidden ? ' ' + s.hiddenDef : '')}>
               <div className={s.logo}>
                 <Icon name="Component" size={20} />
               </div>
@@ -235,6 +256,7 @@ function Library({ add, locked, jump }: LibraryProps) {
                 <small>
                   {d.category} · {d.body.nodes.length - 2} nodes ·{' '}
                   {page === 'Project' ? `${count} placement${count === 1 ? '' : 's'}` : 'Saved copy'}
+                  {d.hidden ? ' · Hidden from node library' : ''}
                 </small>
                 {d.description && <p>{d.description}</p>}
                 <div>
@@ -247,6 +269,14 @@ function Library({ add, locked, jump }: LibraryProps) {
                 </div>
               </div>
               <div className={s.buttons}>
+                <button
+                  type="button"
+                  aria-pressed={!!d.hidden}
+                  {...tip(d.hidden ? 'Show in node library' : 'Hide from node library')}
+                  onClick={() => toggleHidden(d)}
+                >
+                  <Icon name={d.hidden ? 'EyeOff' : 'Eye'} size={14} />
+                </button>
                 {page === 'Project' ? (
                   <>
                     {visit && (

@@ -1,3 +1,9 @@
+.hiddenDef {
+  opacity: 0.55;
+}
+.hiddenDef .logo {
+  filter: grayscale(0.6);
+}
 .builder {
   font-size: 12px;
   display: flex;

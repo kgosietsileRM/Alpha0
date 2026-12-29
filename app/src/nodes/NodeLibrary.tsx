@@ -238,7 +238,12 @@ function NodeList({
               <Icon name={spec.icon} size={15} />
               <span className={s.title}>{spec.title}</span>
               {typeof k !== 'string' && (
-                <i className={s.custom} title="Custom node" data-custom-icon="">
+                <i
+                  className={s.custom}
+                  title="Custom node"
+                  data-custom-icon=""
+                  style={typeof k !== 'string' && k.color ? { color: k.color } : undefined}
+                >
                   <Icon name="Component" size={14} />
                 </i>
               )}
@@ -293,7 +298,7 @@ function NodeLibrary({ onAdd, filter, lens = 'Complete', definitions = [], openL
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   const names = [...new Set([...Object.keys(categories), ...counts.keys()])].filter((s) => counts.has(s));
-  const choiceSub = (k: Choice) => (typeof k === 'string' ? subcategoryFor(k) : 'Custom');
+  const choiceSub = (k: Choice) => (typeof k === 'string' ? subcategoryFor(k) : k.subcategory || 'Custom');
   const subsFor = (cat: string) => {
     const m = new Map<string, number>();
     for (const n of options) {

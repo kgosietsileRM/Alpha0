@@ -254,19 +254,19 @@ export const fieldNodes = {
   captureField: spec(
     'Material',
     'Capture Attribute',
-    'Freeze a named numeric value per point. Read it downstream after moving or separating points.',
+    'Freeze a named numeric value on the chosen domain — per point, per edge or per shape. Read it downstream after moving or separating geometry.',
     [geo, value],
     [geo, result],
-    [field('name', 'Name', 'text', 'weight')],
+    [field('name', 'Name', 'text', 'weight'), option('domain', 'Domain', ['Points', 'Edges', 'Shapes'])],
     'BookMarked'
   ),
   attributeField: spec(
     'Material',
     'Named Attribute',
-    'Read a previously captured per-point attribute by name. Missing entries use the fallback.',
-    [num('fallback', 'Fallback')],
+    'Read a previously captured attribute by name. Points read per point; Edges and Shapes read from the wired geometry’s edge/shape fields (same geometry the field will sample). Missing entries use the fallback.',
+    [{ ...geo, optional: true }, num('fallback', 'Fallback')],
     [result, pin('exists', 'Exists')],
-    [field('name', 'Name', 'text', 'weight')],
+    [field('name', 'Name', 'text', 'weight'), option('domain', 'Domain', ['Points', 'Edges', 'Shapes'])],
     'BookOpenText'
   ),
   setPosition: spec(
@@ -311,6 +311,65 @@ export const fieldNodes = {
     [socket('value', 'Value'), socket('x', 'X'), socket('y', 'Y'), socket('count', 'Count')],
     [option('mode', 'Mode', ['Clamp', 'Loop'])],
     'ScanEye'
+  ),
+  shredGeometry: spec(
+    'Material',
+    'Shred Geometry',
+    'Break geometry down to its smallest unit: every point, edge or shape becomes its own path, stamped with a unit point field. Domain is explicit: Points, Edges or Shapes.',
+    [geo],
+    [geo, socket('count', 'Units')],
+    [option('domain', 'Domain', ['Points', 'Edges', 'Shapes'])],
+    'Scissors'
+  ),
+  pointAt: spec(
+    'Material',
+    'Point At',
+    'Reference one point of the geometry by index: its single-point path, position and place. Index clamps or loops over all points.',
+    [geo, num('index', 'Index', 0)],
+    [
+      geo,
+      socket('position', 'Position', 'vec3'),
+      socket('x', 'X'),
+      socket('y', 'Y'),
+      socket('index', 'Index'),
+      socket('count', 'Points'),
+    ],
+    [option('mode', 'Mode', ['Clamp', 'Loop'])],
+    'CircleDot'
+  ),
+  edgeAt: spec(
+    'Material',
+    'Edge At',
+    'Reference one edge of the geometry by index: its two-point path, length and midpoint. Closed shapes contribute their closing edge. Index clamps or loops.',
+    [geo, num('index', 'Index', 0)],
+    [
+      geo,
+      socket('length', 'Length'),
+      socket('x', 'Mid X'),
+      socket('y', 'Mid Y'),
+      socket('index', 'Index'),
+      socket('count', 'Edges'),
+    ],
+    [option('mode', 'Mode', ['Clamp', 'Loop'])],
+    'Spline'
+  ),
+  shapeAt: spec(
+    'Material',
+    'Shape At',
+    'Reference one shape (path) of the geometry by index: the shape alone, its point count and place. Index clamps or loops over all shapes.',
+    [geo, num('index', 'Index', 0)],
+    [geo, socket('points', 'Points'), socket('index', 'Index'), socket('count', 'Shapes')],
+    [option('mode', 'Mode', ['Clamp', 'Loop'])],
+    'Shapes'
+  ),
+  toParticles: spec(
+    'Material',
+    'To Particles',
+    'Turn every point of the geometry into a particle disc with the point’s fields attached — ready for viewers and colliders.',
+    [geo, num('radius', 'Radius', 4)],
+    [geo, socket('count', 'Particles')],
+    [],
+    'Atom'
   ),
   statsField: spec(
     'Material',
@@ -410,5 +469,41 @@ export const fieldNodes = {
     [pin('field', 'Height'), num('strength', 'Strength', 2)],
     [option('format', 'Format', ['OpenGL', 'DirectX'])],
     'Orbit'
+  ),
+  generateUV: spec(
+    'Material',
+    'Generate UVs',
+    'Write stored texture coordinates onto the geometry: per shape, over the whole stream, or planar world units (100 units per tile). Stored UVs stick to points under later transforms; Texture Coordinate reads them.',
+    [geo, num('scale', 'UV Scale', 1)],
+    [geo],
+    [
+      option('projection', 'Projection', ['Per Shape', 'Whole Geometry', 'World Planar']),
+      option('flip', 'Flip V', ['Off', 'On']),
+    ],
+    'Grid2x2'
+  ),
+  textureFill: spec(
+    'Material',
+    'Texture Fill',
+    'Sample a texture inside the geometry in UV space: wire an image for a picture texture, or leave it unwired for the procedural pattern between Color A and B. UV projection uses Generate UVs (bounds per shape otherwise); World re-derives bounds at render. Scale, rotation and offset shape the mapping; wrap sets tiling outside 0–1.',
+    [
+      geo,
+      { ...image, optional: true },
+      color('a', 'Color A', '#1aaea7'),
+      color('b', 'Color B', '#ff8f56'),
+      num('scale', 'Scale', 1),
+      num('rotation', 'Rotation °'),
+      num('offsetU', 'Offset U'),
+      num('offsetV', 'Offset V'),
+    ],
+    [geo],
+    [
+      option('pattern', 'Pattern', ['Linear', 'Radial', 'Angular', 'Diamond', 'Reflected', 'Dots', 'Stripes', 'Checks']),
+      option('on', 'Texture On', ['Fill', 'Stroke', 'Both']),
+      option('projection', 'Projection', ['UV', 'World']),
+      option('wrap', 'Wrap', ['Repeat', 'Mirror', 'Clamp']),
+      option('flip', 'Flip V', ['Off', 'On']),
+    ],
+    'Palette'
   ),
 };

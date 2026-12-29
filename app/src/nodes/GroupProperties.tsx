@@ -1,5 +1,5 @@
 import { LiveColor, useParameter } from '@/components/LiveFields';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { closePop, pop, say } from '@/app/overlays';
 import { confirmDialog } from '@/components/Fields';
 import { Icon, styleVars, tip } from '@/components/controls';
@@ -17,6 +17,10 @@ import {
   portLimit,
   removeSlot,
   retypeSlot,
+  slotFlavours,
+  slotKindNames,
+  slotKindType,
+  slotKinds,
   slotNames,
   slotWire,
   terminal,
@@ -24,12 +28,20 @@ import {
   type End,
 } from './groupSlots';
 import { uses, nodeName } from './modules';
+import { socketShapeNames, socketShapes } from './schema';
 import type { Directory } from './Subgraph';
-import type { GraphNode, NodeType, Port, PortType, Setting } from './types';
+import type { GraphNode, NodeType, Port, PortType, Setting, SlotKind } from './types';
 import s from './GroupProperties.module.css';
 import { Checkbox, Select, TextArea, TextInput } from '@/components/FormControls';
 
 const kinds = Object.keys(slotNames) as PortType[];
+/** Picker entries: the ten named slot flavours first, then plain wire types. */
+const slotEntries: { label: string; type: PortType; slot?: SlotKind }[] = [
+  ...slotKinds.map((slot) => ({ label: slotKindNames[slot], type: slotKindType[slot], slot })),
+  ...kinds
+    .filter((t) => !Object.values(slotKindType).includes(t))
+    .map((t) => ({ label: slotNames[t], type: t })),
+];
 const label = (side: End) => (side === 'inputs' ? 'input' : 'output');
 const cardTitle = (side: End) => (side === 'inputs' ? 'Group Input' : 'Group Output');
 const icon = (side: End) => (side === 'inputs' ? 'ArrowRightToLine' : 'ArrowUpRight');
@@ -45,87 +57,95 @@ export function useGroupTools(
 ) {
   const [active, setActive] = useState<ActiveSlot>();
   const { scope, group } = dir;
-  if (!scope) return;
-  const t = scope,
-    locked = !!group.lock;
-  function change(fn: (d: NodeType) => void, redraw = true) {
-    if (locked) return false;
-    const current = workingProject().nodeTypes?.find((d) => d.id === t.id);
-    if (!current) return false;
-    try {
-      // The field that just blurred may already have committed another edit.
-      const draft = copy(current);
-      fn(draft);
-      edit(() => Object.assign(current, draft), redraw);
-      return workingProject().nodeTypes?.some((d) => d === current) ?? false;
-    } catch (e) {
-      say(e instanceof Error ? e.message : 'Could not edit group', 'Info');
-      return false;
+  const locked = !!group.lock;
+  // Memoized so the tools prop does not bust NodeCard memoization on every
+  // editor render; refreshes only when the definition, lock, active slot
+  // or (stable) callbacks change.
+  return useMemo(() => {
+    if (!scope) return;
+    const t = scope,
+      locked = !!group.lock;
+    function change(fn: (d: NodeType) => void, redraw = true) {
+      if (locked) return false;
+      const current = workingProject().nodeTypes?.find((d) => d.id === t.id);
+      if (!current) return false;
+      try {
+        // The field that just blurred may already have committed another edit.
+        const draft = copy(current);
+        fn(draft);
+        edit(() => Object.assign(current, draft), redraw);
+        return workingProject().nodeTypes?.some((d) => d === current) ?? false;
+      } catch (e) {
+        say(e instanceof Error ? e.message : 'Could not edit group', 'Info');
+        return false;
+      }
     }
-  }
-  function inspect(side: End, id?: string) {
-    select([terminal(t.body, side).id]);
-    setActive(id ? { side, id } : undefined);
-    open();
-  }
-  function add(side: End, at: HTMLElement, card = false) {
-    if (locked) return;
-    if (t[side].length >= portLimit) return say(`Use up to ${portLimit} ${side} per group`, 'Info');
-    const choose = (type: PortType) => {
-      closePop();
+    function inspect(side: End, id?: string) {
+      select([terminal(t.body, side).id]);
+      setActive(id ? { side, id } : undefined);
+      open();
+    }
+    function add(side: End, at: HTMLElement, card = false) {
+      if (locked) return;
+      if (t[side].length >= portLimit) return say(`Use up to ${portLimit} ${side} per group`, 'Info');
+      const choose = (type: PortType, slot?: SlotKind) => {
+        closePop();
+        let id = '';
+        if (
+          !change((d) => {
+            id = appendSlot(d, side, type, slot).id;
+          })
+        )
+          return;
+        if (card) select([terminal(t.body, side).id]);
+        setActive({ side, id, rename: true });
+        open();
+      };
+      pop(
+        at,
+        <div className={s.picker} data-slot-picker={side}>
+          <strong>
+            <Icon name={icon(side)} size={14} />
+            Add {label(side)} slot
+          </strong>
+          <div>
+            <strong className={s.pickerGroup}>Slots</strong>
+            {slotEntries.map((entry) => (
+              <button
+                role="menuitem"
+                type="button"
+                data-slot-type={entry.type}
+                data-slot-kind={entry.slot}
+                key={entry.slot ?? entry.type}
+                onClick={() => choose(entry.type, entry.slot)}
+              >
+                <i style={{ backgroundColor: portColors[entry.type] }} />
+                {entry.label}
+              </button>
+            ))}
+          </div>
+        </div>,
+        250
+      );
+    }
+    function expose(side: End, node: string, port: string) {
       let id = '';
       if (
         !change((d) => {
-          id = appendSlot(d, side, type).id;
+          id = exposeSlot(d, side, node, port).id;
         })
       )
         return;
-      if (card) select([terminal(t.body, side).id]);
-      setActive({ side, id, rename: true });
+      select([terminal(t.body, side).id]);
+      setActive({ side, id });
+    }
+    function properties() {
+      setActive(undefined);
+      select([]);
       open();
-    };
-    pop(
-      at,
-      <div className={s.picker} data-slot-picker={side}>
-        <strong>
-          <Icon name={icon(side)} size={14} />
-          Add {label(side)} slot
-        </strong>
-        <div>
-          {kinds.map((type) => (
-            <button
-              role="menuitem"
-              type="button"
-              data-slot-type={type}
-              key={type}
-              onClick={() => choose(type)}
-            >
-              <i style={{ backgroundColor: portColors[type] }} />
-              {slotNames[type]}
-            </button>
-          ))}
-        </div>
-      </div>,
-      250
-    );
-  }
-  function expose(side: End, node: string, port: string) {
-    let id = '';
-    if (
-      !change((d) => {
-        id = exposeSlot(d, side, node, port).id;
-      })
-    )
-      return;
-    select([terminal(t.body, side).id]);
-    setActive({ side, id });
-  }
-  function properties() {
-    setActive(undefined);
-    select([]);
-    open();
-  }
-  return { t, locked, change, active, setActive, add, expose, inspect, properties };
+    }
+    return { t, locked, change, active, setActive, add, expose, inspect, properties };
+  }, [scope, locked, active, edit, select, open]);
 }
 export type GroupTools = NonNullable<ReturnType<typeof useGroupTools>>;
 
@@ -141,6 +161,7 @@ function Text({
   number = false,
   live = false,
   multiline = false,
+  disabled = false,
   onSave,
 }: {
   value: string;
@@ -152,6 +173,7 @@ function Text({
   number?: boolean;
   live?: boolean;
   multiline?: boolean;
+  disabled?: boolean;
   onSave: (v: string) => void;
 }) {
   const [draft, set] = useState<string>();
@@ -187,6 +209,7 @@ function Text({
   return multiline ? (
     <TextArea
       rows={2}
+      disabled={disabled}
       data-live-field={live ? '' : undefined}
       name={name}
       ariaLabel={title}
@@ -199,6 +222,7 @@ function Text({
     />
   ) : (
     <TextInput
+      disabled={disabled}
       type={number ? 'number' : 'text'}
       step={number ? 'any' : undefined}
       data-live-field={live ? '' : undefined}
@@ -221,17 +245,20 @@ function Identity({ tools }: { tools: GroupTools }) {
     ...new Set(['Custom', ...Object.keys(categories), ...(project.nodeTypes ?? []).map((d) => d.category)]),
   ];
   const count = uses(project).reduce((a, g) => a + g.nodes.filter((n) => n.component?.id === t.id).length, 0);
+  const frozen = !!t.exported;
   return (
     <section className={s.meta}>
       <div className={s.shared}>
         <Icon name="Component" size={14} />
         Custom node<small>{count} linked</small>
+        {frozen && <small>Exported — metadata locked</small>}
       </div>
       <label>
         <span>Name</span>
         <Text
           title="Node name"
           name="title"
+          disabled={frozen}
           value={t.name}
           onSave={(v) =>
             change((d) => {
@@ -245,6 +272,7 @@ function Identity({ tools }: { tools: GroupTools }) {
         <Select
           className={s.fieldSelect}
           name="section"
+          disabled={frozen}
           ariaLabel="Add Node category"
           value={other ? '' : t.category}
           onChange={(v) => {
@@ -278,6 +306,24 @@ function Identity({ tools }: { tools: GroupTools }) {
           />
         </label>
       )}
+      <label>
+        <span>Subcategory</span>
+        <Text
+          title="Node subcategory"
+          name="subcategory"
+          max={32}
+          empty
+          disabled={frozen}
+          hint="Optional, e.g. Stylize"
+          value={t.subcategory ?? ''}
+          onSave={(v) =>
+            change((d) => {
+              if (v) d.subcategory = v;
+              else delete d.subcategory;
+            }, false)
+          }
+        />
+      </label>
       <label className={s.description}>
         <span>Description</span>
         <Text
@@ -287,10 +333,58 @@ function Identity({ tools }: { tools: GroupTools }) {
           multiline
           empty
           hint="Shown in Add Node"
+          disabled={frozen}
           value={t.description}
           onSave={(v) =>
             change((d) => {
               d.description = v;
+            }, false)
+          }
+        />
+      </label>
+      <label>
+        <span>Color</span>
+        <LiveColor
+          aria-label="Node color"
+          disabled={frozen}
+          value={t.color ?? '#61549b'}
+          set={(hex) => {
+            if (!frozen)
+              change((d) => {
+                d.color = hex;
+              }, false);
+          }}
+        />
+      </label>
+      <label>
+        <span>Default width</span>
+        <Text
+          title="Node default width"
+          name="width"
+          number
+          empty
+          disabled={frozen}
+          hint="Auto"
+          value={t.width ? String(t.width) : ''}
+          onSave={(v) =>
+            change((d) => {
+              const n = +v;
+              if (v && Number.isFinite(n)) d.width = Math.max(120, Math.min(800, Math.round(n)));
+              else delete d.width;
+            }, false)
+          }
+        />
+      </label>
+      <label>
+        <span>Show in library</span>
+        <Checkbox
+          ariaLabel="Show in node library"
+          disabled={frozen}
+          checked={!t.hidden}
+          onChange={(v) =>
+            change((d) => {
+              if (v) delete d.hidden;
+              else d.hidden = true;
             }, false)
           }
         />
@@ -304,6 +398,7 @@ function Identity({ tools }: { tools: GroupTools }) {
               <Text
                 title={'Node ' + field}
                 name={'metadata-' + field}
+                disabled={frozen}
                 max={500}
                 empty
                 value={t.metadata?.[field] ?? ''}
@@ -324,10 +419,12 @@ function DefaultValue({
   p,
   members,
   set,
+  axes,
 }: {
   p: Port;
   members: Layer[];
   set: (v: Setting | undefined) => void;
+  axes?: (a: number[]) => void;
 }) {
   const name = 'Default for ' + p.title;
   if (p.type === 'layer')
@@ -348,6 +445,41 @@ function DefaultValue({
     );
   if (p.type === 'color')
     return <LiveColor aria-label={name} value={String(p.initial ?? '#ffffff')} set={(hex) => set(hex)} />;
+  if (p.type === 'enum' || p.type === 'menu')
+    return (
+      <Select
+        ariaLabel={name}
+        value={String(p.initial ?? p.options?.[0] ?? '')}
+        onChange={set}
+        options={(p.options ?? []).map((o) => ({ value: o, label: o }))}
+      />
+    );
+  if (p.type === 'list')
+    return <Text live title={name} max={4096} empty multiline value={String(p.initial ?? '')} onSave={set} />;
+  if ((p.type === 'vec2' || p.type === 'vec3') && axes) {
+    const count = p.type === 'vec2' ? 2 : 3,
+      cur = Array.from({ length: count }, (_, i) => p.axes?.[i] ?? 0);
+    return (
+      <span>
+        {cur.map((v, i) => (
+          <Text
+            key={i}
+            title={`${name} ${'XYZ'[i]}`}
+            number
+            live
+            empty
+            hint="0"
+            value={v === 0 ? '' : String(v)}
+            onSave={(raw) => {
+              const next = [...cur];
+              next[i] = raw && Number.isFinite(+raw) ? +raw : 0;
+              axes(next);
+            }}
+          />
+        ))}
+      </span>
+    );
+  }
   if (p.type === 'text')
     return <Text live title={name} max={4096} empty value={String(p.initial ?? '')} onSave={set} />;
   return (
@@ -394,6 +526,20 @@ function Details({ tools, side, p, members, index }: SlotProps) {
           return [{ id: n.id, port: pin.id, name: `${nodeName(n)} · ${pin.title}`, i, occupied, linked }];
         })
   );
+  function rangeEnd(idx: 0 | 1, v: string) {
+    update((q) => {
+      const n = v === '' ? undefined : +v;
+      if (n !== undefined && !Number.isFinite(n)) return;
+      const lo = idx === 0 ? n : q.range?.[0],
+        hi = idx === 1 ? n : q.range?.[1];
+      if (lo === undefined && hi === undefined) delete q.range;
+      else q.range = [lo ?? -1e7, hi ?? 1e7, q.range?.[2] ?? false];
+      if (q.range && q.range[0] > q.range[1]) {
+        const swap = q.range[0];
+        q.range = [q.range[1], swap, q.range[2]];
+      }
+    });
+  }
   function join(j: number) {
     const a = options[j];
     if (!a) return;
@@ -428,6 +574,34 @@ function Details({ tools, side, p, members, index }: SlotProps) {
           onChange={(v) => update((q) => { q.section = v || undefined; })}
         />
       </label>
+      <label>
+        <span>Description</span>
+        <TextInput
+          value={p.description ?? ''}
+          maxLength={256}
+          placeholder="Help shown on the socket…"
+          ariaLabel={name + ' description'}
+          onChange={(v) => update((q) => { q.description = v || undefined; })}
+        />
+      </label>
+      <label>
+        <span>Socket shape</span>
+        <Select
+          className={s.fieldSelect}
+          value={p.shape ?? ''}
+          ariaLabel={name + ' shape'}
+          onChange={(v) =>
+            update((q) => {
+              if (v) q.shape = v as Port['shape'];
+              else delete q.shape;
+            })
+          }
+          options={[
+            { value: '', label: 'Auto by type' },
+            ...socketShapes.map((sh) => ({ value: sh, label: socketShapeNames[sh] })),
+          ]}
+        />
+      </label>
       {(p.type === 'enum' || p.type === 'menu') && (
         <label>
           <span>Options (comma separated)</span>
@@ -443,23 +617,105 @@ function Details({ tools, side, p, members, index }: SlotProps) {
           />
         </label>
       )}
-      {p.type === 'value' && (
+      {slotFlavours[p.type] && (
         <label>
-          <span>Unit</span>
+          <span>Slot kind</span>
+          <Select
+            className={s.fieldSelect}
+            value={p.slot ?? ''}
+            ariaLabel={name + ' slot kind'}
+            onChange={(v) =>
+              update((q) => {
+                if (v) q.slot = v as SlotKind;
+                else delete q.slot;
+              })
+            }
+            options={slotFlavours[p.type]!.map(([v, l]) => ({ value: v, label: l }))}
+          />
+        </label>
+      )}
+      {(p.type === 'value' || p.type === 'vec2' || p.type === 'vec3') && (
+        <label>
+          <span>Sub type / unit</span>
           <TextInput
             value={p.unit ?? ''}
             placeholder="%, °, mm, custom…"
-            ariaLabel={name + ' unit'}
+            ariaLabel={name + ' sub type'}
             onChange={(v) => update((q) => { q.unit = v || undefined; })}
           />
         </label>
       )}
-      {input && ['value', 'boolean', 'color', 'field', 'layer', 'text'].includes(p.type) && (
+      {(p.type === 'value' || p.type === 'field') && (
+        <>
+          <label>
+            <span>Min</span>
+            <Text
+              title={name + ' minimum'}
+              name="min"
+              number
+              live
+              empty
+              hint="No minimum"
+              value={p.range ? String(p.range[0]) : ''}
+              onSave={(v) => rangeEnd(0, v)}
+            />
+          </label>
+          <label>
+            <span>Max</span>
+            <Text
+              title={name + ' maximum'}
+              name="max"
+              number
+              live
+              empty
+              hint="No maximum"
+              value={p.range ? String(p.range[1]) : ''}
+              onSave={(v) => rangeEnd(1, v)}
+            />
+          </label>
+          <label>
+            <span>Step</span>
+            <Text
+              title={name + ' step'}
+              name="step"
+              number
+              live
+              empty
+              hint="Drag / arrow increment"
+              value={p.step !== undefined ? String(p.step) : ''}
+              onSave={(v) =>
+                update((q) => {
+                  const n = +v;
+                  if (v && Number.isFinite(n) && n > 0) q.step = n;
+                  else delete q.step;
+                })
+              }
+            />
+          </label>
+        </>
+      )}
+      {p.type === 'field' && (
+        <label>
+          <span>Default attribute</span>
+          <TextInput
+            value={p.defaultAttribute ?? ''}
+            placeholder="Attribute read when unwired (e.g. weight)"
+            ariaLabel={name + ' default attribute'}
+            onChange={(v) =>
+              update((q) => {
+                q.defaultAttribute = v.replace(/\s+/g, '') || undefined;
+              })
+            }
+          />
+        </label>
+      )}
+      {input && ['value', 'boolean', 'color', 'field', 'layer', 'text', 'enum', 'menu', 'vec2', 'vec3', 'list'].includes(p.type) && (
         <label>
           <span>Default</span>
           <DefaultValue
             p={p}
             members={members}
+            axes={(a) => update((q) => { q.axes = a; })}
             set={(v) =>
               update((q) => {
                 if (v === undefined) delete q.initial;

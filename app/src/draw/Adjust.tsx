@@ -340,6 +340,30 @@ function PathActions({ t }: { t: Tool }) {
                   onSet={(v) => editPath('place', j ? [world[0], v] : [v, world[1]])}
                 />
               ))}
+              {(['i', 'o'] as const).map((side) => {
+                const handle = knot[side];
+                if (!handle) return null;
+                const hw = target.to(handle);
+                return (
+                  <div key={side}>
+                    {(['X', 'Y'] as const).map((k, j) => (
+                      <NumberBox
+                        key={k}
+                        label={(side === 'i' ? 'In handle ' : 'Out handle ') + k}
+                        unit="px"
+                        value={hw[j]}
+                        min={-100000}
+                        max={100000}
+                        step={0.1}
+                        slide={false}
+                        onSet={(v) =>
+                          editPath(side === 'i' ? 'placeIn' : 'placeOut', j ? [hw[0], v] : [v, hw[1]])
+                        }
+                      />
+                    ))}
+                  </div>
+                );
+              })}
               <div className={s.nudge}>
                 <span>Nudge 1 px</span>
                 {['Left', 'Up', 'Down', 'Right'].map((k, j) => (

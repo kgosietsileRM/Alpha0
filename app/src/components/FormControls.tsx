@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -10,6 +11,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { channels, hex as toHex } from '@/art/color';
 import { clamp } from '@/model/math';
 import { Icon } from './controls';
@@ -38,25 +40,6 @@ function fireFormEvents(el: HTMLInputElement | null) {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-function useDismiss(open: boolean, close: () => void, escape = true) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) close();
-    };
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape' && escape) close();
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    document.addEventListener('keydown', onKey, true);
-    return () => {
-      document.removeEventListener('pointerdown', onDown, true);
-      document.removeEventListener('keydown', onKey, true);
-    };
-  }, [open, close]);
-  return ref;
-}
 
 export function Select({
   name,
@@ -92,7 +75,45 @@ export function Select({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const close = useCallback(() => setOpen(false), []);
-  const ref = useDismiss(open, close);
+  // The menu renders in a portal (see ColorField), so dismissal checks the
+  // wrap and the menu element alike instead of useDismiss's single ref.
+  const ref = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; minWidth: number } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!ref.current?.contains(t) && !menuRef.current?.contains(t)) close();
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [open, close]);
+  const place = useCallback(() => {
+    const btn = btnRef.current,
+      menu = menuRef.current;
+    if (!btn || !menu) return;
+    const r = btn.getBoundingClientRect();
+    menu.style.minWidth = r.width + 'px';
+    setPos({
+      ...popoverPosition(r, menu.offsetWidth, menu.offsetHeight, window.innerWidth, window.innerHeight),
+      minWidth: r.width,
+    });
+  }, []);
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [open, place]);
   const chosen = options.find((o) => o.value === value);
   const hiddenRef = useRef<HTMLInputElement>(null);
   const pick = (o: SelectOption) => {
@@ -111,6 +132,11 @@ export function Select({
       return;
     }
     if (!open) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setOpen(false);
+      return;
+    }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setActive((a) => clamp(a + 1, 0, options.length - 1));
@@ -126,6 +152,7 @@ export function Select({
     <div ref={ref} {...rest} className={`${s.wrap} ${className || ''}`} data-setting={dataSetting} data-value={value} data-tip={dataTip}>
       {name && <input ref={hiddenRef} type="hidden" name={name} value={value} required={required} />}
       <button
+        ref={btnRef}
         type="button"
         className={s.selectBtn}
         disabled={disabled}
@@ -141,8 +168,29 @@ export function Select({
         <span className={s.selectLabel}>{chosen?.label ?? placeholder ?? value ?? '—'}</span>
         <Icon name={open ? 'ChevronUp' : 'ChevronDown'} size={14} />
       </button>
-      {open && (
-        <div className={s.selectMenu} role="listbox" aria-label={ariaLabel}>
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            className={s.selectMenu}
+            data-select-menu=""
+            role="listbox"
+            aria-label={ariaLabel}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setOpen(false);
+              }
+            }}
+            style={{
+              position: 'fixed',
+              zIndex: 500,
+              left: pos?.left ?? -9999,
+              top: pos?.top ?? -9999,
+              minWidth: pos?.minWidth,
+              visibility: pos ? 'visible' : 'hidden',
+            }}
+          >
           {options.map((o, i) => (
             <button
               key={o.value + ':' + i}
@@ -160,8 +208,9 @@ export function Select({
             </button>
           ))}
           {!options.length && <div className={s.selectLabel}>No options</div>}
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
@@ -541,6 +590,86 @@ const hsvToHex = ({ h, s, v }: HSV): string => {
     h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
   return toHex([(r + m) * 255, (g + m) * 255, (b + m) * 255]);
 };
+/** HSL view of the picker state: hue in degrees, saturation/lightness %. */
+export function hsvToHsl({ h, s, v }: HSV): { h: number; s: number; l: number } {
+  const l = v * (1 - s / 2);
+  const sl = l <= 0 || l >= 1 ? 0 : (v - l) / Math.min(l, 1 - l);
+  return { h, s: sl * 100, l: l * 100 };
+}
+export function hslToHsv(h: number, sPct: number, lPct: number): HSV {
+  const s = clamp(sPct, 0, 100) / 100,
+    l = clamp(lPct, 0, 100) / 100,
+    c = (1 - Math.abs(2 * l - 1)) * s,
+    v = l + c / 2;
+  return { h: ((h % 360) + 360) % 360, s: v > 0 ? c / v : 0, v };
+}
+
+const RECENT_KEY = 'alpha0.recentColors.v1';
+/** Most-recent-first, deduped, capped — the picker's working history. */
+export function pushRecent(list: string[], hexValue: string): string[] {
+  if (!isHexColor(hexValue)) return list;
+  const c = hexValue.toLowerCase();
+  return [c, ...list.filter((x) => x !== c)].slice(0, 14);
+}
+function loadColorList(key: string): string[] {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((c): c is string => typeof c === 'string' && isHexColor(c))
+      : [];
+  } catch {
+    return [];
+  }
+}
+function saveColorList(key: string, list: string[]) {
+  try {
+    localStorage.setItem(key, JSON.stringify(list));
+  } catch {
+    /* private mode: these lists are a convenience, never an error */
+  }
+}
+const loadRecents = () => loadColorList(RECENT_KEY).slice(0, 14);
+const saveRecents = (list: string[]) => saveColorList(RECENT_KEY, list);
+
+const USER_SWATCH_KEY = 'alpha0.userSwatches.v1';
+/** The user's own saved swatches: append-order palette, deduped, capped. */
+export function pushUserSwatch(list: string[], hexValue: string): string[] {
+  if (!isHexColor(hexValue)) return list;
+  const c = hexValue.toLowerCase();
+  return list.includes(c) ? list : [...list, c].slice(-48);
+}
+const loadUserSwatches = () => loadColorList(USER_SWATCH_KEY).slice(0, 48);
+const saveUserSwatches = (list: string[]) => saveColorList(USER_SWATCH_KEY, list);
+
+export interface SwatchGroup {
+  id: string;
+  title: string;
+  colors: string[];
+}
+
+/** Palette groups offered by the picker's Swatches dropdown, in display
+ * order: Recent (only when there are recents), the user's own palette,
+ * then the built-in preset palettes. */
+export function swatchGroups(recents: string[], mine: string[]): SwatchGroup[] {
+  return [
+    ...(recents.length ? [{ id: 'recent', title: 'Recent', colors: recents }] : []),
+    { id: 'mine', title: 'My colors', colors: mine },
+    ...PREDEFINED_PRESETS.map((p) => ({ id: p.id, title: p.name, colors: p.colors })),
+  ];
+}
+
+/** Opacity carried by #rrggbbaa (1 for plain #rrggbb). withAlpha only
+ * appends a byte below full opacity, so existing colors are untouched. */
+export function alphaOf(hexValue: string): number {
+  const t = hexValue.trim();
+  return /^#[0-9a-f]{8}$/i.test(t) ? parseInt(t.slice(7), 16) / 255 : 1;
+}
+export function withAlpha(hex6: string, a: number): string {
+  const rgb = hex6.toLowerCase();
+  return a >= 0.999 ? rgb : rgb.slice(0, 7) + Math.round(clamp(a, 0, 1) * 255).toString(16).padStart(2, '0');
+}
+
 const checkerboard: CSSProperties = {
   backgroundImage:
     'linear-gradient(45deg,#888 25%,transparent 25%),linear-gradient(-45deg,#888 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#888 75%),linear-gradient(-45deg,transparent 75%,#888 75%)',
@@ -548,6 +677,24 @@ const checkerboard: CSSProperties = {
   backgroundPosition: '0 0, 0 5px, 5px -5px, -5px 0',
   backgroundColor: '#555',
 };
+
+/** Viewport placement for a fixed popover anchored to its trigger: below
+ * by default, flipped above when it would overflow the bottom, always
+ * clamped inside the viewport. Rendering in a portal (below) is what keeps
+ * the picker from being clipped by scroll containers or pushed off-screen
+ * near edges — the previous in-flow absolute popover suffered both. */
+export function popoverPosition(
+  trigger: { left: number; top: number; bottom: number },
+  w: number,
+  h: number,
+  vw: number,
+  vh: number
+): { left: number; top: number } {
+  const left = clamp(trigger.left, 6, Math.max(6, vw - w - 6));
+  let top = trigger.bottom + 4;
+  if (top + h > vh - 6) top = Math.max(6, trigger.top - h - 4);
+  return { left, top: clamp(top, 6, Math.max(6, vh - h - 6)) };
+}
 
 export function ColorField({
   name,
@@ -558,7 +705,7 @@ export function ColorField({
   disabled,
   ariaLabel,
   className,
-  swatches = PREDEFINED_PRESETS.flatMap((p) => p.colors),
+  swatches,
 }: {
   name?: string;
   value: string;
@@ -573,24 +720,87 @@ export function ColorField({
   swatches?: string[];
 }) {
   const [open, setOpen] = useState(false);
+  const [recents, setRecents] = useState<string[]>(loadRecents);
+  const [copied, setCopied] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [mine, setMine] = useState<string[]>(loadUserSwatches);
+  const [swOpen, setSwOpen] = useState(true);
+  const [group, setGroup] = useState(() => (recents.length ? 'recent' : 'mine'));
+  const record = (hexValue: string) => {
+    const next = pushRecent(recents, hexValue);
+    if (next !== recents) {
+      setRecents(next);
+      saveRecents(next);
+    }
+  };
   const close = useCallback(() => {
     setOpen(false);
+    record(value);
     onClose?.(value);
+    // record reads recents state; value identity already re-runs this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onClose, value]);
   const cancel = useCallback(() => {
     setOpen(false);
     onCancel?.();
   }, [onCancel]);
   // Escape cancels rather than accepts, so the generic dismiss hook must
-  // not treat it as a close.
-  const ref = useDismiss(open, close, false);
+  // not treat it as a close. The popover renders in a portal at the body
+  // root, so dismissal checks the wrap and the popover element alike.
+  const ref = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      // The palette dropdown in the header renders its menu in a portal at
+      // the body root; clicks there belong to the picker, not a dismissal.
+      if ((t as Element).closest?.('[data-select-menu]')) return;
+      if (!ref.current?.contains(t) && !popRef.current?.contains(t)) close();
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [open, close]);
+  const place = useCallback(() => {
+    const btn = btnRef.current,
+      pop = popRef.current;
+    if (!btn || !pop) return;
+    setPos(
+      popoverPosition(
+        btn.getBoundingClientRect(),
+        pop.offsetWidth,
+        pop.offsetHeight,
+        window.innerWidth,
+        window.innerHeight
+      )
+    );
+  }, []);
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
+    place();
+    // Re-anchor while open: window/panel resizes and inner scrolls move the
+    // trigger, and a detached picker would float over the wrong control.
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [open, place]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        cancel();
-      }
+      if (e.key !== 'Escape') return;
+      // A dropdown menu portal is open (the palette switcher): Escape
+      // closes that menu via its own handler instead of cancelling here.
+      if (document.querySelector('[data-select-menu]')) return;
+      e.preventDefault();
+      cancel();
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
@@ -598,10 +808,12 @@ export function ColorField({
   const safe = isHexColor(value) ? value.toLowerCase() : '#000000';
   const [hsv, setHsv] = useState<HSV>(() => rgbToHsv(safe));
   const [hexText, setHexText] = useState(safe);
+  const [alpha, setAlpha] = useState(() => alphaOf(safe));
   useEffect(() => {
     if (!open) return;
     setHsv(rgbToHsv(safe));
     setHexText(safe);
+    setAlpha(alphaOf(safe));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const hiddenRef = useRef<HTMLInputElement>(null);
@@ -612,7 +824,13 @@ export function ColorField({
   };
   const emit = (next: HSV) => {
     setHsv(next);
-    const out = hsvToHex(next);
+    const out = withAlpha(hsvToHex(next), alpha);
+    setHexText(out);
+    emitValue(out);
+  };
+  const emitAlpha = (a: number) => {
+    setAlpha(a);
+    const out = withAlpha(hsvToHex(hsv), a);
     setHexText(out);
     emitValue(out);
   };
@@ -630,11 +848,96 @@ export function ColorField({
     if (!rect.width) return;
     emit({ ...hsv, h: clamp((e.clientX - rect.left) / rect.width, 0, 1) * 360 });
   };
+  const alphaPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width) return;
+    emitAlpha(clamp((e.clientX - rect.left) / rect.width, 0, 1));
+  };
+  const hasEyedropper = typeof window !== 'undefined' && 'EyeDropper' in window;
+  const pickScreen = async () => {
+    try {
+      const EyeDropperCtor = (
+        window as unknown as {
+          EyeDropper: new () => { open: () => Promise<{ sRGBHex: string }> };
+        }
+      ).EyeDropper;
+      const { sRGBHex } = await new EyeDropperCtor().open();
+      if (isHexColor(sRGBHex)) {
+        setHsv(rgbToHsv(sRGBHex));
+        setHexText(sRGBHex);
+        setAlpha(1);
+        emitValue(sRGBHex);
+        record(sRGBHex);
+      }
+    } catch {
+      /* dismissed the eyedropper: keep the current color */
+    }
+  };
+  const copyHex = async () => {
+    try {
+      await navigator.clipboard.writeText(hexText.toUpperCase());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    } catch {
+      /* clipboard unavailable in this context */
+    }
+  };
+  const applySwatch = (c: string) => {
+    setHsv(rgbToHsv(c));
+    setHexText(c);
+    setAlpha(alphaOf(c));
+    emitValue(c);
+    record(c);
+  };
+  const addCurrent = () => {
+    const next = pushUserSwatch(mine, withAlpha(hsvToHex(hsv), alpha));
+    if (next !== mine) {
+      setMine(next);
+      saveUserSwatches(next);
+    }
+    setGroup('mine');
+    setSwOpen(true);
+  };
+  const removeMine = (c: string) => {
+    const next = mine.filter((x) => x !== c);
+    setMine(next);
+    saveUserSwatches(next);
+  };
+  const rgbNow = channels(hsvToHex(hsv));
+  const groups = swatchGroups(recents, mine);
+  const selGroup =
+    groups.find((g) => g.id === group) ?? { id: 'mine', title: 'My colors', colors: mine };
+  const hslNow = hsvToHsl(hsv);
+  const chan = (key: string, label: string, display: number, apply: (n: number) => void) => (
+    <label key={key} className={s.chan}>
+      <span>{label}</span>
+      <input
+        className={s.chanInput}
+        aria-label={label}
+        inputMode="numeric"
+        value={drafts[key] ?? String(Math.round(display))}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => {
+          setDrafts((d) => ({ ...d, [key]: e.target.value }));
+          const n = Number(e.target.value);
+          if (e.target.value.trim() !== '' && Number.isFinite(n)) apply(n);
+        }}
+        onBlur={() =>
+          setDrafts((d) => {
+            const next = { ...d };
+            delete next[key];
+            return next;
+          })
+        }
+      />
+    </label>
+  );
   const commitHex = (text: string) => {
     setHexText(text);
     const t = text.trim().startsWith('#') ? text.trim() : '#' + text.trim();
     if (isHexColor(t)) {
       setHsv(rgbToHsv(t));
+      setAlpha(alphaOf(t));
       emitValue(t.toLowerCase());
     }
   };
@@ -642,6 +945,7 @@ export function ColorField({
     <div ref={ref} className={`${s.wrap} ${className || ''}`}>
       {name && <input ref={hiddenRef} type="hidden" name={name} value={value} />}
       <button
+        ref={btnRef}
         type="button"
         data-color-field=""
         className={s.colorBtn}
@@ -655,10 +959,36 @@ export function ColorField({
         <span>{safe.toUpperCase()}</span>
         <Icon name="ChevronDown" size={13} />
       </button>
-      {open && (
-        <div className={s.colorPop} role="dialog" aria-label="Color picker">
+      {open &&
+        createPortal(
+          <div
+            ref={popRef}
+            className={s.colorPop}
+            role="dialog"
+            aria-label="Color picker"
+            style={{
+              position: 'fixed',
+              zIndex: 500,
+              left: pos?.left ?? -9999,
+              top: pos?.top ?? -9999,
+              visibility: pos ? 'visible' : 'hidden',
+            }}
+          >
           <div
             className={s.svSquare}
+            tabIndex={0}
+            role="slider"
+            aria-label="Saturation and brightness"
+            aria-valuetext={`Saturation ${Math.round(hsv.s * 100)}%, brightness ${Math.round(hsv.v * 100)}%`}
+            onKeyDown={(e) => {
+              const step = e.shiftKey ? 0.1 : 0.01;
+              if (e.key === 'ArrowLeft') emit({ ...hsv, s: clamp(hsv.s - step, 0, 1) });
+              else if (e.key === 'ArrowRight') emit({ ...hsv, s: clamp(hsv.s + step, 0, 1) });
+              else if (e.key === 'ArrowUp') emit({ ...hsv, v: clamp(hsv.v + step, 0, 1) });
+              else if (e.key === 'ArrowDown') emit({ ...hsv, v: clamp(hsv.v - step, 0, 1) });
+              else return;
+              e.preventDefault();
+            }}
             style={{
               background: `linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,${hsvToHex({ h: hsv.h, s: 1, v: 1 })})`,
             }}
@@ -675,6 +1005,20 @@ export function ColorField({
           </div>
           <div
             className={s.hueStrip}
+            tabIndex={0}
+            role="slider"
+            aria-label="Hue"
+            aria-valuemin={0}
+            aria-valuemax={360}
+            aria-valuenow={Math.round(hsv.h)}
+            onKeyDown={(e) => {
+              const step = e.shiftKey ? 10 : 1;
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowDown')
+                emit({ ...hsv, h: (hsv.h - step + 360) % 360 });
+              else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') emit({ ...hsv, h: (hsv.h + step) % 360 });
+              else return;
+              e.preventDefault();
+            }}
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               huePointer(e);
@@ -682,6 +1026,46 @@ export function ColorField({
             onPointerMove={(e) => e.buttons === 1 && huePointer(e)}
           >
             <div className={s.hueThumb} style={{ left: `${(hsv.h / 360) * 100}%`, background: hsvToHex({ h: hsv.h, s: 1, v: 1 }) }} />
+          </div>
+          <div className={s.alphaRow}>
+            <div
+              className={s.alphaSlider}
+              style={checkerboard}
+              tabIndex={0}
+              role="slider"
+              aria-label="Opacity"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(alpha * 100)}
+              aria-valuetext={`Opacity ${Math.round(alpha * 100)}%`}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                alphaPointer(e);
+              }}
+              onPointerMove={(e) => e.buttons === 1 && alphaPointer(e)}
+              onKeyDown={(e) => {
+                const step = e.shiftKey ? 0.1 : 0.01;
+                if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') emitAlpha(clamp(alpha - step, 0, 1));
+                else if (e.key === 'ArrowRight' || e.key === 'ArrowUp')
+                  emitAlpha(clamp(alpha + step, 0, 1));
+                else return;
+                e.preventDefault();
+              }}
+            >
+              <div
+                className={s.alphaFill}
+                style={{
+                  background: `linear-gradient(to right, transparent, ${withAlpha(hsvToHex(hsv), 1)})`,
+                }}
+              />
+              <div
+                className={s.alphaThumb}
+                style={{ left: `${alpha * 100}%`, background: withAlpha(hsvToHex(hsv), alpha) }}
+              />
+            </div>
+            <div className={s.alphaNum}>
+              {chan('a', 'Opacity', alpha * 100, (n) => emitAlpha(clamp(n, 0, 100) / 100))}
+            </div>
           </div>
           <div className={s.colorRow}>
             <input
@@ -693,8 +1077,106 @@ export function ColorField({
               onBlur={(e) => setHexText(isHexColor(e.target.value.trim().startsWith('#') ? e.target.value.trim() : '#' + e.target.value.trim()) ? (e.target.value.trim().startsWith('#') ? e.target.value.trim() : '#' + e.target.value.trim()).toLowerCase() : safe)}
             />
             <span className={s.colorSwatch} style={{ ...checkerboard, backgroundColor: safe }} />
+            {hasEyedropper && (
+              <button
+                type="button"
+                className={s.toolBtn}
+                title="Pick a color from the screen"
+                aria-label="Eyedropper: pick a color from the screen"
+                onClick={pickScreen}
+              >
+                <Icon name="Pipette" size={14} />
+              </button>
+            )}
+            <button
+              type="button"
+              className={s.toolBtn}
+              title="Copy hex"
+              aria-label="Copy hex color"
+              onClick={copyHex}
+            >
+              <Icon name={copied ? 'Check' : 'Copy'} size={14} />
+            </button>
           </div>
-          {swatches.length > 0 && (
+          <div className={s.chanRow}>
+            {(['Red', 'Green', 'Blue'] as const).map((label, i) =>
+              chan(label[0].toLowerCase(), label, rgbNow[i], (n) => {
+                const next = [...rgbNow] as [number, number, number];
+                next[i] = clamp(Math.round(n), 0, 255);
+                const hex = withAlpha(toHex(next), alpha);
+                setHsv(rgbToHsv(hex));
+                setHexText(hex);
+                emitValue(hex);
+              })
+            )}
+          </div>
+          <div className={s.chanRow}>
+            {chan('h', 'Hue', hslNow.h, (n) => emit(hslToHsv(n, hslNow.s, hslNow.l)))}
+            {chan('s', 'Saturation', hslNow.s, (n) => emit(hslToHsv(hslNow.h, n, hslNow.l)))}
+            {chan('l', 'Lightness', hslNow.l, (n) => emit(hslToHsv(hslNow.h, hslNow.s, n)))}
+          </div>
+          {swatches === undefined ? (
+            <div className={s.accSection}>
+              <div className={s.accHead}>
+                <button
+                  type="button"
+                  className={s.accToggle}
+                  aria-expanded={swOpen}
+                  onClick={() => setSwOpen((o) => !o)}
+                >
+                  <Icon name={swOpen ? 'ChevronDown' : 'ChevronRight'} size={12} />
+                  <span>Swatches</span>
+                </button>
+                <Select
+                  value={selGroup.id}
+                  options={groups.map((g) => ({
+                    value: g.id,
+                    label: `${g.title} · ${g.colors.length}`,
+                  }))}
+                  onChange={setGroup}
+                  ariaLabel="Swatch palette"
+                  className={s.swatchSelect}
+                />
+                <button
+                  type="button"
+                  className={s.toolBtn}
+                  title="Save current color to My colors"
+                  aria-label="Save current color to My colors"
+                  onClick={addCurrent}
+                >
+                  <Icon name="Plus" size={13} />
+                </button>
+              </div>
+              {swOpen &&
+                (selGroup.colors.length ? (
+                  <div className={s.accBody}>
+                    <div className={s.swatchGrid}>
+                      {selGroup.colors.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          aria-label={'Use ' + c}
+                          title={
+                            selGroup.id === 'mine'
+                              ? c.toUpperCase() + ' · Alt-click to remove'
+                              : c.toUpperCase()
+                          }
+                          style={{ backgroundColor: c }}
+                          onClick={(e) => {
+                            if (selGroup.id === 'mine' && e.altKey) removeMine(c);
+                            else applySwatch(c);
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className={s.accHint}>
+                    No saved colors yet — choose a color above, then use + to save it here.
+                  </div>
+                ))}
+            </div>
+          ) : swatches.length > 0 ? (
             <div className={s.swatchGrid}>
               {[...new Set(swatches.map((c) => c.toLowerCase()))].slice(0, 48).map((c) => (
                 <button
@@ -703,17 +1185,14 @@ export function ColorField({
                   aria-label={'Use ' + c}
                   title={c.toUpperCase()}
                   style={{ backgroundColor: c }}
-                  onClick={() => {
-                    setHsv(rgbToHsv(c));
-                    setHexText(c);
-                    emitValue(c);
-                  }}
+                  onClick={() => applySwatch(c)}
                 />
               ))}
             </div>
-          )}
-        </div>
-      )}
+          ) : null}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

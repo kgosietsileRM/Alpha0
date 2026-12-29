@@ -403,8 +403,21 @@ function mesh(ctx: DynamicsContext, fields: Effector[]): Signals {
       warn(
         `${ignored.length} pin${ignored.length === 1 ? ' is' : 's are'} outside the current contour and inactive`
       );
+    // Surface UV by rest vertex: simulated points move (stretch/tear) but
+    // keep the UV of the material point they came from, so a Texture Fill
+    // downstream conforms to the deformed cloth instead of its bounds.
+    const [bx, by, bw, bh] = box;
+    const uvOf = (i: number): Point => {
+      const r = rest[i] ?? [bx, by];
+      return [bw > 0 ? (r[0] - bx) / bw : 0.5, bh > 0 ? (r[1] - by) / bh : 0.5];
+    };
     const outline = geometry(
-      outlines.map((indices, i) => ({ ...contour.paths[i], closed: true, points: indices.map(at) }))
+      outlines.map((indices, i) => ({
+        ...contour.paths[i],
+        closed: true,
+        points: indices.map(at),
+        uv: indices.map(uvOf),
+      }))
     );
     let image: Picture = { type: 'image', parts: [{ geometry: outline }] };
     if (artwork) {
@@ -439,7 +452,9 @@ function mesh(ctx: DynamicsContext, fields: Effector[]): Signals {
       }
     return {
       tears,
-      geometry: geometry(lines.map((indices) => ({ closed: false, points: indices.map(at) }))),
+      geometry: geometry(
+        lines.map((indices) => ({ closed: false, points: indices.map(at), uv: indices.map(uvOf) }))
+      ),
       outline,
       image,
       x: verts[probe].x,

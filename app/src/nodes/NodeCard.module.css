@@ -599,9 +599,28 @@
   min-width: 0;
 }
 
-.socket[data-signal='field'] {
+/* Socket glyphs by signal family; colors stay the port colors. */
+.socketDiamond:before {
   border-radius: 2px;
   rotate: 45deg;
+}
+.socketRectangle:before {
+  width: 7px;
+  height: 13px;
+  border-radius: 2px;
+}
+.socketSquare:before {
+  border-radius: 2px;
+}
+.socketTriangle:before {
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+  border: none;
+}
+.socketGrid:before {
+  border-radius: 2px;
+  background-image:
+    linear-gradient(transparent 40%, #13151a 40% 60%, transparent 60%),
+    linear-gradient(90deg, transparent 40%, #13151a 40% 60%, transparent 60%);
 }
 
 .node[data-secondary]:not(:hover, :focus-within) {
@@ -723,6 +742,14 @@
   margin-left: 4px;
   max-width: 64px;
 }
+.customUnit {
+  flex: none;
+  width: 64px;
+  min-width: 0;
+  height: 20px;
+  font-size: 10px;
+  margin-left: 4px;
+}
 .unitMenu > button {
   width: auto;
   height: 20px;
@@ -763,6 +790,46 @@
   min-width: 0;
   height: 20px;
 }
+.collectionPick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.collectionList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 280px;
+  overflow: auto;
+  padding: 6px;
+  min-width: 220px;
+}
+.collectionList strong {
+  font-size: 11px;
+  padding: 2px 4px 4px;
+}
+.collectionRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  padding: 3px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.collectionRow:hover {
+  background: rgba(127, 140, 170, 0.14);
+}
 .sectionHead {
   display: flex;
   align-items: center;
@@ -790,6 +857,15 @@
   text-transform: uppercase;
   color: var(--muted, #8a93a6);
   padding: 6px 2px 2px;
+}
+button.sectionDivider {
+  background: none;
+  border: none;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
 }
 .sectionDivider::after {
   content: '';
@@ -987,4 +1063,40 @@
 }
 .gizmo .vecAxis {
   height: 20px;
+}
+
+.fieldOp {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  height: auto;
+  min-height: var(--row);
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.fieldOpMain,
+.fieldOpSrc {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.fieldOpMain > :nth-child(1) {
+  flex: 1;
+  min-width: 0;
+}
+.fieldOpMain > :nth-child(2) {
+  width: 82px;
+  flex: none;
+}
+.fieldOpSrc > * {
+  flex: 1;
+  min-width: 0;
+}
+.fieldOpSrc > :last-child {
+  flex: 1;
+}
+.fieldOpSrc input {
+  width: 100%;
+  min-width: 0;
 }

@@ -3,16 +3,19 @@ import { boundarySide, portLimit, slotNames } from './groupSlots';
 import { Thumbnail } from './draw/Preview';
 import { isDrawing } from './draw/catalog';
 import { Icon, cx, styleVars, tip } from '@/components/controls';
+import { Select, TextInput } from '@/components/FormControls';
+import { LiveNumber } from '@/components/LiveFields';
 import { surface } from '@/engine/fieldImages';
 import type { Layer } from '@/model/types';
-import { useLayoutEffect, useRef, type PointerEvent, type MouseEvent } from 'react';
+import { memo, useLayoutEffect, useRef, type PointerEvent, type MouseEvent } from 'react';
 import { PaintPages, SourcePaint } from './PaintFields';
 import { FileControls, display, nodeFields } from './NodeFields';
 import type { PageMap, PaintPage } from './appearance';
 import { categories, isBoundary, portColors } from './catalog';
+import { socketShapeOf } from './schema';
 import { asPicture } from './evaluate';
 import { objectSignal, type Raster } from './fields';
-import { compatible, type GraphLayer } from './graph';
+import { compatible, resolvedPortType, type GraphLayer } from './graph';
 import {
   cardHeight,
   cardRows,
@@ -24,13 +27,32 @@ import {
   junction,
   type Socket,
 } from './layout';
-import type { GraphNode, GraphResult, Port, PortType } from './types';
+import type { FieldOp, GraphNode, GraphResult, Port, PortType } from './types';
 import s from './NodeCard.module.css';
 
+const FIELD_EXPRS: [string, string][] = [
+  ['x', 'Position X'],
+  ['y', 'Position Y'],
+  ['z', 'Position Z'],
+  ['nx', 'Normal X'],
+  ['ny', 'Normal Y'],
+  ['index', 'Index'],
+  ['count', 'Count'],
+  ['factor', 'Factor'],
+  ['part', 'Shape'],
+  ['local', 'Local index'],
+  ['u', 'U'],
+  ['v', 'V'],
+  ['radius', 'Radius'],
+  ['angle', 'Angle'],
+  ['length', 'Length (edges)'],
+  ['constant', 'Constant'],
+  ['noise', 'Noise'],
+];
 export interface CardProps {
   n: GraphNode;
   dim: boolean;
-  onEnter: () => void;
+  onEnter: (n: GraphNode) => void;
   group: GraphLayer;
   members: Layer[];
   graph: GraphResult;
@@ -39,8 +61,8 @@ export interface CardProps {
   tools?: GroupTools;
   overview: boolean;
   pages: PageMap;
-  onPage: (page: PaintPage) => void;
-  onPreview: () => void;
+  onPage: (id: string, page: PaintPage) => void;
+  onPreview: (n: GraphNode) => void;
   onZoomTo: (node: GraphNode) => void;
   onMove: (e: PointerEvent, n: GraphNode) => void;
   onResize: (e: PointerEvent, n: GraphNode) => void;
@@ -77,7 +99,7 @@ function FieldPreview({ raster }: { raster?: Raster }) {
   );
 }
 
-export function NodeCard(props: CardProps) {
+function NodeCardView(props: CardProps) {
   const { n, group, active, selected } = props;
   const { kind, muted } = n,
     links = group.nodeGraph.links;
@@ -97,6 +119,11 @@ export function NodeCard(props: CardProps) {
     isDynamicExtra,
     addDynamicInput,
     removeDynamicInput,
+    dynMeta,
+    fieldOps,
+    addFieldOp,
+    updateFieldOp,
+    removeFieldOp,
   } = nodeFields(props);
   const drawing = isDrawing(kind);
   const boundary = isBoundary(n);
@@ -108,7 +135,7 @@ export function NodeCard(props: CardProps) {
     ? entry
       ? '#306759'
       : '#65508d'
-    : categories[spec.category as keyof typeof categories][1];
+    : n.component?.color || categories[spec.category as keyof typeof categories][1];
   function socket(p: Port, side: 'in' | 'out') {
     const address = { id: n.id, port: p.id, side };
     const empty = boundary && !p.id;
@@ -122,6 +149,19 @@ export function NodeCard(props: CardProps) {
         : !active.type ||
           (side === 'out' ? compatible(p.type, active.type) : compatible(active.type, p.type)));
     const text = `${p.title} ${side === 'in' ? 'input' : 'output'}`;
+    const shape = socketShapeOf(p, isDynamicExtra(p));
+    const shapeClass =
+      shape === 'diamond'
+        ? s.socketDiamond
+        : shape === 'rectangle'
+          ? s.socketRectangle
+          : shape === 'square'
+            ? s.socketSquare
+            : shape === 'triangle'
+              ? s.socketTriangle
+              : shape === 'grid'
+                ? s.socketGrid
+                : undefined;
     const accepts = p.type === 'collider' ? 'geometry, layer or Collider force' : p.type;
     return (
       <button
@@ -135,17 +175,26 @@ export function NodeCard(props: CardProps) {
         data-wired={wired || undefined}
         className={cx(
           s.socket,
+          shapeClass,
           side === 'in' ? s.left : s.right,
           match && s.match,
           !!active && !match && active.socket.id !== n.id && s.unavailable
         )}
         style={styleVars({
-          '--socket': empty ? (active?.type ? portColors[active.type] : '#bbc0cf') : portColors[p.type],
+          '--socket': empty
+            ? active?.type
+              ? portColors[active.type]
+              : '#bbc0cf'
+            : portColors[
+                p.type === 'any' || p.type === 'bundle'
+                  ? resolvedPortType(group.nodeGraph, n.id, p.id, side)
+                  : p.type
+              ],
         })}
         {...tip(
           empty
             ? `Drag a wire here to add a group ${name}`
-            : `${text} · ${accepts}${wired && side === 'in' ? ' · Click to disconnect' : ' · Drag or click to connect'}`
+            : `${text} · ${accepts}${p.description ? ' · ' + p.description : ''}${wired && side === 'in' ? ' · Click to disconnect' : ' · Drag or click to connect'}`
         )}
         aria-label={empty ? `${spec.title} · Empty socket` : `${spec.title} · ${text}`}
         disabled={group.lock || (empty && (n.slots?.length ?? 0) >= portLimit)}
@@ -195,7 +244,7 @@ export function NodeCard(props: CardProps) {
         outputs={outputs}
         inputs={inputs}
         issue={issue}
-        open={props.overview ? undefined : props.onPreview}
+        open={props.overview ? undefined : () => props.onPreview(n)}
       />
     ) : (
       !n.collapsed && fieldPreview(n) && <FieldPreview raster={asPicture(outputs?.image)?.parts[0]?.raster} />
@@ -249,12 +298,12 @@ export function NodeCard(props: CardProps) {
         <Icon name={spec.icon} size={14} />
         <strong
           {...tip(spec.description)}
-          onDoubleClick={() => (n.component ? props.onEnter() : props.onZoomTo(n))}
+          onDoubleClick={() => (n.component ? props.onEnter(n) : props.onZoomTo(n))}
         >
           {title}
         </strong>
         {n.component && (
-          <button type="button" {...tip('Edit custom network|Enter')} onClick={props.onEnter}>
+          <button type="button" {...tip('Edit custom network|Enter')} onClick={() => props.onEnter(n)}>
             <Icon name="CornerDownRight" size={14} />
           </button>
         )}
@@ -306,7 +355,7 @@ export function NodeCard(props: CardProps) {
                   key="pages"
                   {...row}
                   connected={connected}
-                  onPage={props.onPage}
+                  onPage={(page) => props.onPage(n.id, page)}
                 />
               );
             if (row.part === 'inherited')
@@ -350,12 +399,29 @@ export function NodeCard(props: CardProps) {
                 </div>
               );
             }
-            if (row.part === 'section')
+            if (row.part === 'section') {
+              const folded = n.secClosed?.includes(row.title);
               return (
-                <div key={'sec' + row.title} className={cx(s.row, s.sectionDivider)}>
+                <button
+                  key={'sec' + row.title}
+                  type="button"
+                  className={cx(s.row, s.sectionDivider)}
+                  aria-expanded={!folded}
+                  aria-label={`${row.title} section, ${folded ? 'expand' : 'collapse'}`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() =>
+                    edit((t) => {
+                      const cur = t.secClosed ?? [];
+                      t.secClosed = folded ? cur.filter((x) => x !== row.title) : [...cur, row.title];
+                      if (!t.secClosed.length) delete t.secClosed;
+                    })
+                  }
+                >
+                  <Icon name={folded ? 'ChevronRight' : 'ChevronDown'} size={11} />
                   <span>{row.title}</span>
-                </div>
+                </button>
               );
+            }
             if (row.part === 'dynamic')
               return (
                 <div key="dyn-add" className={cx(s.row, s.append)}>
@@ -363,10 +429,101 @@ export function NodeCard(props: CardProps) {
                     type="button"
                     disabled={group.lock || dynCount >= dynMax}
                     onClick={() => addDynamicInput()}
-                    {...tip('Add another input')}
+                    {...tip(dynMeta?.outputs ? 'Add another output' : 'Add another input')}
                   >
                     <Icon name="Plus" size={14} />
-                    Add input
+                    {dynMeta?.outputs ? 'Add output' : 'Add input'}
+                  </button>
+                </div>
+              );
+            if (row.part === 'fields') {
+              const op = fieldOps[row.index];
+              if (!op) return null;
+              return (
+                <div key={'f' + row.index} className={cx(s.row, s.fieldOp)}>
+                  <div className={s.fieldOpMain}>
+                    <TextInput
+                      value={op.name}
+                      disabled={group.lock}
+                      ariaLabel="Point field name"
+                      onChange={(v) => updateFieldOp(row.index, { name: v })}
+                    />
+                    <Select
+                      value={op.mode}
+                      disabled={group.lock}
+                      ariaLabel="Field operation"
+                      onChange={(v) => updateFieldOp(row.index, { mode: v as FieldOp['mode'] })}
+                      options={[
+                        { value: 'direct', label: 'Direct' },
+                        { value: 'indirect', label: 'Indirect' },
+                        { value: 'delete', label: 'Delete' },
+                      ]}
+                    />
+                    <button
+                      type="button"
+                      disabled={group.lock}
+                      onClick={() => removeFieldOp(row.index)}
+                      {...tip('Remove field operation')}
+                    >
+                      <Icon name="X" size={12} />
+                    </button>
+                  </div>
+                  <div className={s.fieldOpSrc}>
+                    <Select
+                      value={op.domain ?? 'points'}
+                      disabled={group.lock}
+                      ariaLabel="Field domain"
+                      onChange={(v) =>
+                        updateFieldOp(row.index, { domain: v as FieldOp['domain'] })
+                      }
+                      options={[
+                        { value: 'points', label: 'Points' },
+                        { value: 'edges', label: 'Edges' },
+                        { value: 'shapes', label: 'Shapes' },
+                      ]}
+                    />
+                    {op.mode === 'direct' && (
+                      <Select
+                        value={op.expr ?? 'x'}
+                        disabled={group.lock}
+                        ariaLabel="Direct field expression"
+                        onChange={(v) => updateFieldOp(row.index, { expr: v })}
+                        options={FIELD_EXPRS.map(([value, label]) => ({ value, label }))}
+                      />
+                    )}
+                    {op.mode === 'indirect' && (
+                      <TextInput
+                        value={op.source ?? ''}
+                        disabled={group.lock}
+                        ariaLabel="Source field"
+                        placeholder="Source field"
+                        onChange={(v) => updateFieldOp(row.index, { source: v })}
+                      />
+                    )}
+                    {op.mode === 'direct' &&
+                      (op.expr === 'constant' || op.expr === 'noise') && (
+                        <LiveNumber
+                          aria-label={op.expr === 'noise' ? 'Noise scale' : 'Field value'}
+                          value={op.value ?? 0}
+                          disabled={group.lock}
+                          set={(v) => updateFieldOp(row.index, { value: v })}
+                        />
+                      )}
+                  </div>
+                </div>
+              );
+            }
+            if (row.part === 'fields-add')
+              return (
+                <div key="field-add" className={cx(s.row, s.append)}>
+                  <button
+                    type="button"
+                    disabled={group.lock}
+                    onClick={() => addFieldOp()}
+                    {...tip('Write a point field on this node’s geometry output')}
+                  >
+                    <Icon name="Plus" size={14} />
+                    Add point field
                   </button>
                 </div>
               );
@@ -494,3 +651,7 @@ export function NodeCard(props: CardProps) {
     </article>
   );
 }
+
+/** Memoized: the editor re-renders on pan/zoom/drag/selection, and cards
+ * are memoized on stable props so only affected cards re-render. */
+export const NodeCard = memo(NodeCardView);

@@ -1,4 +1,4 @@
-import type { Control, NodeSpec, Port, PortType } from './types';
+import type { Control, NodeSpec, Port, PortType, SocketShape } from './types';
 
 export const categories = {
   Input: ['ArrowRightToLine', '#365773'],
@@ -38,6 +38,9 @@ export const portColors: Record<PortType, string> = {
   menu: '#c9a86a',
   collection: '#8fb8dd',
   list: '#a5c98f',
+  bundle: '#c9a227',
+  closure: '#84b06a',
+  any: '#8a8f98',
 };
 /** Wire types that carry the node's main payload, in preference order. Used
  * for drop-on-wire insertion, Alt-drag detach/bridge, muted pass-through and
@@ -66,13 +69,46 @@ export const mainTypes: PortType[] = [
   'value',
   'boolean',
   'collider',
+  'bundle',
+  'closure',
+  'any',
 ];
 export const mainRank = (type: PortType) => {
   const i = mainTypes.indexOf(type);
   return i < 0 ? mainTypes.length : i;
 };
 
-export const socket = (id: string, title: string, type: PortType = 'value'): Port => ({ id, title, type });
+export const socket = (id: string, title: string, type: PortType = 'value', shape?: SocketShape): Port => ({
+  id,
+  title,
+  type,
+  ...(shape ? { shape } : {}),
+});
+/** Glyph for a socket: an authored shape wins, then dynamic extras are
+ * squares, field diamonds, geometry vertical rectangles, fluids triangles,
+ * volume a 2x2 grid, and everything else stays a circle. */
+export const socketShapeOf = (p: Port, dynamic = false): SocketShape =>
+  p.shape ??
+  (dynamic
+    ? 'square'
+    : p.type === 'field'
+      ? 'diamond'
+      : p.type === 'geometry'
+        ? 'rectangle'
+        : p.type === 'fluid'
+          ? 'triangle'
+          : p.type === 'volume'
+            ? 'grid'
+            : 'circle');
+export const socketShapes: SocketShape[] = ['circle', 'diamond', 'rectangle', 'square', 'triangle', 'grid'];
+export const socketShapeNames: Record<SocketShape, string> = {
+  circle: 'Circle',
+  diamond: 'Diamond',
+  rectangle: 'Vertical rectangle',
+  square: 'Square',
+  triangle: 'Triangle',
+  grid: '2×2 grid',
+};
 export const number = (id: string, title: string, initial = 0, unit?: string): Port => ({
   ...socket(id, title),
   initial,
@@ -82,16 +118,55 @@ export const number = (id: string, title: string, initial = 0, unit?: string): P
  * the card and inspector render under one collapsible text header. */
 export const sectioned = <T extends Port | Control>(items: T[], section: string): T[] =>
   items.map((p) => ({ ...p, section }));
+/** Float slot: a `value` port with the float flavour (stored canonical unit). */
+export const float = (id: string, title: string, initial = 0, unit?: string): Port => ({
+  ...number(id, title, initial, unit),
+  slot: 'float',
+});
+/** String slot: free text on a `text` port. */
+export const string = (id: string, title: string, initial = ''): Port => ({
+  ...socket(id, title, 'text'),
+  slot: 'string',
+  initial,
+});
+/** Menu slot: a dropdown choice stored as the chosen option string. */
+export const menuPort = (id: string, title: string, options: string[], initial = options[0]): Port => ({
+  ...socket(id, title, 'menu'),
+  slot: 'menu',
+  options,
+  initial,
+});
+/** Collection slot: an ordered set of layers, stored as comma-joined layer ids. */
+export const collection = (id: string, title: string, initial = ''): Port => ({
+  ...socket(id, title, 'collection'),
+  slot: 'collection',
+  initial,
+});
+/** List slot: multi-line text, one entry per line (carried as a string signal). */
+export const list = (id: string, title: string, initial = ''): Port => ({
+  ...socket(id, title, 'list'),
+  slot: 'list',
+  initial,
+});
+/** Layer group slot: a group layer (even nested); evaluation works through
+ * its contained leaf layers and rejects wrong-type contents. */
+export const layerGroup = (id: string, title: string, initial = ''): Port => ({
+  ...socket(id, title, 'layer'),
+  slot: 'layerGroup',
+  initial,
+});
 /** XY vector slot: stored as `<id>X` / `<id>Y` numeric settings, wired as one vec2. */
-export const vec2 = (id: string, title: string, x = 0, y = 0): Port => ({
+export const vec2 = (id: string, title: string, x = 0, y = 0, unit?: string): Port => ({
   ...socket(id, title, 'vec2'),
   slot: 'vec2',
   axes: [x, y],
+  ...(unit ? { unit } : {}),
 });
-export const vec3 = (id: string, title: string, x = 0, y = 0, z = 0): Port => ({
+export const vec3 = (id: string, title: string, x = 0, y = 0, z = 0, unit?: string): Port => ({
   ...socket(id, title, 'vec3'),
   slot: 'vec3',
   axes: [x, y, z],
+  ...(unit ? { unit } : {}),
 });
 export const enumPort = (id: string, title: string, options: string[], initial = options[0]): Port => ({
   ...socket(id, title, 'enum'),

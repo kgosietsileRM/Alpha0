@@ -7,6 +7,7 @@ import { expressions } from '@/puppet/types';
 import { drawingSpec, drawNumber, isDrawing } from './draw/catalog';
 import { indexChoices } from './spatialChoices';
 import { gesture } from '@/app/gesture';
+import { pop } from '@/app/overlays';
 import { graphEdit } from '@/commands/nodes';
 import { Icon, tip } from '@/components/controls';
 import { LiveColor, LiveNumber, LiveRange, useParameter } from '@/components/LiveFields';
@@ -19,7 +20,6 @@ import { clamp, rnd } from '@/model/math';
 import { types } from '@/model/constants';
 
 import { workingProject, readUI, editFrame, editor, selectScene } from '@/state/editor';
-import type { ReactNode } from 'react';
 import { mutate } from '@/state/history';
 import { useRef, useState, type PointerEvent } from 'react';
 import { PaintColor, paintTips } from './PaintFields';
@@ -28,14 +28,15 @@ import { meshSide, passes } from './clothMesh';
 import { canSupplyShape } from './simulationInputs';
 import { actionMenu } from './NodeLibrary';
 import { dynamicExtraId, dynamicInputs, MAX_DYNAMIC_INPUTS, specFor, subcategoryFor } from './catalog';
-import { KNOWN_UNITS, convertUnit, unitSuffix } from './units';
+import { fromDisplayUnit, inferredUnit, shownUnit, toDisplayUnit, unitChoices, unitFamily, unitSuffix } from './units';
 import { channelsFor, defaultChannel, optionLabels } from './channels';
 import { asRef } from './evaluate';
 import { objectSignal } from './fields';
 import { importNodeMedia, loadSamples, useAsset, writeFile } from './files';
 import type { CardProps } from './NodeCard';
-import type { Control, GraphNode, Port, Setting, Signal } from './types';
+import type { Control, FieldOp, GraphNode, Port, Setting, Signal } from './types';
 import type { GraphLayer } from './graph';
+import type { Layer } from '@/model/types';
 import s from './NodeCard.module.css';
 
 const clothTips: Record<string, string> = {
@@ -49,8 +50,14 @@ function fieldNumber(n: GraphNode, key: string, v: number) {
   const dial = isStudio(n.kind) && tools[n.kind].params[key];
   if (dial) return clamp(dial[5] ? v : Math.round(v), dial[1], dial[2]);
   if (hasPaint(n)) return paintNumber(key, v);
+  if (specFor(n).inputs.find((q) => q.id === key)?.slot === 'integer') return clamp(Math.round(v), -1e7, 1e7);
   const param = drawingSpec(n.kind)?.inputs.find((p) => p.id === key);
   if (param) return param.type === 'boolean' ? +!!v : drawNumber(param, v);
+  // Authored slot ranges clamp on custom-node instances (regular ports keep
+  // their historical soft-hint behaviour).
+  const numbered = specFor(n).inputs.find((q) => q.id === key);
+  if (numbered?.range && (numbered.slot || n.component))
+    return clamp(v, numbered.range[0], numbered.range[1]);
   if (n.kind === 'cloth') {
     if (key === 'rows' || key === 'columns') return meshSide(v);
     if (key === 'iterations') return passes(v);
@@ -77,6 +84,8 @@ export function display(v: Signal | undefined) {
   if (v.type === 'vec3') return `(${displayNumber(v.x)}, ${displayNumber(v.y)}, ${displayNumber(v.z)})`;
   if (v.type === 'space') return v.items.length + ' in 3D';
   if (v.type === 'surface') return v.color;
+  if (v.type === 'bundle') return `${v.values.length} bundled`;
+  if (v.type === 'closure') return 'Closure';
   if (!v.parts.length) return '—';
   return `${v.parts.length} ${v.type === 'image' ? 'image' : 'source'}${v.parts.length === 1 ? '' : 's'}`;
 }
@@ -109,6 +118,58 @@ function clipControl(group: GraphLayer, n: GraphNode, port: string) {
     },
   };
 }
+/**
+ * Unit selector for a numeric port. Stored values always stay in the port's
+ * canonical (authored or inferred) unit; the node's `<id>Unit` setting only
+ * picks the display unit, so switching never changes what wires or engines
+ * see. Family units convert; a custom label displays as written.
+ */
+export function UnitSelect({
+  n,
+  p,
+  change,
+  locked,
+}: {
+  n: GraphNode;
+  p: Port;
+  change: (key: string, v: Setting) => void;
+  locked?: boolean;
+}) {
+  const base = inferredUnit(p);
+  if (!base) return null;
+  const key = p.id + 'Unit',
+    has = key in n.values,
+    raw = n.values[key],
+    shown = typeof raw === 'string' && raw ? raw : undefined,
+    custom = has && raw === '',
+    title = `${specFor(n).title} · ${p.title}`;
+  return (
+    <>
+      {(custom || (shown && !unitFamily(shown))) && (
+        <TextInput
+          className={s.customUnit}
+          ariaLabel={`${title} · custom unit`}
+          dataSetting={key}
+          disabled={locked}
+          maxLength={24}
+          placeholder="Custom unit"
+          value={shown ?? ''}
+          onChange={(v) => change(key, v)}
+        />
+      )}
+      <Select
+        className={s.unitMenu}
+        ariaLabel={`${title} · unit`}
+        dataSetting={key}
+        value={custom ? '' : (shown ?? base)}
+        disabled={locked}
+        options={unitChoices(base, shown)}
+        onChange={(v) => change(key, v)}
+      />
+    </>
+  );
+}
+
 function ValueField({
   port: p,
   n,
@@ -124,14 +185,20 @@ function ValueField({
     link = clipControl(group, n, p.id);
   const value = link?.value ?? Number(n.values[p.id] ?? p.initial ?? 0),
     locked = group.lock || link?.disabled;
+  // Display conversion only: the stored value never leaves the port's
+  // canonical unit, whichever unit the user picks here.
+  const baseUnit = inferredUnit(p),
+    shown = shownUnit(n.values, p.id),
+    unit = shown ?? baseUnit,
+    shownValue = toDisplayUnit(value, baseUnit, shown);
   const write = (v: number) => {
-    const next = fieldNumber(n, p.id, v);
+    const next = fieldNumber(n, p.id, fromDisplayUnit(v, baseUnit, shown));
     if (link) link.write(next);
     else change(p.id, next);
   };
   const title = `${specFor(n).title} · ${p.title}`;
   const dial = isStudio(n.kind) ? tools[n.kind].params[p.id] : undefined;
-  const changeStep = dial?.[5] ?? 1;
+  const changeStep = p.step ?? (p.slot === 'integer' ? 1 : (dial?.[5] ?? 1));
   const auto = n.kind === 'geometryProperties' && ['sizeX', 'sizeY', 'resample'].includes(p.id);
   const ink = hasPaint(n);
   const hint =
@@ -143,7 +210,7 @@ function ValueField({
     if (e.button !== 0 || locked) return;
     e.preventDefault();
     e.stopPropagation();
-    const original = value;
+    const original = shownValue;
     gesture(
       e.nativeEvent,
       (dx, _, ev) => {
@@ -162,7 +229,9 @@ function ValueField({
               ? speed * 10
               : 10
             : speed;
-        const next = rnd(clamp(original + dx * step, -1e7, 1e7), 4);
+        const effStep =
+          p.step !== undefined ? (ev.shiftKey ? p.step / 10 : ev.ctrlKey ? p.step * 10 : p.step) : step;
+        const next = rnd(clamp(original + dx * effStep, -1e7, 1e7), 4);
         edit.preview(() => write(next));
       },
       edit.finish,
@@ -183,25 +252,15 @@ function ValueField({
         inputMode="decimal"
         spellCheck={false}
         disabled={locked}
-        value={value}
-        display={auto && value === 0 ? '' : String(value)}
+        value={shownValue}
+        display={auto && shownValue === 0 ? '' : String(shownValue)}
         placeholder={auto ? 'Auto' : undefined}
         parse={auto ? (s) => Number(s) : undefined}
         arrows={changeStep}
         set={write}
       />
-      {p.unit && <small className={s.unitTag} aria-label={`unit ${p.unit}`}>{unitSuffix(p.unit)}</small>}
-      {p.unit && (
-        <Select
-          className={s.unitMenu}
-          ariaLabel={`${title} · unit`}
-          dataSetting={p.id + 'Unit'}
-          value={p.unit}
-          disabled={locked}
-          options={KNOWN_UNITS.map((u) => ({ value: u, label: u }))}
-          onChange={(v) => change(p.id + 'Unit', v)}
-        />
-      )}
+      {unit && <small className={s.unitTag} aria-label={`unit ${unit}`}>{unitSuffix(unit)}</small>}
+      <UnitSelect n={n} p={p} change={change} locked={locked} />
     </div>
   );
 }
@@ -308,6 +367,57 @@ export function FileControls({ n, group }: Pick<CardProps, 'n' | 'group'>) {
   );
 }
 
+/** Nested layer path ('Group / Subgroup / Layer') for pickers. */
+export function layerPathLabel(members: Layer[], l: Layer): string {
+  const names = [l.name],
+    seen = new Set([l.id]);
+  let cur: Layer = l;
+  while (cur.folder && !seen.has(cur.folder)) {
+    const parent = members.find((m) => m.id === cur.folder);
+    if (!parent) break;
+    names.unshift(parent.name);
+    seen.add(parent.id);
+    cur = parent;
+  }
+  return names.join(' / ');
+}
+
+/** Multi-layer picker popover for collection slots: toggles write the
+ * comma-joined layer id set (member order) straight back to the node. */
+function CollectionList({
+  title,
+  members,
+  ids,
+  onChange,
+}: {
+  title: string;
+  members: Layer[];
+  ids: string[];
+  onChange: (csv: string) => void;
+}) {
+  const [picked, setPicked] = useState<string[]>(ids);
+  const toggle = (id: string, on: boolean) => {
+    const next = members
+      .filter((m) => (on ? [...picked, id] : picked.filter((x) => x !== id)).includes(m.id))
+      .map((m) => m.id);
+    setPicked(next);
+    onChange(next.join(','));
+  };
+  return (
+    <div className={s.collectionList} role="menu" aria-label={title + ' layers'}>
+      <strong>{title} · layers</strong>
+      {members.map((l) => (
+        <label key={l.id} className={s.collectionRow}>
+          <Checkbox ariaLabel={l.name} checked={picked.includes(l.id)} onChange={(v) => toggle(l.id, !!v)} />
+          <Icon name={l.icon || types[l.type][1]} size={12} />
+          <span>{layerPathLabel(members, l)}</span>
+        </label>
+      ))}
+      {!members.length && <p>No layers</p>}
+    </div>
+  );
+}
+
 /** Cards and Node Properties use the same input widgets and edit transactions. */
 export type FieldProps = Pick<CardProps, 'n' | 'group' | 'members' | 'graph' | 'onPage' | 'onQuickValue'>;
 export function nodeFields(props: FieldProps) {
@@ -336,10 +446,10 @@ export function nodeFields(props: FieldProps) {
   function change(key: string, v: Setting) {
     if (key.endsWith('Unit') && typeof v === 'string') {
       const base = key.slice(0, -4);
-      const port = spec.inputs.find((p) => p.id === base);
-      if (port?.unit && typeof n.values[base] === 'number') {
+      if (spec.inputs.some((q) => q.id === base)) {
+        // Display-unit choice only: the stored value stays in the port's
+        // canonical unit, so engines and wires never change meaning.
         edit((t) => {
-          t.values[base] = convertUnit(Number(t.values[base]), port.unit as string, String(v));
           t.values[key] = v;
         });
         return;
@@ -361,7 +471,7 @@ export function nodeFields(props: FieldProps) {
       return;
     }
     if (v === graphDocument(group.id)?.nodeGraph.nodes.find((t) => t.id === n.id)?.values[key]) return;
-    if (ink && key === 'style') props.onPage(v === 'As is' ? 'Transform' : 'Quick');
+    if (ink && key === 'style') props.onPage(n.id, v === 'As is' ? 'Transform' : 'Quick');
     edit((t) => {
       t.values[key] = v;
       if (key === 'layer') {
@@ -376,6 +486,28 @@ export function nodeFields(props: FieldProps) {
     : 0;
   const dynIds = dynMeta ? Array.from({ length: dynCount }, (_, i) => dynamicExtraId(dynMeta, i)) : [];
   const isDynamicExtra = (p: Port) => !!dynMeta && dynIds.includes(p.id);
+  // Point-field operations (see applyFieldOps): stored on the node itself.
+  const fieldOps = n.fieldOps ?? [];
+  const setFieldOps = (ops: FieldOp[]) =>
+    edit((t) => {
+      if (ops.length) t.fieldOps = ops;
+      else delete t.fieldOps;
+    });
+  function addFieldOp() {
+    if (group.lock) return;
+    setFieldOps([
+      ...fieldOps,
+      { name: `field${fieldOps.length + 1}`, mode: 'direct', domain: 'points', expr: 'x' },
+    ]);
+  }
+  function updateFieldOp(i: number, patch: Partial<FieldOp>) {
+    if (group.lock) return;
+    setFieldOps(fieldOps.map((o, k) => (k === i ? { ...o, ...patch } : o)));
+  }
+  function removeFieldOp(i: number) {
+    if (group.lock) return;
+    setFieldOps(fieldOps.filter((_, k) => k !== i));
+  }
   function addDynamicInput() {
     if (!dynMeta || group.lock || dynCount >= MAX_DYNAMIC_INPUTS) return;
     edit((t) => {
@@ -401,13 +533,23 @@ export function nodeFields(props: FieldProps) {
       if (at === dynIds.length - 1) delete t.values[id];
       t.dyn = dynCount - 1;
       if (!t.dyn) delete t.dyn;
-      g.links = g.links
-        .filter((w) => !(w.to === t.id && w.input === id))
-        .map((w) =>
-          w.to === t.id && dynIds.includes(w.input) && dynIds.indexOf(w.input) > at
-            ? { ...w, input: dynIds[dynIds.indexOf(w.input) - 1]! }
-            : w
-        );
+      if (dynMeta.outputs) {
+        g.links = g.links
+          .filter((w) => !(w.from === t.id && w.output === id))
+          .map((w) =>
+            w.from === t.id && dynIds.includes(w.output) && dynIds.indexOf(w.output) > at
+              ? { ...w, output: dynIds[dynIds.indexOf(w.output) - 1]! }
+              : w
+          );
+      } else {
+        g.links = g.links
+          .filter((w) => !(w.to === t.id && w.input === id))
+          .map((w) =>
+            w.to === t.id && dynIds.includes(w.input) && dynIds.indexOf(w.input) > at
+              ? { ...w, input: dynIds[dynIds.indexOf(w.input) - 1]! }
+              : w
+          );
+      }
     });
   }
   function layerChoice(port?: Port, labeled = false) {
@@ -721,6 +863,33 @@ export function nodeFields(props: FieldProps) {
         </div>
       );
     }
+    if (kind === 'closureEval' && c.id === 'closureId') {
+      const closures = group.nodeGraph.nodes.filter((t) => t.kind === 'closureIn');
+      const picked = closures.find((t) => t.id === String(values.closureId ?? ''));
+      return (
+        <Select
+          className={s.fieldSelect}
+          dataSetting="closureId"
+          disabled={group.lock}
+          ariaLabel={`${spec.title} · Closure`}
+          value={String(values.closureId ?? '')}
+          onChange={(v) => change('closureId', v)}
+          options={[
+            {
+              value: '',
+              label: closures.length ? 'Choose closure…' : 'No closures in graph',
+            },
+            ...(values.closureId && !picked
+              ? [{ value: String(values.closureId), label: 'Missing closure', disabled: true }]
+              : []),
+            ...closures.map((t) => ({
+              value: t.id,
+              label: String(t.values.name || t.label || 'Closure'),
+            })),
+          ]}
+        />
+      );
+    }
     if (c.type === 'layer') return layerChoice();
     if (c.id === 'pose') return gizmo(c);
     const title = `${spec.title} · ${c.title}`;
@@ -784,6 +953,45 @@ export function nodeFields(props: FieldProps) {
       />
     );
   }
+  /** Layer/group picker writing this port's own setting (component slots and
+   * layer-group slots; plain `layer` ports keep the shared values.layer). */
+  function layerPortChoice(p: Port, groupsOnly: boolean) {
+    const available = groupsOnly ? members.filter((l) => l.type === 'group') : members;
+    const member = available.find((l) => l.id === String(values[p.id] ?? p.initial ?? ''));
+    return (
+      <div className={s.layerSelect}>
+        <Icon
+          name={member?.icon || (member ? types[member.type][1] : groupsOnly ? 'Folder' : 'Layers')}
+          size={13}
+        />
+        <Select
+          className={s.fieldSelect}
+          ariaLabel={`${spec.title} · ${p.title}`}
+          dataSetting={p.id}
+          value={member?.id || ''}
+          disabled={group.lock || !available.length}
+          onChange={(v) => change(p.id, v)}
+          options={[
+            ...(!member
+              ? [
+                  {
+                    value: '',
+                    label: available.length
+                      ? groupsOnly
+                        ? 'Choose group…'
+                        : 'Choose layer…'
+                      : groupsOnly
+                        ? 'No groups in layer'
+                        : 'No member layers',
+                  },
+                ]
+              : []),
+            ...available.map((l) => ({ value: l.id, label: groupsOnly ? layerPathLabel(members, l) : l.name })),
+          ]}
+        />
+      </div>
+    );
+  }
   function inlet(p: Port, labeled = false) {
     const index = Number(inputs?.[p.id]);
     const name =
@@ -839,6 +1047,8 @@ export function nodeFields(props: FieldProps) {
           </small>
         </>
       );
+    if (p.type === 'layer' && (p.slot === 'layerGroup' || p.id !== 'layer'))
+      return layerPortChoice(p, p.slot === 'layerGroup');
     if (p.type === 'layer') return layerChoice(p, labeled);
     if (labeled && subcategoryFor(n.kind) === '2D Rig') {
       const inputRig = asRig(inputs?.rig),
@@ -908,7 +1118,7 @@ export function nodeFields(props: FieldProps) {
           </>
         );
     }
-    if (p.type === 'text' && typeof p.initial === 'string')
+    if (p.type === 'text' && (typeof p.initial === 'string' || p.slot === 'string'))
       return (
         <div className={s.drawingText}>
           <span>{p.title}</span>
@@ -916,7 +1126,7 @@ export function nodeFields(props: FieldProps) {
             setting={p.id}
             locked={group.lock}
             title={`${spec.title} · ${p.title}`}
-            value={String(values[p.id] ?? p.initial)}
+            value={String(values[p.id] ?? p.initial ?? '')}
             change={(v) => change(p.id, v)}
           />
         </div>
@@ -969,9 +1179,12 @@ export function nodeFields(props: FieldProps) {
       );
     if ((p.type === 'vec2' || p.type === 'vec3') && p.axes) {
       const axes = p.type === 'vec2' ? ['X', 'Y'] : ['X', 'Y', 'Z'];
+      const baseUnit = inferredUnit(p),
+        shown = shownUnit(values, p.id);
       return (
         <div className={s.vecField}>
           <span>{p.title}</span>
+          <UnitSelect n={n} p={p} change={change} locked={group.lock} />
           {axes.map((axis, i) => (
             <label key={axis} className={s.vecAxis}>
               <b>{axis}</b>
@@ -980,10 +1193,10 @@ export function nodeFields(props: FieldProps) {
                 dataSetting={p.id + axis}
                 ariaLabel={`${spec.title} · ${p.title} ${axis}`}
                 disabled={group.lock}
-                value={String(values[p.id + axis] ?? p.axes?.[i] ?? 0)}
+                value={String(toDisplayUnit(Number(values[p.id + axis] ?? p.axes?.[i] ?? 0), baseUnit, shown))}
                 onChange={(v) => {
                   const next = Number(v);
-                  change(p.id + axis, Number.isFinite(next) ? next : 0);
+                  change(p.id + axis, Number.isFinite(next) ? fromDisplayUnit(next, baseUnit, shown) : 0);
                   (document.activeElement as HTMLElement | null)?.blur();
                 }}
               />
@@ -1008,15 +1221,32 @@ export function nodeFields(props: FieldProps) {
         </>
       );
     if (p.type === 'collection' && !connected(p.id)) {
-      const ids = String(values[p.id] ?? '').split(',').filter(Boolean);
-      const leaves = layer && layer.type === 'group' ? members.filter((m) => ids.includes(m.id)) : [];
+      const ids = String(values[p.id] ?? p.initial ?? '').split(',').filter(Boolean);
+      const picked = members.filter((m) => ids.includes(m.id));
       return (
         <>
           <span>{p.title}</span>
-          <small>
-            <Icon name={layer?.icon || 'Layers'} size={11} /> {ids.length} layer{ids.length === 1 ? '' : 's'} linked
-            {leaves.length ? ` · ${leaves.map((l) => l.name).join(', ')}` : ''}
-          </small>
+          <button
+            type="button"
+            className={s.collectionPick}
+            disabled={group.lock}
+            aria-label={`${spec.title} · ${p.title}: ${ids.length} layers linked — choose layers`}
+            onClick={(e) => {
+              pop(
+                e.currentTarget,
+                <CollectionList
+                  title={p.title}
+                  members={members}
+                  ids={ids}
+                  onChange={(csv) => change(p.id, csv)}
+                />,
+                250
+              );
+            }}
+          >
+            <Icon name="Layers" size={12} /> {ids.length} layer{ids.length === 1 ? '' : 's'} linked
+            {picked.length ? ` · ${picked.map((l) => l.name).join(', ')}` : ''}
+          </button>
         </>
       );
     }
@@ -1062,35 +1292,6 @@ export function nodeFields(props: FieldProps) {
       </>
     );
   }
-  /** Group fields under an optional header divider / accordion by their
-   * declared `section`. Returns a flat visible list when no sections exist. */
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  function sectioned<T>(items: T[], keyOf: (x: T) => string, sectionOf: (x: T) => string | undefined, render: (x: T) => ReactNode) {
-    const out: ReactNode[] = [];
-    let current: string | undefined;
-    items.forEach((item, i) => {
-      const sec = sectionOf(item);
-      if (sec !== current) {
-        current = sec;
-        if (sec)
-          out.push(
-            <button
-              key={'sec:' + sec}
-              type="button"
-              className={s.sectionHead}
-              aria-expanded={!collapsed[sec]}
-              onClick={() => setCollapsed((c) => ({ ...c, [sec]: !c[sec] }))}
-            >
-              <Icon name={collapsed[sec] ? 'ChevronRight' : 'ChevronDown'} size={12} />
-              {sec}
-            </button>
-          );
-      }
-      const isCollapsed = sec ? collapsed[sec] : false;
-      if (!isCollapsed) out.push(<span key={keyOf(item) + i} className={s.sectionItem}>{render(item)}</span>);
-    });
-    return out;
-  }
   return {
     spec,
     outputs,
@@ -1102,13 +1303,16 @@ export function nodeFields(props: FieldProps) {
     edit,
     control,
     inlet,
-    sectioned,
     dynMeta,
     dynCount,
     dynMax: MAX_DYNAMIC_INPUTS,
     isDynamicExtra,
     addDynamicInput,
     removeDynamicInput,
+    fieldOps: n.fieldOps ?? [],
+    addFieldOp,
+    updateFieldOp,
+    removeFieldOp,
   };
 }
 

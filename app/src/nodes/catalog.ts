@@ -1,19 +1,21 @@
 import { shaderNodes } from '@/surface/shaderNodes';
 import { classicEffectNames } from './layerEffects';
 import { fieldNodes } from './fieldCatalog';
-import type { GraphNode, NodeSpec, PortType } from './types';
+import type { GraphNode, NodeSpec, Port, PortType } from './types';
 import { surfaceNodes } from '@/surface/nodes';
 import { mediaNodes } from '@/reel/nodes';
 import { rigNodes } from './rigCatalog';
 import { drawingNodes } from './draw/catalog';
 import { spaceNodes } from './spaceCatalog';
 import { blends } from '@/model/constants';
-import { color, field, number, option, socket, spec } from './schema';
+import { color, field, int, number, option, socket, spec } from './schema';
 import { geometryOutput, geometryProperties, paintGeometry } from './appearance';
 import { physicsNodes, fluidNodes, volumeNodes, audioNodes } from './dynamicsCatalog';
 import { arrayNodes, convertNodes, mathExtNodes, vectorFxNodes } from './nodeExtCatalog';
 import {
   arrayGenNodes,
+  bundleNodes,
+  zoneNodes,
   convert2Nodes,
   fieldExtNodes,
   flowNodes,
@@ -654,6 +656,8 @@ export const catalog = {
   ...measureNodes,
   ...convert2Nodes,
   ...flowNodes,
+  ...bundleNodes,
+  ...zoneNodes,
   ...fieldExtNodes,
 
   color: spec(
@@ -1064,6 +1068,137 @@ export const catalog = {
   ),
 };
 export type NodeKind = keyof typeof catalog;
+/**
+ * Divider/accordion sections for the busiest regular nodes whose specs are
+ * authored elsewhere: consecutive ports sharing a section render under one
+ * collapsible header on the card, and grouped under that header in the
+ * inspector. Metadata only — values, wiring and evaluation are unchanged.
+ */
+const sectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
+  transform3D: [
+    ['Source', ['space']],
+    ['Position', ['x', 'y', 'z']],
+    ['Rotation', ['rx', 'ry', 'rot']],
+    ['Scale', ['sx', 'sy', 'sz']],
+    ['Pivot', ['ax', 'ay', 'az']],
+  ],
+  camera3D: [
+    ['Position', ['x', 'y', 'z']],
+    ['Lens', ['lens', 'zoom']],
+    ['Aim', ['tx3', 'ty3', 'tz3']],
+    ['Rotation', ['rx', 'ry', 'rot']],
+  ],
+  orbitCam3D: [
+    ['Orbit', ['time', 'radius', 'height', 'angle', 'speed']],
+    ['Lens', ['lens']],
+    ['Aim', ['tx3', 'ty3', 'tz3']],
+    ['Focus', ['dof']],
+  ],
+  light3D: [
+    ['Light', ['color', 'power3']],
+    ['Position', ['x', 'y', 'z']],
+    ['Reach', ['range3', 'spot3']],
+    ['Aim', ['tx3', 'ty3', 'tz3']],
+  ],
+  effector3D: [
+    ['Position', ['x', 'y', 'z']],
+    ['Effect', ['scale', 'turn', 'influence']],
+  ],
+  animate3D: [
+    ['Timing', ['time', 'speed', 'phase', 'step']],
+    ['Motion', ['x', 'y', 'z', 'spin', 'scale', 'stagger']],
+  ],
+  rack3D: [
+    ['Source', ['space']],
+    ['Timeline', ['frame', 'first', 'last', 'progress']],
+    ['Focus', ['a', 'b']],
+    ['Blur', ['near', 'far', 'dof']],
+  ],
+  rail3D: [
+    ['Path', ['geometry']],
+    ['Travel', ['time', 'speed', 'progress']],
+    ['Position', ['x', 'y', 'z']],
+    ['Aim', ['tx3', 'ty3', 'tz3']],
+    ['Lens', ['lens']],
+  ],
+  particles: [
+    ['Source', ['force', 'geometry', 'layer', 'collider']],
+    ['Time', ['time']],
+    ['Emission', ['count', 'life', 'angle', 'spread', 'speed', 'gravity']],
+    ['Body', ['radius']],
+  ],
+  cloth: [
+    ['Source', ['geometry', 'layer', 'image', 'collider', 'force']],
+    ['Time', ['time']],
+    ['Mesh', ['columns', 'rows', 'iterations', 'shear']],
+    ['Tearing', ['strength', 'stiffness']],
+    ['Forces', ['gravity', 'damping']],
+  ],
+  rigid: [
+    ['Source', ['force', 'geometry', 'layer', 'collider']],
+    ['Time', ['time']],
+    ['Motion', ['x', 'y', 'vx', 'vy']],
+    ['Body', ['gravity', 'mass', 'radius']],
+  ],
+  cloud: [
+    ['Source', ['geometry', 'layer', 'collider']],
+    ['Time', ['time']],
+    ['Volume', ['width', 'height', 'depth']],
+    ['Density', ['density', 'cover', 'rate']],
+    ['Grid', ['seed', 'detail']],
+  ],
+  layerEffect: [
+    ['Source', ['image']],
+    ['Strength', ['amount', 'mix']],
+    ['Color', ['color']],
+    ['Pattern', ['direction', 'softness', 'frequency', 'period', 'phase']],
+    ['Shape', ['radius', 'centerX', 'centerY', 'axisY']],
+  ],
+  geometryOut: [
+    ['Source', ['geometry']],
+    ['Fill', ['color', 'fillOpacity']],
+    ['Stroke', ['stroke', 'width', 'strokeOpacity']],
+    ['Finish', ['opacity', 'miter', 'dash', 'gap', 'dashOffset']],
+  ],
+  paint: [
+    ['Source', ['geometry']],
+    ['Fill', ['color', 'fillOpacity']],
+    ['Stroke', ['stroke', 'width', 'strokeOpacity']],
+    ['Finish', ['opacity', 'miter', 'dash', 'gap', 'dashOffset']],
+  ],
+  materialStyle: [
+    ['Source', ['image']],
+    ['Surface', ['normal', 'bump']],
+    ['Shading', ['rough', 'metal', 'shine', 'rim', 'rimColor', 'shadow', 'bands', 'glow']],
+  ],
+};
+for (const [kind, groups] of Object.entries(sectionGroups)) {
+  const target = (catalog as Partial<Record<NodeKind, NodeSpec>>)[kind as NodeKind];
+  if (!target) continue;
+  const byId = new Map(groups.flatMap(([name, ids]) => ids.map((id) => [id, name] as const)));
+  target.inputs = target.inputs.map((port) =>
+    byId.has(port.id) ? { ...port, section: byId.get(port.id) } : port
+  );
+}
+const controlSectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
+  geometryOut: [
+    ['Paint order', ['style', 'rule', 'order', 'open']],
+    ['Caps & joins', ['cap', 'join']],
+  ],
+  paint: [
+    ['Paint order', ['style', 'rule', 'order', 'open']],
+    ['Caps & joins', ['cap', 'join']],
+  ],
+};
+for (const [kind, groups] of Object.entries(controlSectionGroups)) {
+  const target = (catalog as Partial<Record<NodeKind, NodeSpec>>)[kind as NodeKind];
+  if (!target) continue;
+  const byId = new Map(groups.flatMap(([name, ids]) => ids.map((id) => [id, name] as const)));
+  target.controls = target.controls.map((control) =>
+    byId.has(control.id) ? { ...control, section: byId.get(control.id) } : control
+  );
+}
+
 /** Second hierarchy level inside Add Node categories (rendered as subheads). */
 export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   constBool: 'Constants',
@@ -1104,6 +1239,15 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   deadZone: 'Range & Remap',
   remainder: 'Arithmetic',
   combineValues: 'Arithmetic',
+  bundleIn: 'Bundles',
+  bundleOut: 'Bundles',
+  closureIn: 'Zones',
+  closureOut: 'Zones',
+  closureEval: 'Zones',
+  repeatIn: 'Zones',
+  repeatOut: 'Zones',
+  forEachIn: 'Zones',
+  forEachOut: 'Zones',
   ellipse: 'Create',
   polygon: 'Create',
   rectangle: 'Create',
@@ -1189,6 +1333,7 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   pbrSurface: 'Surfaces',
   mixSurface: 'Surfaces',
   surfaceOut: 'Surfaces',
+  textureFill: 'Textures',
   materialMaps: 'Vector Material',
   materialUV: 'Vector Material',
   materialStyle: 'Vector Material',
@@ -1364,6 +1509,8 @@ export const MAX_DYNAMIC_INPUTS = 12;
 export interface DynamicInputs {
   type: PortType;
   at: number;
+  /** Generate extra outputs instead of inputs (Bundle Output). */
+  outputs?: boolean;
 }
 export const dynamicInputs: Partial<Record<NodeKind, DynamicInputs>> = {
   join: { type: 'geometry', at: 2 },
@@ -1372,8 +1519,14 @@ export const dynamicInputs: Partial<Record<NodeKind, DynamicInputs>> = {
   composite: { type: 'image', at: 2 },
   textJoin: { type: 'text', at: 2 },
   combineValues: { type: 'value', at: 4 },
+  bundleIn: { type: 'any', at: 0 },
+  bundleOut: { type: 'any', at: 0, outputs: true },
+  closureIn: { type: 'any', at: 0, outputs: true },
+  closureOut: { type: 'any', at: 0 },
+  repeatIn: { type: 'any', at: 2 },
 };
-export const dynamicExtraId = (meta: DynamicInputs, i: number) => `in${meta.at + i + 1}`;
+export const dynamicExtraId = (meta: DynamicInputs, i: number) =>
+  meta.outputs ? `out${meta.at + i + 1}` : `in${meta.at + i + 1}`;
 /** Shown for kinds this build does not know (e.g. a project saved by a newer
  * version or a removed plugin node). The node and its settings stay in the
  * document; evaluation warns instead of crashing (plan 3). */
@@ -1386,6 +1539,134 @@ export const unknownNodeSpec: NodeSpec = spec(
   [],
   'CircleHelp'
 );
+const dynExtraCount = (n: GraphNode) =>
+  Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Math.floor(n.dyn ?? 0) || 0));
+const zoneResultCount = (n: GraphNode) => {
+  const r = Number(n.values.results);
+  return Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Number.isFinite(r) ? Math.round(r) : 1));
+};
+const payloadType = (n: GraphNode): PortType => {
+  const p = String(n.values.payload ?? 'Geometry').toLowerCase();
+  return p === 'image' ? 'image' : p === 'volume' ? 'volume' : p === 'fluid' ? 'fluid' : p === 'field' ? 'field' : 'geometry';
+};
+const payloadTitle = (t: PortType) =>
+  t === 'geometry' ? 'Geometry' : t === 'image' ? 'Image' : t === 'volume' ? 'Volume' : t === 'fluid' ? 'Fluid' : 'Field';
+/** Parameter ports shared by encapsule inputs: two base inputs plus dyn extras. */
+const zoneParamPorts = (n: GraphNode, kind: 'closureIn' | 'repeatIn') => {
+  const meta = dynamicInputs[kind]!;
+  const params = 2 + dynExtraCount(n);
+  return Array.from({ length: params }, (_, i) =>
+    i < 2
+      ? socket(`in${i + 1}`, `Input ${i + 1}`, 'any')
+      : socket(dynamicExtraId(meta, i - 2), `Input ${i + 1}`, 'any')
+  );
+};
+const zoneEchoPorts = (params: Port[]) => params.map((p, i) => socket(`echo${i + 1}`, p.title, 'any'));
+const zoneHeight = int('zoneH', 'Height', 260);
+function closureInSpec(n: GraphNode): NodeSpec {
+  // Outputs only, starting empty: enclosed nodes read the closure's
+  // parameters from these sockets (added with + or by dragging a member
+  // input onto this card). They become inputs on Evaluate Closure.
+  return {
+    ...catalog.closureIn,
+    inputs: [zoneHeight],
+    outputs: Array.from({ length: dynExtraCount(n) }, (_, i) =>
+      socket(`out${i + 1}`, `Input ${i + 1}`, 'any')
+    ),
+    controls: [field('name', 'Closure name', 'text')],
+  };
+}
+function closureOutSpec(n: GraphNode): NodeSpec {
+  // Inputs only, starting empty: enclosed nodes feed results into these
+  // sockets (added with + or by dragging a member output onto this card).
+  // They become outputs on Evaluate Closure.
+  return {
+    ...catalog.closureOut,
+    inputs: Array.from({ length: dynExtraCount(n) }, (_, i) =>
+      socket(`in${i + 1}`, `Result ${i + 1}`, 'any')
+    ),
+    outputs: [],
+    controls: [],
+  };
+}
+const evalResultCount = (n: GraphNode) => {
+  const r = Number(n.values.results);
+  return Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Number.isFinite(r) ? Math.round(r) : 0));
+};
+function closureEvalSpec(n: GraphNode): NodeSpec {
+  // Sockets mirror the selected closure (synced into dyn/results by
+  // syncClosureEvals): inputs are the closure's parameters, outputs its
+  // results, all of any type.
+  const base = catalog.closureEval;
+  return {
+    ...base,
+    inputs: Array.from({ length: dynExtraCount(n) }, (_, i) =>
+      socket(`in${i + 1}`, `Input ${i + 1}`, 'any')
+    ),
+    outputs: Array.from({ length: evalResultCount(n) }, (_, i) =>
+      socket(`res${i + 1}`, `Result ${i + 1}`, 'any')
+    ),
+    controls: [field('closureId', 'Closure', 'text')],
+  };
+}
+function repeatInSpec(n: GraphNode): NodeSpec {
+  const pt = payloadType(n),
+    params = zoneParamPorts(n, 'repeatIn');
+  return {
+    ...catalog.repeatIn,
+    inputs: [
+      int('count', 'Iterations', 3),
+      ...params,
+      socket('main', payloadTitle(pt), pt),
+      zoneHeight,
+    ],
+    outputs: [
+      ...zoneEchoPorts(params),
+      socket('main', payloadTitle(pt), pt),
+      socket('iteration', 'Iteration'),
+    ],
+  };
+}
+function repeatOutSpec(n: GraphNode): NodeSpec {
+  const pt = payloadType(n),
+    results = zoneResultCount(n);
+  return {
+    ...catalog.repeatOut,
+    inputs: [
+      int('results', 'Results', 1),
+      ...Array.from({ length: results }, (_, i) => socket(`to${i + 1}`, `Result ${i + 1}`, 'any')),
+      socket('main', payloadTitle(pt), pt),
+    ],
+    outputs: [
+      ...Array.from({ length: results }, (_, i) => socket(`res${i + 1}`, `Result ${i + 1}`, 'any')),
+      socket('main', payloadTitle(pt), pt),
+    ],
+  };
+}
+function forEachInSpec(n: GraphNode): NodeSpec {
+  const pt = payloadType(n);
+  return {
+    ...catalog.forEachIn,
+    inputs: [
+      socket('main', payloadTitle(pt), pt),
+      socket('selection', 'Selection', 'boolean'),
+      zoneHeight,
+    ],
+    outputs: [
+      socket('index', 'Index'),
+      socket('element', 'Element', pt === 'geometry' ? 'vec3' : pt),
+      socket('main', payloadTitle(pt), pt),
+    ],
+  };
+}
+function forEachOutSpec(n: GraphNode): NodeSpec {
+  const pt = payloadType(n);
+  return {
+    ...catalog.forEachOut,
+    inputs: [socket('generated', 'Generated', pt)],
+    outputs: [socket('main', payloadTitle(pt), pt)],
+  };
+}
 export function specFor(n: GraphNode): NodeSpec {
   if (n.kind === 'component' && n.component) return { ...catalog.component, ...n.component };
   if (n.kind === 'assetInput') return { ...catalog.assetInput, outputs: n.slots ?? [] };
@@ -1397,13 +1678,33 @@ export function specFor(n: GraphNode): NodeSpec {
       inputs: [socket('in', 'In', n.pipe)],
       outputs: [socket('out', 'Out', n.pipe)],
     };
+  if (n.kind === 'closureIn') return closureInSpec(n);
+  if (n.kind === 'closureOut') return closureOutSpec(n);
+  if (n.kind === 'closureEval') return closureEvalSpec(n);
+  if (n.kind === 'repeatIn') return repeatInSpec(n);
+  if (n.kind === 'repeatOut') return repeatOutSpec(n);
+  if (n.kind === 'forEachIn') return forEachInSpec(n);
+  if (n.kind === 'forEachOut') return forEachOutSpec(n);
   const dyn = dynamicInputs[n.kind];
   if (dyn) {
     const extra = Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Math.floor(n.dyn ?? 0) || 0));
+    const base = catalog[n.kind];
+    if (dyn.outputs) {
+      const names = String(n.values.names ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const ports = Array.from({ length: extra }, (_, i) =>
+        socket(dynamicExtraId(dyn, i), names[dyn.at + i] || `Value ${dyn.at + i + 1}`, dyn.type)
+      );
+      const outputs = [...base.outputs.slice(0, dyn.at), ...ports, ...base.outputs.slice(dyn.at)].map(
+        (p, i) => (names[i] ? { ...p, title: names[i] } : p)
+      );
+      return { ...base, outputs };
+    }
     const ports = Array.from({ length: extra }, (_, i) =>
       socket(dynamicExtraId(dyn, i), `Input ${dyn.at + i + 1}`, dyn.type)
     );
-    const base = catalog[n.kind];
     return {
       ...base,
       inputs: [...base.inputs.slice(0, dyn.at), ...ports, ...base.inputs.slice(dyn.at)],

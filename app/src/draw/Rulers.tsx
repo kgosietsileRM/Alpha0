@@ -13,6 +13,17 @@ import { selectScene, useEditor } from '@/state/editor';
 import { mutate } from '@/state/history';
 import s from './Rulers.module.css';
 
+/** Guides as displayed while dragging: the draft replaces its own guide
+ * (same id) or appends when it is a new guide being created. */
+export function shownGuides(guides: SceneGuide[], draft?: SceneGuide): SceneGuide[] {
+  if (!draft) return guides;
+  const shown = [...guides];
+  const at = shown.findIndex((g) => g.id === draft.id);
+  if (at >= 0) shown[at] = draft;
+  else shown.push(draft);
+  return shown;
+}
+
 /** The rulers and guides are viewer chrome, never painted into the output. */
 export function Rulers() {
   const visible = useEditor((state) => state.ui.rulers && !state.playing);
@@ -69,6 +80,39 @@ export function Rulers() {
       () => setDraft(undefined)
     );
   };
+  const dragGuide = (guide: SceneGuide, event: ReactPointerEvent) => {
+    event.stopPropagation();
+    if (!event.ctrlKey || event.button !== 0) return;
+    event.preventDefault();
+    const source = sc.id,
+      extent = guide.axis === 'x' ? sc.w : sc.h;
+    let position = guide.position;
+    const at = (e: PointerEvent) => {
+      const p = stagePoint(e);
+      position = guide.axis === 'x' ? p.x : p.y;
+      if (Number.isFinite(position)) setDraft({ id: guide.id, axis: guide.axis, position });
+    };
+    gesture(
+      event.nativeEvent,
+      (_dx, _dy, e) => at(e),
+      (moved) => {
+        setDraft(undefined);
+        if (!moved || !Number.isFinite(position) || scene().id !== source) return;
+        const clamped = Math.max(0, Math.min(extent, position));
+        mutate(
+          () => {
+            const target = (scene().guides ?? []).find((g) => g.id === guide.id);
+            if (target) target.position = clamped;
+          },
+          'Guide moved',
+          false
+        );
+      },
+      guide.axis === 'x' ? 'ew-resize' : 'ns-resize',
+      3,
+      () => setDraft(undefined)
+    );
+  };
   const remove = (id: string, event: ReactMouseEvent) => {
     event.stopPropagation();
     if (!event.ctrlKey) return;
@@ -83,7 +127,7 @@ export function Rulers() {
   };
   return (
     <div className={s.overlay} data-rulers="">
-      {(draft ? [...(sc.guides ?? []), draft] : (sc.guides ?? [])).map((guide) => (
+      {shownGuides(sc.guides ?? [], draft).map((guide) => (
         <div
           key={guide.id}
           data-canvas-guide={guide.axis}
@@ -93,8 +137,8 @@ export function Rulers() {
             ...(guide.axis === 'x' ? { left: guide.position * zoom } : { top: guide.position * zoom }),
             pointerEvents: control ? 'auto' : 'none',
           }}
-          title="Ctrl-double-click to remove guide"
-          onPointerDown={(event) => event.stopPropagation()}
+          title="Ctrl-drag to move · Ctrl-double-click to remove guide"
+          onPointerDown={(event) => dragGuide(guide, event)}
           onDoubleClick={(event) => remove(guide.id, event)}
         />
       ))}
