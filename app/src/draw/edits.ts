@@ -62,7 +62,18 @@ export function shapeUpdate() {
   if (validInk(s)) mutate(() => install(t, s.art!, s), 'Live shape updated');
 }
 export function editPath(
-  action: 'simplify' | 'reverse' | 'width' | 'corner' | 'smooth' | 'place' | 'move' | 'close' | 'split',
+  action:
+    | 'simplify'
+    | 'reverse'
+    | 'width'
+    | 'corner'
+    | 'smooth'
+    | 'place'
+    | 'placeIn'
+    | 'placeOut'
+    | 'move'
+    | 'close'
+    | 'split',
   p: Point = [0, 0]
 ) {
   const ref = activeEdit();
@@ -117,6 +128,8 @@ export function editPath(
     delete path.knots.at(-1)!.o;
     delete (marker === 0 ? path : art.paths[j + 1]).knots[0].i;
   } else if (action === 'smooth' || action === 'corner') setSmooth(path, i, action === 'smooth');
+  else if (action === 'placeIn') path.knots[i].i = t.from(p);
+  else if (action === 'placeOut') path.knots[i].o = t.from(p);
   else path.knots[i].p = t.from(action === 'move' ? plus(world, p) : p);
   if (!validInk({ ...t.ink, w: stroke, art })) return say('This edit would exceed the path limits', 'Info');
   mutate(() => {

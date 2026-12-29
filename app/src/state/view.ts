@@ -68,6 +68,9 @@ export interface EditorUI extends Selection {
   panY: number;
   canvasZoom: number;
   fitScale: number;
+  /** Incremented by Fit actions; the stage refits only then (or on scene
+   * change), so panel layout changes never resize/reposition the canvas. */
+  fitNonce: number;
   lib: 'assets' | 'fx' | 'scene' | 'tools';
   layout: 'grid' | 'list';
   assetTab: 'project' | 'drawing' | '3d' | 'audio' | 'items' | 'leftover' | 'files';
@@ -267,6 +270,7 @@ export const defaults: EditorUI = {
   col: 0,
   layerHeights: {},
   fitScale: 1,
+  fitNonce: 0,
   shortcutMap: {},
   shortcutCapture: null,
   isolate: null,

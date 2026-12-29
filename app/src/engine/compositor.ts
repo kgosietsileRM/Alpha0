@@ -2060,6 +2060,7 @@ export function renderScene(c: HTMLCanvasElement, sc: Scene, f: number, opt: Pai
             layer.type === 'group' &&
             !opt.skipGroups?.includes(layer.id) &&
             (hasWetEffect(layer, f, sc) ||
+              layer.masks.some((m) => !m.off) ||
               (layer.blend && layer.blend !== 'Normal') ||
               val(layer, 'opacity', f, sc) < 100) &&
             live(layer, f, sc, false, opt.output)
@@ -2088,6 +2089,9 @@ export function renderScene(c: HTMLCanvasElement, sc: Scene, f: number, opt: Pai
           noSky: true,
           capture3: undefined,
         });
+        // Group masks and effects apply to the whole subtree, in the same
+        // order as a layer's own masks-then-effects.
+        if (owner.masks.length) applyMasks(buffer, owner, objectMatrix(owner, f, sc), f, sc);
         for (const fx of owner.fx)
           if (!fx.off && !owner.bypass) buffer = filterCanvas(buffer, fx, owner, f, sc);
         ctx.save();
@@ -2203,6 +2207,9 @@ export function paintEffectInput(
   paintLayer(dest, target, sc, f, { inputStage: source });
   return true;
 }
+let fitFor = '';
+let fitNonceSeen = -1;
+const fitCenter = { x: 0, y: 0 };
 export function sceneSize() {
   const stage = document.getElementById('stage');
   const paper = document.getElementById('paper');
@@ -2210,20 +2217,45 @@ export function sceneSize() {
   const overlay = document.getElementById('overlay') as HTMLCanvasElement | null;
   if (!stage || !paper || !preview || !overlay) return;
   const s = scene();
-  const padding = stage.clientWidth <= 540 ? 12 : 24;
-  const fit = Math.min(
-    (stage.clientWidth - padding) / s.w,
-    (stage.clientHeight - (stage.clientHeight < 270 ? 16 : 24)) / s.h
-  );
-  if (!Number.isFinite(fit) || fit <= 0) return;
-  if (readUI().fitScale !== fit) patchUI({ fitScale: fit });
+  const ui = readUI();
   const view = onDesk() ? proofState() : null;
-  const k = fit * (view?.zoom ?? readUI().canvasZoom);
+  // The canvas fit is stable: it is computed on scene change and on an
+  // explicit Fit (fitNonce), never merely because a panel opened, closed or
+  // resized around the stage. Panel changes therefore cannot resize or
+  // reposition the canvas; the paper is anchored where the fit put it and
+  // only pan/zoom/Fit move it. The desk proof keeps its centred behaviour.
+  const key = s.id + '|' + s.w + 'x' + s.h;
+  const refit = !!view || key !== fitFor || ui.fitNonce !== fitNonceSeen;
+  let fit = ui.fitScale;
+  if (refit) {
+    const padding = stage.clientWidth <= 540 ? 12 : 24;
+    fit = Math.min(
+      (stage.clientWidth - padding) / s.w,
+      (stage.clientHeight - (stage.clientHeight < 270 ? 16 : 24)) / s.h
+    );
+    if (!Number.isFinite(fit) || fit <= 0) return;
+    if (fit !== ui.fitScale) patchUI({ fitScale: fit });
+    if (!view) {
+      fitFor = key;
+      fitNonceSeen = ui.fitNonce;
+      fitCenter.x = stage.clientWidth / 2;
+      fitCenter.y = stage.clientHeight / 2;
+    }
+  }
+  const k = fit * (view?.zoom ?? ui.canvasZoom);
   paper.style.width = s.w * k + 'px';
   paper.style.height = s.h * k + 'px';
-  paper.style.transform = view
-    ? `translate(${view.x}px,${view.y}px)`
-    : `translate(${readUI().panX}px,${readUI().panY}px) rotate(${readUI().viewAngle}deg)`;
+  if (view) {
+    paper.style.position = '';
+    paper.style.left = '';
+    paper.style.top = '';
+    paper.style.transform = `translate(${view.x}px,${view.y}px)`;
+  } else {
+    paper.style.position = 'absolute';
+    paper.style.left = fitCenter.x - (s.w * k) / 2 + ui.panX + 'px';
+    paper.style.top = fitCenter.y - (s.h * k) / 2 + ui.panY + 'px';
+    paper.style.transform = `rotate(${ui.viewAngle}deg)`;
+  }
 
   const quality = readUI().prevQuality === 'full' ? 1 : readUI().prevQuality === 'half' ? 0.5 : 0.25;
   for (const [id, canvas] of [

@@ -104,7 +104,7 @@ export const defaults = {
   fromCenter: false,
   snapStep: 10,
   snapPoints: false,
-  snapNearby: false,
+  snapNearby: true,
   pickRange: 10,
   feedback: true,
   sampleSize: 1,

@@ -52,9 +52,10 @@ function MobileQuickTools({ tool }: { tool: string }) {
 
 function Viewbar() {
   const space = useSpace();
-  const { canvasZoom, fitScale, nested, max } = useView((ui) => ({
+  const { canvasZoom, fitScale, nested, max, rulers } = useView((ui) => ({
     canvasZoom: ui.canvasZoom,
     fitScale: ui.fitScale,
+    rulers: ui.rulers,
     nested: ui.stack.length > 0,
     max: ui.uiMode === 'monitor',
   }));
@@ -86,6 +87,9 @@ function Viewbar() {
       )}
       {!space && rig && <RigBar />}
       <div className={s.viewButtons}>
+        {!space && (
+          <Btn act="toggle" icon="Ruler" label="Rulers and guides" value="rulers" active={rulers} />
+        )}
         <DimSwitch />
         {!space && (
           <>
