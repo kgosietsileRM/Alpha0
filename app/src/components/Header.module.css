@@ -94,18 +94,20 @@
 .topbar .status[data-state='failed']:global(.btn) {
   color: var(--accent-light);
 }
-.statusText {
-  margin-left: 6px;
-  font-size: 12px;
+.saveFlag {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--accent-light);
 }
-.dirtyDot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent-light);
-  margin-left: 7px;
-  vertical-align: middle;
+.project-title .saveFlag {
+  overflow: visible;
+}
+.saveFlag[data-state='saved'] {
+  color: var(--accent);
+}
+.saveFlag[data-state='saved'] svg {
+  fill: currentColor;
 }
 .topbar .profile:global(.btn) {
   color: var(--accent-light);

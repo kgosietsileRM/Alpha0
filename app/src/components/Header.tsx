@@ -104,9 +104,8 @@ export function Header({ timeline }: { timeline: boolean }) {
             hidden={!prefs.showStatus}
             className={s.status}
             data-state={words.state}
-          >
-            <span className={s.statusText}>{words.button}</span>
-          </Btn>
+            aria-label={words.tip}
+          />
           <Btn
             act="palette"
             icon="Search"
@@ -238,11 +237,13 @@ export function Header({ timeline }: { timeline: boolean }) {
         <button
           className={s.projectTitle}
           {...cmd('menu', 'Project')}
-          {...tip(dirty ? 'Project menu · Unsaved changes' : 'Project menu')}
-          aria-label={dirty ? `${name} (unsaved changes)` : undefined}
+          {...tip(dirty || failed ? 'Project menu · Unsaved changes' : 'Project menu')}
+          aria-label={dirty || failed ? `${name} (unsaved changes)` : undefined}
         >
           <span>{name}</span>
-          {dirty && <span className={s.dirtyDot} aria-hidden="true" />}
+          <span className={s.saveFlag} data-state={words.state} aria-hidden="true">
+            <Icon name="Flag" size={12} />
+          </span>
           <Chevron />
         </button>
         <Select
@@ -287,9 +288,8 @@ export function Header({ timeline }: { timeline: boolean }) {
           hidden={!prefs.showStatus}
           className={s.status}
           data-state={words.state}
-        >
-          <span className={s.statusText}>{words.button}</span>
-        </Btn>
+          aria-label={words.tip}
+        />
       </div>
       <div id="appbuttons" className={s.actions} data-tauri-drag-region>
         {(page === 'Artist' || page === 'Writer') && (
