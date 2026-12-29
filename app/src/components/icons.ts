@@ -62,7 +62,6 @@ export {
   FilePlay,
   FileStack,
   FileVideo,
-  Flag,
   FolderClosed,
   FolderOpenDot,
   Fullscreen,

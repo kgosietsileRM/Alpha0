@@ -241,9 +241,11 @@ export function Header({ timeline }: { timeline: boolean }) {
           aria-label={dirty || failed ? `${name} (unsaved changes)` : undefined}
         >
           <span>{name}</span>
-          <span className={s.saveFlag} data-state={words.state} aria-hidden="true">
-            <Icon name="Flag" size={12} />
-          </span>
+          {words.state !== 'saved' && (
+            <span className={s.saveBadge} data-state={words.state} aria-hidden="true">
+              {words.button}
+            </span>
+          )}
           <Chevron />
         </button>
         <Select

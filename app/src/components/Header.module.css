@@ -94,20 +94,34 @@
 .topbar .status[data-state='failed']:global(.btn) {
   color: var(--accent-light);
 }
-.saveFlag {
+.saveBadge {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-wash);
   color: var(--accent-light);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  white-space: nowrap;
 }
-.project-title .saveFlag {
+.saveBadge::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.saveBadge[data-state='failed'] {
+  background: color-mix(in srgb, var(--accent-light) 22%, transparent);
+}
+.project-title .saveBadge {
   overflow: visible;
-}
-.saveFlag[data-state='saved'] {
-  color: var(--accent);
-}
-.saveFlag[data-state='saved'] svg {
-  fill: currentColor;
 }
 .topbar .profile:global(.btn) {
   color: var(--accent-light);
