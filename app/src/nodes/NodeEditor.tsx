@@ -86,6 +86,7 @@ import {
   MAX_NODES,
   members,
   removeNodes,
+  resolvedPortType,
   type GraphLayer,
 } from './graph';
 import {
@@ -2096,7 +2097,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                   start ? { x: start.x + start.width, y: start.y + start.height / 2 } : portAt(a, out, pages),
                   inlet
                 );
-                const color = portColors[findPort(a, out).type];
+                const color = portColors[resolvedPortType(g, a.id, out.port, 'out')];
                 return (
                   <g
                     key={l.to + ':' + l.input}

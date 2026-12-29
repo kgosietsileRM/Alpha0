@@ -34,6 +34,7 @@ export const slotNames: Record<PortType, string> = {
   list: 'List',
   bundle: 'Bundle',
   closure: 'Closure',
+  any: 'Any',
 };
 export const slotKinds: NonNullable<Port['slot']>[] = [
   'float',

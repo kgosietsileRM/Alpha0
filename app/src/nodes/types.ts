@@ -126,7 +126,8 @@ export type PortType =
   | 'collection'
   | 'list'
   | 'bundle'
-  | 'closure';
+  | 'closure'
+  | 'any';
 /** Editor slot flavour layered on a port type (custom-node slots and a few
  * regular nodes). Float/integer ride on `value`, string on `text`, and a
  * layer-group slot rides on `layer`. */

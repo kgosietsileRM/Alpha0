@@ -164,10 +164,12 @@ export function starterGraph(layer = ''): NodeGraph {
 const barriers = ['geometry', 'layer', 'force'];
 const textFamily = (t: PortType) => t === 'text' || t === 'enum' || t === 'menu';
 export const compatible = (a: PortType, b: PortType) =>
-  // A bundle carries any signal by position, so it links to and from every
-  // other socket type; the unpacking node decides what each slot means.
-  a === 'bundle' ||
-  b === 'bundle' ||
+  // Wildcard ('any') sockets take the type of whatever connects to them.
+  // Bundle sockets link bundle-to-bundle only (Bundle nodes and
+  // user-typed custom slots); the unpacking node decides what each
+  // carried slot means.
+  a === 'any' ||
+  b === 'any' ||
   a === b ||
   (textFamily(a) && textFamily(b)) ||
   (b === 'field' && (a === 'boolean' || a === 'value')) ||
@@ -202,6 +204,53 @@ export const zoneMembers = (g: NodeGraph, zone: GraphNode) => g.nodes.filter((n)
 /** The first zone (in graph order) enclosing a node, if any. */
 export const zoneOfNode = (g: NodeGraph, node: GraphNode) =>
   g.nodes.find((z) => isZoneNode(z) && inZone(z, node));
+/** The effective type of a wildcard/bundle socket for display: follow the
+ * wire (through bundle carriers if needed) to the first concrete port
+ * type. Unconnected wildcards report their own type. */
+export const resolvedPortType = (
+  g: NodeGraph,
+  nodeId: string,
+  portId: string,
+  side: 'in' | 'out',
+  seen: Set<string> = new Set()
+): PortType => {
+  const node = g.nodes.find((n) => n.id === nodeId);
+  const port = node && specFor(node)[side === 'in' ? 'inputs' : 'outputs'].find((p) => p.id === portId);
+  if (!node || !port) return 'value';
+  if (port.type !== 'any' && port.type !== 'bundle') return port.type;
+  const key = `${side}:${nodeId}:${portId}`;
+  if (seen.has(key)) return port.type;
+  seen.add(key);
+  const wire =
+    side === 'in'
+      ? g.links.find((l) => l.to === nodeId && l.input === portId)
+      : g.links.find((l) => l.from === nodeId && l.output === portId);
+  if (!wire) return port.type;
+  const otherId = side === 'in' ? wire.from : wire.to;
+  const otherPortId = side === 'in' ? wire.output : wire.input;
+  const other = g.nodes.find((n) => n.id === otherId);
+  const otherPort =
+    other && specFor(other)[side === 'in' ? 'outputs' : 'inputs'].find((p) => p.id === otherPortId);
+  if (!other || !otherPort) return port.type;
+  if (otherPort.type !== 'any' && otherPort.type !== 'bundle') return otherPort.type;
+  // Both ends are wild carriers: step through the far node to its wild
+  // ports on the opposite side (Bundle Output's outputs, Bundle Input's
+  // inputs, zone echoes) and take the first concrete type found.
+  for (const p of specFor(other)[side === 'in' ? 'inputs' : 'outputs']) {
+    if (p.type !== 'any' && p.type !== 'bundle') continue;
+    const t = resolvedPortType(g, otherId, p.id, side, seen);
+    if (t !== p.type) return t;
+  }
+  // A bundle carrier also previews its content: fall back to this node's
+  // own opposite-side wild ports (Bundle Input's inputs, for instance).
+  if (port.type === 'bundle')
+    for (const p of specFor(node)[side === 'in' ? 'outputs' : 'inputs']) {
+      if (p.type !== 'any' && p.type !== 'bundle') continue;
+      const t = resolvedPortType(g, nodeId, p.id, side === 'in' ? 'out' : 'in', seen);
+      if (t !== p.type) return t;
+    }
+  return port.type;
+};
 export const MAX_PINS = 32;
 export function connectionIssue(graph: NodeGraph, wire: Wire) {
   const a = graph.nodes.find((n) => n.id === wire.from),

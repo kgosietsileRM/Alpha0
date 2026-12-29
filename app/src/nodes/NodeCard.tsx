@@ -12,7 +12,7 @@ import type { PageMap, PaintPage } from './appearance';
 import { categories, isBoundary, portColors } from './catalog';
 import { asPicture } from './evaluate';
 import { objectSignal, type Raster } from './fields';
-import { compatible, type GraphLayer } from './graph';
+import { compatible, resolvedPortType, type GraphLayer } from './graph';
 import {
   cardHeight,
   cardRows,
@@ -141,7 +141,15 @@ export function NodeCard(props: CardProps) {
           !!active && !match && active.socket.id !== n.id && s.unavailable
         )}
         style={styleVars({
-          '--socket': empty ? (active?.type ? portColors[active.type] : '#bbc0cf') : portColors[p.type],
+          '--socket': empty
+            ? active?.type
+              ? portColors[active.type]
+              : '#bbc0cf'
+            : portColors[
+                p.type === 'any' || p.type === 'bundle'
+                  ? resolvedPortType(group.nodeGraph, n.id, p.id, side)
+                  : p.type
+              ],
         })}
         {...tip(
           empty

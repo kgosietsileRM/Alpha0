@@ -1383,11 +1383,11 @@ export const dynamicInputs: Partial<Record<NodeKind, DynamicInputs>> = {
   composite: { type: 'image', at: 2 },
   textJoin: { type: 'text', at: 2 },
   combineValues: { type: 'value', at: 4 },
-  bundleIn: { type: 'bundle', at: 2 },
-  bundleOut: { type: 'bundle', at: 2, outputs: true },
-  closure: { type: 'bundle', at: 2 },
-  closureEval: { type: 'bundle', at: 1 },
-  forLoop: { type: 'bundle', at: 2 },
+  bundleIn: { type: 'any', at: 0 },
+  bundleOut: { type: 'any', at: 0, outputs: true },
+  closure: { type: 'any', at: 2 },
+  closureEval: { type: 'any', at: 1 },
+  forLoop: { type: 'any', at: 2 },
 };
 export const dynamicExtraId = (meta: DynamicInputs, i: number) =>
   meta.outputs ? `out${meta.at + i + 1}` : `in${meta.at + i + 1}`;
@@ -1419,8 +1419,8 @@ function zoneSpec(n: GraphNode): NodeSpec {
     results = zoneResultCount(n);
   const paramPorts = Array.from({ length: params }, (_, i) =>
     i < 2
-      ? socket(`in${i + 1}`, `Input ${i + 1}`, 'bundle')
-      : socket(dynamicExtraId(meta, i - 2), `Input ${i + 1}`, 'bundle')
+      ? socket(`in${i + 1}`, `Input ${i + 1}`, 'any')
+      : socket(dynamicExtraId(meta, i - 2), `Input ${i + 1}`, 'any')
   );
   return {
     ...base,
@@ -1428,14 +1428,14 @@ function zoneSpec(n: GraphNode): NodeSpec {
       ...(n.kind === 'forLoop' ? [int('count', 'Iterations', 3)] : []),
       int('results', 'Results', 1),
       ...paramPorts,
-      ...Array.from({ length: results }, (_, i) => socket(`to${i + 1}`, `Result ${i + 1}`, 'bundle')),
+      ...Array.from({ length: results }, (_, i) => socket(`to${i + 1}`, `Result ${i + 1}`, 'any')),
       int('zoneW', 'Width', 340),
       int('zoneH', 'Height', 220),
     ],
     outputs: [
-      ...paramPorts.map((p, i) => socket(`echo${i + 1}`, p.title, 'bundle')),
+      ...paramPorts.map((p, i) => socket(`echo${i + 1}`, p.title, 'any')),
       ...(n.kind === 'forLoop' ? [socket('index', 'Index')] : []),
-      ...Array.from({ length: results }, (_, i) => socket(`res${i + 1}`, `Result ${i + 1}`, 'bundle')),
+      ...Array.from({ length: results }, (_, i) => socket(`res${i + 1}`, `Result ${i + 1}`, 'any')),
       ...(n.kind === 'forLoop' ? [] : [socket('closure', 'Closure', 'closure')]),
     ],
   };
@@ -1448,12 +1448,12 @@ function closureEvalSpec(n: GraphNode): NodeSpec {
     inputs: [
       socket('closure', 'Closure', 'closure'),
       ...Array.from({ length: dynExtraCount(n) }, (_, i) =>
-        socket(dynamicExtraId(meta, i), `Input ${i + 1}`, 'bundle')
+        socket(dynamicExtraId(meta, i), `Input ${i + 1}`, 'any')
       ),
       int('results', 'Results', 1),
     ],
     outputs: Array.from({ length: zoneResultCount(n) }, (_, i) =>
-      socket(`res${i + 1}`, `Result ${i + 1}`, 'bundle')
+      socket(`res${i + 1}`, `Result ${i + 1}`, 'any')
     ),
   };
 }

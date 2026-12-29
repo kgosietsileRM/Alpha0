@@ -40,6 +40,7 @@ export const portColors: Record<PortType, string> = {
   list: '#a5c98f',
   bundle: '#c9a227',
   closure: '#84b06a',
+  any: '#8a8f98',
 };
 /** Wire types that carry the node's main payload, in preference order. Used
  * for drop-on-wire insertion, Alt-drag detach/bridge, muted pass-through and
@@ -70,6 +71,7 @@ export const mainTypes: PortType[] = [
   'collider',
   'bundle',
   'closure',
+  'any',
 ];
 export const mainRank = (type: PortType) => {
   const i = mainTypes.indexOf(type);

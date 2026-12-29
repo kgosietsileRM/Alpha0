@@ -499,8 +499,8 @@ export const bundleNodes = {
   bundleIn: spec(
     'Flow & Time',
     'Bundle Input',
-    'Combine several sockets into one bundle socket. Use + on the card to add more inputs; unpack with Bundle Output.',
-    [socket('in1', 'Input 1', 'bundle'), socket('in2', 'Input 2', 'bundle')],
+    'Combine several sockets into one bundle socket. Starts with no inputs — use + on the card to add them; each takes the type (and color) of what you wire into it. Unpack with Bundle Output.',
+    [],
     [socket('bundle', 'Bundle', 'bundle')],
     [],
     'PackageOpen'
@@ -508,9 +508,9 @@ export const bundleNodes = {
   bundleOut: spec(
     'Flow & Time',
     'Bundle Output',
-    'Unpack a bundle into separate outputs by position. Use + on the card to add more outputs; comma-separated Field names label them.',
+    'Unpack a bundle into separate outputs by position. Starts with no outputs — use + on the card to add them; comma-separated Field names label them.',
     [socket('bundle', 'Bundle', 'bundle')],
-    [socket('out1', 'Value 1', 'bundle'), socket('out2', 'Value 2', 'bundle')],
+    [],
     [field('names', 'Field names', 'text')],
     'PackageOpen'
   ),
