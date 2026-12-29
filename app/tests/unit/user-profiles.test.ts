@@ -16,7 +16,9 @@ import {
   getActiveUser,
   renameActiveUser,
   setUserAvatar,
+  setUserColor,
   setUserHeroBg,
+  USER_COLORS,
   setUserHomeView,
   switchUser,
   useUserProfiles,
@@ -87,6 +89,12 @@ describe('user profiles', () => {
 
   it('stores and clears a profile picture on the user record', () => {
     const id = getActiveUser().id;
+    expect(setUserColor(id, USER_COLORS[3])).toBe(true);
+    expect(getActiveUser().color).toBe(USER_COLORS[3]);
+    expect(setUserColor(id, '#ff8052')).toBe(false);
+    expect(setUserColor(id, 'nope')).toBe(false);
+    expect(setUserColor('missing', USER_COLORS[0])).toBe(false);
+    expect(getActiveUser().color).toBe(USER_COLORS[3]);
     expect(setUserAvatar(id, 'data:image/jpeg;base64,abc')).toBe(true);
     expect(getActiveUser().avatar).toBe('data:image/jpeg;base64,abc');
     expect(setUserAvatar('missing', 'data:image/jpeg;base64,x')).toBe(false);
