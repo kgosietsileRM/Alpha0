@@ -211,6 +211,12 @@ export const compatible = (a: PortType, b: PortType) =>
   b === 'any' ||
   a === b ||
   (textFamily(a) && textFamily(b)) ||
+  // Points/table lists parse from text literals, serialize back to text,
+  // and a single vec2 wraps as a one-point list. Geometry never flattens
+  // silently into points; it has its own sockets.
+  (a === 'text' && (b === 'points' || b === 'table')) ||
+  (b === 'text' && (a === 'points' || a === 'table')) ||
+  (a === 'vec2' && b === 'points') ||
   (b === 'field' && (a === 'boolean' || a === 'value')) ||
   (a === 'collider' && barriers.includes(b)) ||
   (b === 'collider' && barriers.includes(a)) ||
@@ -568,7 +574,9 @@ export function validateGraph(g: NodeGraph) {
         input.type === 'enum' ||
         input.type === 'menu' ||
         input.type === 'collection' ||
-        input.type === 'list'
+        input.type === 'list' ||
+        input.type === 'points' ||
+        input.type === 'table'
       ) {
         if (typeof v !== 'string' || (input.type === 'color' && !/^#[a-f0-9]{6}$/i.test(v))) fail();
         if (

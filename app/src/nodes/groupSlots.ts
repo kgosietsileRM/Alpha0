@@ -27,6 +27,8 @@ export const slotNames: Record<PortType, string> = {
   collider: 'Collider',
   fluid: 'Fluid',
   volume: 'Volume',
+  points: 'Points',
+  table: 'Table',
   vec2: 'Vector XY',
   vec3: 'Vector XYZ',
   enum: 'Enum',
@@ -85,6 +87,8 @@ const defaults: Partial<Record<PortType, Setting>> = {
   menu: '',
   collection: '',
   list: '',
+  points: '',
+  table: '',
 };
 export const isTitle = (s: unknown, max = 64): s is string =>
   typeof s === 'string' && s.length <= max && !!s.trim();

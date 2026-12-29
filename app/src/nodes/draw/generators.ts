@@ -80,6 +80,11 @@ export function figure(q: Flow, t: Figure): Signals {
 export function drawingSource(q: Flow): Signals {
   const { t, x, xy, start, end, str, position } = q;
   if (t === 'pen') {
+    const strokes = q.pointStrokes('points').filter((s) => s.length >= 2);
+    if (strokes.length)
+      return visual(
+        strokes.map((pts) => fromInk(flow(line(pts, !!x('closed')), 0.85, true), style(q)))
+      );
     const listed = str('points').trim() ? parsePairs(str('points')).slice(0, 512) : [];
     if (listed.length >= 2) {
       const p = flow(line(listed, !!x('closed')), 0.85, true);
@@ -102,7 +107,10 @@ export function drawingSource(q: Flow): Signals {
   }
   if (t === 'curvature' || t === 'pencil') {
     const paint = style(q);
-    const src = q.paths.geometry?.paths ?? [poly(coordinates(str('points')), false)];
+    const strokes = q.pointStrokes('points').filter((s) => s.length >= 2);
+    const src =
+      q.paths.geometry?.paths ??
+      (strokes.length ? strokes.map((pts) => poly(pts, false)) : [poly(coordinates(str('points')), false)]);
     const result = src.map((path) => {
       const closed = (!!x('closed') || path.closed) && path.points.length > 2;
       const p =

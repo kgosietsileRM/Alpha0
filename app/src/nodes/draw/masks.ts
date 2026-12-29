@@ -136,7 +136,10 @@ export function selection(q: Flow): Signals {
   else if (t === 'colSelect')
     paths = [boundary([Math.floor(start[0] + width / 2) - width / 2, -height / 2, 1, height])];
   else if (t === 'lasso' || t === 'polyLasso' || t === 'magnet') {
-    const pts = inputPath?.points ?? coordinates(str('points'), 3);
+    const pts =
+      inputPath?.points ??
+      q.pointStrokes('points').find((s) => s.length >= 3) ??
+      coordinates(str('points'), 3);
     check(pts.length > 2, 'Use at least three vertices for a selection');
     const loop = t === 'lasso' ? flatten(flow(line(pts, true), 0.86, true)) : pts;
     paths = [poly(loop)];
@@ -171,7 +174,10 @@ export function boards(q: Flow): Signals {
     region = q.source().paths.filter((p) => p.closed);
     check(region.length > 0, 'Use a closed frame');
   } else if (t === 'cropPlane') {
-    const pts = inputPath?.points ?? coordinates(str('points'), 4);
+    const pts =
+      inputPath?.points ??
+      q.pointStrokes('points').find((s) => s.length >= 4) ??
+      coordinates(str('points'), 4);
     check(pts.length === 4 && convex(pts), 'Connect four convex corners in order');
     region = [poly(pts)];
   } else region = [boundary(boxOf(q), str('face') === 'Ellipse')];

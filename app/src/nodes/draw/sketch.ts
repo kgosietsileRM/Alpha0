@@ -40,6 +40,21 @@ export function parseStrokes(raw: string): Point[][] {
     .filter((stroke) => stroke.length >= 2);
 }
 
+/** Coerce any signal or literal into point strokes: structured points pass
+ * through, a vec2 wraps as a single point, and text parses as pair lists
+ * with '|' stroke breaks (the canonical storage form in node values). */
+export function pointsOf(v: unknown): Point[][] {
+  if (typeof v === 'string') return parseStrokes(v);
+  if (v && typeof v === 'object') {
+    const o = v as { type?: string; strokes?: unknown; x?: unknown; y?: unknown };
+    if (o.type === 'points' && Array.isArray(o.strokes))
+      return (o.strokes as Point[][]).filter((s) => Array.isArray(s));
+    if (o.type === 'vec2' && typeof o.x === 'number' && typeof o.y === 'number')
+      return [[[o.x, o.y]]];
+  }
+  return [];
+}
+
 export function formatStrokes(strokes: Point[][], digits = 3): string {
   return strokes
     .filter((s) => s.length >= 2)

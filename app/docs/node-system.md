@@ -91,8 +91,15 @@ wherever the node actually consumes the layer.
 
 Socket glyphs follow the signal family unless a port pins `Port.shape`:
 field = diamond, geometry = vertical rectangle, dynamic-input extras =
-square, fluid = triangle, volume = 2x2 grid, everything else circle
-(`socketShapeOf` in `schema.ts`). Custom-node definitions carry optional
+square, fluid = triangle, volume/points/table = 2x2 grid, everything else
+circle (`socketShapeOf` in `schema.ts`).
+
+Two structured list types ride on text storage forms: `points` carries
+point strokes (`{type:'points', strokes}`; literals are `x,y` lists with
+`|` stroke breaks) and `table` carries labelled numeric rows for charts
+(literals are CSV). `compatible()` lets text parse into either and either
+serialize back to text, and wraps a single `vec2` as a one-point list;
+geometry never flattens silently into points. Custom-node definitions carry optional
 `color` (`#rrggbb` card-header/library tint), `subcategory` (Add Node
 grouping below the category), `width` (default card width, applied by
 `instance`) and `exported`; `face()` copies the presentation fields onto

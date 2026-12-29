@@ -20,6 +20,7 @@ import {
   parseCurve,
   parsePairs,
   parseStrokes,
+  pointsOf,
   SKETCH_HEIGHTS,
   type CurvePoint,
 } from './sketch';
@@ -148,27 +149,32 @@ function PointsPad(props: FieldProps) {
           )
         )
       : [];
-  const display = base.map((p, i) => (i === drag ? dragPos : p));
-  const bounds = boundsOf(base.length >= 2 ? base : bezier);
-  const inPointsMode = display.length >= 2;
-  let preview: Point[] = bezier;
-  if (inPointsMode) {
+  const wired = connected('points');
+  const wiredStrokes = wired ? pointsOf(inputs?.points).filter((st) => st.length >= 2) : [];
+  const display = wired
+    ? (wiredStrokes[0] ?? [])
+    : base.map((p, i) => (i === drag ? dragPos : p));
+  const bounds = boundsOf(wired ? wiredStrokes.flat() : base.length >= 2 ? base : bezier);
+  const inPointsMode = !wired && display.length >= 2;
+  const smooth = (pts: Point[]): Point[] => {
     try {
-      preview =
-        n.kind === 'drawPencil'
-          ? flatten(freehand(display, numVal('smooth', 40), 1, closed), 0.28)
-          : flatten(
-              flow(
-                line(display, closed),
-                n.kind === 'drawCurvature' ? numVal('smooth', 88) / 100 : 0.85,
-                true
-              ),
-              0.28
-            );
+      return n.kind === 'drawPencil'
+        ? flatten(freehand(pts, numVal('smooth', 40), 1, closed), 0.28)
+        : flatten(
+            flow(line(pts, closed), n.kind === 'drawCurvature' ? numVal('smooth', 88) / 100 : 0.85, true),
+            0.28
+          );
     } catch {
-      preview = display;
+      return pts;
     }
-  }
+  };
+  const previews: Point[][] = wired
+    ? wiredStrokes.map(smooth)
+    : inPointsMode
+      ? [smooth(display)]
+      : bezier.length
+        ? [bezier]
+        : [];
   const commit = (pts: Point[]) =>
     edit((t) => {
       t.values.points = formatPairs(pts.slice(0, 512));
@@ -197,7 +203,7 @@ function PointsPad(props: FieldProps) {
   };
   const onDown = (e: ReactPointerEvent) => {
     e.stopPropagation();
-    if (locked) return;
+    if (locked || wired) return;
     ref.current?.setPointerCapture(e.pointerId);
     const hit = nearest(e);
     if (hit >= 0) {
@@ -224,26 +230,29 @@ function PointsPad(props: FieldProps) {
   };
   const onDouble = (e: ReactMouseEvent<SVGSVGElement>) => {
     e.stopPropagation();
-    if (locked) return;
+    if (locked || wired) return;
     const hit = nearest(e);
     if (hit >= 0 && display.length > 2) commit(display.filter((_, i) => i !== hit));
   };
   const hasGeometry = connected('geometry');
   const w = bounds.maxX - bounds.minX;
-  const label =
-    n.kind === 'drawPen' && !inPointsMode
+  const label = wired
+    ? `${wiredStrokes.flat().length} wired points`
+    : n.kind === 'drawPen' && !inPointsMode
       ? 'Bézier curve'
       : `${display.length} point${display.length === 1 ? '' : 's'}`;
   const hint = hasGeometry
     ? 'Connected geometry is used; these points apply when it is disconnected'
-    : 'Click to add a point · drag to move · double-click deletes';
+    : wired
+      ? 'Wired points signal — disconnect to edit here'
+      : 'Click to add a point · drag to move · double-click deletes';
   return (
     <Shell
       kind={n.kind}
       label={label}
       hint={hint}
-      locked={locked}
-      dimmed={hasGeometry}
+      locked={locked || wired}
+      dimmed={wired || hasGeometry}
       onClear={() =>
         edit((t) => {
           t.values.points = String(port?.initial ?? '');
@@ -260,13 +269,17 @@ function PointsPad(props: FieldProps) {
         onPointerCancel={onUp}
         onDoubleClick={onDouble}
       >
-        {preview.length > 1 && (
-          <path
-            d={pathD(preview, closed, false)}
-            className={cx(s.line, !inPointsMode && s.lineDim)}
-          />
+        {previews.map((pts, i) =>
+          pts.length > 1 ? (
+            <path
+              key={i}
+              d={pathD(pts, closed, false)}
+              className={cx(s.line, !inPointsMode && !wired && s.lineDim)}
+            />
+          ) : pts.length === 1 ? (
+            <circle key={i} cx={pts[0]![0]} cy={pts[0]![1]} r={w * 0.02} className={s.handle} />
+          ) : null
         )}
-        {preview.length === 1 && <circle cx={preview[0]![0]} cy={preview[0]![1]} r={w * 0.02} className={s.handle} />}
         {display.map(([x, y], i) => (
           <circle key={i} cx={x} cy={y} r={w * 0.024} className={cx(s.handle, i === drag && s.handleHot)} />
         ))}
@@ -278,13 +291,14 @@ function PointsPad(props: FieldProps) {
 /** Free-hand drawable canvas (drawCanvas). Strokes are normalized 0..1
  * pairs joined by '|'; Shift straightens the current segment. */
 function CanvasPad(props: FieldProps) {
-  const { edit } = nodeFields(props);
+  const { edit, connected, inputs } = nodeFields(props);
   const { n, group } = props;
   const ref = useRef<SVGSVGElement>(null);
   const [current, setCurrent] = useState<Point[] | null>(null);
   const drawing = useRef(false);
   const locked = !!group.lock;
-  const strokes = parseStrokes(String(n.values.strokes ?? ''));
+  const wired = connected('strokes');
+  const strokes = wired ? pointsOf(inputs?.strokes) : parseStrokes(String(n.values.strokes ?? ''));
   const toNorm = (e: ReactPointerEvent): Point | null => {
     const rect = ref.current?.getBoundingClientRect();
     if (!rect || !rect.width || !rect.height) return null;
@@ -303,7 +317,7 @@ function CanvasPad(props: FieldProps) {
   };
   const onDown = (e: ReactPointerEvent) => {
     e.stopPropagation();
-    if (locked) return;
+    if (locked || wired) return;
     ref.current?.setPointerCapture(e.pointerId);
     const p = toNorm(e);
     if (!p) return;
@@ -323,7 +337,7 @@ function CanvasPad(props: FieldProps) {
   };
   const onDouble = (e: ReactMouseEvent<SVGSVGElement>) => {
     e.stopPropagation();
-    if (locked || !strokes.length) return;
+    if (locked || wired || !strokes.length) return;
     const rect = ref.current?.getBoundingClientRect();
     if (!rect) return;
     let best = -1,
@@ -347,9 +361,9 @@ function CanvasPad(props: FieldProps) {
   return (
     <Shell
       kind={n.kind}
-      label={`${strokes.length} stroke${strokes.length === 1 ? '' : 's'}`}
-      hint="Draw free-hand · Shift straightens · double-click a stroke to remove it"
-      locked={locked}
+      label={wired ? 'Wired strokes' : `${strokes.length} stroke${strokes.length === 1 ? '' : 's'}`}
+      hint={wired ? 'Wired strokes signal — disconnect to draw here' : 'Draw free-hand · Shift straightens · double-click a stroke to remove it'}
+      locked={locked || wired}
       onClear={() =>
         edit((t) => {
           t.values.strokes = '';
@@ -385,7 +399,7 @@ function CanvasPad(props: FieldProps) {
 /** Curve-graph pad (curveGraph): draggable monotone-cubic control points in
  * the unit square, stored as sorted normalized "x,y" pairs. */
 function CurvePad(props: FieldProps) {
-  const { spec, edit, inputs } = nodeFields(props);
+  const { spec, edit, inputs, connected } = nodeFields(props);
   const { n, group } = props;
   const ref = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
@@ -393,7 +407,10 @@ function CurvePad(props: FieldProps) {
   const [working, setWorking] = useState<CurvePoint[] | null>(null);
   const locked = !!group.lock;
   const port = spec.inputs.find((p) => p.id === 'curve');
-  const curve = parseCurve(String(n.values.curve ?? port?.initial ?? ''));
+  const wired = connected('curve');
+  const curve = wired
+    ? normalizeCurve((pointsOf(inputs?.curve)[0] ?? []).map(([cx, cy]) => ({ x: cx, y: cy })))
+    : parseCurve(String(n.values.curve ?? port?.initial ?? ''));
   // Working copy for the current gesture: committing on add would renumber
   // points when the stored curve is sorted by x, scrambling the drag.
   const display = (working ?? curve).map((p, i) => (i === drag ? dragPos : p));
@@ -429,7 +446,7 @@ function CurvePad(props: FieldProps) {
     });
   const onDown = (e: ReactPointerEvent) => {
     e.stopPropagation();
-    if (locked) return;
+    if (locked || wired) return;
     ref.current?.setPointerCapture(e.pointerId);
     const hit = nearest(e);
     if (hit >= 0) {
@@ -457,7 +474,7 @@ function CurvePad(props: FieldProps) {
   };
   const onDouble = (e: ReactMouseEvent<SVGSVGElement>) => {
     e.stopPropagation();
-    if (locked) return;
+    if (locked || wired) return;
     const hit = nearest(e);
     if (hit >= 0 && display.length > 2) commit(display.filter((_, i) => i !== hit));
   };
@@ -477,8 +494,8 @@ function CurvePad(props: FieldProps) {
     <Shell
       kind={n.kind}
       label={`${curve.length} points`}
-      hint="Click to add · drag points · double-click deletes"
-      locked={locked}
+      hint={wired ? 'Wired curve points — disconnect to edit here' : 'Click to add · drag points · double-click deletes'}
+      locked={locked || wired}
       onClear={() =>
         edit((t) => {
           t.values.curve = formatCurve(DEFAULT_CURVE);

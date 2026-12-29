@@ -607,7 +607,7 @@ export const catalog = {
     'Draw free-hand strokes on the sketch pad; each stroke becomes a path sized by Width and Height. Hold Shift while drawing for a straight segment.',
     [
       color('stroke', 'Stroke', '#ff8356'),
-      { ...socket('strokes', 'Strokes', 'text'), initial: '' },
+      { ...socket('strokes', 'Strokes', 'points'), initial: '' },
       number('width', 'Width px', 320),
       number('height', 'Height px', 220),
       number('weight', 'Stroke px', 4),
@@ -629,9 +629,13 @@ export const catalog = {
       number('inMax', 'In max', 1),
       number('outMin', 'Out min'),
       number('outMax', 'Out max', 1),
-      { ...socket('curve', 'Curve points', 'text'), initial: '0,0 0.5,0.5 1,1' },
+      { ...socket('curve', 'Curve points', 'points'), initial: '0,0 0.5,0.5 1,1' },
     ],
-    [socket('value', 'Value'), socket('geometry', 'Curve', 'geometry')],
+    [
+      socket('value', 'Value'),
+      socket('geometry', 'Curve', 'geometry'),
+      socket('points', 'Curve points', 'points'),
+    ],
     [],
     'ChartSpline'
   ),

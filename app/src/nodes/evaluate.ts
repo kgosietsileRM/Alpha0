@@ -10,7 +10,16 @@ import { isProcessor, processors, fxKey, pass } from '@/reel/specs';
 import { rigFlow } from './rigFlow';
 import { drawingSpec, drawNumber } from './draw/catalog';
 import { drawingNode } from './draw/evaluate';
-import { curveSamples, parseCurve, parseStrokes, sampleCurve, strokesToGeometry } from './draw/sketch';
+import {
+  curveSamples,
+  formatStrokes,
+  normalizeCurve,
+  pointsOf,
+  sampleCurve,
+  strokesToGeometry,
+} from './draw/sketch';
+import { tableOf } from './draw/flow';
+import { formatRows } from '@/art/charts';
 import type { PathPaint } from './types';
 import { spaceFlow } from './spaceFlow';
 import { boneKey } from '@/space/data';
@@ -1588,7 +1597,14 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         // inputs join only when wired, so empty slots add no separators.
         const parts = texts
           .filter((p, i) => i < 2 || Object.hasOwn(input, p.id))
-          .map((p) => (typeof input[p.id] === 'string' ? input[p.id] : String(config[p.id] ?? '')));
+          .map((p) => {
+            const v = input[p.id];
+            if (typeof v === 'string') return v;
+            const pts = pointsOf(v);
+            if (pts.length) return formatStrokes(pts);
+            const rows = tableOf(v);
+            return rows.length ? formatRows(rows) : String(config[p.id] ?? '');
+          });
         return { text: parts.join(String(config.separator ?? '')) };
       }
       case 'listText': {
@@ -2148,7 +2164,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return s.last;
       }
       case 'drawCanvas': {
-        const strokes = parseStrokes(String(input.strokes ?? ''));
+        const strokes = pointsOf(input.strokes).filter((s) => s.length >= 2);
         if (!strokes.length) return warn('Draw on the sketch pad to create strokes');
         const smoothing = clamp(x('smooth', 60) / 100, 0, 1) * 0.5;
         const prepared = strokes.map((stroke) => {
@@ -2156,8 +2172,8 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
             const prev = all[Math.max(0, i - 1)]!,
               next = all[Math.min(all.length - 1, i + 1)]!;
             return [
-              prev[0] + (next[0] - prev[0]) * smoothing + pt[0] * (1 - smoothing),
-              prev[1] + (next[1] - prev[1]) * smoothing + pt[1] * (1 - smoothing),
+              pt[0] + ((prev[0] + next[0]) / 2 - pt[0]) * smoothing,
+              pt[1] + ((prev[1] + next[1]) / 2 - pt[1]) * smoothing,
             ] as Point;
           });
           const stride = Math.max(1, Math.ceil(softened.length / 256));
@@ -2185,7 +2201,8 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         };
       }
       case 'curveGraph': {
-        const curve = parseCurve(String(input.curve ?? ''));
+        const first = pointsOf(input.curve)[0] ?? [];
+        const curve = normalizeCurve(first.map(([cx, cy]) => ({ x: cx, y: cy })));
         const inMin = x('inMin'),
           inMax = x('inMax'),
           outMin = x('outMin'),
@@ -2193,15 +2210,15 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         const span = inMax - inMin;
         const t =
           span !== 0 ? clamp((x('input') - inMin) / span, 0, 1) : clamp(x('input'), 0, 1);
+        const scaled = curveSamples(curve, 48).map(
+          ([u, v]): Point => [u * 320 - 160, (0.5 - v) * 220]
+        );
         return {
           value: outMin + sampleCurve(curve, t) * (outMax - outMin),
           geometry: geometry([
-            {
-              points: curveSamples(curve, 48).map(([u, v]): Point => [u * 320 - 160, (0.5 - v) * 220]),
-              closed: false,
-              paint: { stroke: '#ff8356', width: 3, opacity: 1 },
-            },
+            { points: scaled, closed: false, paint: { stroke: '#ff8356', width: 3, opacity: 1 } },
           ]),
+          points: { type: 'points', strokes: [scaled] },
         };
       }
       case 'file':

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearFlowState } from '@/nodes/evaluate';
-import { createNode } from '@/nodes/graph';
+import { compatible, createNode } from '@/nodes/graph';
 import { cardRows, rowHeights } from '@/nodes/layout';
-import { drawingNodes, drawKind } from '@/nodes/draw/catalog';
+import { catalog } from '@/nodes/catalog';
+import { drawingNodes, drawKind, type DrawTool } from '@/nodes/draw/catalog';
 import { drawingNode } from '@/nodes/draw/evaluate';
 import {
   curveSamples,
@@ -13,11 +14,12 @@ import {
   parseCurve,
   parsePairs,
   parseStrokes,
+  pointsOf,
   sampleCurve,
   SKETCH_HEIGHTS,
   strokesToGeometry,
 } from '@/nodes/draw/sketch';
-import type { Geometry } from '@/nodes/types';
+import type { Geometry, Signals } from '@/nodes/types';
 import { fixture } from './nodeFixture';
 
 beforeEach(() => clearFlowState());
@@ -166,6 +168,23 @@ describe('drawable canvas and curve graph nodes', () => {
     expect(g.paths[0]!.paint).toMatchObject({ stroke: '#ff8356', width: 4 });
   });
 
+  it('drawCanvas smoothing blends toward the neighbour midpoint (never scales)', () => {
+    const { node, at } = fixture();
+    const raw = node('drawCanvas', { strokes: '0.25,0.25 0.75,0.75', smooth: 0 }),
+      soft = node('drawCanvas', {
+        strokes: '0,0.5 0.4,0.5 1,0.5',
+        smooth: 100,
+      });
+    const graph = at(0);
+    expect((graph.values.get(raw.id)?.geometry as Geometry).paths[0]!.points).toEqual([
+      [-80, 55],
+      [80, -55],
+    ]);
+    const pts = (graph.values.get(soft.id)?.geometry as Geometry).paths[0]!.points;
+    // Middle point pulled halfway (max blend 0.5) toward avg(0, 1) = 0.5 → 0.45.
+    expect(pts[1]![0]).toBeCloseTo(-16, 6);
+  });
+
   it('drawCanvas explains itself before anything is drawn', () => {
     const { node, at } = fixture();
     const n = node('drawCanvas');
@@ -214,5 +233,150 @@ describe('sketch rows on cards', () => {
         r.part === 'field' ? [r.field.id] : r.part === 'input' ? [r.port.id] : []
       )
     ).not.toContain('sketch');
+  });
+});
+
+describe('points and table socket types', () => {
+  it('pointsOf coerces signals without inventing data', () => {
+    expect(pointsOf('-1,2 3,4')).toEqual([[[-1, 2], [3, 4]]]);
+    expect(pointsOf('-1,2 3,4|5,6 7,8')).toEqual([
+      [
+        [-1, 2],
+        [3, 4],
+      ],
+      [
+        [5, 6],
+        [7, 8],
+      ],
+    ]);
+    expect(pointsOf({ type: 'points', strokes: [[[-1, 2]]] })).toEqual([[[-1, 2]]]);
+    expect(pointsOf({ type: 'vec2', x: 3, y: 4 })).toEqual([[[3, 4]]]);
+    expect(pointsOf({ type: 'geometry', paths: [] })).toEqual([]);
+    expect(pointsOf({ type: 'table', rows: [] })).toEqual([]);
+    expect(pointsOf(42)).toEqual([]);
+    expect(pointsOf(undefined)).toEqual([]);
+  });
+
+  it('compatibility is purposeful: text parses, vec2 wraps, geometry never flattens', () => {
+    expect(compatible('text', 'points')).toBe(true);
+    expect(compatible('points', 'text')).toBe(true);
+    expect(compatible('vec2', 'points')).toBe(true);
+    expect(compatible('points', 'vec2')).toBe(false);
+    expect(compatible('geometry', 'points')).toBe(false);
+    expect(compatible('points', 'geometry')).toBe(false);
+    expect(compatible('enum', 'points')).toBe(false);
+    expect(compatible('text', 'table')).toBe(true);
+    expect(compatible('table', 'text')).toBe(true);
+    expect(compatible('points', 'table')).toBe(false);
+  });
+
+  it('the structured sockets are typed points/table in the catalog', () => {
+    const t = (kind: string, id: string) =>
+      catalog[kind as keyof typeof catalog].inputs.find((p) => p.id === id)?.type;
+    expect(t('drawPen', 'points')).toBe('points');
+    expect(t('drawPencil', 'points')).toBe('points');
+    expect(t('drawCurvature', 'points')).toBe('points');
+    expect(t('drawLasso', 'points')).toBe('points');
+    expect(t('drawPolyLasso', 'points')).toBe('points');
+    expect(t('drawMagnet', 'points')).toBe('points');
+    expect(t('drawCropPlane', 'points')).toBe('points');
+    expect(t('drawCanvas', 'strokes')).toBe('points');
+    expect(t('curveGraph', 'curve')).toBe('points');
+    expect(t('drawBars', 'table')).toBe('table');
+    expect(t('drawScatter', 'table')).toBe('table');
+    const curveOut = catalog.curveGraph.outputs.find((p) => p.id === 'points');
+    expect(curveOut?.type).toBe('points');
+  });
+});
+
+function runTool(tool: DrawTool, inputs: Signals = {}, values: Record<string, string | number> = {}) {
+  const kind = drawKind(tool),
+    node = createNode(kind);
+  Object.assign(node.values, values);
+  return drawingNode(drawingNodes[kind], node, { ...node.values, ...inputs }, 800, 600);
+}
+
+describe('wired structured signals', () => {
+  it('pen draws every wired stroke', () => {
+    const one = runTool('pen', {
+      points: { type: 'points', strokes: [[[-100, 0], [0, 80], [100, 0]]] },
+    });
+    const path = (one.geometry as Geometry).paths[0]!;
+    expect(path.points.some(([x, y]) => Math.hypot(x, y - 80) < 30)).toBe(true);
+    const two = runTool('pen', {
+      points: {
+        type: 'points',
+        strokes: [
+          [
+            [-100, 0],
+            [100, 0],
+          ],
+          [
+            [-100, 50],
+            [100, 50],
+          ],
+        ],
+      },
+    });
+    expect((two.geometry as Geometry).paths).toHaveLength(2);
+  });
+
+  it('pencil passes wired strokes through as separate paths', () => {
+    const out = runTool('pencil', {
+      points: {
+        type: 'points',
+        strokes: [
+          [
+            [-100, 0],
+            [100, 0],
+          ],
+          [
+            [-100, 50],
+            [100, 50],
+          ],
+        ],
+      },
+    });
+    expect((out.geometry as Geometry).paths).toHaveLength(2);
+  });
+
+  it('a vec2 wraps as a single pen point and falls back to the Bézier', () => {
+    const wired = runTool('pen', { points: { type: 'vec2', x: 5, y: 6 } });
+    const plain = runPen({});
+    expect((wired.geometry as Geometry).paths[0]!.points).toEqual(
+      (plain.geometry as Geometry).paths[0]!.points
+    );
+  });
+
+  it('charts accept wired table rows and legacy CSV text alike', () => {
+    const wired = runTool('bars', {
+      table: { type: 'table', rows: [{ name: 'A', v: [20, 36] }, { name: 'B', v: [49, 24] }] },
+    });
+    expect(wired.rows).toBe(2);
+    expect((wired.geometry as Geometry).paths.length).toBeGreaterThan(0);
+    const legacy = runTool('bars', {}, { table: 'A,20,36 | B,49,24' });
+    expect(legacy.rows).toBe(2);
+  });
+
+  it('curveGraph points feed drawCanvas strokes across a wire', () => {
+    const { node, wire, at } = fixture();
+    const g = node('curveGraph', { input: 0 }),
+      c = node('drawCanvas', { width: 320, height: 220, smooth: 0 });
+    wire(g, 'points', c, 'strokes');
+    const geo = at(0).values.get(c.id)?.geometry as Geometry;
+    // CurveGraph emits samples in scene pixels; Drawable Canvas reads its
+    // input as normalized strokes, so the first sample maps (-160,110) by
+    // (u-0.5)*width, (0.5-v)*height.
+    expect(geo.paths[0]!.points[0]).toEqual([-51360, -24090]);
+  });
+
+  it('curveGraph also outputs its samples as a points signal', () => {
+    const { node, at } = fixture();
+    const n = node('curveGraph', { input: 0.5 });
+    const out = at(0).values.get(n.id)!;
+    const pts = out.points as { type: 'points'; strokes: [number, number][][] };
+    expect(pts.type).toBe('points');
+    expect(pts.strokes[0]).toHaveLength(48);
+    expect(pts.strokes[0]![0]).toEqual([-160, 110]);
   });
 });

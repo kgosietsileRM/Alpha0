@@ -84,6 +84,11 @@ export function display(v: Signal | undefined) {
   if (v.type === 'vec3') return `(${displayNumber(v.x)}, ${displayNumber(v.y)}, ${displayNumber(v.z)})`;
   if (v.type === 'space') return v.items.length + ' in 3D';
   if (v.type === 'surface') return v.color;
+  if (v.type === 'points') {
+    const n = v.strokes.reduce((sum, s) => sum + s.length, 0);
+    return `${n} pt${n === 1 ? '' : 's'}`;
+  }
+  if (v.type === 'table') return `${v.rows.length} row${v.rows.length === 1 ? '' : 's'}`;
   if (v.type === 'bundle') return `${v.values.length} bundled`;
   if (v.type === 'closure') return 'Closure';
   if (!v.parts.length) return '—';
@@ -1118,7 +1123,10 @@ export function nodeFields(props: FieldProps) {
           </>
         );
     }
-    if (p.type === 'text' && (typeof p.initial === 'string' || p.slot === 'string'))
+    if (
+      (p.type === 'text' || p.type === 'points' || p.type === 'table') &&
+      (typeof p.initial === 'string' || p.slot === 'string')
+    )
       return (
         <div className={s.drawingText}>
           <span>{p.title}</span>

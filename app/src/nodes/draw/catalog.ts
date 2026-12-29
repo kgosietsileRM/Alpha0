@@ -128,9 +128,15 @@ const seed = int('seed', 'Seed', 37, 0, 1000000),
 const falloff = n('radius', 'Radius px', 236, 1, 8000),
   power = n('power', 'Strength %', 75, -250, 250);
 const closed = check('closed', 'Close path');
-const curvePoints = text('points', 'X,Y pairs', '-170,50 -83,-75 38,42 170,-48');
+/** Structured point-list socket; the stored literal stays "x,y" text. */
+const pointList = (title: string, initial: string): Port => ({
+  ...socket('points', title, 'points'),
+  initial,
+});
+const rowsPort = (initial: string): Port => ({ ...socket('table', 'Rows', 'table'), initial });
+const curvePoints = pointList('X,Y pairs', '-170,50 -83,-75 38,42 170,-48');
 /** Pen point list: empty keeps the classic single-cubic Bézier behaviour. */
-const penPoints = text('points', 'Point list', '');
+const penPoints = pointList('Point list', '');
 const shape = select('shape', 'Silhouette', silhouettes);
 const gradient = select('gradient', 'Gradient', gradients);
 const pattern = select('pattern', 'Pattern', patterns);
@@ -539,9 +545,7 @@ for (const t of graphs)
     `${toolbox[t].name} from rows of CSV separated by |. Wire a value to animate one cell. Image includes labels.`,
     {
       Quick: [
-        text(
-          'table',
-          'Rows',
+        rowsPort(
           t === 'scatter'
             ? '1,15,31 | 2,43,16 | 3,25,28 | 4,48,60 | 5,59,38'
             : 'A,20,36 | B,49,24 | C,32,57 | D,40,28 | E,65,48'
@@ -699,7 +703,7 @@ for (const t of ['artboard', 'slice', 'sliceSelect', 'printTile', 'frame', 'crop
           : index
             ? [idx]
             : quad
-              ? [text('points', 'Corners', '-106,-105 146,-72 177,103 -168,103')]
+              ? [pointList('Corners', '-106,-105 146,-72 177,103 -168,103')]
               : [
                   ...size(),
                   ...(t === 'frame'
@@ -736,7 +740,7 @@ for (const t of [
   const fields: Row[] = loop
     ? [
         geo,
-        text('points', 'X,Y pairs', '-180,24 -60,-94 110,-78 165,85 0,126'),
+        pointList('X,Y pairs', '-180,24 -60,-94 110,-78 165,85 0,126'),
         ...(t === 'magnet' ? [int('radius', 'Edge radius', 10, 1, 30)] : []),
       ]
     : area
