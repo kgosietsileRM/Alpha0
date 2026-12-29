@@ -578,6 +578,46 @@ const hsvToHex = ({ h, s, v }: HSV): string => {
     h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
   return toHex([(r + m) * 255, (g + m) * 255, (b + m) * 255]);
 };
+/** HSL view of the picker state: hue in degrees, saturation/lightness %. */
+export function hsvToHsl({ h, s, v }: HSV): { h: number; s: number; l: number } {
+  const l = v * (1 - s / 2);
+  const sl = l <= 0 || l >= 1 ? 0 : (v - l) / Math.min(l, 1 - l);
+  return { h, s: sl * 100, l: l * 100 };
+}
+export function hslToHsv(h: number, sPct: number, lPct: number): HSV {
+  const s = clamp(sPct, 0, 100) / 100,
+    l = clamp(lPct, 0, 100) / 100,
+    c = (1 - Math.abs(2 * l - 1)) * s,
+    v = l + c / 2;
+  return { h: ((h % 360) + 360) % 360, s: v > 0 ? c / v : 0, v };
+}
+
+const RECENT_KEY = 'alpha0.recentColors.v1';
+/** Most-recent-first, deduped, capped — the picker's working history. */
+export function pushRecent(list: string[], hexValue: string): string[] {
+  if (!isHexColor(hexValue)) return list;
+  const c = hexValue.toLowerCase();
+  return [c, ...list.filter((x) => x !== c)].slice(0, 14);
+}
+function loadRecents(): string[] {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(RECENT_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((c): c is string => typeof c === 'string' && isHexColor(c)).slice(0, 14)
+      : [];
+  } catch {
+    return [];
+  }
+}
+function saveRecents(list: string[]) {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch {
+    /* private mode: recents are a convenience, never an error */
+  }
+}
+
 const checkerboard: CSSProperties = {
   backgroundImage:
     'linear-gradient(45deg,#888 25%,transparent 25%),linear-gradient(-45deg,#888 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#888 75%),linear-gradient(-45deg,transparent 75%,#888 75%)',
@@ -613,7 +653,7 @@ export function ColorField({
   disabled,
   ariaLabel,
   className,
-  swatches = PREDEFINED_PRESETS.flatMap((p) => p.colors),
+  swatches,
 }: {
   name?: string;
   value: string;
@@ -628,9 +668,22 @@ export function ColorField({
   swatches?: string[];
 }) {
   const [open, setOpen] = useState(false);
+  const [recents, setRecents] = useState<string[]>(loadRecents);
+  const [copied, setCopied] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const record = (hexValue: string) => {
+    const next = pushRecent(recents, hexValue);
+    if (next !== recents) {
+      setRecents(next);
+      saveRecents(next);
+    }
+  };
   const close = useCallback(() => {
     setOpen(false);
+    record(value);
     onClose?.(value);
+    // record reads recents state; value identity already re-runs this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onClose, value]);
   const cancel = useCallback(() => {
     setOpen(false);
@@ -727,6 +780,66 @@ export function ColorField({
     if (!rect.width) return;
     emit({ ...hsv, h: clamp((e.clientX - rect.left) / rect.width, 0, 1) * 360 });
   };
+  const hasEyedropper = typeof window !== 'undefined' && 'EyeDropper' in window;
+  const pickScreen = async () => {
+    try {
+      const EyeDropperCtor = (
+        window as unknown as {
+          EyeDropper: new () => { open: () => Promise<{ sRGBHex: string }> };
+        }
+      ).EyeDropper;
+      const { sRGBHex } = await new EyeDropperCtor().open();
+      if (isHexColor(sRGBHex)) {
+        setHsv(rgbToHsv(sRGBHex));
+        setHexText(sRGBHex);
+        emitValue(sRGBHex);
+        record(sRGBHex);
+      }
+    } catch {
+      /* dismissed the eyedropper: keep the current color */
+    }
+  };
+  const copyHex = async () => {
+    try {
+      await navigator.clipboard.writeText(hexText.toUpperCase());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    } catch {
+      /* clipboard unavailable in this context */
+    }
+  };
+  const applySwatch = (c: string) => {
+    setHsv(rgbToHsv(c));
+    setHexText(c);
+    emitValue(c);
+    record(c);
+  };
+  const rgbNow = channels(hsvToHex(hsv));
+  const hslNow = hsvToHsl(hsv);
+  const chan = (key: string, label: string, display: number, apply: (n: number) => void) => (
+    <label key={key} className={s.chan}>
+      <span>{label}</span>
+      <input
+        className={s.chanInput}
+        aria-label={label}
+        inputMode="numeric"
+        value={drafts[key] ?? String(Math.round(display))}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => {
+          setDrafts((d) => ({ ...d, [key]: e.target.value }));
+          const n = Number(e.target.value);
+          if (e.target.value.trim() !== '' && Number.isFinite(n)) apply(n);
+        }}
+        onBlur={() =>
+          setDrafts((d) => {
+            const next = { ...d };
+            delete next[key];
+            return next;
+          })
+        }
+      />
+    </label>
+  );
   const commitHex = (text: string) => {
     setHexText(text);
     const t = text.trim().startsWith('#') ? text.trim() : '#' + text.trim();
@@ -770,6 +883,19 @@ export function ColorField({
           >
           <div
             className={s.svSquare}
+            tabIndex={0}
+            role="slider"
+            aria-label="Saturation and brightness"
+            aria-valuetext={`Saturation ${Math.round(hsv.s * 100)}%, brightness ${Math.round(hsv.v * 100)}%`}
+            onKeyDown={(e) => {
+              const step = e.shiftKey ? 0.1 : 0.01;
+              if (e.key === 'ArrowLeft') emit({ ...hsv, s: clamp(hsv.s - step, 0, 1) });
+              else if (e.key === 'ArrowRight') emit({ ...hsv, s: clamp(hsv.s + step, 0, 1) });
+              else if (e.key === 'ArrowUp') emit({ ...hsv, v: clamp(hsv.v + step, 0, 1) });
+              else if (e.key === 'ArrowDown') emit({ ...hsv, v: clamp(hsv.v - step, 0, 1) });
+              else return;
+              e.preventDefault();
+            }}
             style={{
               background: `linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,${hsvToHex({ h: hsv.h, s: 1, v: 1 })})`,
             }}
@@ -786,6 +912,20 @@ export function ColorField({
           </div>
           <div
             className={s.hueStrip}
+            tabIndex={0}
+            role="slider"
+            aria-label="Hue"
+            aria-valuemin={0}
+            aria-valuemax={360}
+            aria-valuenow={Math.round(hsv.h)}
+            onKeyDown={(e) => {
+              const step = e.shiftKey ? 10 : 1;
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowDown')
+                emit({ ...hsv, h: (hsv.h - step + 360) % 360 });
+              else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') emit({ ...hsv, h: (hsv.h + step) % 360 });
+              else return;
+              e.preventDefault();
+            }}
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               huePointer(e);
@@ -804,8 +944,82 @@ export function ColorField({
               onBlur={(e) => setHexText(isHexColor(e.target.value.trim().startsWith('#') ? e.target.value.trim() : '#' + e.target.value.trim()) ? (e.target.value.trim().startsWith('#') ? e.target.value.trim() : '#' + e.target.value.trim()).toLowerCase() : safe)}
             />
             <span className={s.colorSwatch} style={{ ...checkerboard, backgroundColor: safe }} />
+            {hasEyedropper && (
+              <button
+                type="button"
+                className={s.toolBtn}
+                title="Pick a color from the screen"
+                aria-label="Eyedropper: pick a color from the screen"
+                onClick={pickScreen}
+              >
+                <Icon name="Pipette" size={14} />
+              </button>
+            )}
+            <button
+              type="button"
+              className={s.toolBtn}
+              title="Copy hex"
+              aria-label="Copy hex color"
+              onClick={copyHex}
+            >
+              <Icon name={copied ? 'Check' : 'Copy'} size={14} />
+            </button>
           </div>
-          {swatches.length > 0 && (
+          <div className={s.chanRow}>
+            {(['Red', 'Green', 'Blue'] as const).map((label, i) =>
+              chan(label[0].toLowerCase(), label, rgbNow[i], (n) => {
+                const next = [...rgbNow] as [number, number, number];
+                next[i] = clamp(Math.round(n), 0, 255);
+                const hex = toHex(next);
+                setHsv(rgbToHsv(hex));
+                setHexText(hex);
+                emitValue(hex);
+              })
+            )}
+          </div>
+          <div className={s.chanRow}>
+            {chan('h', 'Hue', hslNow.h, (n) => emit(hslToHsv(n, hslNow.s, hslNow.l)))}
+            {chan('s', 'Saturation', hslNow.s, (n) => emit(hslToHsv(hslNow.h, n, hslNow.l)))}
+            {chan('l', 'Lightness', hslNow.l, (n) => emit(hslToHsv(hslNow.h, hslNow.s, n)))}
+          </div>
+          {recents.length > 0 && (
+            <>
+              <div className={s.groupLabel}>Recent</div>
+              <div className={s.swatchGrid}>
+                {recents.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-label={'Use recent color ' + c}
+                    title={c.toUpperCase()}
+                    style={{ backgroundColor: c }}
+                    onClick={() => applySwatch(c)}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+          {swatches === undefined ? (
+            <div className={s.presetGroups}>
+              {PREDEFINED_PRESETS.map((preset) => (
+                <div className={s.presetGroup} key={preset.id}>
+                  <span title={preset.name}>{preset.name}</span>
+                  <div className={s.swatchGrid}>
+                    {preset.colors.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        aria-label={'Use ' + c}
+                        title={c.toUpperCase()}
+                        style={{ backgroundColor: c }}
+                        onClick={() => applySwatch(c)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : swatches.length > 0 ? (
             <div className={s.swatchGrid}>
               {[...new Set(swatches.map((c) => c.toLowerCase()))].slice(0, 48).map((c) => (
                 <button
@@ -814,15 +1028,11 @@ export function ColorField({
                   aria-label={'Use ' + c}
                   title={c.toUpperCase()}
                   style={{ backgroundColor: c }}
-                  onClick={() => {
-                    setHsv(rgbToHsv(c));
-                    setHexText(c);
-                    emitValue(c);
-                  }}
+                  onClick={() => applySwatch(c)}
                 />
               ))}
             </div>
-          )}
+          ) : null}
           </div>,
           document.body
         )}
