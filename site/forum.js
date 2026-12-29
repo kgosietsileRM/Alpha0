@@ -210,6 +210,13 @@
   /* Posts -------------------------------------------------------------- */
   const postKey = (index) => `${slug}#${index}`;
 
+  const PALETTE = ['#62d7c2', '#9be9da', '#3eb9a6', '#a9eee2', '#7fe3cf', '#c5c7cf'];
+  const colorFor = (name) => {
+    let sum = 0;
+    for (const char of String(name || '')) sum = (sum + char.charCodeAt(0)) % 997;
+    return PALETTE[sum % PALETTE.length];
+  };
+
   const buildPost = (reply, index) => {
     const article = document.createElement('article');
     article.className = 'post';
@@ -220,7 +227,7 @@
 
     const avatar = document.createElement('span');
     avatar.className = 'avatar';
-    avatar.style.setProperty('--avatar', reply.color || '#62d7c2');
+    avatar.style.setProperty('--avatar', reply.color || colorFor(reply.author));
     avatar.textContent = reply.initials || reply.author.slice(0, 2).toUpperCase();
 
     const person = document.createElement('div');

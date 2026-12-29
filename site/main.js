@@ -369,6 +369,11 @@ const closeNav = () => {
   navToggle?.setAttribute('aria-expanded', 'false');
 };
 addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !/search\.html$/.test(window.location.pathname)) {
+    event.preventDefault();
+    window.location.href = 'search.html';
+    return;
+  }
   if (event.key !== 'Escape' || !header?.classList.contains('nav-open')) return;
   closeNav();
   navToggle?.focus();

@@ -268,23 +268,70 @@
         empty.className = 'empty-note';
         empty.textContent = 'Nothing saved yet. Wander the marketplace and press Save.';
         savedGrid.append(empty);
-        return;
-      }
-      for (const [pkg, kind] of rows) {
-        const link = document.createElement('a');
-        link.className = 'saved-package';
-        link.href = `marketplace-package.html?pkg=${pkg.slug}`;
-        const kindSpan = document.createElement('span');
-        kindSpan.className = 'saved-kind';
-        kindSpan.textContent = kind;
-        const title = document.createElement('h3');
-        title.textContent = pkg.name;
-        const by = document.createElement('p');
-        by.textContent = `by ${pkg.author} · ${pkg.price}`;
-        link.append(kindSpan, title, by);
-        savedGrid.append(link);
+      } else {
+        for (const [pkg, kind] of rows) {
+          const link = document.createElement('a');
+          link.className = 'saved-package';
+          link.href = `marketplace-package.html?pkg=${pkg.slug}`;
+          const kindSpan = document.createElement('span');
+          kindSpan.className = 'saved-kind';
+          kindSpan.textContent = kind;
+          const title = document.createElement('h3');
+          title.textContent = pkg.name;
+          const by = document.createElement('p');
+          by.textContent = `by ${pkg.author} · ${pkg.price}`;
+          link.append(kindSpan, title, by);
+          savedGrid.append(link);
+        }
       }
     };
+
+    /* Reply trail: the conversations this profile has posted into. The
+       painter fills it on load and again whenever auth state changes. */
+    const paintTrail = () => {
+      const box = panel.querySelector('[data-recent-replies]');
+      if (!box) return;
+      const me = current();
+      if (!me) return;
+      box.replaceChildren();
+      const threadsList = Array.isArray(window.ALPHA0_THREADS) ? window.ALPHA0_THREADS : [];
+      const mine = [];
+      for (const [slug, entries] of Object.entries(store.read('replies', {}))) {
+        for (const entry of entries) {
+          if (entry.uid === me.id || (!entry.uid && entry.name === me.name)) {
+            mine.push({ slug, at: entry.at || '', body: entry.body || '', when: entry.when || '' });
+          }
+        }
+      }
+      mine.sort((a, b) => (a.at < b.at ? 1 : -1));
+      if (!mine.length) {
+        const empty = document.createElement('p');
+        empty.className = 'empty-note';
+        empty.textContent = 'No replies yet. The forum is one tap away.';
+        box.append(empty);
+      } else {
+        for (const entry of mine.slice(0, 6)) {
+          const thread = threadsList.find((item) => item.slug === entry.slug);
+          const item = document.createElement('a');
+          item.className = 'trail-row';
+          item.href = `forum-thread.html?tid=${entry.slug}`;
+          const title = document.createElement('h3');
+          title.textContent = thread ? thread.title : entry.slug;
+          const excerpt = document.createElement('p');
+          excerpt.textContent = `${entry.when || 'Saved locally'} — ${entry.body.slice(0, 90)}${entry.body.length > 90 ? '…' : ''}`;
+          item.append(title, excerpt);
+          box.append(item);
+        }
+      }
+    };
+    paintTrail();
+    document.addEventListener('alpha0:auth', paintTrail);
+    /* store.js and accounts.js run before the data bundles, so repaint once
+       the page has fully loaded and ALPHA0_PACKAGES/THREADS exist. */
+    window.addEventListener('load', () => {
+      paint();
+      paintTrail();
+    });
 
     panel.querySelector('[data-signup-form]').addEventListener('submit', async (event) => {
       event.preventDefault();

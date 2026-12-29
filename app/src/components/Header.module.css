@@ -131,6 +131,10 @@
   .topbar .licenseChip:global(.btn) span {
     display: none;
   }
+  .topbar .mobileLicense:global(.btn) {
+    width: 28px;
+    color: var(--accent-light);
+  }
   .topbar .licenseChip:global(.btn) {
     padding: 0 6px;
   }

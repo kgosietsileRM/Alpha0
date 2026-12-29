@@ -115,5 +115,44 @@
   };
 
   input.addEventListener('input', run);
+
+  /* Keyboard: "/" or Ctrl/Cmd+K focuses the field; Escape clears; the
+     arrow keys walk the result rows like a command palette. */
+  const rows = () => [...out.querySelectorAll('.result-row')];
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const list = rows();
+      if (!list.length) return;
+      event.preventDefault();
+      const current = list.indexOf(document.activeElement);
+      const next = event.key === 'ArrowDown'
+        ? Math.min(list.length - 1, current + 1)
+        : Math.max(0, current - 1);
+      list[current === -1 ? 0 : next].focus();
+    } else if (event.key === 'Escape' && input.value) {
+      input.value = '';
+      run();
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    const key = event.key.toLowerCase();
+    if ((event.ctrlKey || event.metaKey) && key === 'k') {
+      event.preventDefault();
+      input.focus();
+      input.select();
+    } else if (event.key === '/' && document.activeElement !== input && !/^(input|textarea|select)$/i.test(document.activeElement?.tagName || '')) {
+      event.preventDefault();
+      input.focus();
+    }
+  });
+
   run();
+
+  /* Deep link: /search.html?q=storyboard runs the query on arrival. */
+  const initial = new URLSearchParams(window.location.search).get('q');
+  if (initial) {
+    input.value = initial;
+    run();
+    input.focus();
+  }
 })();

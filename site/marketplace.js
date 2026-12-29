@@ -25,6 +25,29 @@
   const empty = $('[data-empty]');
   const chips = $$('[data-filter]');
 
+  const paintFlags = () => {
+    if (!store) return;
+    for (const card of document.querySelectorAll('[data-package-card]')) {
+      card.querySelectorAll('.package-flag').forEach((node) => node.remove());
+      const slug = card.dataset.package;
+      const top = card.querySelector('.package-top');
+      if (!top) continue;
+      if (store.has(ptable('installs'), slug)) {
+        const flag = document.createElement('span');
+        flag.className = 'package-flag is-installed';
+        flag.textContent = 'Installed';
+        top.append(flag);
+      } else if (store.has(ptable('saved'), slug)) {
+        const flag = document.createElement('span');
+        flag.className = 'package-flag';
+        flag.textContent = 'Saved';
+        top.append(flag);
+      }
+    }
+  };
+  paintFlags();
+  document.addEventListener('alpha0:auth', paintFlags);
+
   if (catalog) {
     const cards = $$('[data-package-card]', catalog);
 

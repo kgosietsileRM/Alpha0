@@ -290,7 +290,7 @@ test(
     assert.ok($$('[data-color]').length >= 5, 'accent swatches missing');
     assert.ok($('[data-avatar-input]') && $('[data-avatar-clear]'), 'avatar controls missing');
     assert.ok($('[data-stat-replies]') && $('[data-stat-votes]') && $('[data-stat-saved]') && $('[data-stat-installed]'), 'activity stats missing');
-    assert.ok($('[data-saved-grid]'), 'saved grid missing');
+    assert.ok($('[data-saved-grid]') && $('[data-recent-replies]'), 'saved grid / reply trail missing');
     assert.ok($('[data-signout]') && $('[data-delete-account]'), 'sign-out / delete controls missing');
     assert.ok($('[data-account-chip]'), 'header account chip missing');
     assert.match($('[data-account-chip]').textContent, /Sign in/, 'signed-out chip should say Sign in');

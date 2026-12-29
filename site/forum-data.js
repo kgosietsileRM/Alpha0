@@ -26,7 +26,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "mira",
         "initials": "MR",
-        "color": "#62d7c2",
+        "color": "#c5c7cf",
         "role": "Original poster",
         "time": "2h",
         "body": "Nested comp retime is where it falls apart. The parent keeps the old hold length, so the child drifts by exactly the hold difference. Try converting the nested comp to a scene and retiming the scene instead — the hold length is recalculated."
@@ -34,7 +34,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "jun",
         "initials": "JN",
-        "color": "#62d7c2",
+        "color": "#a9eee2",
         "role": "Member",
         "time": "1h",
         "body": "I can reproduce this on 0.1.0, macOS 14. It is the hold key, not the nested comp itself. If you remove the hold and use a stepped curve, the drift goes away but the exposure sheet loses the hold label."
@@ -83,7 +83,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "rin",
         "initials": "RT",
-        "color": "#62d7c2",
+        "color": "#c5c7cf",
         "role": "Member",
         "time": "2h",
         "body": "Which Type Foundry preset is the third title? The tracking reads beautifully at 24 fps — no shimmer at all."
@@ -132,7 +132,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "sol",
         "initials": "SO",
-        "color": "#62d7c2",
+        "color": "#7fe3cf",
         "role": "Member",
         "time": "4h",
         "body": "Physics-lite, but only if wells can drive existing layers, not just particles. I want my character's coat to react, not spawn confetti."
@@ -148,7 +148,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "jun",
         "initials": "JN",
-        "color": "#62d7c2",
+        "color": "#a9eee2",
         "role": "Author",
         "time": "2h",
         "body": "Noting the pattern: camera and paper are pulling ahead. Wells-driving-layers is a great constraint @sol — passing it to the pack author."
@@ -181,7 +181,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "dee",
         "initials": "DO",
-        "color": "#62d7c2",
+        "color": "#3eb9a6",
         "role": "Member",
         "time": "7h",
         "body": "I fought exactly this on a long-eared character. The clamp node fixed it in a minute. Where was this node six months ago."
@@ -189,7 +189,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "mira",
         "initials": "MR",
-        "color": "#62d7c2",
+        "color": "#c5c7cf",
         "role": "Member",
         "time": "6h",
         "body": "Would you share the clamp values? I keep guessing at the range and half my poses still snap."
@@ -230,7 +230,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "kai",
         "initials": "KM",
-        "color": "#62d7c2",
+        "color": "#a9eee2",
         "role": "Author",
         "time": "yesterday",
         "body": "That matches what I saw poking at the sandbox bridge. So reviewers will flag anything that reads more than it uses, even if it is technically allowed. Good to know before submission."
@@ -238,7 +238,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "jun",
         "initials": "JN",
-        "color": "#62d7c2",
+        "color": "#a9eee2",
         "role": "Member",
         "time": "20h",
         "body": "Node Lint's permission cross-check catches exactly this mismatch before you submit. Saved me one review cycle already.",
@@ -272,7 +272,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "mira",
         "initials": "MR",
-        "color": "#62d7c2",
+        "color": "#c5c7cf",
         "role": "Member",
         "time": "yesterday",
         "body": "Confirming the hold drift report with a minimal project — attached in the bug thread. It is exactly the hold difference, every time."
@@ -280,7 +280,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "noor",
         "initials": "NO",
-        "color": "#62d7c2",
+        "color": "#3eb9a6",
         "role": "Member",
         "time": "22h",
         "body": "iPad gamma is worse on external displays. Same project, built-in screen reads correct, external reads washed. Two repro videos if useful."
@@ -313,7 +313,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "jun",
         "initials": "JN",
-        "color": "#62d7c2",
+        "color": "#a9eee2",
         "role": "Member",
         "time": "2d",
         "body": "Known Windows quirk in the preview: the separator field only accepts # on that build. Use shot.####.png and it round-trips — the farm reads both forms."
@@ -321,7 +321,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "sol",
         "initials": "SO",
-        "color": "#62d7c2",
+        "color": "#7fe3cf",
         "role": "Author",
         "time": "2d",
         "body": "Confirmed. Swapping the separator fixed the farm pickup. Leaving the thread up for the next person who hits it."
@@ -354,7 +354,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "rin",
         "initials": "RT",
-        "color": "#62d7c2",
+        "color": "#c5c7cf",
         "role": "Member",
         "time": "3d",
         "body": "Can confirm the direction of the shift on M1 iPad too. External display makes it worse — the preview path seems to apply display transforms twice.",
@@ -363,7 +363,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "alpha0",
         "initials": "A0",
-        "color": "#62d7c2",
+        "color": "#3eb9a6",
         "role": "Team",
         "time": "2d",
         "body": "Reproduced internally. It is the picker preview applying the display transform twice on iPadOS. Fix is in the next preview drop; the stored values were always correct, so no files are harmed."
@@ -437,7 +437,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "jun",
         "initials": "JN",
-        "color": "#62d7c2",
+        "color": "#a9eee2",
         "role": "Member",
         "time": "4d",
         "body": "Upvoting with my whole chest. Signal Bed's team already ships transient detection in their mixer node — the plumbing exists."
@@ -445,7 +445,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "alpha0",
         "initials": "A0",
-        "color": "#62d7c2",
+        "color": "#3eb9a6",
         "role": "Team",
         "time": "3d",
         "body": "This is on the board for the next preview cycle: transient-to-marker as a right-click action on any audio layer, with a sensitivity slider. Rough first pass, your cleanup workflow stays."
@@ -478,7 +478,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "kai",
         "initials": "KM",
-        "color": "#62d7c2",
+        "color": "#a9eee2",
         "role": "Member",
         "time": "5d",
         "body": "In the preset's container section: “Alpha interpretation”. Set it to straight and their editor stops whining. The preview build defaults to premultiplied for ProRes 4444."
@@ -519,7 +519,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "jun",
         "initials": "JN",
-        "color": "#62d7c2",
+        "color": "#a9eee2",
         "role": "Member",
         "time": "5d",
         "body": "Writer boards use the document's text scale, and Type Foundry's table is authored for the bench scale. There is a “match bench scale” toggle in the font panel's overflow menu — it re-derives the table for board sizes."
@@ -527,7 +527,7 @@ window.ALPHA0_THREADS = [
       {
         "author": "rin",
         "initials": "RT",
-        "color": "#62d7c2",
+        "color": "#c5c7cf",
         "role": "Author",
         "time": "5d",
         "body": "That toggle was exactly it. Boards now match the bench. Filed a note suggesting the panel hint at it, because nobody finds that menu."

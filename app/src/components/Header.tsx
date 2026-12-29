@@ -383,6 +383,14 @@ export function Header({ timeline }: { timeline: boolean }) {
             data-dirty={dirty || undefined}
           />
           <Btn
+            act="license"
+            icon="BadgeCheck"
+            label={`License · ${statusChip(license)}`}
+            size={18}
+            className={s.mobileLicense}
+            data-mobile-action="license"
+          />
+          <Btn
             act="options"
             value="prefs"
             icon="Settings"
