@@ -1,5 +1,5 @@
 /* Alpha0 preview service worker: offline-friendly, versioned cache. */
-const CACHE = 'alpha0-v20270102';
+const CACHE = 'alpha0-v20270103';
 
 
 self.addEventListener('install', (event) => { self.skipWaiting(); });
@@ -16,6 +16,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith('sw.js')) return;
+  if (url.pathname.startsWith('/api/')) return;
 
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {

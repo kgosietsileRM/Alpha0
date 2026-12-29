@@ -98,6 +98,7 @@
 
   let expiryAnnounced = false;
   const current = () => {
+    if (remoteUser) return remoteUser;
     const active = session();
     if (!active) return null;
     const user = users()[active.uid] ?? null;
@@ -118,7 +119,7 @@
 
   /* Personal tables are namespaced per account: saved.<uid>, installs.<uid>. */
   const table = (name) => {
-    const me = current();
+    const me = remoteUser ?? current();
     return me ? `${name}.${me.id}` : name;
   };
 
@@ -164,6 +165,64 @@
     document.dispatchEvent(new CustomEvent('alpha0:auth', { detail: current() }));
   };
 
+  /* ---------------- remote server mode ----------------
+     When the Alpha0 server answers /api/health, accounts, replies, votes
+     and the library live in its SQLite database behind HttpOnly session
+     cookies. localStorage stays as a paint mirror so every renderer keeps
+     working unchanged. Without a server everything stays device-local. */
+  let MODE = 'local';
+  let remoteUser = null;
+  const api = async (path, options = {}) => {
+    const response = await fetch(path, {
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      credentials: 'same-origin',
+      ...options,
+    });
+    const body = await response.json().catch(() => ({}));
+    return { status: response.status, ok: response.ok, body };
+  };
+  const remote = {
+    savePkg: (slug, on) => void api(`/api/library/saved/${encodeURIComponent(slug)}`, { method: on ? 'PUT' : 'DELETE' }).catch(() => {}),
+    installPkg: (slug, on) => void api(`/api/library/installs/${encodeURIComponent(slug)}`, { method: on ? 'PUT' : 'DELETE' }).catch(() => {}),
+    toggleVote: (slug, post) => void api(`/api/threads/${encodeURIComponent(slug)}/votes`, { method: 'POST', body: JSON.stringify({ post }) }).catch(() => {}),
+    postReply: (slug, reply) => void api(`/api/threads/${encodeURIComponent(slug)}/replies`, { method: 'POST', body: JSON.stringify(reply) }).catch(() => {}),
+    fetchReplies: (slug) => api(`/api/threads/${encodeURIComponent(slug)}/replies`).then((out) => (out.ok && out.body.replies) || []).catch(() => []),
+    fetchVoteCounts: (slug) => api(`/api/threads/${encodeURIComponent(slug)}/votes`).then((out) => (out.ok && out.body) || { counts: {}, mine: {} }).catch(() => ({ counts: {}, mine: {} })),
+    fetchAudit: () => api('/api/audit').then((out) => (out.ok && out.body.audit) || []).catch(() => []),
+    syncLibrary: async () => {
+      if (MODE !== 'server' || !remoteUser) return;
+      const out = await api('/api/library').catch(() => null);
+      if (!out || !out.ok) return;
+      const savedKey = `saved.${remoteUser.id}`;
+      const installsKey = `installs.${remoteUser.id}`;
+      const savedMap = {};
+      for (const row of out.body.saved ?? []) savedMap[row.slug] = row.at;
+      const installMap = {};
+      for (const row of out.body.installs ?? []) installMap[row.slug] = row.at;
+      store.write(savedKey, savedMap);
+      store.write(installsKey, installMap);
+    },
+  };
+  const bootstrapRemote = async () => {
+    try {
+      const control = new AbortController();
+      const timer = setTimeout(() => control.abort(), 2500);
+      const health = await fetch('/api/health', { signal: control.signal, headers: { Accept: 'application/json' } }).catch(() => null);
+      clearTimeout(timer);
+      if (!health || !health.ok) return;
+      MODE = 'server';
+      const session = await api('/api/auth/session');
+      if (session.ok && session.body.user) {
+        remoteUser = session.body.user;
+        await remote.syncLibrary();
+      }
+      document.dispatchEvent(new CustomEvent('alpha0:mode', { detail: MODE }));
+      notify();
+    } catch {
+      /* Stay in local mode. */
+    }
+  };
+
   const migratePersonal = (uid) => {
     for (const name of ['saved', 'installs']) {
       const guest = store.read(name, null);
@@ -174,6 +233,14 @@
   };
 
   const signUp = async ({ name, email, password }) => {
+    if (MODE === 'server') {
+      const out = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ name, email, password }) });
+      if (!out.ok) return { ok: false, error: out.body.error ?? 'Could not create the account.' };
+      remoteUser = out.body.user;
+      await remote.syncLibrary();
+      notify();
+      return { ok: true, user: remoteUser };
+    }
     const cleanName = String(name ?? '').trim();
     const cleanEmail = String(email ?? '').trim().toLowerCase();
     if (cleanName.length < 2) return { ok: false, error: 'Tell us your name — two characters at least.' };
@@ -214,6 +281,14 @@
   };
 
   const signIn = async ({ email, password }) => {
+    if (MODE === 'server') {
+      const out = await api('/api/auth/signin', { method: 'POST', body: JSON.stringify({ email, password }) });
+      if (!out.ok) return { ok: false, error: out.body.error ?? 'Could not sign in.' };
+      remoteUser = out.body.user;
+      await remote.syncLibrary();
+      notify();
+      return { ok: true, user: remoteUser };
+    }
     const cleanEmail = String(email ?? '').trim().toLowerCase();
     pruneFails(cleanEmail);
     const locked = lockoutFor(cleanEmail);
@@ -243,16 +318,29 @@
     return { ok: true, user };
   };
 
-  const signOut = () => {
+  const signOut = async () => {
+    if (MODE === 'server') {
+      await api('/api/auth/signout', { method: 'POST' }).catch(() => {});
+      remoteUser = null;
+      notify();
+      return;
+    }
     const me = current();
     if (me) audit('signed out', me.email);
     store.write(SESSION, null);
     notify();
   };
 
-  const update = (patch) => {
+  const update = async (patch) => {
     const me = current();
     if (!me) return { ok: false, error: 'Sign in first.' };
+    if (MODE === 'server') {
+      const out = await api('/api/profile', { method: 'PATCH', body: JSON.stringify(patch) });
+      if (!out.ok) return { ok: false, error: out.body.error ?? 'Could not save the profile.' };
+      remoteUser = out.body.user;
+      notify();
+      return { ok: true, user: remoteUser };
+    }
     const map = users();
     const next = { ...me };
     if (patch.name !== undefined) {
@@ -268,9 +356,15 @@
     return { ok: true, user: next };
   };
 
-  const remove = () => {
+  const remove = async () => {
     const me = current();
     if (!me) return;
+    if (MODE === 'server') {
+      await api('/api/account', { method: 'DELETE' }).catch(() => {});
+      remoteUser = null;
+      notify();
+      return;
+    }
     const map = users();
     delete map[me.id];
     store.write(USERS, map);
@@ -440,20 +534,42 @@
       'session expired': 'Session expired after 30 idle days',
       'profile updated': 'Profile details changed',
       'profile deleted': 'Profile deleted',
+      'reply posted': 'Reply posted',
+      'package saved': 'Package saved',
+      'package installed': 'Package installed',
     };
     const paintSecurity = () => {
+      const serverMode = MODE === 'server';
       const sessionNote = panel.querySelector('[data-sec-session]');
       if (sessionNote) {
-        const me = current();
-        const active = session();
-        sessionNote.textContent = me && active
-          ? `Signed in. Auto signs out after 30 idle days — last confirmed ${new Date(active.at).toLocaleString()}.`
-          : 'Signed out. Sign-in auto-expires after 30 days of inactivity.';
+        if (serverMode) {
+          sessionNote.textContent = current()
+            ? 'Signed in on the Alpha0 server. Sessions lapse after 30 idle days and live in an HttpOnly cookie.'
+            : 'Signed out of the Alpha0 server. Sessions lapse after 30 idle days.';
+        } else {
+          const me = current();
+          const active = session();
+          sessionNote.textContent = me && active
+            ? `Signed in. Auto signs out after 30 idle days — last confirmed ${new Date(active.at).toLocaleString()}.`
+            : 'Signed out. Sign-in auto-expires after 30 days of inactivity.';
+        }
+      }
+      const passwordsNote = panel.querySelector('[data-sec-passwords]');
+      if (passwordsNote) {
+        passwordsNote.textContent = serverMode
+          ? 'Scrypt-hashed on the Alpha0 server with a per-user salt and compared in constant time. Never stored raw.'
+          : 'SHA-256 hashed in this browser. Never stored raw, never sent anywhere — there is no server to send to.';
+      }
+      const storageNote = panel.querySelector('[data-sec-storage]');
+      if (storageNote) {
+        storageNote.textContent = serverMode
+          ? 'Profiles live in the Alpha0 server database. This browser holds only the session cookie.'
+          : 'Profiles live under alpha0.db.* in this browser\'s localStorage. Clearing site data clears them.';
       }
       const lockNote = panel.querySelector('[data-sec-lock]');
       if (lockNote) {
         const email = String(panel.querySelector('[data-signin-form] input[type="email"]')?.value ?? '').trim().toLowerCase();
-        const minutes = email ? lockoutFor(email) : 0;
+        const minutes = serverMode || !email ? 0 : lockoutFor(email);
         lockNote.textContent = minutes
           ? `Locked for ${minutes} more minute${minutes === 1 ? '' : 's'} for that email.`
           : 'Five wrong attempts lock sign-in for five minutes. Attempts reset on success.';
@@ -461,7 +577,7 @@
       const list = panel.querySelector('[data-audit-list]');
       if (list) {
         list.replaceChildren();
-        const entries = store.read(AUDIT, []);
+        const entries = serverMode ? [] : store.read(AUDIT, []);
         if (!entries.length) {
           const empty = document.createElement('p');
           empty.className = 'empty-note';
@@ -487,7 +603,46 @@
     paintSecurity();
     document.addEventListener('alpha0:auth', paintSecurity);
     document.addEventListener('alpha0:audit', paintSecurity);
+    document.addEventListener('alpha0:mode', paintSecurity);
     document.querySelector('[data-signin-form]')?.addEventListener('input', paintSecurity);
+    /* Server mode rewrites the honest-to-goodness notes. */
+    document.addEventListener('alpha0:mode', () => {
+      if (MODE !== 'server') return;
+      const note = panel.querySelector('[data-auth-note]');
+      if (note) note.textContent = 'Accounts live on the Alpha0 server: scrypt-hashed passwords, HttpOnly sessions, rate-limited sign-in.';
+      const replyNote = document.querySelector('[data-reply-note]');
+      if (replyNote) replyNote.textContent = 'Posted to the Alpha0 server and tied to your account.';
+    });
+
+    /* Server audit trail replaces the local ring once the mode settles. */
+    document.addEventListener('alpha0:mode', () => {
+      if (MODE !== 'server') return;
+      const list = panel.querySelector('[data-audit-list]');
+      if (!list) return;
+      void remote.fetchAudit().then((entries) => {
+        list.replaceChildren();
+        if (!entries.length) {
+          const empty = document.createElement('p');
+          empty.className = 'empty-note';
+          empty.textContent = 'Nothing logged yet on the server.';
+          list.append(empty);
+          return;
+        }
+        for (const entry of entries.slice(0, 8)) {
+          const row = document.createElement('p');
+          row.className = 'audit-row';
+          const kind = document.createElement('b');
+          kind.textContent = KINDS[entry.kind] ?? entry.kind;
+          const meta = document.createElement('span');
+          const then = new Date(entry.at);
+          const elapsed = Date.now() - then.getTime();
+          const ago = elapsed < 90_000 ? 'just now' : elapsed < 3_600_000 ? `${Math.round(elapsed / 60_000)} min ago` : then.toLocaleString();
+          meta.textContent = `${ago}${entry.detail ? ` · ${entry.detail}` : ''}`;
+          row.append(kind, meta);
+          list.append(row);
+        }
+      });
+    });
 
     /* Password strength meter on the sign-up form. */
     const pwInput = panel.querySelector('[data-pw-input]');
@@ -521,7 +676,11 @@
       const data = new FormData(form);
       const result = await signUp({ name: data.get('name'), email: data.get('email'), password: data.get('password') });
       const output = panel.querySelector('[data-signup-status]');
-      output.textContent = result.ok ? 'Welcome in. This profile lives in this browser only.' : result.error;
+      output.textContent = result.ok
+        ? MODE === 'server'
+          ? 'Welcome in. This account lives on the Alpha0 server.'
+          : 'Welcome in. This profile lives in this browser only.'
+        : result.error;
       output.classList.toggle('is-ok', result.ok);
       if (result.ok) form.reset();
     });
@@ -537,15 +696,19 @@
       if (result.ok) form.reset();
     });
 
-    panel.querySelector('[data-profile-form]').addEventListener('submit', (event) => {
+    panel.querySelector('[data-profile-form]').addEventListener('submit', async (event) => {
       event.preventDefault();
       const form = event.currentTarget;
-      const result = update({
+      const result = await update({
         name: form.querySelector('[data-profile-name]').value,
         bio: form.querySelector('[data-profile-bio]').value,
       });
       const output = panel.querySelector('[data-profile-status]');
-      output.textContent = result.ok ? 'Saved. Still local, still yours.' : result.error;
+      output.textContent = result.ok
+        ? MODE === 'server'
+          ? 'Saved to the Alpha0 server.'
+          : 'Saved. Still local, still yours.'
+        : result.error;
       output.classList.toggle('is-ok', result.ok);
     });
 
@@ -573,6 +736,21 @@
   paintChip();
   initAuthPage();
   document.addEventListener('alpha0:auth', paintChip);
+  void bootstrapRemote();
 
-  window.ALPHA0_ACCOUNTS = { current, table, signUp, signIn, signOut, update, remove, PALETTE, lockoutFor, audit, SESSION_TTL };
+  window.ALPHA0_ACCOUNTS = {
+    current,
+    table,
+    signUp,
+    signIn,
+    signOut,
+    update,
+    remove,
+    PALETTE,
+    lockoutFor,
+    audit,
+    SESSION_TTL,
+    mode: () => MODE,
+    remote,
+  };
 })();

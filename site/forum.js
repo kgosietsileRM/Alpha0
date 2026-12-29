@@ -8,6 +8,8 @@
   const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
   const store = window.ALPHA0_STORE;
   const accounts = window.ALPHA0_ACCOUNTS;
+  const MODE = () => accounts?.mode?.() ?? 'local';
+  const remote = () => accounts?.remote;
   const threads = Array.isArray(window.ALPHA0_THREADS) ? window.ALPHA0_THREADS : [];
   const byslug = new Map(threads.map((thread) => [thread.slug, thread]));
 
@@ -202,7 +204,8 @@
     }
 
     renderReplies();
-    renderStoredReplies();
+    if (MODE() === 'server') renderServerReplies();
+    else renderStoredReplies();
     bindVotes();
     updateReplyCount();
   };
@@ -311,20 +314,43 @@
   const bindVotes = () => {
     for (const counter of $$('[data-votes]', detail)) counter.dataset.base = counter.textContent;
 
+    const applyState = (button, voted) => {
+      const count = button.parentElement?.querySelector('[data-votes]');
+      if (voted && count) count.textContent = String(Number(count.dataset.base) + 1);
+      if (!voted && count && button.classList.contains('is-voted')) {
+        count.textContent = count.dataset.base;
+      }
+      button.classList.toggle('is-voted', voted);
+      button.setAttribute('aria-pressed', String(voted));
+    };
+
+    /* Server-mode votes: one vote per user, counted on the server. */
+    if (MODE() === 'server') {
+      void remote().fetchVoteCounts(slug).then(({ counts, mine }) => {
+        for (const button of $$('[data-vote]', detail)) {
+          const postId = button.closest('[data-post-id]')?.dataset.postId ?? 'op';
+          applyState(button, Boolean(mine[postId]));
+          const count = button.parentElement?.querySelector('[data-votes]');
+          if (count) count.textContent = String(Number(count.dataset.base) + Number(counts[postId] ?? 0));
+          button.addEventListener('click', () => {
+            const nowVoted = !button.classList.contains('is-voted');
+            applyState(button, nowVoted);
+            remote().toggleVote(slug, postId);
+          });
+        }
+      });
+      return;
+    }
+
     for (const button of $$('[data-vote]', detail)) {
       const postId = button.closest('[data-post-id]')?.dataset.postId ?? 'op';
       const key = postKey(postId);
-      const count = button.parentElement?.querySelector('[data-votes]');
       const voted = store ? store.has('votes', key) : false;
-      if (voted && count) count.textContent = String(Number(count.dataset.base) + 1);
-      button.classList.toggle('is-voted', voted);
-      button.setAttribute('aria-pressed', String(voted));
+      if (voted) applyState(button, true);
 
       button.addEventListener('click', () => {
         const nowVoted = store ? store.toggle('votes', key) : !button.classList.contains('is-voted');
-        button.classList.toggle('is-voted', nowVoted);
-        button.setAttribute('aria-pressed', String(nowVoted));
-        if (count) count.textContent = String(Number(count.dataset.base) + (nowVoted ? 1 : 0));
+        applyState(button, nowVoted);
       });
     }
   };
@@ -332,8 +358,38 @@
   const updateReplyCount = () => {
     const divider = $('.post-divider span');
     if (!divider) return;
-    const stored = store ? (store.read('replies', {})[slug] || []).length : 0;
+    const stored = MODE() === 'server'
+      ? Number(divider.dataset.serverCount || 0)
+      : store ? (store.read('replies', {})[slug] || []).length : 0;
     divider.textContent = `${thread.replies.length + stored} replies`;
+  };
+
+  /* Server replies: the conversation stored in the Alpha0 database. */
+  const renderServerReplies = () => {
+    void remote().fetchReplies(slug).then((rows) => {
+      rows.forEach((row, index) => {
+        const then = new Date(row.at);
+        const elapsed = Date.now() - then.getTime();
+        const when = elapsed < 90_000 ? 'just now' : elapsed < 3_600_000 ? `${Math.round(elapsed / 60_000)} min ago` : then.toLocaleString();
+        postList.append(
+          buildPost(
+            {
+              author: row.name,
+              role: row.mine ? 'You · synced' : 'Member · synced',
+              time: when,
+              body: row.body,
+              votes: 1,
+              color: row.color,
+              replyTo: row.replyTo,
+            },
+            `srv-${index}`
+          )
+        );
+      });
+      const divider = $('.post-divider span');
+      if (divider) divider.dataset.serverCount = String(rows.length);
+      updateReplyCount();
+    });
   };
 
   /* Reply composer ------------------------------------------------------ */
@@ -428,6 +484,7 @@
     const newCounter = article.querySelector('[data-votes]');
     if (newCounter) newCounter.dataset.base = newCounter.textContent;
 
+    if (MODE() === 'server' && me) remote().postReply(slug, { body, replyTo: replyTarget || null });
     if (store) {
       store.append('replies', slug, {
         name,
@@ -444,10 +501,26 @@
     }
 
     updateReplyCount();
-    toast($('[data-reply-status]', replyForm), 'Reply saved to this browser’s local database. Posting opens with accounts.');
+    toast(
+      $('[data-reply-status]', replyForm),
+      MODE() === 'server'
+        ? 'Reply posted to the Alpha0 server and synced to your account.'
+        : 'Reply saved to this browser’s local database. Posting opens with accounts.'
+    );
     replyForm.reset();
     article.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
   });
 
-  renderThread();
+  /* Render once per mode: the server probe settles after first paint, so
+     re-render exactly once when the mode flips to 'server' — never twice,
+     or vote handlers would bind twice and toggle votes off again. */
+  let renderedMode = null;
+  const renderForMode = () => {
+    const mode = MODE();
+    if (renderedMode === mode) return;
+    renderedMode = mode;
+    renderThread();
+  };
+  renderForMode();
+  document.addEventListener('alpha0:mode', renderForMode);
 })();
