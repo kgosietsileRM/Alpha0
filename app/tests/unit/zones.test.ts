@@ -2,13 +2,15 @@
  * Paired encapsule evidence: Closure/Repeat/For Each are Input+Output
  * boundary pairs linked by values.partner (deleting either deletes both).
  * The rectangle spans the pair (elastic, headerless); enclosed nodes are
- * those whose top-left corner falls inside it. Socket shapes grow from
- * dyn + Results count; Repeat/For Each carry a user-selected Payload
- * (Geometry/Image/Volume/Fluid/Field). Expansion replaces enclosed
- * originals with copies rewired to the boundary sources; evaluation runs
- * the wrapped nodes in place, through Evaluate Closure overrides, across
- * Repeat passes with feedback + literal Iteration, and per point for
- * For Each with Element/Index through the Input node.
+ * those whose top-left corner falls inside it. Closure halves are
+ * one-way boundaries starting socket-less (Input: outputs only, named via
+ * its text field; Output: inputs only); Evaluate Closure selects one by
+ * name and mirrors its sockets (any-typed), all synced across edits.
+ * Repeat/For Each carry a user-selected Payload (Geometry/Image/Volume/
+ * Fluid/Field). Expansion consumes enclosed originals and copies them per
+ * closure-evaluation location / Repeat pass; evaluation runs them through
+ * Evaluate Closure arguments, across Repeat passes with feedback +
+ * literal Iteration, and per point for For Each with Element/Index.
  */
 import { describe, expect, it } from 'vitest';
 import { specFor } from '@/nodes/catalog';
@@ -16,6 +18,7 @@ import {
   connectionIssue,
   createNode,
   removeNodes,
+  syncClosureEvals,
   zoneMembers,
   zoneOfNode,
   zonePartner,
@@ -40,25 +43,50 @@ function pair(fx: Fx, leftKind: GraphNode['kind'], rightKind: GraphNode['kind'],
 }
 
 describe('encapsule socket shapes', () => {
-  it('Closure Input grows params from dyn; Closure Output results from Results', () => {
+  it('Closure halves start socket-less and grow one-way sockets from dyn', () => {
     const input = createNode('closureIn');
-    expect(specFor(input).inputs.map((p) => p.id)).toEqual(['in1', 'in2', 'zoneH']);
-    expect(specFor(input).outputs.map((p) => p.id)).toEqual(['echo1', 'echo2']);
-    input.dyn = 1;
-    expect(specFor(input).inputs.map((p) => p.id)).toEqual(['in1', 'in2', 'in3', 'zoneH']);
-    expect(specFor(input).outputs.map((p) => p.id)).toEqual(['echo1', 'echo2', 'echo3']);
+    expect(specFor(input).inputs.map((p) => p.id)).toEqual(['zoneH']);
+    expect(specFor(input).outputs.map((p) => p.id)).toEqual([]);
+    expect(specFor(input).controls.map((c) => c.id)).toEqual(['name']);
+    input.dyn = 2;
+    expect(specFor(input).outputs.map((p) => p.id)).toEqual(['out1', 'out2']);
+    expect(specFor(input).outputs.every((p) => p.type === 'any')).toBe(true);
     const output = createNode('closureOut');
-    expect(specFor(output).inputs.map((p) => p.id)).toEqual(['results', 'to1']);
-    expect(specFor(output).outputs.map((p) => p.id)).toEqual(['res1', 'closure']);
-    output.values.results = 2;
-    expect(specFor(output).inputs.map((p) => p.id)).toEqual(['results', 'to1', 'to2']);
-    expect(specFor(output).outputs.map((p) => p.id)).toEqual(['res1', 'res2', 'closure']);
+    expect(specFor(output).inputs.map((p) => p.id)).toEqual([]);
+    expect(specFor(output).outputs.map((p) => p.id)).toEqual([]);
+    output.dyn = 2;
+    expect(specFor(output).inputs.map((p) => p.id)).toEqual(['in1', 'in2']);
+    expect(specFor(output).inputs.every((p) => p.type === 'any')).toBe(true);
   });
 
-  it('Evaluate Closure starts with two parameter inputs', () => {
+  it('Evaluate Closure starts socket-less and mirrors the selected closure', () => {
     const n = createNode('closureEval');
-    expect(specFor(n).inputs.map((p) => p.id)).toEqual(['closure', 'in2', 'in3', 'results']);
-    expect(specFor(n).outputs.map((p) => p.id)).toEqual(['res1']);
+    expect(specFor(n).inputs.map((p) => p.id)).toEqual([]);
+    expect(specFor(n).outputs.map((p) => p.id)).toEqual([]);
+    expect(specFor(n).controls.map((c) => c.id)).toEqual(['closureId']);
+    n.dyn = 2;
+    n.values.results = 2;
+    expect(specFor(n).inputs.map((p) => p.id)).toEqual(['in1', 'in2']);
+    expect(specFor(n).outputs.map((p) => p.id)).toEqual(['res1', 'res2']);
+    expect(specFor(n).inputs.every((p) => p.type === 'any')).toBe(true);
+  });
+
+  it('syncClosureEvals mirrors parameter and result counts from the halves', () => {
+    const fx = fixture();
+    const { left, right } = pair(fx, 'closureIn', 'closureOut');
+    left.dyn = 3;
+    right.dyn = 2;
+    const ev = fx.node('closureEval');
+    ev.values.closureId = left.id;
+    syncClosureEvals(fx.graph);
+    expect(ev.dyn).toBe(3);
+    expect(ev.values.results).toBe(2);
+    right.dyn = 0;
+    syncClosureEvals(fx.graph);
+    expect(ev.values.results).toBe(0);
+    delete left.dyn;
+    syncClosureEvals(fx.graph);
+    expect(ev.dyn).toBeUndefined();
   });
 
   it('Repeat pair carries Iterations, a Payload main and an Iteration echo', () => {
@@ -141,36 +169,49 @@ describe('encapsule membership and pairing', () => {
     expect(
       connectionIssue(fx.graph, { from: member.id, output: 'value', to: src.id, input: 'number' })
     ).toMatch(/zone boundary/);
-    // Through the pair's sockets is fine, and echo/result is not a cycle.
-    fx.wire(src, 'value', left, 'in1');
-    fx.wire(left, 'echo1', member, 'a');
+    // Through the pair's one-way sockets is fine, and param/result is no cycle.
+    left.dyn = 1;
+    right.dyn = 1;
+    fx.wire(left, 'out1', member, 'a');
     expect(
-      connectionIssue(fx.graph, { from: member.id, output: 'value', to: right.id, input: 'to1' })
+      connectionIssue(fx.graph, { from: member.id, output: 'value', to: right.id, input: 'in1' })
     ).toBeUndefined();
+    // The halves face inward only: nothing may wire into Closure Input.
+    expect(
+      connectionIssue(fx.graph, { from: src.id, output: 'value', to: left.id, input: 'out1' })
+    ).toMatch(/Unknown socket/);
   });
 });
 
 describe('encapsule expansion', () => {
-  it('replaces enclosed originals with copies rewired to the pair sources', () => {
+  it('consumes closure originals and copies them per Evaluate Closure', () => {
     const fx = fixture();
     const { left, right } = pair(fx, 'closureIn', 'closureOut');
+    left.dyn = 1;
+    right.dyn = 1;
     const member = fx.node('math');
     member.x = 20;
     member.y = 20;
     const src = fx.node('value', { number: 5 });
     src.x = -400;
-    fx.wire(src, 'value', left, 'in1');
-    fx.wire(left, 'echo1', member, 'a');
-    fx.wire(member, 'value', right, 'to1');
+    fx.wire(left, 'out1', member, 'a');
+    fx.wire(member, 'value', right, 'in1');
+    const ev = fx.node('closureEval');
+    ev.values.closureId = left.id;
+    ev.x = -400;
+    ev.y = 200;
+    syncClosureEvals(fx.graph);
+    fx.wire(src, 'value', ev, 'in1');
     const out = expand(fx.graph, []);
-    const copyId = `${left.id}/${member.id}`;
+    const copyId = `${ev.id}/${member.id}`;
     expect(out.nodes.map((n) => n.id)).toContain(copyId);
     expect(out.nodes.map((n) => n.id)).not.toContain(member.id);
+    expect(out.nodes.map((n) => n.id)).toContain(left.id);
     expect(out.nodes.map((n) => n.id)).toContain(right.id);
     expect(out.links).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ from: src.id, output: 'value', to: copyId, input: 'a' }),
-        expect.objectContaining({ from: copyId, output: 'value', to: right.id, input: '$res1' }),
+        expect.objectContaining({ from: copyId, output: 'value', to: ev.id, input: '$res1' }),
       ])
     );
   });
@@ -180,6 +221,9 @@ describe('encapsule evaluation', () => {
   const wrapped = () => {
     const fx = fixture();
     const { left, right } = pair(fx, 'closureIn', 'closureOut');
+    left.values.name = 'Increment';
+    left.dyn = 1;
+    right.dyn = 1;
     const member = fx.node('math');
     member.x = 20;
     member.y = 20;
@@ -187,39 +231,42 @@ describe('encapsule evaluation', () => {
     one.x = 30;
     one.y = 120;
     fx.wire(one, 'value', member, 'b');
-    fx.wire(left, 'echo1', member, 'a');
-    fx.wire(member, 'value', right, 'to1');
+    fx.wire(left, 'out1', member, 'a');
+    fx.wire(member, 'value', right, 'in1');
+    const ev = fx.node('closureEval');
+    ev.values.closureId = left.id;
+    ev.x = -400;
+    ev.y = 200;
+    syncClosureEvals(fx.graph);
     const src = fx.node('value', { number: 5 });
     src.x = -400;
-    fx.wire(src, 'value', left, 'in1');
-    return { ...fx, left, right, member };
+    fx.wire(src, 'value', ev, 'in1');
+    return { ...fx, left, right, member, ev };
   };
 
-  it('runs enclosed nodes in place and emits a closure signal', () => {
-    const { at, right } = wrapped();
-    const values = at(0).values.get(right.id);
-    expect(values?.res1).toBe(6);
-    expect(values?.closure).toMatchObject({ type: 'closure', zone: right.id });
+  it('runs the closure through Evaluate Closure with wired arguments', () => {
+    const { at, right, ev } = wrapped();
+    expect(at(0).values.get(ev.id)?.res1).toBe(6);
+    // The Output half is a definition boundary: it emits nothing itself.
+    expect(at(0).values.get(right.id)?.res1).toBeUndefined();
   });
 
-  it('Evaluate Closure overrides captured parameters per socket', () => {
-    const { node, wire, at, left, right } = wrapped();
+  it('each Evaluate Closure supplies its own arguments per socket', () => {
+    const fx = wrapped();
+    const { node, wire, at, graph, ev } = fx;
     const hundred = node('value', { number: 100 });
     hundred.x = -400;
     hundred.y = 300;
-    const ev1 = node('closureEval');
-    ev1.x = -400;
-    ev1.y = 200;
-    wire(right, 'closure', ev1, 'closure');
-    wire(hundred, 'value', ev1, 'in2');
+    wire(hundred, 'value', ev, 'in1');
     const ev2 = node('closureEval');
+    ev2.values.closureId = fx.left.id;
     ev2.x = -400;
     ev2.y = 400;
-    wire(right, 'closure', ev2, 'closure');
-    expect(at(0).values.get(ev1.id)?.res1).toBe(101);
-    expect(at(0).values.get(ev2.id)?.res1).toBe(6);
-    expect(at(0).values.get(right.id)?.res1).toBe(6);
-    expect(left.id).toBeTruthy();
+    syncClosureEvals(graph);
+    // ev: argument 100 + 1 inside. ev2: unwired argument falls back to the
+    // member input default 0, + 1 inside.
+    expect(at(0).values.get(ev.id)?.res1).toBe(101);
+    expect(at(0).values.get(ev2.id)?.res1).toBe(1);
   });
 
   it('Repeat loops with feedback into parameters and a literal Iteration', () => {

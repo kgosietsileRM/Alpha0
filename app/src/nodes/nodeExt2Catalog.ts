@@ -526,7 +526,7 @@ export const zoneNodes = {
   closureIn: spec(
     'Flow & Time',
     'Closure Input',
-    'Left half of a Closure encapsule. Wire parameters in here; enclosed nodes (placed between this pair) read them from the matching output sockets. The Closure Output half collects results and emits the Closure for Evaluate Closure.',
+    'Input half of a Closure encapsule: outputs only, starting with no sockets. Add an output with + (or drag an enclosed node’s input onto this card); enclosed nodes read the closure’s parameters from them. Name the closure here; Evaluate Closure picks it by name.',
     [],
     [],
     [],
@@ -535,17 +535,17 @@ export const zoneNodes = {
   closureOut: spec(
     'Flow & Time',
     'Closure Output',
-    'Right half of a Closure encapsule. Enclosed nodes feed the Result inlets; results leave on the right. The Closure socket carries the wrapped nodes to Evaluate Closure.',
-    [int('results', 'Results', 1)],
-    [socket('closure', 'Closure', 'closure')],
+    'Output half of a Closure encapsule: inputs only, starting with no sockets. Add a result input with + (or drag an enclosed node’s output onto this card); enclosed nodes feed results into them. They become outputs on Evaluate Closure.',
+    [],
+    [],
     [],
     'Braces'
   ),
   closureEval: spec(
     'Flow & Time',
     'Evaluate Closure',
-    'Run a Closure encapsule’s wrapped nodes here. Parameters wired here override the values captured at the Closure; unwired ones keep them. Results come out on the right.',
-    [socket('closure', 'Closure', 'closure'), int('results', 'Results', 1)],
+    'Run a named Closure’s wrapped nodes here. Pick the closure from the dropdown; its inputs and outputs appear on this node. Wire arguments in on the left; results come out on the right.',
+    [],
     [],
     [],
     'Braces'

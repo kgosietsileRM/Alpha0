@@ -134,7 +134,6 @@ export function createNode(kind: NodeKind, x = 0, y = 0): GraphNode {
         values[field.id + axis] = field.axes?.[i] ?? 0;
   }
   const created: GraphNode = { id: uid(), kind, x: Math.round(x), y: Math.round(y), values };
-  if (kind === 'closureEval') created.dyn = 2;
   return created;
 }
 /** Expand a linked layer to the leaves it works on: a group (even nested)
@@ -223,6 +222,24 @@ export const zoneMembers = (g: NodeGraph, zone: GraphNode) =>
 /** The first zone (in graph order) enclosing a node, if any. */
 export const zoneOfNode = (g: NodeGraph, node: GraphNode) =>
   g.nodes.find((z) => zoneLeftKind(z.kind) && inZone(g, z, node));
+/** Evaluate Closure nodes mirror the sockets of the closure they select
+ * (by Closure Input id): parameter inputs count from the Input half's
+ * outputs, result outputs from the Output half's inputs. Runs after every
+ * graph edit so the mirror never lags socket additions on either half. */
+export const syncClosureEvals = (g: NodeGraph) => {
+  for (const ev of g.nodes) {
+    if (ev.kind !== 'closureEval') continue;
+    const zone = g.nodes.find(
+      (n) => n.id === String(ev.values.closureId ?? '') && n.kind === 'closureIn'
+    );
+    if (!zone) continue;
+    const params = Math.max(0, Math.floor(zone.dyn ?? 0) || 0);
+    if (params) ev.dyn = params;
+    else delete ev.dyn;
+    const partner = zonePartner(g, zone);
+    ev.values.results = partner ? Math.max(0, Math.floor(partner.dyn ?? 0) || 0) : 0;
+  }
+};
 /** The effective type of a wildcard/bundle socket for display: follow the
  * wire (through bundle carriers if needed) to the first concrete port
  * type. Unconnected wildcards report their own type. */

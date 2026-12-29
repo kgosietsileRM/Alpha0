@@ -593,7 +593,6 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         const data = w ? out.values.get(w.from)?.[w.output] : assigned?.get('$' + port.id);
         if (data !== undefined) values[port.id] = data;
       }
-      if (n.kind === 'closureOut') values.closure = { type: 'closure', zone: n.id };
       if (n.kind === 'repeatOut' && values.index === undefined) {
         const count = Number(config.count);
         values.index = Math.max(0, (Number.isFinite(count) ? Math.round(count) : 3) - 1);

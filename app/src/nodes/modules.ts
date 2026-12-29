@@ -477,11 +477,15 @@ export function expand(
       if ('from' in src) setLinks.push({ from: src.from, output: src.output, to: toId, input });
       else assigned.push({ node: byId.get(toId)!, input, port: src.port, value: src.value });
     };
+    // Closure halves carry bare dyn ids (outN parameters / inN results);
+    // Repeat uses echoN/toN. Anything else on a boundary is dropped.
+    const echoRe = inNode.kind === 'closureIn' ? /^out(\d+)$/ : /^echo(\d+)$/;
+    const sinkRe = outNode.kind === 'closureOut' ? /^in(\d+)$/ : /^to(\d+)$/;
     for (const w of chunk.links) {
       if (memberIds.has(w.from) && memberIds.has(w.to)) {
         setLinks.push({ from: ids.get(w.from)!, output: w.output, to: ids.get(w.to)!, input: w.input });
       } else if (w.from === inNode.id && memberIds.has(w.to)) {
-        const echo = /^echo(\d+)$/.exec(w.output);
+        const echo = echoRe.exec(w.output);
         if (echo) {
           const src = paramAt(Number(echo[1]!) - 1);
           if (src) supplyInput(ids.get(w.to)!, w.input, src);
@@ -495,7 +499,7 @@ export function expand(
           setLinks.push({ from: inNode.id, output: w.output, to: ids.get(w.to)!, input: w.input });
         }
       } else if (w.to === outNode.id && memberIds.has(w.from)) {
-        const sink = /^to(\d+)$/.exec(w.input);
+        const sink = sinkRe.exec(w.input);
         if (sink) res.set(Number(sink[1]!) - 1, { from: ids.get(w.from)!, output: w.output });
         else if (w.input === 'main' || w.input === 'generated')
           main = { from: ids.get(w.from)!, output: w.output };
@@ -523,10 +527,9 @@ export function expand(
     const paramIds = paramIdsOf(left);
     const external = (i: number) => paramSupply(left, paramIds[i], undefined, undefined, chunk);
     if (left.kind === 'closureIn') {
-      const set = zoneCopySet(left, right, members, chunk, left.id, external);
-      applyAssigned(set.assigned);
-      add({ version: 1, nodes: set.copies, links: set.links }, depth + 1);
-      emitResults(right, set.sinks);
+      // A Closure is a definition only: enclosed originals are consumed
+      // (planned) and never run in place. Evaluate Closure nodes that
+      // select this closure expand their own copy sets (below).
     } else if (left.kind === 'repeatIn') {
       const total = loopIterations(left);
       const externalMain = (): ZoneSupply | undefined => {
@@ -576,22 +579,35 @@ export function expand(
     nodes.push(left, right);
   }
   function expandClosureEval(ev: GraphNode, chunk: NodeGraph, depth: number): boolean {
-    const wire = chunk.links.find((w) => w.to === ev.id && w.input === 'closure');
-    const outNode = wire && chunk.nodes.find((n) => n.id === wire.from && n.kind === 'closureOut');
-    if (!outNode) return false;
-    const zone = zonePartner(chunk, outNode);
-    if (!zone || zone.kind !== 'closureIn') return false;
+    // Selection is by name/id (values.closureId), not by wire: the closure's
+    // halves have no sockets facing the Evaluate node.
+    const zone = chunk.nodes.find(
+      (n) => n.id === String(ev.values.closureId ?? '') && n.kind === 'closureIn'
+    );
+    if (!zone) return false;
+    const outNode = zonePartner(chunk, zone);
+    if (!outNode || outNode.kind !== 'closureOut') return false;
     const members = zoneMembers(chunk, zone);
     if (nodes.length + members.length > expandedLimit) return false;
-    const evParams = paramIdsOf(ev),
-      zoneParams = paramIdsOf(zone);
+    // Mirror the closure's current socket counts onto the compiled host so
+    // its spec matches the halves even if the saved graph predates syncing.
+    const host: GraphNode = {
+      ...ev,
+      values: {
+        ...ev.values,
+        results: Math.max(0, Math.floor(outNode.dyn ?? 0) || 0),
+      },
+    };
+    const ndyn = Math.max(0, Math.floor(zone.dyn ?? 0) || 0);
+    if (ndyn) host.dyn = ndyn;
+    else delete host.dyn;
     const set = zoneCopySet(zone, outNode, members, chunk, ev.id, (i) =>
-      paramSupply(ev, evParams[i], zone, zoneParams[i], chunk)
+      paramSupply(host, paramIdsOf(host)[i], undefined, undefined, chunk)
     );
     applyAssigned(set.assigned);
     add({ version: 1, nodes: set.copies, links: set.links }, depth + 1);
-    emitResults(ev, set.sinks);
-    nodes.push(ev);
+    emitResults(host, set.sinks);
+    nodes.push(host);
     return true;
   }
   function add(chunk: NodeGraph, depth: number) {

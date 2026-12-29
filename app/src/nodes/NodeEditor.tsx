@@ -87,6 +87,7 @@ import {
   members,
   removeNodes,
   resolvedPortType,
+  zoneOfNode,
   type GraphLayer,
 } from './graph';
 import {
@@ -1411,6 +1412,48 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     }
     single([to.id]);
   }
+  // Dragging an enclosed node's input onto its Closure Input card (or its
+  // output onto Closure Output) creates the next parameter/result socket
+  // there and wires it straight away — closure halves start socket-less.
+  function boundarySocket(target: EventTarget | null, socket: Socket) {
+    const card = (target as HTMLElement | null)?.closest?.<HTMLElement>('[data-node]');
+    const t = card && byId.get(card.dataset.node!);
+    const srcNode = byId.get(socket.id);
+    if (!t || !srcNode || !socket.port) return false;
+    const count = Math.max(0, Math.floor(t.dyn ?? 0) || 0);
+    if (count >= 32) return false;
+    if (t.kind === 'closureIn' && socket.side === 'in') {
+      if (zoneOfNode(g, srcNode)?.id !== t.id) return false;
+      if (g.links.some((l) => l.to === socket.id && l.input === socket.port)) return false;
+      edit((next) => {
+        next.nodes.find((x) => x.id === t.id)!.dyn = count + 1;
+        connect(next, {
+          from: t.id,
+          output: `out${count + 1}`,
+          to: socket.id,
+          input: socket.port!,
+        });
+      });
+      single([t.id]);
+      return true;
+    }
+    if (t.kind === 'closureOut' && socket.side === 'out') {
+      if (zoneOfNode(g, srcNode)?.id !== t.id) return false;
+      if (g.links.some((l) => l.from === socket.id && l.output === socket.port)) return false;
+      edit((next) => {
+        next.nodes.find((x) => x.id === t.id)!.dyn = count + 1;
+        connect(next, {
+          from: socket.id,
+          output: socket.port!,
+          to: t.id,
+          input: `in${count + 1}`,
+        });
+      });
+      single([t.id]);
+      return true;
+    }
+    return false;
+  }
   function socketDown(e: PointerEvent, socket: Socket) {
     if (e.button !== 0 || group.lock) return;
     e.stopPropagation();
@@ -1461,7 +1504,9 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
             port: el.dataset.port!,
             side: el.dataset.socket === 'in' ? 'in' : 'out',
           });
-        else if (occupied) disconnect(socket);
+        else if (socket.port && boundarySocket(target, socket)) {
+          // Dropping a member wire on a Closure half creates its socket.
+        } else if (occupied) disconnect(socket);
         else if (socket.port && canvas.current?.contains(target))
           addMenu({ x: ev.clientX, y: ev.clientY }, point(ev.clientX, ev.clientY), socket);
       },
@@ -2074,7 +2119,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
               transform: `translate(${view.x}px,${view.y}px) scale(${view.zoom})`,
             })}
           >
-            <Zones graph={g} selection={selection} />
+            <Zones graph={g} selection={selection} pages={pages} />
             <Frames data={frames} board={board} select={single} selection={selection} move={startMove} />
             <svg className={s.wires} width="1" height="1">
               {g.links.map((l) => {

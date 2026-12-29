@@ -733,6 +733,33 @@ export function nodeFields(props: FieldProps) {
         </div>
       );
     }
+    if (kind === 'closureEval' && c.id === 'closureId') {
+      const closures = group.nodeGraph.nodes.filter((t) => t.kind === 'closureIn');
+      const picked = closures.find((t) => t.id === String(values.closureId ?? ''));
+      return (
+        <Select
+          className={s.fieldSelect}
+          dataSetting="closureId"
+          disabled={group.lock}
+          ariaLabel={`${spec.title} · Closure`}
+          value={String(values.closureId ?? '')}
+          onChange={(v) => change('closureId', v)}
+          options={[
+            {
+              value: '',
+              label: closures.length ? 'Choose closure…' : 'No closures in graph',
+            },
+            ...(values.closureId && !picked
+              ? [{ value: String(values.closureId), label: 'Missing closure', disabled: true }]
+              : []),
+            ...closures.map((t) => ({
+              value: t.id,
+              label: String(t.values.name || t.label || 'Closure'),
+            })),
+          ]}
+        />
+      );
+    }
     if (c.type === 'layer') return layerChoice();
     if (c.id === 'pose') return gizmo(c);
     const title = `${spec.title} · ${c.title}`;

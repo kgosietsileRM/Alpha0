@@ -12,6 +12,7 @@ import {
   members,
   moveLayers,
   ownerOf,
+  syncClosureEvals,
   starterGraph,
   type GraphLayer,
 } from '@/nodes/graph';
@@ -40,7 +41,11 @@ export function graphEdit(
   redraw = true
 ) {
   const layer = graphDocument(id);
-  if (layer && assertEditable(layer)) mutate(() => edit(layer.nodeGraph, layer), message, redraw);
+  if (layer && assertEditable(layer))
+    mutate(() => {
+      edit(layer.nodeGraph, layer);
+      syncClosureEvals(layer.nodeGraph);
+    }, message, redraw);
 }
 export function addNodeLayer() {
   const sc = scene();

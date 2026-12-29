@@ -1389,8 +1389,8 @@ export const dynamicInputs: Partial<Record<NodeKind, DynamicInputs>> = {
   combineValues: { type: 'value', at: 4 },
   bundleIn: { type: 'any', at: 0 },
   bundleOut: { type: 'any', at: 0, outputs: true },
-  closureIn: { type: 'any', at: 2 },
-  closureEval: { type: 'any', at: 1 },
+  closureIn: { type: 'any', at: 0, outputs: true },
+  closureOut: { type: 'any', at: 0 },
   repeatIn: { type: 'any', at: 2 },
 };
 export const dynamicExtraId = (meta: DynamicInputs, i: number) =>
@@ -1432,42 +1432,49 @@ const zoneParamPorts = (n: GraphNode, kind: 'closureIn' | 'repeatIn') => {
 const zoneEchoPorts = (params: Port[]) => params.map((p, i) => socket(`echo${i + 1}`, p.title, 'any'));
 const zoneHeight = int('zoneH', 'Height', 260);
 function closureInSpec(n: GraphNode): NodeSpec {
-  const params = zoneParamPorts(n, 'closureIn');
+  // Outputs only, starting empty: enclosed nodes read the closure's
+  // parameters from these sockets (added with + or by dragging a member
+  // input onto this card). They become inputs on Evaluate Closure.
   return {
     ...catalog.closureIn,
-    inputs: [...params, zoneHeight],
-    outputs: zoneEchoPorts(params),
+    inputs: [zoneHeight],
+    outputs: Array.from({ length: dynExtraCount(n) }, (_, i) =>
+      socket(`out${i + 1}`, `Input ${i + 1}`, 'any')
+    ),
+    controls: [field('name', 'Closure name', 'text')],
   };
 }
 function closureOutSpec(n: GraphNode): NodeSpec {
-  const results = zoneResultCount(n);
+  // Inputs only, starting empty: enclosed nodes feed results into these
+  // sockets (added with + or by dragging a member output onto this card).
+  // They become outputs on Evaluate Closure.
   return {
     ...catalog.closureOut,
-    inputs: [
-      int('results', 'Results', 1),
-      ...Array.from({ length: results }, (_, i) => socket(`to${i + 1}`, `Result ${i + 1}`, 'any')),
-    ],
-    outputs: [
-      ...Array.from({ length: results }, (_, i) => socket(`res${i + 1}`, `Result ${i + 1}`, 'any')),
-      socket('closure', 'Closure', 'closure'),
-    ],
+    inputs: Array.from({ length: dynExtraCount(n) }, (_, i) =>
+      socket(`in${i + 1}`, `Result ${i + 1}`, 'any')
+    ),
+    outputs: [],
+    controls: [],
   };
 }
+const evalResultCount = (n: GraphNode) => {
+  const r = Number(n.values.results);
+  return Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Number.isFinite(r) ? Math.round(r) : 0));
+};
 function closureEvalSpec(n: GraphNode): NodeSpec {
+  // Sockets mirror the selected closure (synced into dyn/results by
+  // syncClosureEvals): inputs are the closure's parameters, outputs its
+  // results, all of any type.
   const base = catalog.closureEval;
-  const meta = dynamicInputs.closureEval!;
   return {
     ...base,
-    inputs: [
-      socket('closure', 'Closure', 'closure'),
-      ...Array.from({ length: dynExtraCount(n) }, (_, i) =>
-        socket(dynamicExtraId(meta, i), `Input ${i + 1}`, 'any')
-      ),
-      int('results', 'Results', 1),
-    ],
-    outputs: Array.from({ length: zoneResultCount(n) }, (_, i) =>
+    inputs: Array.from({ length: dynExtraCount(n) }, (_, i) =>
+      socket(`in${i + 1}`, `Input ${i + 1}`, 'any')
+    ),
+    outputs: Array.from({ length: evalResultCount(n) }, (_, i) =>
       socket(`res${i + 1}`, `Result ${i + 1}`, 'any')
     ),
+    controls: [field('closureId', 'Closure', 'text')],
   };
 }
 function repeatInSpec(n: GraphNode): NodeSpec {

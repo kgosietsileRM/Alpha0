@@ -22,21 +22,33 @@
   pointer-events: auto;
   cursor: var(--cur-grab, grab);
 }
-.zone {
+.zonePoly {
   position: absolute;
-  border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent);
-  border-radius: 12px;
   pointer-events: none;
   z-index: 0;
 }
-.zone[data-active] {
-  border-style: solid;
+.zonePoly svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
 }
-.zone[data-kind='forEachIn'] {
-  border-color: color-mix(in srgb, #7cc4ff 65%, transparent);
+.zonePoly polygon {
+  fill: color-mix(in srgb, var(--accent) 7%, transparent);
+  stroke: color-mix(in srgb, var(--accent) 55%, transparent);
+  stroke-width: 1.5;
+  stroke-dasharray: 7 5;
 }
-.zone[data-kind='repeatIn'] {
-  border-color: color-mix(in srgb, #c98a4b 65%, transparent);
+.zonePoly[data-active] polygon {
+  stroke-dasharray: none;
+}
+.zonePoly[data-kind='forEachIn'] polygon {
+  fill: rgba(124, 196, 255, 0.08);
+  stroke: rgba(124, 196, 255, 0.6);
+}
+.zonePoly[data-kind='repeatIn'] polygon {
+  fill: rgba(201, 138, 75, 0.08);
+  stroke: rgba(201, 138, 75, 0.6);
 }
 .zoneCount {
   position: absolute;
