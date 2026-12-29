@@ -22,6 +22,52 @@
   pointer-events: auto;
   cursor: var(--cur-grab, grab);
 }
+.zone {
+  position: absolute;
+  pointer-events: none;
+  border: 1.6px dashed color-mix(in srgb, var(--tint) 55%, transparent);
+  background: color-mix(in srgb, var(--tint) 5%, transparent);
+  border-radius: 14px;
+}
+.zone[data-kind='closure'] {
+  --tint: #84b06a;
+}
+.zone[data-kind='forLoop'] {
+  --tint: #c9a227;
+}
+.zone[data-active] {
+  border-style: solid;
+  border-color: var(--tint);
+}
+.zoneHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 12px 12px 0 0;
+  background: color-mix(in srgb, var(--tint) 17%, var(--dock));
+  color: color-mix(in srgb, var(--tint) 80%, white);
+  pointer-events: auto;
+  cursor: var(--cur-grab, grab);
+}
+.zoneHeader b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.zoneHeader small {
+  font: 11px var(--mono);
+  opacity: 0.84;
+}
+.zoneResize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 20px;
+  height: 20px;
+  pointer-events: auto;
+  cursor: nwse-resize;
+}
 .frame[data-folded] {
   z-index: 2;
 }

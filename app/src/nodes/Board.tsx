@@ -12,7 +12,7 @@ import { bounds, enclose, frameColor, release, type Region } from './network';
 import type { XY, View } from './layout';
 import type { FrameGroup, GraphNode, GraphNote, GuideMark, NodeGraph } from './types';
 import { guideSpan } from './types';
-import { maxFrames, maxMarks, maxNotes } from './graph';
+import { maxFrames, maxMarks, maxNotes, zoneMembers, zoneRect } from './graph';
 import { actionMenu, type MenuAction } from './NodeLibrary';
 import s from './Board.module.css';
 
@@ -544,6 +544,53 @@ export function Frames({
           </div>
         ) : null
       )}
+    </>
+  );
+}
+/** Closure / For Loop zone rectangles behind their enclosed nodes. The
+ * header drags the zone node itself (the rectangle follows); membership is
+ * whichever nodes sit inside the rectangle. */
+export function Zones({
+  graph,
+  selection,
+  move,
+  resize,
+  select,
+}: {
+  graph: NodeGraph;
+  selection: string[];
+  move: (e: PointerEvent, n: GraphNode, ids: string[]) => void;
+  resize: (e: PointerEvent, n: GraphNode) => void;
+  select: (ids: string[]) => void;
+}) {
+  return (
+    <>
+      {graph.nodes
+        .filter((n) => n.kind === 'closure' || n.kind === 'forLoop')
+        .map((z) => {
+          const r = zoneRect(z),
+            members = zoneMembers(graph, z).length;
+          return (
+            <div
+              key={z.id}
+              data-zone={z.id}
+              className={s.zone}
+              data-kind={z.kind}
+              data-active={selection.includes(z.id) || undefined}
+              style={styleVars({ left: r.x, top: r.y, width: r.w, height: r.h })}
+            >
+              <header
+                className={s.zoneHeader}
+                onPointerDown={(e) => move(e, z, [z.id])}
+                onDoubleClick={() => select([z.id])}
+              >
+                <b>{z.label || (z.kind === 'forLoop' ? 'For Loop Zone' : 'Closure')}</b>
+                <small>{members}</small>
+              </header>
+              <div className={s.zoneResize} onPointerDown={(e) => resize(e, z)} />
+            </div>
+          );
+        })}
     </>
   );
 }

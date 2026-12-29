@@ -2,7 +2,7 @@ import { copy, uid } from '@/model/math';
 import type { Project } from '@/model/types';
 import { isBoundary, specFor } from './catalog';
 import { placeNode, WIDTH } from './layout';
-import { type GraphLayer, createNode, loadGraph, MAX_NODES, safeKey, validateGraph } from './graph';
+import { type GraphLayer, createNode, loadGraph, MAX_NODES, safeKey, validateGraph, zoneMembers } from './graph';
 import type {
   GraphResult,
   GraphNode,
@@ -383,7 +383,12 @@ export function expand(
   types: NodeType[],
   includeMuted = false
 ): Pick<NodeGraph, 'nodes' | 'links'> & { literals?: Map<string, Map<string, Signal>> } {
-  if (!g.nodes.some((n) => n.component)) return { nodes: g.nodes, links: g.links };
+  if (
+    !g.nodes.some(
+      (n) => n.component || n.kind === 'closure' || n.kind === 'closureEval' || n.kind === 'forLoop'
+    )
+  )
+    return { nodes: g.nodes, links: g.links };
   // Explicit defaults are still signals on real internal wires. Keep them
   // separate from node settings so e.g. Set Property can distinguish a
   // wired zero from a disconnected inlet. This map is never serialized.
@@ -397,11 +402,166 @@ export function expand(
   const defs = new Map(types.map((d) => [d.id, d]));
   const nodes: GraphNode[] = [],
     links: Wire[] = [];
+  // --- Zones -------------------------------------------------------------
+  // A Closure / For Loop zone node wraps the enclosed nodes (top-left
+  // corner inside its rectangle). Compilation replaces their evaluation
+  // with namespaced copies: parameter echoes rewire to the sources feeding
+  // the zone, result inlets report back through '$resN' wires, and loop
+  // passes chain result i of pass k into parameter i of pass k+1 with the
+  // Index socket supplied as a literal. Evaluate Closure inlines another
+  // copy set bound to its own parameters, falling back to the values
+  // captured at the Closure.
+  type ZoneSupply = { from: string; output: string } | { port: Port; value: Setting };
+  const loopIterations = (z: GraphNode) => {
+    const c = Number(z.values.count);
+    return Math.max(0, Math.min(64, Number.isFinite(c) ? Math.round(c) : 3));
+  };
+  const paramIdsOf = (n: GraphNode) =>
+    specFor(n).inputs.filter((p) => /^in\d+$/.test(p.id)).map((p) => p.id);
+  function paramSupply(
+    host: GraphNode,
+    hostParamId: string | undefined,
+    fallback: GraphNode | undefined,
+    fallbackParamId: string | undefined,
+    chunk: NodeGraph
+  ): ZoneSupply | undefined {
+    const wire =
+      hostParamId && chunk.links.find((w) => w.to === host.id && w.input === hostParamId);
+    if (wire) return { from: wire.from, output: wire.output };
+    const fw =
+      fallback &&
+      fallbackParamId &&
+      chunk.links.find((w) => w.to === fallback.id && w.input === fallbackParamId);
+    if (fw) return { from: fw.from, output: fw.output };
+    const port =
+      (hostParamId && specFor(host).inputs.find((p) => p.id === hostParamId)) ||
+      (fallback &&
+        fallbackParamId &&
+        specFor(fallback).inputs.find((p) => p.id === fallbackParamId)) ||
+      undefined;
+    const value =
+      (hostParamId ? host.values[hostParamId] : undefined) ??
+      (fallback && fallbackParamId ? fallback.values[fallbackParamId] : undefined) ??
+      port?.initial;
+    return port && value !== undefined ? { port, value } : undefined;
+  }
+  function applyAssigned(list: { node: GraphNode; input: string; port: Port; value: Setting }[]) {
+    for (const { node, input, port, value } of list) {
+      if (port.type !== 'layer' || node.component || input === 'layer') node.values[input] = value;
+      supply(node.id, input, port, value);
+    }
+  }
+  function zoneCopySet(
+    zone: GraphNode,
+    members: GraphNode[],
+    chunk: NodeGraph,
+    ns: string,
+    paramAt: (i: number) => ZoneSupply | undefined,
+    indexValue?: number
+  ) {
+    const memberIds = new Set(members.map((m) => m.id));
+    const ids = new Map(members.map((m) => [m.id, `${ns}/${m.id}`]));
+    const copies = members.map((m) => ({ ...m, id: ids.get(m.id)!, values: { ...m.values } }));
+    const byId = new Map(copies.map((c) => [c.id, c]));
+    const setLinks: Wire[] = [];
+    const assigned: { node: GraphNode; input: string; port: Port; value: Setting }[] = [];
+    const sinks = new Map<number, { from: string; output: string }>();
+    const supplyInput = (toId: string, input: string, src: ZoneSupply) => {
+      if ('from' in src) setLinks.push({ from: src.from, output: src.output, to: toId, input });
+      else assigned.push({ node: byId.get(toId)!, input, port: src.port, value: src.value });
+    };
+    for (const w of chunk.links) {
+      if (memberIds.has(w.from) && memberIds.has(w.to)) {
+        setLinks.push({ from: ids.get(w.from)!, output: w.output, to: ids.get(w.to)!, input: w.input });
+      } else if (w.from === zone.id && memberIds.has(w.to)) {
+        const echo = /^echo(\d+)$/.exec(w.output);
+        if (echo) {
+          const src = paramAt(Number(echo[1]!) - 1);
+          if (src) supplyInput(ids.get(w.to)!, w.input, src);
+        } else if (w.output === 'index' && indexValue !== undefined) {
+          const node = byId.get(ids.get(w.to)!)!;
+          const port = specFor(node).inputs.find((p) => p.id === w.input);
+          if (port) assigned.push({ node, input: w.input, port, value: indexValue });
+        }
+      } else if (w.to === zone.id && memberIds.has(w.from)) {
+        const sink = /^to(\d+)$/.exec(w.input);
+        if (sink) sinks.set(Number(sink[1]!) - 1, { from: ids.get(w.from)!, output: w.output });
+      }
+    }
+    return { copies, links: setLinks, assigned, sinks };
+  }
+  const emitResults = (host: GraphNode, sinks: Map<number, { from: string; output: string }>) => {
+    for (const [j, src] of sinks) links.push({ ...src, to: host.id, input: '$res' + (j + 1) });
+  };
+  function expandSelfZone(zone: GraphNode, members: GraphNode[], chunk: NodeGraph, depth: number) {
+    const paramIds = paramIdsOf(zone);
+    const external = (i: number) => paramSupply(zone, paramIds[i], undefined, undefined, chunk);
+    if (zone.kind === 'closure') {
+      const set = zoneCopySet(zone, members, chunk, zone.id, external);
+      applyAssigned(set.assigned);
+      add({ version: 1, nodes: set.copies, links: set.links }, depth + 1);
+      emitResults(zone, set.sinks);
+    } else {
+      const total = loopIterations(zone);
+      let prev: Map<number, { from: string; output: string }> | undefined;
+      for (let k = 0; k < total; k++) {
+        const set = zoneCopySet(
+          zone,
+          members,
+          chunk,
+          `${zone.id}#${k}`,
+          (i) => prev?.get(i) ?? external(i),
+          k
+        );
+        applyAssigned(set.assigned);
+        add({ version: 1, nodes: set.copies, links: set.links }, depth + 1);
+        prev = set.sinks;
+        if (k === total - 1) emitResults(zone, set.sinks);
+      }
+    }
+    nodes.push(zone);
+  }
+  function expandClosureEval(ev: GraphNode, chunk: NodeGraph, depth: number): boolean {
+    const wire = chunk.links.find((w) => w.to === ev.id && w.input === 'closure');
+    const zone = wire && chunk.nodes.find((n) => n.id === wire.from && n.kind === 'closure');
+    if (!zone) return false;
+    const members = zoneMembers(chunk, zone);
+    if (nodes.length + members.length > expandedLimit) return false;
+    const evParams = paramIdsOf(ev),
+      zoneParams = paramIdsOf(zone);
+    const set = zoneCopySet(zone, members, chunk, ev.id, (i) =>
+      paramSupply(ev, evParams[i], zone, zoneParams[i], chunk)
+    );
+    applyAssigned(set.assigned);
+    add({ version: 1, nodes: set.copies, links: set.links }, depth + 1);
+    emitResults(ev, set.sinks);
+    nodes.push(ev);
+    return true;
+  }
   function add(chunk: NodeGraph, depth: number) {
     if (depth > depthLimit || nodes.length + chunk.nodes.length > expandedLimit)
       return error('Custom network is too large');
     links.push(...chunk.links);
+    // Zones expand only in the top-level graph: pre-plan the ones that fit
+    // and consume their enclosed originals (copies replace them below).
+    const planned = new Map<string, GraphNode[]>();
+    const consumed = new Set<string>();
+    if (depth === 0)
+      for (const z of chunk.nodes) {
+        if (z.kind !== 'closure' && z.kind !== 'forLoop') continue;
+        const members = zoneMembers(chunk, z);
+        const copies = z.kind === 'forLoop' ? members.length * loopIterations(z) : members.length;
+        if (nodes.length + copies > expandedLimit) continue;
+        planned.set(z.id, members);
+        for (const m of members) consumed.add(m.id);
+      }
     for (const n of chunk.nodes) {
+      if (consumed.has(n.id)) continue;
+      if (depth === 0 && planned.has(n.id)) {
+        expandSelfZone(n, planned.get(n.id)!, chunk, depth);
+        continue;
+      }
+      if (depth === 0 && n.kind === 'closureEval' && expandClosureEval(n, chunk, depth)) continue;
       const d = n.component && defs.get(n.component.id);
       if (!d || (!includeMuted && n.muted)) {
         nodes.push(n);

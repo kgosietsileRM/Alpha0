@@ -8,13 +8,14 @@ import { rigNodes } from './rigCatalog';
 import { drawingNodes } from './draw/catalog';
 import { spaceNodes } from './spaceCatalog';
 import { blends } from '@/model/constants';
-import { color, field, number, option, socket, spec } from './schema';
+import { color, field, int, number, option, socket, spec } from './schema';
 import { geometryOutput, geometryProperties, paintGeometry } from './appearance';
 import { physicsNodes, fluidNodes, volumeNodes, audioNodes } from './dynamicsCatalog';
 import { arrayNodes, convertNodes, mathExtNodes, vectorFxNodes } from './nodeExtCatalog';
 import {
   arrayGenNodes,
   bundleNodes,
+  zoneNodes,
   convert2Nodes,
   fieldExtNodes,
   flowNodes,
@@ -656,6 +657,7 @@ export const catalog = {
   ...convert2Nodes,
   ...flowNodes,
   ...bundleNodes,
+  ...zoneNodes,
   ...fieldExtNodes,
 
   color: spec(
@@ -1108,6 +1110,9 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   combineValues: 'Arithmetic',
   bundleIn: 'Bundles',
   bundleOut: 'Bundles',
+  closure: 'Zones',
+  closureEval: 'Zones',
+  forLoop: 'Zones',
   ellipse: 'Create',
   polygon: 'Create',
   rectangle: 'Create',
@@ -1380,6 +1385,9 @@ export const dynamicInputs: Partial<Record<NodeKind, DynamicInputs>> = {
   combineValues: { type: 'value', at: 4 },
   bundleIn: { type: 'bundle', at: 2 },
   bundleOut: { type: 'bundle', at: 2, outputs: true },
+  closure: { type: 'bundle', at: 2 },
+  closureEval: { type: 'bundle', at: 1 },
+  forLoop: { type: 'bundle', at: 2 },
 };
 export const dynamicExtraId = (meta: DynamicInputs, i: number) =>
   meta.outputs ? `out${meta.at + i + 1}` : `in${meta.at + i + 1}`;
@@ -1395,6 +1403,60 @@ export const unknownNodeSpec: NodeSpec = spec(
   [],
   'CircleHelp'
 );
+const dynExtraCount = (n: GraphNode) =>
+  Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Math.floor(n.dyn ?? 0) || 0));
+const zoneResultCount = (n: GraphNode) => {
+  const r = Number(n.values.results);
+  return Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Number.isFinite(r) ? Math.round(r) : 1));
+};
+/** Closure zone sockets: an editable Results count, parameter inputs with
+ * matching echo outputs for the enclosed nodes, and result inlets (toN)
+ * paired with result outlets (resN). Width/Height store the zone size. */
+function zoneSpec(n: GraphNode): NodeSpec {
+  const base = catalog[n.kind];
+  const meta = dynamicInputs[n.kind]!;
+  const params = 2 + dynExtraCount(n),
+    results = zoneResultCount(n);
+  const paramPorts = Array.from({ length: params }, (_, i) =>
+    i < 2
+      ? socket(`in${i + 1}`, `Input ${i + 1}`, 'bundle')
+      : socket(dynamicExtraId(meta, i - 2), `Input ${i + 1}`, 'bundle')
+  );
+  return {
+    ...base,
+    inputs: [
+      ...(n.kind === 'forLoop' ? [int('count', 'Iterations', 3)] : []),
+      int('results', 'Results', 1),
+      ...paramPorts,
+      ...Array.from({ length: results }, (_, i) => socket(`to${i + 1}`, `Result ${i + 1}`, 'bundle')),
+      int('zoneW', 'Width', 340),
+      int('zoneH', 'Height', 220),
+    ],
+    outputs: [
+      ...paramPorts.map((p, i) => socket(`echo${i + 1}`, p.title, 'bundle')),
+      ...(n.kind === 'forLoop' ? [socket('index', 'Index')] : []),
+      ...Array.from({ length: results }, (_, i) => socket(`res${i + 1}`, `Result ${i + 1}`, 'bundle')),
+      ...(n.kind === 'forLoop' ? [] : [socket('closure', 'Closure', 'closure')]),
+    ],
+  };
+}
+function closureEvalSpec(n: GraphNode): NodeSpec {
+  const base = catalog[n.kind];
+  const meta = dynamicInputs.closureEval!;
+  return {
+    ...base,
+    inputs: [
+      socket('closure', 'Closure', 'closure'),
+      ...Array.from({ length: dynExtraCount(n) }, (_, i) =>
+        socket(dynamicExtraId(meta, i), `Input ${i + 1}`, 'bundle')
+      ),
+      int('results', 'Results', 1),
+    ],
+    outputs: Array.from({ length: zoneResultCount(n) }, (_, i) =>
+      socket(`res${i + 1}`, `Result ${i + 1}`, 'bundle')
+    ),
+  };
+}
 export function specFor(n: GraphNode): NodeSpec {
   if (n.kind === 'component' && n.component) return { ...catalog.component, ...n.component };
   if (n.kind === 'assetInput') return { ...catalog.assetInput, outputs: n.slots ?? [] };
@@ -1406,6 +1468,8 @@ export function specFor(n: GraphNode): NodeSpec {
       inputs: [socket('in', 'In', n.pipe)],
       outputs: [socket('out', 'Out', n.pipe)],
     };
+  if (n.kind === 'closure' || n.kind === 'forLoop') return zoneSpec(n);
+  if (n.kind === 'closureEval') return closureEvalSpec(n);
   const dyn = dynamicInputs[n.kind];
   if (dyn) {
     const extra = Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Math.floor(n.dyn ?? 0) || 0));

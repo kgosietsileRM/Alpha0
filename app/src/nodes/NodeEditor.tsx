@@ -20,6 +20,7 @@ import {
   boardCommands,
   frameRects,
   Frames,
+  Zones,
   Notes,
   MarkerBands,
   Markers,
@@ -1200,6 +1201,31 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       () => setWHint(undefined)
     );
   }
+  function startZoneResize(e: PointerEvent, zone: GraphNode) {
+    if (e.button !== 0 || group.lock) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const start = { x: e.clientX, y: e.clientY };
+    const w0 = Number(zone.values.zoneW ?? 340) || 340,
+      h0 = Number(zone.values.zoneH ?? 220) || 220;
+    const move = (ev: globalThis.PointerEvent) => {
+      const w = Math.max(80, Math.round(w0 + (ev.clientX - start.x) / view.zoom));
+      const h = Math.max(60, Math.round(h0 + (ev.clientY - start.y) / view.zoom));
+      graphEdit(group.id, (next) => {
+        const t = next.nodes.find((x) => x.id === zone.id);
+        if (t) {
+          t.values.zoneW = w;
+          t.values.zoneH = h;
+        }
+      });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
   function startMove(e: PointerEvent, n: GraphNode, frame?: string[]) {
     if (e.button !== 0 || (e.target instanceof Element && e.target.closest('button')) || group.lock) return;
     e.stopPropagation();
@@ -2051,6 +2077,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
               transform: `translate(${view.x}px,${view.y}px) scale(${view.zoom})`,
             })}
           >
+            <Zones graph={g} selection={selection} move={startMove} resize={startZoneResize} select={single} />
             <Frames data={frames} board={board} select={single} selection={selection} move={startMove} />
             <svg className={s.wires} width="1" height="1">
               {g.links.map((l) => {

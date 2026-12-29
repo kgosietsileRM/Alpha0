@@ -133,7 +133,9 @@ export function createNode(kind: NodeKind, x = 0, y = 0): GraphNode {
       for (const [i, axis] of ['X', 'Y', 'Z'].entries())
         values[field.id + axis] = field.axes?.[i] ?? 0;
   }
-  return { id: uid(), kind, x: Math.round(x), y: Math.round(y), values };
+  const created: GraphNode = { id: uid(), kind, x: Math.round(x), y: Math.round(y), values };
+  if (kind === 'closureEval') created.dyn = 2;
+  return created;
 }
 /** Expand a linked layer to the leaves it works on: a group (even nested)
  * contributes its contained members, anything else is itself. */
@@ -172,6 +174,34 @@ export const compatible = (a: PortType, b: PortType) =>
   (a === 'collider' && barriers.includes(b)) ||
   (b === 'collider' && barriers.includes(a)) ||
   (['value', 'boolean'].includes(a) && ['value', 'boolean'].includes(b));
+/** Zone nodes own a rectangle on the board; other nodes whose top-left
+ * corner falls inside are enclosed. Closure zones wrap their enclosed
+ * nodes into a callable subgraph, For Loop zones repeat theirs. */
+export const isZoneNode = (n: GraphNode) => n.kind === 'closure' || n.kind === 'forLoop';
+export const zoneRect = (n: GraphNode) => ({
+  x: n.x,
+  y: n.y,
+  w: Math.max(80, Number(n.values.zoneW ?? 340) || 340),
+  h: Math.max(60, Number(n.values.zoneH ?? 220) || 220),
+});
+export const inZone = (zone: GraphNode, n: GraphNode) => {
+  if (
+    n.id === zone.id ||
+    isZoneNode(n) ||
+    n.kind === 'closureEval' ||
+    n.kind === 'groupInput' ||
+    n.kind === 'groupOutput' ||
+    n.kind === 'assetInput' ||
+    n.kind === 'assetOutput'
+  )
+    return false;
+  const r = zoneRect(zone);
+  return n.x >= r.x && n.y >= r.y && n.x <= r.x + r.w && n.y <= r.y + r.h;
+};
+export const zoneMembers = (g: NodeGraph, zone: GraphNode) => g.nodes.filter((n) => inZone(zone, n));
+/** The first zone (in graph order) enclosing a node, if any. */
+export const zoneOfNode = (g: NodeGraph, node: GraphNode) =>
+  g.nodes.find((z) => isZoneNode(z) && inZone(z, node));
 export const MAX_PINS = 32;
 export function connectionIssue(graph: NodeGraph, wire: Wire) {
   const a = graph.nodes.find((n) => n.id === wire.from),
@@ -181,6 +211,23 @@ export function connectionIssue(graph: NodeGraph, wire: Wire) {
   const input = specFor(b).inputs.find((p) => p.id === wire.input);
   if (!out || !input) return 'Unknown socket';
   if (!compatible(out.type, input.type)) return `Cannot connect ${out.type} to ${input.type}`;
+  // Zone boundary wires are compile-time expansion, not runtime flow:
+  // enclosed nodes may only talk to their own zone's sockets, and the
+  // echo/result pair must not read as a cycle.
+  const memberZone = new Map<string, string>();
+  for (const n of graph.nodes) {
+    const z = zoneOfNode(graph, n);
+    if (z) memberZone.set(n.id, z.id);
+  }
+  const crossZone =
+    'This wire crosses a zone boundary — route it through the zone’s parameter and result sockets';
+  const za = memberZone.get(a.id),
+    zb = memberZone.get(b.id);
+  if (za && b.id !== za && zb !== za) return crossZone;
+  if (zb && a.id !== zb && za !== zb) return crossZone;
+  const boundary = (l: Wire) =>
+    (memberZone.has(l.from) && l.to === memberZone.get(l.from)) ||
+    (memberZone.has(l.to) && l.from === memberZone.get(l.to));
   const seen = new Set<string>(),
     next = [wire.to];
   while (next.length) {
@@ -188,7 +235,7 @@ export function connectionIssue(graph: NodeGraph, wire: Wire) {
     if (id === wire.from) return 'That connection would create a cycle';
     if (seen.has(id)) continue;
     seen.add(id);
-    for (const l of graph.links) if (l.from === id) next.push(l.to);
+    for (const l of graph.links) if (l.from === id && !boundary(l)) next.push(l.to);
   }
 }
 export function connect(graph: NodeGraph, wire: Wire) {

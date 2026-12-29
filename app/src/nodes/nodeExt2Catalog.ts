@@ -516,6 +516,39 @@ export const bundleNodes = {
   ),
 };
 
+/** Zones: a Closure wraps the nodes inside its rectangle into a callable
+ * subgraph (run in place through its result sockets, or elsewhere via
+ * Evaluate Closure). Width/Height size the rectangle from stored values. */
+export const zoneNodes = {
+  closure: spec(
+    'Flow & Time',
+    'Closure',
+    'Wrap the nodes inside this zone into a callable closure. Parameters enter on the left; enclosed nodes read them from the matching output sockets and feed results into the result inlets. Wire the Closure output to Evaluate Closure to run the wrapped nodes elsewhere.',
+    [int('results', 'Results', 1), int('zoneW', 'Width', 340), int('zoneH', 'Height', 220)],
+    [socket('closure', 'Closure', 'closure')],
+    [],
+    'Braces'
+  ),
+  closureEval: spec(
+    'Flow & Time',
+    'Evaluate Closure',
+    'Run a Closure zone’s wrapped nodes here. Parameters wired here override the values captured at the Closure; unwired ones keep them. Results come out on the right.',
+    [socket('closure', 'Closure', 'closure'), int('results', 'Results', 1)],
+    [],
+    [],
+    'Braces'
+  ),
+  forLoop: spec(
+    'Flow & Time',
+    'For Loop Zone',
+    'Repeat the nodes inside this zone a fixed number of times (the Iterations field reads its stored number, so wire nothing into it). Inside, read the current pass from the Index socket. A result inlet also feeds the matching parameter on the next pass, so results are the final pass values.',
+    [int('count', 'Iterations', 3), int('results', 'Results', 1), int('zoneW', 'Width', 340), int('zoneH', 'Height', 220)],
+    [],
+    [],
+    'Repeat'
+  ),
+};
+
 export const flowNodes = {
   ifColor: spec(
     'Flow & Time',

@@ -508,14 +508,29 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       });
       return passed;
     }
-    if (n.kind === 'component') {
+    if (n.kind === 'component' || n.kind === 'closure' || n.kind === 'closureEval' || n.kind === 'forLoop') {
+      // Compiled bodies (custom components, zone copies) report their
+      // results through '$slot' wires into the host node.
       const values: Signals = {};
       for (const port of spec.outputs) {
         const w = wires?.get('$' + port.id);
         const data = w ? out.values.get(w.from)?.[w.output] : assigned?.get('$' + port.id);
         if (data !== undefined) values[port.id] = data;
       }
-      const problem = [...out.issues].find(([k]) => k.startsWith(n.id + '/'));
+      if (n.kind === 'closure') values.closure = { type: 'closure', zone: n.id };
+      if (n.kind === 'forLoop' && values.index === undefined) {
+        const count = Number(config.count);
+        values.index = Math.max(0, (Number.isFinite(count) ? Math.round(count) : 3) - 1);
+      }
+      // Parameter echoes pass the zone's inputs through for any external
+      // consumers; enclosed copies were rewired to the sources directly.
+      if (n.kind === 'closure' || n.kind === 'forLoop')
+        for (const p of spec.inputs)
+          if (/^in\d+$/.test(p.id) && input[p.id] !== undefined) {
+            const echo = 'echo' + p.id.slice(2);
+            if (values[echo] === undefined) values[echo] = input[p.id];
+          }
+      const problem = [...out.issues].find(([k]) => k.startsWith(n.id + '/') || k.startsWith(n.id + '#'));
       if (problem) warn('Inside ' + spec.title + ': ' + problem[1]);
       return values;
     }
