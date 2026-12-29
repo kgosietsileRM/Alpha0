@@ -101,6 +101,9 @@ export interface GraphNode {
   values: Record<string, Setting>;
   muted?: boolean;
   collapsed?: boolean;
+  /** Section headers (Port.section / Control.section names) the user folded
+   * on this card; their rows stay hidden until reopened. */
+  secClosed?: string[];
   label?: string;
   samples?: number[];
   /** Cloth pins are normalized to the undeformed contour's bounding box. */

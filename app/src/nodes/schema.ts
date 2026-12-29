@@ -88,16 +88,55 @@ export const number = (id: string, title: string, initial = 0, unit?: string): P
  * the card and inspector render under one collapsible text header. */
 export const sectioned = <T extends Port | Control>(items: T[], section: string): T[] =>
   items.map((p) => ({ ...p, section }));
+/** Float slot: a `value` port with the float flavour (stored canonical unit). */
+export const float = (id: string, title: string, initial = 0, unit?: string): Port => ({
+  ...number(id, title, initial, unit),
+  slot: 'float',
+});
+/** String slot: free text on a `text` port. */
+export const string = (id: string, title: string, initial = ''): Port => ({
+  ...socket(id, title, 'text'),
+  slot: 'string',
+  initial,
+});
+/** Menu slot: a dropdown choice stored as the chosen option string. */
+export const menuPort = (id: string, title: string, options: string[], initial = options[0]): Port => ({
+  ...socket(id, title, 'menu'),
+  slot: 'menu',
+  options,
+  initial,
+});
+/** Collection slot: an ordered set of layers, stored as comma-joined layer ids. */
+export const collection = (id: string, title: string, initial = ''): Port => ({
+  ...socket(id, title, 'collection'),
+  slot: 'collection',
+  initial,
+});
+/** List slot: multi-line text, one entry per line (carried as a string signal). */
+export const list = (id: string, title: string, initial = ''): Port => ({
+  ...socket(id, title, 'list'),
+  slot: 'list',
+  initial,
+});
+/** Layer group slot: a group layer (even nested); evaluation works through
+ * its contained leaf layers and rejects wrong-type contents. */
+export const layerGroup = (id: string, title: string, initial = ''): Port => ({
+  ...socket(id, title, 'layer'),
+  slot: 'layerGroup',
+  initial,
+});
 /** XY vector slot: stored as `<id>X` / `<id>Y` numeric settings, wired as one vec2. */
-export const vec2 = (id: string, title: string, x = 0, y = 0): Port => ({
+export const vec2 = (id: string, title: string, x = 0, y = 0, unit?: string): Port => ({
   ...socket(id, title, 'vec2'),
   slot: 'vec2',
   axes: [x, y],
+  ...(unit ? { unit } : {}),
 });
-export const vec3 = (id: string, title: string, x = 0, y = 0, z = 0): Port => ({
+export const vec3 = (id: string, title: string, x = 0, y = 0, z = 0, unit?: string): Port => ({
   ...socket(id, title, 'vec3'),
   slot: 'vec3',
   axes: [x, y, z],
+  ...(unit ? { unit } : {}),
 });
 export const enumPort = (id: string, title: string, options: string[], initial = options[0]): Port => ({
   ...socket(id, title, 'enum'),

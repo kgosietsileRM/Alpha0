@@ -281,14 +281,42 @@ function Inspector(props: Props & { n: GraphNode }) {
       </div>
     );
   }
-  function section(name: string, items: ReactNode[]) {
+  function section(name: string, items: ReactNode[], key?: string) {
     if (!items.length) return null;
     return (
-      <section key={name} className={s.section}>
-        <h4>{name}</h4>
+      <details key={key ?? name} className={s.section} open>
+        <summary>{name}</summary>
         {items}
-      </section>
+      </details>
     );
+  }
+  /** Consecutive runs sharing a declared section render under that header;
+   * unsectioned runs keep the given fallback title. */
+  function grouped<T extends { section?: string }>(
+    items: T[],
+    render: (x: T) => ReactNode,
+    fallback: string
+  ): ReactNode[] {
+    const out: ReactNode[] = [];
+    let current: string | undefined,
+      run: ReactNode[] = [],
+      title = fallback,
+      n = 0;
+    const flush = () => {
+      if (run.length) out.push(section(title, run, `${title}:${n++}`));
+      run = [];
+    };
+    for (const item of items) {
+      const sec = item.section;
+      if (sec !== current) {
+        flush();
+        current = sec;
+        title = sec ?? fallback;
+      }
+      run.push(render(item));
+    }
+    flush();
+    return out;
   }
   const fields = (ids: string[]) =>
     ids.flatMap((id) => {
@@ -499,28 +527,26 @@ function Inspector(props: Props & { n: GraphNode }) {
         ) : (
           <>
             {section('Gizmos', gizmoPose ? [<div key="pose">{control(gizmoPose)}</div>] : [])}
-            {section(
-              'Settings',
-              spec.controls.filter((c) => c !== gizmoPose).map(property)
+            {grouped(
+              spec.controls.filter((c) => c !== gizmoPose),
+              property,
+              'Settings'
             )}
-            {section('Inputs', [
-              ...spec.inputs.map(input),
-              ...(dynMeta
-                ? [
-                    <button
-                      key="dyn-add"
-                      type="button"
-                      className={s.pick}
-                      disabled={group.lock || dynCount >= dynMax}
-                      onClick={() => addDynamicInput()}
-                      {...tip('Add another input')}
-                    >
-                      <Icon name="Plus" size={13} />
-                      Add input
-                    </button>,
-                  ]
-                : []),
-            ])}
+            {grouped(spec.inputs, input, 'Inputs')}
+            {dynMeta &&
+              section('Inputs', [
+                <button
+                  key="dyn-add"
+                  type="button"
+                  className={s.pick}
+                  disabled={group.lock || dynCount >= dynMax}
+                  onClick={() => addDynamicInput()}
+                  {...tip('Add another input')}
+                >
+                  <Icon name="Plus" size={13} />
+                  Add input
+                </button>,
+              ])}
           </>
         )}
         {['data', 'media', 'file'].includes(n.kind) && (

@@ -245,6 +245,16 @@
   font-weight: 550;
   padding: 4px 9px 8px;
 }
+.pickerGroup {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted, #8a93a6);
+  padding: 6px 2px 2px;
+  grid-column: 1 / -1;
+}
 .picker > div {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

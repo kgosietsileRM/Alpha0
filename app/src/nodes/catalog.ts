@@ -1068,6 +1068,137 @@ export const catalog = {
   ),
 };
 export type NodeKind = keyof typeof catalog;
+/**
+ * Divider/accordion sections for the busiest regular nodes whose specs are
+ * authored elsewhere: consecutive ports sharing a section render under one
+ * collapsible header on the card, and grouped under that header in the
+ * inspector. Metadata only — values, wiring and evaluation are unchanged.
+ */
+const sectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
+  transform3D: [
+    ['Source', ['space']],
+    ['Position', ['x', 'y', 'z']],
+    ['Rotation', ['rx', 'ry', 'rot']],
+    ['Scale', ['sx', 'sy', 'sz']],
+    ['Pivot', ['ax', 'ay', 'az']],
+  ],
+  camera3D: [
+    ['Position', ['x', 'y', 'z']],
+    ['Lens', ['lens', 'zoom']],
+    ['Aim', ['tx3', 'ty3', 'tz3']],
+    ['Rotation', ['rx', 'ry', 'rot']],
+  ],
+  orbitCam3D: [
+    ['Orbit', ['time', 'radius', 'height', 'angle', 'speed']],
+    ['Lens', ['lens']],
+    ['Aim', ['tx3', 'ty3', 'tz3']],
+    ['Focus', ['dof']],
+  ],
+  light3D: [
+    ['Light', ['color', 'power3']],
+    ['Position', ['x', 'y', 'z']],
+    ['Reach', ['range3', 'spot3']],
+    ['Aim', ['tx3', 'ty3', 'tz3']],
+  ],
+  effector3D: [
+    ['Position', ['x', 'y', 'z']],
+    ['Effect', ['scale', 'turn', 'influence']],
+  ],
+  animate3D: [
+    ['Timing', ['time', 'speed', 'phase', 'step']],
+    ['Motion', ['x', 'y', 'z', 'spin', 'scale', 'stagger']],
+  ],
+  rack3D: [
+    ['Source', ['space']],
+    ['Timeline', ['frame', 'first', 'last', 'progress']],
+    ['Focus', ['a', 'b']],
+    ['Blur', ['near', 'far', 'dof']],
+  ],
+  rail3D: [
+    ['Path', ['geometry']],
+    ['Travel', ['time', 'speed', 'progress']],
+    ['Position', ['x', 'y', 'z']],
+    ['Aim', ['tx3', 'ty3', 'tz3']],
+    ['Lens', ['lens']],
+  ],
+  particles: [
+    ['Source', ['force', 'geometry', 'layer', 'collider']],
+    ['Time', ['time']],
+    ['Emission', ['count', 'life', 'angle', 'spread', 'speed', 'gravity']],
+    ['Body', ['radius']],
+  ],
+  cloth: [
+    ['Source', ['geometry', 'layer', 'image', 'collider', 'force']],
+    ['Time', ['time']],
+    ['Mesh', ['columns', 'rows', 'iterations', 'shear']],
+    ['Tearing', ['strength', 'stiffness']],
+    ['Forces', ['gravity', 'damping']],
+  ],
+  rigid: [
+    ['Source', ['force', 'geometry', 'layer', 'collider']],
+    ['Time', ['time']],
+    ['Motion', ['x', 'y', 'vx', 'vy']],
+    ['Body', ['gravity', 'mass', 'radius']],
+  ],
+  cloud: [
+    ['Source', ['geometry', 'layer', 'collider']],
+    ['Time', ['time']],
+    ['Volume', ['width', 'height', 'depth']],
+    ['Density', ['density', 'cover', 'rate']],
+    ['Grid', ['seed', 'detail']],
+  ],
+  layerEffect: [
+    ['Source', ['image']],
+    ['Strength', ['amount', 'mix']],
+    ['Color', ['color']],
+    ['Pattern', ['direction', 'softness', 'frequency', 'period', 'phase']],
+    ['Shape', ['radius', 'centerX', 'centerY', 'axisY']],
+  ],
+  geometryOut: [
+    ['Source', ['geometry']],
+    ['Fill', ['color', 'fillOpacity']],
+    ['Stroke', ['stroke', 'width', 'strokeOpacity']],
+    ['Finish', ['opacity', 'miter', 'dash', 'gap', 'dashOffset']],
+  ],
+  paint: [
+    ['Source', ['geometry']],
+    ['Fill', ['color', 'fillOpacity']],
+    ['Stroke', ['stroke', 'width', 'strokeOpacity']],
+    ['Finish', ['opacity', 'miter', 'dash', 'gap', 'dashOffset']],
+  ],
+  materialStyle: [
+    ['Source', ['image']],
+    ['Surface', ['normal', 'bump']],
+    ['Shading', ['rough', 'metal', 'shine', 'rim', 'rimColor', 'shadow', 'bands', 'glow']],
+  ],
+};
+for (const [kind, groups] of Object.entries(sectionGroups)) {
+  const target = (catalog as Partial<Record<NodeKind, NodeSpec>>)[kind as NodeKind];
+  if (!target) continue;
+  const byId = new Map(groups.flatMap(([name, ids]) => ids.map((id) => [id, name] as const)));
+  target.inputs = target.inputs.map((port) =>
+    byId.has(port.id) ? { ...port, section: byId.get(port.id) } : port
+  );
+}
+const controlSectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
+  geometryOut: [
+    ['Paint order', ['style', 'rule', 'order', 'open']],
+    ['Caps & joins', ['cap', 'join']],
+  ],
+  paint: [
+    ['Paint order', ['style', 'rule', 'order', 'open']],
+    ['Caps & joins', ['cap', 'join']],
+  ],
+};
+for (const [kind, groups] of Object.entries(controlSectionGroups)) {
+  const target = (catalog as Partial<Record<NodeKind, NodeSpec>>)[kind as NodeKind];
+  if (!target) continue;
+  const byId = new Map(groups.flatMap(([name, ids]) => ids.map((id) => [id, name] as const)));
+  target.controls = target.controls.map((control) =>
+    byId.has(control.id) ? { ...control, section: byId.get(control.id) } : control
+  );
+}
+
 /** Second hierarchy level inside Add Node categories (rendered as subheads). */
 export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   constBool: 'Constants',

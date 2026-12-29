@@ -57,6 +57,38 @@ version, a removed plugin node) degrade to an *Unknown Node* placeholder:
 evaluation warns, the node and its settings stay in the document, and
 nothing crashes.
 
+## Slots, units and grouped layers
+
+Custom-node slots carry a flavour (`Port.slot`) on a wire type: float and
+integer ride on `value`, string on `text`, layer-group on `layer`, and
+enum/menu/collection/list/vec2/vec3 are their own types
+(`slotKindType` in `groupSlots.ts`; `bindSlots` rejects mismatches).
+Integer slots round through `fieldNumber` in the editors. Collection slots
+store comma-joined layer ids; list slots store multi-line text.
+
+Number fields display in a per-node unit (`values[<id>Unit']`, validated in
+`graph.ts` to a string of at most 24 chars and only on ports carrying a
+unit). Stored values always stay in the port's canonical unit (authored
+`Port.unit`, else the unit inferred from the title or id by
+`inferredUnit` in `units.ts`); the editors convert between family members
+for display only, so wires and engines never change meaning. Unknown
+(custom) unit labels convert by identity and display as written.
+
+Consecutive ports/controls sharing `section` render under one header on
+the card and as an accordion group in the inspector; folded card sections
+persist as `GraphNode.secClosed` (validated) and filter `cardRows`.
+
+A group layer linked to a node is evaluated through its contained leaves
+(`leafLayers`, recursive through nested groups). Domain-bound nodes
+(`layerPath`, `getText`/`setText`, `setPath`, and any node fed by a
+layer-group slot — including inside custom nodes via the `groupStrict` set
+from `expand`) pick leaves of their domain; union nodes (`layerPath`)
+combine all matching leaves, and wrong-type contents (other than neutral
+null/guide/camera/light/environment/bone leaves) reject the operation
+with an issue naming the offending types. Single-layer readers
+(set/read/getColor/…) take the first leaf, and an empty group is rejected
+wherever the node actually consumes the layer.
+
 ## Artist parity
 
 Every Artist layer effect in the FX catalog is reachable in the graph:

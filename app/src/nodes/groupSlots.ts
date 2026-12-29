@@ -2,7 +2,7 @@ import { clamp, uid } from '@/model/math';
 import { isBoundary, portColors, specFor } from './catalog';
 import { compatible, connect, createNode, safeKey } from './graph';
 import { cardHeight, cardWidth, WIDTH } from './layout';
-import type { GraphNode, NodeGraph, NodeType, Port, PortType, Setting, Wire } from './types';
+import type { GraphNode, NodeGraph, NodeType, Port, PortType, Setting, SlotKind, Wire } from './types';
 
 export const ends = ['inputs', 'outputs'] as const;
 export type End = (typeof ends)[number];
@@ -35,6 +35,31 @@ export const slotNames: Record<PortType, string> = {
   bundle: 'Bundle',
   closure: 'Closure',
   any: 'Any',
+};
+export const slotKindNames: Record<SlotKind, string> = {
+  float: 'Float',
+  integer: 'Integer',
+  string: 'String',
+  enum: 'Enum',
+  menu: 'Menu',
+  collection: 'Collection',
+  list: 'List',
+  layerGroup: 'Layer group',
+  vec2: 'Vector XY',
+  vec3: 'Vector XYZ',
+};
+/** The wire type each slot flavour rides on. */
+export const slotKindType: Record<SlotKind, PortType> = {
+  float: 'value',
+  integer: 'value',
+  string: 'text',
+  enum: 'enum',
+  menu: 'menu',
+  collection: 'collection',
+  list: 'list',
+  layerGroup: 'layer',
+  vec2: 'vec2',
+  vec3: 'vec3',
 };
 export const slotKinds: NonNullable<Port['slot']>[] = [
   'float',
@@ -116,6 +141,7 @@ export function bindSlots(t: NodeType) {
       )
         throw Error('Invalid group range');
       if (p.slot !== undefined && !slotKinds.includes(p.slot)) throw Error('Invalid group slot');
+      if (p.slot !== undefined && slotKindType[p.slot] !== p.type) throw Error('Invalid group slot');
       if (p.unit !== undefined && (typeof p.unit !== 'string' || p.unit.length > 24))
         throw Error('Invalid group slot');
       if (p.section !== undefined && (typeof p.section !== 'string' || p.section.length > 32))
@@ -187,7 +213,7 @@ export function appendSlot(t: NodeType, side: End, type: PortType, slot?: Port['
   if (t[side].length >= portLimit) throw Error(`Use up to ${portLimit} ${side} per group`);
   const p: Port = {
     id: 'p' + uid(),
-    title: freshName(t[side], slotNames[type]),
+    title: freshName(t[side], slot ? slotKindNames[slot] : slotNames[type]),
     type,
     ...(slot ? { slot } : {}),
     ...((type === 'enum' || type === 'menu')
@@ -226,6 +252,22 @@ export function removeSlot(t: NodeType, side: End, id: string) {
   t[side] = t[side].filter((p) => p.id !== id);
   n.slots = t[side];
 }
+/** Flavours a port type can carry beyond its plain wire meaning. */
+export const slotFlavours: Partial<Record<PortType, [string, string][]>> = {
+  value: [
+    ['', 'Plain value'],
+    ['float', 'Float'],
+    ['integer', 'Integer'],
+  ],
+  text: [
+    ['', 'Plain text'],
+    ['string', 'String'],
+  ],
+  layer: [
+    ['', 'Plain layer'],
+    ['layerGroup', 'Layer group'],
+  ],
+};
 /** Retyping must not silently sever a cable or reinterpret an override. */
 export function typeConflict(t: NodeType, side: End, id: string, type: PortType, graphs: NodeGraph[]) {
   const input = side === 'inputs';
@@ -250,7 +292,7 @@ export function typeConflict(t: NodeType, side: End, id: string, type: PortType,
         if (input && n.values[id] !== undefined) return 'Reset the input override on linked instances first';
       }
 }
-export function retypeSlot(slot: Port, side: End, type: PortType) {
+export function retypeSlot(slot: Port, side: End, type: PortType, kind?: SlotKind) {
   slot.type = type;
   delete slot.range;
   delete slot.optional;
@@ -258,6 +300,8 @@ export function retypeSlot(slot: Port, side: End, type: PortType) {
   delete slot.options;
   delete slot.axes;
   delete slot.slot;
+  if (kind) slot.slot = kind;
+  else if (['enum', 'menu', 'collection', 'list', 'vec2', 'vec3'].includes(type)) slot.slot = type as SlotKind;
   if (type === 'enum' || type === 'menu') slot.options = ['Option 1', 'Option 2'];
   if (type === 'vec2') slot.axes = [0, 0];
   if (type === 'vec3') slot.axes = [0, 0, 0];

@@ -15,7 +15,7 @@ import { useGroupTools } from './GroupProperties';
 import { surfaceStudio } from '@/surface/FinishStudio';
 import type { Anchor } from '@/commands/registry';
 import { workingProject } from '@/state/editor';
-import { ParameterEdit } from '@/state/history';
+import { mutate, ParameterEdit } from '@/state/history';
 import {
   boardCommands,
   frameRects,
@@ -155,9 +155,11 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
   const showHidden = showHiddenTypes;
   function toggleTypeHidden(type: NodeType) {
     const project = workingProject();
-    const target = (project.nodeTypes ?? []).find((d) => d.id === type.id);
-    if (!target) return;
-    target.hidden = !target.hidden;
+    if (!(project.nodeTypes ?? []).some((d) => d.id === type.id)) return;
+    mutate(() => {
+      const target = (workingProject().nodeTypes ?? []).find((d) => d.id === type.id);
+      if (target) target.hidden = !target.hidden;
+    }, `${type.name} ${type.hidden ? 'shown in' : 'hidden from'} the node library`);
     // Re-open the menu so the palette reflects the change immediately.
     setPaletteTick((v) => v + 1);
   }

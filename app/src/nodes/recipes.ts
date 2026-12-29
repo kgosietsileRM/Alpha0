@@ -468,7 +468,7 @@ export function recipe(kind: Recipe, list: Layer[], selection: string, sc?: Scen
         order: pulse ? 'X' : 'Index',
       });
       link(instances, 'space', paint, 'space');
-      const kit = node('kit3D', 1060, 495, {
+      const kit = node('kit3D', 1060, pulse ? 545 : 495, {
         look: rail ? 'Moonlight' : globe ? 'Moonlight' : pulse ? 'Softbox' : 'Golden hour',
         power: globe ? 78 : 105,
       });
@@ -577,7 +577,7 @@ export function recipe(kind: Recipe, list: Layer[], selection: string, sc?: Scen
         scale: grove ? 0 : 14,
       });
       link(array, 'space', anim, 'space');
-      const cam = node('camera3D', 790, 470, {
+      const cam = node('camera3D', 790, 490, {
         x: path ? 0 : -(grid ? 0.83 : 0.4) * h,
         y: path ? 0 : -(grid ? 1.14 : grove ? 0.99 : 0.62) * h,
         z: -h * (grove ? 2.13 : grid ? 1.94 : 1.42),

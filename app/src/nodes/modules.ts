@@ -382,7 +382,10 @@ export function expand(
   g: NodeGraph,
   types: NodeType[],
   includeMuted = false
-): Pick<NodeGraph, 'nodes' | 'links'> & { literals?: Map<string, Map<string, Signal>> } {
+): Pick<NodeGraph, 'nodes' | 'links'> & {
+  literals?: Map<string, Map<string, Signal>>;
+  groupStrict?: Set<string>;
+} {
   if (
     !g.nodes.some(
       (n) =>
@@ -398,6 +401,9 @@ export function expand(
   // separate from node settings so e.g. Set Property can distinguish a
   // wired zero from a disconnected inlet. This map is never serialized.
   const literals = new Map<string, Map<string, Signal>>();
+  // Inner nodes fed by an outer layer-group slot: their evaluation must
+  // reject wrong-type group contents just like a direct layer-group link.
+  const groupStrict = new Set<string>();
   function supply(id: string, key: string, port: Port, value: Setting) {
     if (port.type === 'layer' && !value) return;
     const signals = literals.get(id) ?? new Map<string, Signal>();
@@ -648,6 +654,7 @@ export function expand(
         // Keep settings in sync on the compiled copy as well. Nested
         // placements need them while expanding their own children.
         if (port.type !== 'layer' || node.component || input === 'layer') node.values[input] = value;
+        if (port.slot === 'layerGroup') groupStrict.add(node.id);
         supply(node.id, input, port, value);
       }
       add({ version: 1, nodes: child.nodes, links: child.links }, depth + 1);
@@ -659,7 +666,7 @@ export function expand(
     }
   }
   add(g, 0);
-  return { nodes, links, literals };
+  return { nodes, links, literals, groupStrict };
 }
 export function bundled(types: NodeType[], ids: string[]) {
   const chosen = new Set<string>();

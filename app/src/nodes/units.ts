@@ -99,3 +99,74 @@ export const unitSuffix = (id: string | undefined): string => {
   const def = unitDef(family, id);
   return def.label.split(' ').at(-1) ?? def.id;
 };
+
+/** Structural view of a port for unit inference (keeps this module import-free). */
+export interface UnitPort {
+  id: string;
+  title: string;
+  unit?: string;
+  slot?: string;
+  type?: string;
+}
+
+const countLike = /count|rows|columns|seed|index|steps|items|decimals|level|pages?|slots?|order|frame/i;
+/**
+ * The unit a numeric port should offer in editors: the authored `unit` when
+ * present, else the unit named by the title ('Scale %', 'Angle °', 'Stroke
+ * px', 'Gain (dB)'), else a conservative id heuristic (angles, sizes,
+ * opacity). Counts and frame quantities stay unitless. Inference only drives
+ * display; stored values always stay in the authored (canonical) unit.
+ */
+export function inferredUnit(p: UnitPort): string | undefined {
+  if (p.unit) return p.unit;
+  const title = p.title ?? '',
+    id = p.id ?? '';
+  if (title.includes('°')) return 'deg';
+  if (/(^|\s)%/.test(title) || /percent/i.test(title)) return '%';
+  const tail = (title.trim().split(/\s+/).at(-1) ?? '').replace(/^\(|\)$/g, '');
+  if (tail === 'px' || tail === 'mm' || tail === 'cm' || tail === 'pt' || tail === 'ms' || tail === 'min') return tail;
+  if (tail === '″' || tail === '"') return 'in';
+  if (tail === "'") return 'ft';
+  if (tail === 'Hz' || tail === 'hz') return 'hz';
+  if (tail === 'rad') return 'rad';
+  if (tail === 'dB') return 'dB';
+  if (/frame/i.test(title) || countLike.test(id)) return undefined;
+  if (p.slot === 'integer') return undefined;
+  if (/angle|rotation|rotat|heading|pitch|yaw|roll|tilt|phase|bearing|orientation/.test(id)) return 'deg';
+  if (id === 'opacity' || id === 'alpha' || id === 'influence' || id === 'progress' || /percent/.test(id)) return '%';
+  if (/^(x|y|z)$/.test(id) || /width|height|radius|diameter|distance|offset|gap|spacing|margin|padding|thickness|position|extent/.test(id)) return 'px';
+  if (/frequency/.test(id)) return 'hz';
+  if (/duration/.test(id)) return 's';
+  return undefined;
+}
+
+/** The unit currently shown for a port: the node's stored choice, else the base. */
+export function shownUnit(values: Record<string, string | number>, id: string): string | undefined {
+  const v = values[id + 'Unit'];
+  return typeof v === 'string' && v ? v : undefined;
+}
+/** Convert a canonical stored value into the display unit (identity for custom/unknown). */
+export function toDisplayUnit(value: number, base: string | undefined, shown: string | undefined): number {
+  return !base || !shown || base === shown ? value : convertUnit(value, base, shown);
+}
+/** Convert an edited display value back to the canonical stored unit. */
+export function fromDisplayUnit(value: number, base: string | undefined, shown: string | undefined): number {
+  return !base || !shown || base === shown ? value : convertUnit(value, shown, base);
+}
+export interface UnitChoice { value: string; label: string }
+/**
+ * Options for a unit selector: the base unit's family (or the base itself when
+ * custom), the node's custom choice when set, and a trailing 'Custom…' entry
+ * (value '') that reveals a free-text unit label.
+ */
+export function unitChoices(base: string | undefined, shown: string | undefined): UnitChoice[] {
+  if (!base && !shown) return [];
+  const family = unitFamily(base) ?? unitFamily(shown);
+  const options: UnitChoice[] = family
+    ? family.units.map((u) => ({ value: u.id, label: u.label }))
+    : [{ value: base ?? shown!, label: base ?? shown! }];
+  if (shown && !options.some((o) => o.value === shown)) options.push({ value: shown, label: shown });
+  if (base && !options.some((o) => o.value === base)) options.push({ value: base, label: unitSuffix(base) || base });
+  options.push({ value: '', label: 'Custom…' });
+  return options;
+}

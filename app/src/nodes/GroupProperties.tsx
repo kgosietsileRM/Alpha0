@@ -17,6 +17,10 @@ import {
   portLimit,
   removeSlot,
   retypeSlot,
+  slotFlavours,
+  slotKindNames,
+  slotKindType,
+  slotKinds,
   slotNames,
   slotWire,
   terminal,
@@ -25,11 +29,18 @@ import {
 } from './groupSlots';
 import { uses, nodeName } from './modules';
 import type { Directory } from './Subgraph';
-import type { GraphNode, NodeType, Port, PortType, Setting } from './types';
+import type { GraphNode, NodeType, Port, PortType, Setting, SlotKind } from './types';
 import s from './GroupProperties.module.css';
 import { Checkbox, Select, TextArea, TextInput } from '@/components/FormControls';
 
 const kinds = Object.keys(slotNames) as PortType[];
+/** Picker entries: the ten named slot flavours first, then plain wire types. */
+const slotEntries: { label: string; type: PortType; slot?: SlotKind }[] = [
+  ...slotKinds.map((slot) => ({ label: slotKindNames[slot], type: slotKindType[slot], slot })),
+  ...kinds
+    .filter((t) => !Object.values(slotKindType).includes(t))
+    .map((t) => ({ label: slotNames[t], type: t })),
+];
 const label = (side: End) => (side === 'inputs' ? 'input' : 'output');
 const cardTitle = (side: End) => (side === 'inputs' ? 'Group Input' : 'Group Output');
 const icon = (side: End) => (side === 'inputs' ? 'ArrowRightToLine' : 'ArrowUpRight');
@@ -71,12 +82,12 @@ export function useGroupTools(
   function add(side: End, at: HTMLElement, card = false) {
     if (locked) return;
     if (t[side].length >= portLimit) return say(`Use up to ${portLimit} ${side} per group`, 'Info');
-    const choose = (type: PortType) => {
+    const choose = (type: PortType, slot?: SlotKind) => {
       closePop();
       let id = '';
       if (
         !change((d) => {
-          id = appendSlot(d, side, type).id;
+          id = appendSlot(d, side, type, slot).id;
         })
       )
         return;
@@ -92,16 +103,18 @@ export function useGroupTools(
           Add {label(side)} slot
         </strong>
         <div>
-          {kinds.map((type) => (
+          <strong className={s.pickerGroup}>Slots</strong>
+          {slotEntries.map((entry) => (
             <button
               role="menuitem"
               type="button"
-              data-slot-type={type}
-              key={type}
-              onClick={() => choose(type)}
+              data-slot-type={entry.type}
+              data-slot-kind={entry.slot}
+              key={entry.slot ?? entry.type}
+              onClick={() => choose(entry.type, entry.slot)}
             >
-              <i style={{ backgroundColor: portColors[type] }} />
-              {slotNames[type]}
+              <i style={{ backgroundColor: portColors[entry.type] }} />
+              {entry.label}
             </button>
           ))}
         </div>
@@ -443,7 +456,24 @@ function Details({ tools, side, p, members, index }: SlotProps) {
           />
         </label>
       )}
-      {p.type === 'value' && (
+      {slotFlavours[p.type] && (
+        <label>
+          <span>Slot kind</span>
+          <Select
+            className={s.fieldSelect}
+            value={p.slot ?? ''}
+            ariaLabel={name + ' slot kind'}
+            onChange={(v) =>
+              update((q) => {
+                if (v) q.slot = v as SlotKind;
+                else delete q.slot;
+              })
+            }
+            options={slotFlavours[p.type]!.map(([v, l]) => ({ value: v, label: l }))}
+          />
+        </label>
+      )}
+      {(p.type === 'value' || p.type === 'vec2' || p.type === 'vec3') && (
         <label>
           <span>Unit</span>
           <TextInput

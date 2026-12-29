@@ -259,7 +259,7 @@ export function compileGraph(
   definitions: import('./types').NodeType[] = [],
   focus?: string
 ) {
-  const { nodes, links, literals } = expand(group.nodeGraph, definitions, !!focus);
+  const { nodes, links, literals, groupStrict } = expand(group.nodeGraph, definitions, !!focus);
   const list = members(sc, group.id);
   const byId = new Map(list.map((l) => [l.id, l]));
   const keys = new Map(list.map((l) => [l.id, new Set(channelsFor(l).map(([k]) => k))]));
@@ -303,7 +303,7 @@ export function compileGraph(
         visit(n);
     }
   } else nodes.forEach(visit);
-  return { group, sc, order, byId, keys, incoming, literals };
+  return { group, sc, order, byId, keys, incoming, literals, groupStrict };
 }
 export type Program = ReturnType<typeof compileGraph>;
 
@@ -421,15 +421,26 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     }
     const linkRef = asRef(input.layer);
     let source = byId.get(has('layer') ? (linkRef?.id ?? '') : String(config.layer ?? ''));
-    // A linked group (even nested) works through its contained leaves for
-    // single-layer nodes: pick the first leaf of the required kind, and
-    // reject the operation when the group contains no such layer.
+    // A linked group (even nested) works through its contained leaves: the
+    // node goes into the group and operates on what lives inside it.
+    // Domain-bound nodes (geometry/image/text, or an explicit layer-group
+    // slot) reject the operation when the group holds wrong-type layers or
+    // none of the right kind; single-layer readers pick the first match.
     const groupNeeds: Record<string, [string, string[]]> = {
       getText: ['text', ['text']],
       setText: ['text', ['text']],
       setPath: ['shape or guide', ['shape', 'guide']],
       layerPath: ['drawing, vector or shape', ['drawing', 'vector', 'shape', 'image', 'text']],
     };
+    const neutralTypes = ['null', 'guide', 'camera', 'light', 'environment', 'bone'];
+    const domainOf = (): [string, string[]] | undefined => {
+      const types = [...spec.inputs, ...spec.outputs].map((q) => q.type);
+      if (types.includes('geometry')) return ['vector', ['drawing', 'vector', 'shape', 'text']];
+      if (types.includes('image')) return ['pixel or asset', ['image', 'video', 'solid']];
+      if (types.includes('text')) return ['text', ['text']];
+      return undefined;
+    };
+    let groupLeaves: Layer[] | undefined;
     if (
       source?.type === 'group' &&
       !['ref', 'media', 'clipInput', 'constLayer', 'constImage', 'constObject'].includes(n.kind) &&
@@ -439,6 +450,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     ) {
       const leaves = leafLayers(sc, source);
       const need = groupNeeds[n.kind];
+      const slotPort = spec.inputs.find((q) => q.slot === 'layerGroup');
       const singleKinds = [
         'set',
         'read',
@@ -453,12 +465,37 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         'surfaceOut',
         'clipBands',
       ];
-      if (!leaves.length && (need || singleKinds.includes(n.kind))) return warn('Linked group is empty');
-      if (need) {
-        const picked = leaves.find((l) => need[1].includes(l.type));
-        if (!picked) return warn(`Linked group contains no ${need[0]} layer`);
-        source = picked;
+      const strict = !!need || !!slotPort || !!program.groupStrict?.has(n.id),
+        union = n.kind === 'layerPath' || n.kind === 'collectLayers';
+      if (!leaves.length && (strict || singleKinds.includes(n.kind)))
+        return warn('Linked group is empty — add a layer to the group');
+      if (strict) {
+        const [label, types] = need ?? domainOf() ?? ['layer', leaves.map((l) => l.type)];
+        const matching = leaves.filter((l) => types.includes(l.type)),
+          wrong = leaves.filter((l) => !types.includes(l.type) && !neutralTypes.includes(l.type));
+        if (!matching.length)
+          return warn(
+            `Linked group contains no ${label} layer` +
+              (leaves.length ? ` (has ${[...new Set(leaves.map((l) => l.type))].join(', ')})` : '')
+          );
+        if (wrong.length && (union || slotPort))
+          return warn(
+            `Linked group contains ${[...new Set(wrong.map((l) => l.type))].join(', ')} layers — ` +
+              `this node works with ${label} layers only; remove or regroup them`
+          );
+        if (union) groupLeaves = matching;
+        else source = matching[0];
       } else if (singleKinds.includes(n.kind) && leaves.length) source = leaves[0];
+      else if (
+        leaves.length &&
+        n.kind !== 'collectLayers' &&
+        (spec.inputs.some((q) => q.type === 'layer') || spec.controls.some((c) => c.type === 'layer'))
+      ) {
+        // Generic layer-consuming node: work through the first contained
+        // leaf of its domain instead of reading defaults off the group.
+        const dom = domainOf();
+        source = (dom && leaves.find((l) => dom[1].includes(l.type))) || leaves[0];
+      }
     }
     let target = source ? String(config.key || linkRef?.channel || defaultChannel(source)) : '';
     const read = (k: string, at = f) => (source ? sampler.read(source, k, at, sc) : 0);
@@ -1147,8 +1184,16 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
             false
           ),
         };
-      case 'layerPath':
-        return { geometry: fromLayer(source!, String(config.source), f, read) };
+      case 'layerPath': {
+        const src = String(config.source);
+        return {
+          geometry: groupLeaves?.length
+            ? geometry(
+                groupLeaves.flatMap((l) => fromLayer(l, src, f, (k) => sampler.read(l, k, f, sc)).paths)
+              )
+            : fromLayer(source!, src, f, read),
+        };
+      }
       case 'array':
       case 'transform':
         return {

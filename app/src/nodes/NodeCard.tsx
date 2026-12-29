@@ -384,12 +384,29 @@ export function NodeCard(props: CardProps) {
                 </div>
               );
             }
-            if (row.part === 'section')
+            if (row.part === 'section') {
+              const folded = n.secClosed?.includes(row.title);
               return (
-                <div key={'sec' + row.title} className={cx(s.row, s.sectionDivider)}>
+                <button
+                  key={'sec' + row.title}
+                  type="button"
+                  className={cx(s.row, s.sectionDivider)}
+                  aria-expanded={!folded}
+                  aria-label={`${row.title} section, ${folded ? 'expand' : 'collapse'}`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() =>
+                    edit((t) => {
+                      const cur = t.secClosed ?? [];
+                      t.secClosed = folded ? cur.filter((x) => x !== row.title) : [...cur, row.title];
+                      if (!t.secClosed.length) delete t.secClosed;
+                    })
+                  }
+                >
+                  <Icon name={folded ? 'ChevronRight' : 'ChevronDown'} size={11} />
                   <span>{row.title}</span>
-                </div>
+                </button>
               );
+            }
             if (row.part === 'dynamic')
               return (
                 <div key="dyn-add" className={cx(s.row, s.append)}>

@@ -10,6 +10,7 @@ import {
   type NodeKind,
 } from './catalog';
 import type { GraphNode, NodeGraph, PortType, Wire } from './types';
+import { inferredUnit } from './units';
 
 export const MAX_NODES = 768;
 const maxInputs = Math.max(32, ...Object.values(catalog).map((spec) => spec.inputs.length));
@@ -450,6 +451,13 @@ export function validateGraph(g: NodeGraph) {
     if (n.label !== undefined && (typeof n.label !== 'string' || n.label.length > 512)) fail();
     if ([n.collapsed, n.muted].some((x) => x !== undefined && typeof x !== 'boolean')) fail();
     if (
+      n.secClosed !== undefined &&
+      (!Array.isArray(n.secClosed) ||
+        n.secClosed.length > 64 ||
+        n.secClosed.some((x) => typeof x !== 'string' || x.length > 32 || !x.trim()))
+    )
+      fail();
+    if (
       n.pins !== undefined &&
       (n.kind !== 'cloth' ||
         !Array.isArray(n.pins) ||
@@ -461,11 +469,20 @@ export function validateGraph(g: NodeGraph) {
       fail();
     const spec = specFor(n);
     const allowed = new Set<string>([...spec.controls, ...spec.inputs].map((c) => c.id));
-    for (const p of spec.inputs)
+    const unitKeys = new Set<string>();
+    for (const p of spec.inputs) {
       if (p.type === 'vec2' || p.type === 'vec3')
         for (const axis of ['X', 'Y', 'Z']) allowed.add(p.id + axis);
+      // Per-node display-unit choices (<id>Unit) for numeric ports that carry
+      // a unit (authored or inferred). Stored values stay canonical.
+      if (['value', 'field', 'vec2', 'vec3'].includes(p.type) && inferredUnit(p)) {
+        allowed.add(p.id + 'Unit');
+        unitKeys.add(p.id + 'Unit');
+      }
+    }
     for (const [key, v] of Object.entries(n.values)) {
       if (!allowed.has(key) || (typeof v === 'string' ? v.length > 4096 : !Number.isFinite(v))) fail();
+      if (unitKeys.has(key) && (typeof v !== 'string' || v.length > 24)) fail();
       if (typeof v === 'string' && ['constructor', 'prototype', '__proto__'].includes(v)) fail();
     }
     for (const c of spec.controls) {
