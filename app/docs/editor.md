@@ -957,7 +957,9 @@ Choose **Fill**, **Stroke** or **Fill & stroke** on the output to replace the in
 
 ### 3D Scene, 3D Rig and Instances
 
-The library contains **628 built-in nodes in 13 categories**, including **30 in 3D Scene**. Choose **+ 3D → Build 3D node graph** for a new graph with a composition preview, a time scrubber and a render mode. Unlike applying a preset to an existing graph, this leaves other graphs in place.
+The library contains **632 built-in nodes in 13 categories**, including **30 in 3D Scene**. Choose **+ 3D → Build 3D node graph** for a new graph with a composition preview, a time scrubber and a render mode. Unlike applying a preset to an existing graph, this leaves other graphs in place.
+
+Paired **encapsules** wrap the nodes placed between two boundary nodes (adding one creates its partner; deleting either deletes both): **Closure** collects results and emits a callable closure for **Evaluate Closure**, **Repeat** re-runs the enclosed nodes a chosen number of times with loop-carried values, and **For Each** runs them once per element of the payload (per point for Geometry), with the payload type — Geometry, Image, Volume or Fluid — selected on the node. **Bundle Input / Bundle Output** nodes pack many sockets into one wire and unpack them again; bundle sockets start empty and you add sockets with the **+** button on the card.
 
 - **Route selected layers** moves up to 48 eligible unlocked layers into a group with references, joins, a transform and Render 3D. They stay editable. Guides and layers already owned by another node graph are skipped. Moving sources to a new group can change their stack order.
 - **Parallax from artwork** appears with multiple selected visual layers. It wires cards to **Multiplane Stack** and an animated camera without converting the original timeline layers. **Instance this prop** builds an animated ring from a single unparented block or imported model.

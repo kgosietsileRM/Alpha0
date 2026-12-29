@@ -24,49 +24,27 @@
 }
 .zone {
   position: absolute;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 12px;
   pointer-events: none;
-  border: 1.6px dashed color-mix(in srgb, var(--tint) 55%, transparent);
-  background: color-mix(in srgb, var(--tint) 5%, transparent);
-  border-radius: 14px;
-}
-.zone[data-kind='closure'] {
-  --tint: #84b06a;
-}
-.zone[data-kind='forLoop'] {
-  --tint: #c9a227;
+  z-index: 0;
 }
 .zone[data-active] {
   border-style: solid;
-  border-color: var(--tint);
 }
-.zoneHeader {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 12px 12px 0 0;
-  background: color-mix(in srgb, var(--tint) 17%, var(--dock));
-  color: color-mix(in srgb, var(--tint) 80%, white);
-  pointer-events: auto;
-  cursor: var(--cur-grab, grab);
+.zone[data-kind='forEachIn'] {
+  border-color: color-mix(in srgb, #7cc4ff 65%, transparent);
 }
-.zoneHeader b {
-  font-size: 13px;
-  font-weight: 600;
+.zone[data-kind='repeatIn'] {
+  border-color: color-mix(in srgb, #c98a4b 65%, transparent);
 }
-.zoneHeader small {
-  font: 11px var(--mono);
-  opacity: 0.84;
-}
-.zoneResize {
+.zoneCount {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 20px;
-  height: 20px;
-  pointer-events: auto;
-  cursor: nwse-resize;
+  right: 6px;
+  top: 4px;
+  font-size: 10px;
+  color: var(--accent);
+  opacity: 0.85;
 }
 .frame[data-folded] {
   z-index: 2;

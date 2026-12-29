@@ -1,7 +1,7 @@
 import { shaderNodes } from '@/surface/shaderNodes';
 import { classicEffectNames } from './layerEffects';
 import { fieldNodes } from './fieldCatalog';
-import type { GraphNode, NodeSpec, PortType } from './types';
+import type { GraphNode, NodeSpec, Port, PortType } from './types';
 import { surfaceNodes } from '@/surface/nodes';
 import { mediaNodes } from '@/reel/nodes';
 import { rigNodes } from './rigCatalog';
@@ -1110,9 +1110,13 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   combineValues: 'Arithmetic',
   bundleIn: 'Bundles',
   bundleOut: 'Bundles',
-  closure: 'Zones',
+  closureIn: 'Zones',
+  closureOut: 'Zones',
   closureEval: 'Zones',
-  forLoop: 'Zones',
+  repeatIn: 'Zones',
+  repeatOut: 'Zones',
+  forEachIn: 'Zones',
+  forEachOut: 'Zones',
   ellipse: 'Create',
   polygon: 'Create',
   rectangle: 'Create',
@@ -1385,9 +1389,9 @@ export const dynamicInputs: Partial<Record<NodeKind, DynamicInputs>> = {
   combineValues: { type: 'value', at: 4 },
   bundleIn: { type: 'any', at: 0 },
   bundleOut: { type: 'any', at: 0, outputs: true },
-  closure: { type: 'any', at: 2 },
+  closureIn: { type: 'any', at: 2 },
   closureEval: { type: 'any', at: 1 },
-  forLoop: { type: 'any', at: 2 },
+  repeatIn: { type: 'any', at: 2 },
 };
 export const dynamicExtraId = (meta: DynamicInputs, i: number) =>
   meta.outputs ? `out${meta.at + i + 1}` : `in${meta.at + i + 1}`;
@@ -1409,39 +1413,48 @@ const zoneResultCount = (n: GraphNode) => {
   const r = Number(n.values.results);
   return Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Number.isFinite(r) ? Math.round(r) : 1));
 };
-/** Closure zone sockets: an editable Results count, parameter inputs with
- * matching echo outputs for the enclosed nodes, and result inlets (toN)
- * paired with result outlets (resN). Width/Height store the zone size. */
-function zoneSpec(n: GraphNode): NodeSpec {
-  const base = catalog[n.kind];
-  const meta = dynamicInputs[n.kind]!;
-  const params = 2 + dynExtraCount(n),
-    results = zoneResultCount(n);
-  const paramPorts = Array.from({ length: params }, (_, i) =>
+const payloadType = (n: GraphNode): PortType => {
+  const p = String(n.values.payload ?? 'Geometry').toLowerCase();
+  return p === 'image' ? 'image' : p === 'volume' ? 'volume' : p === 'fluid' ? 'fluid' : p === 'field' ? 'field' : 'geometry';
+};
+const payloadTitle = (t: PortType) =>
+  t === 'geometry' ? 'Geometry' : t === 'image' ? 'Image' : t === 'volume' ? 'Volume' : t === 'fluid' ? 'Fluid' : 'Field';
+/** Parameter ports shared by encapsule inputs: two base inputs plus dyn extras. */
+const zoneParamPorts = (n: GraphNode, kind: 'closureIn' | 'repeatIn') => {
+  const meta = dynamicInputs[kind]!;
+  const params = 2 + dynExtraCount(n);
+  return Array.from({ length: params }, (_, i) =>
     i < 2
       ? socket(`in${i + 1}`, `Input ${i + 1}`, 'any')
       : socket(dynamicExtraId(meta, i - 2), `Input ${i + 1}`, 'any')
   );
+};
+const zoneEchoPorts = (params: Port[]) => params.map((p, i) => socket(`echo${i + 1}`, p.title, 'any'));
+const zoneHeight = int('zoneH', 'Height', 260);
+function closureInSpec(n: GraphNode): NodeSpec {
+  const params = zoneParamPorts(n, 'closureIn');
   return {
-    ...base,
+    ...catalog.closureIn,
+    inputs: [...params, zoneHeight],
+    outputs: zoneEchoPorts(params),
+  };
+}
+function closureOutSpec(n: GraphNode): NodeSpec {
+  const results = zoneResultCount(n);
+  return {
+    ...catalog.closureOut,
     inputs: [
-      ...(n.kind === 'forLoop' ? [int('count', 'Iterations', 3)] : []),
       int('results', 'Results', 1),
-      ...paramPorts,
       ...Array.from({ length: results }, (_, i) => socket(`to${i + 1}`, `Result ${i + 1}`, 'any')),
-      int('zoneW', 'Width', 340),
-      int('zoneH', 'Height', 220),
     ],
     outputs: [
-      ...paramPorts.map((p, i) => socket(`echo${i + 1}`, p.title, 'any')),
-      ...(n.kind === 'forLoop' ? [socket('index', 'Index')] : []),
       ...Array.from({ length: results }, (_, i) => socket(`res${i + 1}`, `Result ${i + 1}`, 'any')),
-      ...(n.kind === 'forLoop' ? [] : [socket('closure', 'Closure', 'closure')]),
+      socket('closure', 'Closure', 'closure'),
     ],
   };
 }
 function closureEvalSpec(n: GraphNode): NodeSpec {
-  const base = catalog[n.kind];
+  const base = catalog.closureEval;
   const meta = dynamicInputs.closureEval!;
   return {
     ...base,
@@ -1457,6 +1470,64 @@ function closureEvalSpec(n: GraphNode): NodeSpec {
     ),
   };
 }
+function repeatInSpec(n: GraphNode): NodeSpec {
+  const pt = payloadType(n),
+    params = zoneParamPorts(n, 'repeatIn');
+  return {
+    ...catalog.repeatIn,
+    inputs: [
+      int('count', 'Iterations', 3),
+      ...params,
+      socket('main', payloadTitle(pt), pt),
+      zoneHeight,
+    ],
+    outputs: [
+      ...zoneEchoPorts(params),
+      socket('main', payloadTitle(pt), pt),
+      socket('iteration', 'Iteration'),
+    ],
+  };
+}
+function repeatOutSpec(n: GraphNode): NodeSpec {
+  const pt = payloadType(n),
+    results = zoneResultCount(n);
+  return {
+    ...catalog.repeatOut,
+    inputs: [
+      int('results', 'Results', 1),
+      ...Array.from({ length: results }, (_, i) => socket(`to${i + 1}`, `Result ${i + 1}`, 'any')),
+      socket('main', payloadTitle(pt), pt),
+    ],
+    outputs: [
+      ...Array.from({ length: results }, (_, i) => socket(`res${i + 1}`, `Result ${i + 1}`, 'any')),
+      socket('main', payloadTitle(pt), pt),
+    ],
+  };
+}
+function forEachInSpec(n: GraphNode): NodeSpec {
+  const pt = payloadType(n);
+  return {
+    ...catalog.forEachIn,
+    inputs: [
+      socket('main', payloadTitle(pt), pt),
+      socket('selection', 'Selection', 'boolean'),
+      zoneHeight,
+    ],
+    outputs: [
+      socket('index', 'Index'),
+      socket('element', 'Element', pt === 'geometry' ? 'vec3' : pt),
+      socket('main', payloadTitle(pt), pt),
+    ],
+  };
+}
+function forEachOutSpec(n: GraphNode): NodeSpec {
+  const pt = payloadType(n);
+  return {
+    ...catalog.forEachOut,
+    inputs: [socket('generated', 'Generated', pt)],
+    outputs: [socket('main', payloadTitle(pt), pt)],
+  };
+}
 export function specFor(n: GraphNode): NodeSpec {
   if (n.kind === 'component' && n.component) return { ...catalog.component, ...n.component };
   if (n.kind === 'assetInput') return { ...catalog.assetInput, outputs: n.slots ?? [] };
@@ -1468,8 +1539,13 @@ export function specFor(n: GraphNode): NodeSpec {
       inputs: [socket('in', 'In', n.pipe)],
       outputs: [socket('out', 'Out', n.pipe)],
     };
-  if (n.kind === 'closure' || n.kind === 'forLoop') return zoneSpec(n);
+  if (n.kind === 'closureIn') return closureInSpec(n);
+  if (n.kind === 'closureOut') return closureOutSpec(n);
   if (n.kind === 'closureEval') return closureEvalSpec(n);
+  if (n.kind === 'repeatIn') return repeatInSpec(n);
+  if (n.kind === 'repeatOut') return repeatOutSpec(n);
+  if (n.kind === 'forEachIn') return forEachInSpec(n);
+  if (n.kind === 'forEachOut') return forEachOutSpec(n);
   const dyn = dynamicInputs[n.kind];
   if (dyn) {
     const extra = Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Math.floor(n.dyn ?? 0) || 0));

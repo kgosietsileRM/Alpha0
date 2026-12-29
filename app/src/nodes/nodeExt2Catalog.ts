@@ -516,15 +516,27 @@ export const bundleNodes = {
   ),
 };
 
-/** Zones: a Closure wraps the nodes inside its rectangle into a callable
- * subgraph (run in place through its result sockets, or elsewhere via
- * Evaluate Closure). Width/Height size the rectangle from stored values. */
+/** Encapsules: paired boundary nodes (Input left, Output right) wrapping
+ * the nodes placed between them. Closure collects results and emits a
+ * callable closure for Evaluate Closure; Repeat re-runs the enclosed
+ * nodes a fixed number of passes with loop-carried values; For Each runs
+ * them once per element of the main payload. The Payload field selects
+ * what the loop carries. */
 export const zoneNodes = {
-  closure: spec(
+  closureIn: spec(
     'Flow & Time',
-    'Closure',
-    'Wrap the nodes inside this zone into a callable closure. Parameters enter on the left; enclosed nodes read them from the matching output sockets and feed results into the result inlets. Wire the Closure output to Evaluate Closure to run the wrapped nodes elsewhere.',
-    [int('results', 'Results', 1), int('zoneW', 'Width', 340), int('zoneH', 'Height', 220)],
+    'Closure Input',
+    'Left half of a Closure encapsule. Wire parameters in here; enclosed nodes (placed between this pair) read them from the matching output sockets. The Closure Output half collects results and emits the Closure for Evaluate Closure.',
+    [],
+    [],
+    [],
+    'Braces'
+  ),
+  closureOut: spec(
+    'Flow & Time',
+    'Closure Output',
+    'Right half of a Closure encapsule. Enclosed nodes feed the Result inlets; results leave on the right. The Closure socket carries the wrapped nodes to Evaluate Closure.',
+    [int('results', 'Results', 1)],
     [socket('closure', 'Closure', 'closure')],
     [],
     'Braces'
@@ -532,20 +544,47 @@ export const zoneNodes = {
   closureEval: spec(
     'Flow & Time',
     'Evaluate Closure',
-    'Run a Closure zone’s wrapped nodes here. Parameters wired here override the values captured at the Closure; unwired ones keep them. Results come out on the right.',
+    'Run a Closure encapsule’s wrapped nodes here. Parameters wired here override the values captured at the Closure; unwired ones keep them. Results come out on the right.',
     [socket('closure', 'Closure', 'closure'), int('results', 'Results', 1)],
     [],
     [],
     'Braces'
   ),
-  forLoop: spec(
+  repeatIn: spec(
     'Flow & Time',
-    'For Loop Zone',
-    'Repeat the nodes inside this zone a fixed number of times (the Iterations field reads its stored number, so wire nothing into it). Inside, read the current pass from the Index socket. A result inlet also feeds the matching parameter on the next pass, so results are the final pass values.',
-    [int('count', 'Iterations', 3), int('results', 'Results', 1), int('zoneW', 'Width', 340), int('zoneH', 'Height', 220)],
+    'Repeat Input',
+    'Left half of a Repeat encapsule: repeats the enclosed nodes Iterations times. The Payload field chooses what the loop carries. Enclosed nodes read carried values from the output sockets and the current pass from Iteration; a result wired back also feeds the matching input on the next pass.',
+    [int('count', 'Iterations', 3)],
     [],
-    [],
+    [option('payload', 'Payload', ['Geometry', 'Image', 'Volume', 'Fluid', 'Field'])],
     'Repeat'
+  ),
+  repeatOut: spec(
+    'Flow & Time',
+    'Repeat Output',
+    'Right half of a Repeat encapsule: final pass values leave here. Keep its Results count and Payload matching the Repeat Input side.',
+    [int('results', 'Results', 1)],
+    [],
+    [option('payload', 'Payload', ['Geometry', 'Image', 'Volume', 'Fluid', 'Field'])],
+    'Repeat'
+  ),
+  forEachIn: spec(
+    'Flow & Time',
+    'For Each Input',
+    'Left half of a For Each encapsule. Runs the enclosed nodes once per element of the Geometry (Point domain: one run per point), reading Element and Index from here. Selection false passes every point through untouched. Other payloads pass through whole for now.',
+    [socket('selection', 'Selection', 'boolean')],
+    [],
+    [option('payload', 'Payload', ['Geometry', 'Image', 'Volume', 'Fluid'])],
+    'Repeat2'
+  ),
+  forEachOut: spec(
+    'Flow & Time',
+    'For Each Output',
+    'Right half of a For Each encapsule. Wire the per-point Generated geometry in; the points assemble into the final output. Keep its Payload matching the For Each Input side.',
+    [],
+    [],
+    [option('payload', 'Payload', ['Geometry', 'Image', 'Volume', 'Fluid'])],
+    'Repeat2'
   ),
 };
 

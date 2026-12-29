@@ -176,20 +176,38 @@ export const compatible = (a: PortType, b: PortType) =>
   (a === 'collider' && barriers.includes(b)) ||
   (b === 'collider' && barriers.includes(a)) ||
   (['value', 'boolean'].includes(a) && ['value', 'boolean'].includes(b));
-/** Zone nodes own a rectangle on the board; other nodes whose top-left
- * corner falls inside are enclosed. Closure zones wrap their enclosed
- * nodes into a callable subgraph, For Loop zones repeat theirs. */
-export const isZoneNode = (n: GraphNode) => n.kind === 'closure' || n.kind === 'forLoop';
-export const zoneRect = (n: GraphNode) => ({
-  x: n.x,
-  y: n.y,
-  w: Math.max(80, Number(n.values.zoneW ?? 340) || 340),
-  h: Math.max(60, Number(n.values.zoneH ?? 220) || 220),
-});
-export const inZone = (zone: GraphNode, n: GraphNode) => {
+/** Encapsule boundary pairs: left-hand nodes own the zone, their partner
+ * (linked by values.partner) is the right-hand boundary. Enclosed nodes
+ * are those whose top-left corner falls inside the rectangle spanning the
+ * pair (height from the left node's Height setting). Deleting either
+ * boundary deletes both. Card width 210 mirrors layout WIDTH. */
+export const zoneLeftKind = (k: GraphNode['kind']) =>
+  k === 'closureIn' || k === 'repeatIn' || k === 'forEachIn';
+export const zoneRightKind = (k: NodeKind) =>
+  k === 'closureOut' || k === 'repeatOut' || k === 'forEachOut';
+export const isZoneNode = (n: GraphNode) => zoneLeftKind(n.kind);
+export const zonePartner = (g: NodeGraph, n: GraphNode): GraphNode | undefined => {
+  const pid = n.values.partner;
+  const byId = pid ? g.nodes.find((x) => x.id === String(pid)) : undefined;
+  return byId ?? g.nodes.find((x) => String(x.values.partner ?? '') === n.id && x.id !== n.id);
+};
+export const zoneRect = (g: NodeGraph, zone: GraphNode) => {
+  const partner = zonePartner(g, zone);
+  const right = partner
+    ? partner.x + 210
+    : zone.x + Math.max(80, Number(zone.values.zoneW ?? 340) || 340);
+  return {
+    x: zone.x,
+    y: partner ? Math.min(zone.y, partner.y) : zone.y,
+    w: Math.max(80, right - zone.x),
+    h: Math.max(60, Number(zone.values.zoneH ?? 260) || 260),
+  };
+};
+export const inZone = (g: NodeGraph, zone: GraphNode, n: GraphNode) => {
   if (
     n.id === zone.id ||
-    isZoneNode(n) ||
+    zoneLeftKind(n.kind) ||
+    zoneRightKind(n.kind) ||
     n.kind === 'closureEval' ||
     n.kind === 'groupInput' ||
     n.kind === 'groupOutput' ||
@@ -197,13 +215,14 @@ export const inZone = (zone: GraphNode, n: GraphNode) => {
     n.kind === 'assetOutput'
   )
     return false;
-  const r = zoneRect(zone);
+  const r = zoneRect(g, zone);
   return n.x >= r.x && n.y >= r.y && n.x <= r.x + r.w && n.y <= r.y + r.h;
 };
-export const zoneMembers = (g: NodeGraph, zone: GraphNode) => g.nodes.filter((n) => inZone(zone, n));
+export const zoneMembers = (g: NodeGraph, zone: GraphNode) =>
+  g.nodes.filter((n) => inZone(g, zone, n));
 /** The first zone (in graph order) enclosing a node, if any. */
 export const zoneOfNode = (g: NodeGraph, node: GraphNode) =>
-  g.nodes.find((z) => isZoneNode(z) && inZone(z, node));
+  g.nodes.find((z) => zoneLeftKind(z.kind) && inZone(g, z, node));
 /** The effective type of a wildcard/bundle socket for display: follow the
  * wire (through bundle carriers if needed) to the first concrete port
  * type. Unconnected wildcards report their own type. */
@@ -270,13 +289,21 @@ export function connectionIssue(graph: NodeGraph, wire: Wire) {
   }
   const crossZone =
     'This wire crosses a zone boundary — route it through the zone’s parameter and result sockets';
+  // A zone's boundary ends are its Input node and its Output partner.
+  const zoneEnds = new Map<string, string>();
+  for (const n of graph.nodes)
+    if (zoneLeftKind(n.kind)) {
+      zoneEnds.set(n.id, n.id);
+      const partner = zonePartner(graph, n);
+      if (partner) zoneEnds.set(partner.id, n.id);
+    }
   const za = memberZone.get(a.id),
     zb = memberZone.get(b.id);
-  if (za && b.id !== za && zb !== za) return crossZone;
-  if (zb && a.id !== zb && za !== zb) return crossZone;
+  if (za && zoneEnds.get(b.id) !== za && zb !== za) return crossZone;
+  if (zb && zoneEnds.get(a.id) !== zb && za !== zb) return crossZone;
   const boundary = (l: Wire) =>
-    (memberZone.has(l.from) && l.to === memberZone.get(l.from)) ||
-    (memberZone.has(l.to) && l.from === memberZone.get(l.to));
+    (memberZone.has(l.from) && zoneEnds.get(l.to) === memberZone.get(l.from)) ||
+    (memberZone.has(l.to) && zoneEnds.get(l.from) === memberZone.get(l.to));
   const seen = new Set<string>(),
     next = [wire.to];
   while (next.length) {
@@ -296,6 +323,14 @@ export function connect(graph: NodeGraph, wire: Wire) {
 export function removeNodes(graph: NodeGraph, ids: string[]) {
   const protectedIds = new Set(graph.nodes.filter(isBoundary).map((n) => n.id));
   ids = ids.filter((k) => !protectedIds.has(k));
+  // Encapsules are paired boundary nodes: removing either side removes both.
+  const paired = new Set(ids);
+  for (const n of graph.nodes) {
+    const pid = n.values.partner;
+    if (pid && paired.has(n.id)) paired.add(String(pid));
+    if (pid && paired.has(String(pid))) paired.add(n.id);
+  }
+  ids = [...paired].filter((k) => !protectedIds.has(k));
   if (graph.frames)
     graph.frames = graph.frames
       .map((f) => ({ ...f, members: f.members.filter((k) => !ids.includes(k)) }))

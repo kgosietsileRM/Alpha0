@@ -12,7 +12,7 @@ import { bounds, enclose, frameColor, release, type Region } from './network';
 import type { XY, View } from './layout';
 import type { FrameGroup, GraphNode, GraphNote, GuideMark, NodeGraph } from './types';
 import { guideSpan } from './types';
-import { maxFrames, maxMarks, maxNotes, zoneMembers, zoneRect } from './graph';
+import { isZoneNode, maxFrames, maxMarks, maxNotes, zoneMembers, zoneRect } from './graph';
 import { actionMenu, type MenuAction } from './NodeLibrary';
 import s from './Board.module.css';
 
@@ -547,28 +547,23 @@ export function Frames({
     </>
   );
 }
-/** Closure / For Loop zone rectangles behind their enclosed nodes. The
- * header drags the zone node itself (the rectangle follows); membership is
- * whichever nodes sit inside the rectangle. */
+/** Paired encapsule rectangles (Closure / Repeat / For Each): headerless and
+ * elastic — they span from the Input node to its Output partner, so the
+ * region follows the pair as you drag either boundary, and Height is the
+ * only manual size. */
 export function Zones({
   graph,
   selection,
-  move,
-  resize,
-  select,
 }: {
   graph: NodeGraph;
   selection: string[];
-  move: (e: PointerEvent, n: GraphNode, ids: string[]) => void;
-  resize: (e: PointerEvent, n: GraphNode) => void;
-  select: (ids: string[]) => void;
 }) {
   return (
     <>
       {graph.nodes
-        .filter((n) => n.kind === 'closure' || n.kind === 'forLoop')
+        .filter((n) => isZoneNode(n))
         .map((z) => {
-          const r = zoneRect(z),
+          const r = zoneRect(graph, z),
             members = zoneMembers(graph, z).length;
           return (
             <div
@@ -579,15 +574,7 @@ export function Zones({
               data-active={selection.includes(z.id) || undefined}
               style={styleVars({ left: r.x, top: r.y, width: r.w, height: r.h })}
             >
-              <header
-                className={s.zoneHeader}
-                onPointerDown={(e) => move(e, z, [z.id])}
-                onDoubleClick={() => select([z.id])}
-              >
-                <b>{z.label || (z.kind === 'forLoop' ? 'For Loop Zone' : 'Closure')}</b>
-                <small>{members}</small>
-              </header>
-              <div className={s.zoneResize} onPointerDown={(e) => resize(e, z)} />
+              <small className={s.zoneCount}>{members}</small>
             </div>
           );
         })}

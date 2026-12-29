@@ -642,8 +642,29 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     const location = { x: c.x - WIDTH / 2, y: c.y - cardHeight(n, pages) / 2 };
     if (at && !from) Object.assign(n, { x: Math.round(location.x), y: Math.round(location.y) });
     else placeNode({ ...g, nodes }, n, location, pages);
+    // Encapsules are created as a pair: the Input half anchors the zone and
+    // the Output half is its partner, linked via values.partner both ways.
+    const partnerKinds: Partial<Record<string, string>> = {
+      closureIn: 'closureOut',
+      repeatIn: 'repeatOut',
+      forEachIn: 'forEachOut',
+    };
+    const partnerKind = partnerKinds[kind];
+    let partnerNode: GraphNode | undefined;
+    if (partnerKind) {
+      partnerNode = createNode(partnerKind as GraphNode['kind']);
+      const right = n.x + Math.max(460, Math.round(WIDTH * 2.2));
+      Object.assign(partnerNode, { x: Math.round(right), y: n.y });
+      placeNode({ ...g, nodes: [...nodes, n] }, partnerNode, { x: partnerNode.x, y: partnerNode.y }, pages);
+      n.values.partner = partnerNode.id;
+      partnerNode.values.partner = n.id;
+      if (kind === 'repeatIn' || kind === 'forEachIn') {
+        partnerNode.values.payload = n.values.payload ?? 'Geometry';
+      }
+    }
     edit((next) => {
       next.nodes.push(n);
+      if (partnerNode) next.nodes.push(partnerNode);
       if (link) connect(next, link);
     });
     single([n.id]);
@@ -1201,31 +1222,6 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       3,
       () => setWHint(undefined)
     );
-  }
-  function startZoneResize(e: PointerEvent, zone: GraphNode) {
-    if (e.button !== 0 || group.lock) return;
-    e.stopPropagation();
-    e.preventDefault();
-    const start = { x: e.clientX, y: e.clientY };
-    const w0 = Number(zone.values.zoneW ?? 340) || 340,
-      h0 = Number(zone.values.zoneH ?? 220) || 220;
-    const move = (ev: globalThis.PointerEvent) => {
-      const w = Math.max(80, Math.round(w0 + (ev.clientX - start.x) / view.zoom));
-      const h = Math.max(60, Math.round(h0 + (ev.clientY - start.y) / view.zoom));
-      graphEdit(group.id, (next) => {
-        const t = next.nodes.find((x) => x.id === zone.id);
-        if (t) {
-          t.values.zoneW = w;
-          t.values.zoneH = h;
-        }
-      });
-    };
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
   }
   function startMove(e: PointerEvent, n: GraphNode, frame?: string[]) {
     if (e.button !== 0 || (e.target instanceof Element && e.target.closest('button')) || group.lock) return;
@@ -2078,7 +2074,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
               transform: `translate(${view.x}px,${view.y}px) scale(${view.zoom})`,
             })}
           >
-            <Zones graph={g} selection={selection} move={startMove} resize={startZoneResize} select={single} />
+            <Zones graph={g} selection={selection} />
             <Frames data={frames} board={board} select={single} selection={selection} move={startMove} />
             <svg className={s.wires} width="1" height="1">
               {g.links.map((l) => {

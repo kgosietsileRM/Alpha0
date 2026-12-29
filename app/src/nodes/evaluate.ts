@@ -508,7 +508,83 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       });
       return passed;
     }
-    if (n.kind === 'component' || n.kind === 'closure' || n.kind === 'closureEval' || n.kind === 'forLoop') {
+    // Encapsule input halves pass their inputs through (and echo inN
+    // values) when read directly; expanded copy sets rewire these anyway.
+    if (n.kind === 'closureIn' || n.kind === 'repeatIn' || n.kind === 'forEachIn') {
+      const values: Signals = {};
+      for (const port of spec.outputs)
+        if (input[port.id] !== undefined) values[port.id] = input[port.id];
+      for (const p of spec.inputs) {
+        const echo = /^in(\d+)$/.exec(p.id);
+        if (echo && input[p.id] !== undefined) values['echo' + echo[1]] = input[p.id];
+      }
+      if (n.kind === 'forEachIn') {
+        if (values.element === undefined && input.main !== undefined) values.element = input.main;
+        if (values.index === undefined) values.index = 0;
+      }
+      return values;
+    }
+    // For Each Output (Geometry payload): re-run the enclosed copy set
+    // once per point of the main geometry, feeding Element/Index through
+    // the For Each Input node, then assemble the per-point Generated
+    // geometry back into one output. Other payloads ran a single pass.
+    if (n.kind === 'forEachOut') {
+      const outSignal = wires?.get('$main');
+      const generated = () =>
+        outSignal ? out.values.get(outSignal.from)?.[outSignal.output] : undefined;
+      const leftId = String(n.values.partner ?? '');
+      const leftNode = leftId ? byNode.get(leftId) : undefined;
+      const leftVals = leftId ? out.values.get(leftId) : undefined;
+      const payload = String((leftNode?.values.payload as string) ?? n.values.payload ?? 'Geometry');
+      const mainGeo = leftVals?.main as Geometry | undefined;
+      if (
+        payload === 'Geometry' &&
+        mainGeo &&
+        mainGeo.type === 'geometry' &&
+        Array.isArray(mainGeo.paths) &&
+        outSignal &&
+        leftVals
+      ) {
+        const points: { p: [number, number]; z: number }[] = [];
+        for (const path of mainGeo.paths)
+          for (const pt of path.points ?? []) {
+            const arr = pt as unknown as [number, number, number?];
+            points.push({ p: [Number(arr[0]) || 0, Number(arr[1]) || 0], z: Number(arr[2]) || 0 });
+          }
+        const CAP = 4096;
+        if (points.length > CAP)
+          out.issues.set(
+            n.id,
+            `For Each: ${points.length} points requested, ${CAP} processed`
+          );
+        const copies = order.filter((o) => o.id.startsWith(leftId + '/'));
+        const sel = out.inputs.get(leftId)?.selection ?? leftVals.selection;
+        const prevElement = leftVals.element,
+          prevIndex = leftVals.index;
+        const paths: Geometry['paths'] = [];
+        const total = Math.min(points.length, CAP);
+        for (let i = 0; i < total; i++) {
+          leftVals.element = { type: 'vec3', x: points[i]!.p[0], y: points[i]!.p[1], z: points[i]!.z };
+          leftVals.index = i;
+          for (const m of copies) out.values.set(m.id, compute(m));
+          const selected = Array.isArray(sel)
+            ? sel[i] !== false && sel[i] !== 0
+            : sel === undefined
+              ? true
+              : !!sel;
+          const gen = generated() as Geometry | undefined;
+          if (selected && gen && gen.type === 'geometry' && Array.isArray(gen.paths))
+            paths.push(...gen.paths);
+          else paths.push({ points: [points[i]!.p], closed: false });
+        }
+        leftVals.element = prevElement;
+        leftVals.index = prevIndex;
+        return { main: { type: 'geometry', paths } };
+      }
+      const single = generated();
+      return single !== undefined ? { main: single } : {};
+    }
+    if (n.kind === 'component' || n.kind === 'closureOut' || n.kind === 'closureEval' || n.kind === 'repeatOut') {
       // Compiled bodies (custom components, zone copies) report their
       // results through '$slot' wires into the host node.
       const values: Signals = {};
@@ -517,14 +593,14 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         const data = w ? out.values.get(w.from)?.[w.output] : assigned?.get('$' + port.id);
         if (data !== undefined) values[port.id] = data;
       }
-      if (n.kind === 'closure') values.closure = { type: 'closure', zone: n.id };
-      if (n.kind === 'forLoop' && values.index === undefined) {
+      if (n.kind === 'closureOut') values.closure = { type: 'closure', zone: n.id };
+      if (n.kind === 'repeatOut' && values.index === undefined) {
         const count = Number(config.count);
         values.index = Math.max(0, (Number.isFinite(count) ? Math.round(count) : 3) - 1);
       }
       // Parameter echoes pass the zone's inputs through for any external
       // consumers; enclosed copies were rewired to the sources directly.
-      if (n.kind === 'closure' || n.kind === 'forLoop')
+      if (n.kind === 'repeatOut')
         for (const p of spec.inputs)
           if (/^in\d+$/.test(p.id) && input[p.id] !== undefined) {
             const echo = 'echo' + p.id.slice(2);
