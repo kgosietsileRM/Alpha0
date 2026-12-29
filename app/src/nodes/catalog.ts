@@ -14,6 +14,7 @@ import { physicsNodes, fluidNodes, volumeNodes, audioNodes } from './dynamicsCat
 import { arrayNodes, convertNodes, mathExtNodes, vectorFxNodes } from './nodeExtCatalog';
 import {
   arrayGenNodes,
+  bundleNodes,
   convert2Nodes,
   fieldExtNodes,
   flowNodes,
@@ -654,6 +655,7 @@ export const catalog = {
   ...measureNodes,
   ...convert2Nodes,
   ...flowNodes,
+  ...bundleNodes,
   ...fieldExtNodes,
 
   color: spec(
@@ -1104,6 +1106,8 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   deadZone: 'Range & Remap',
   remainder: 'Arithmetic',
   combineValues: 'Arithmetic',
+  bundleIn: 'Bundles',
+  bundleOut: 'Bundles',
   ellipse: 'Create',
   polygon: 'Create',
   rectangle: 'Create',
@@ -1364,6 +1368,8 @@ export const MAX_DYNAMIC_INPUTS = 12;
 export interface DynamicInputs {
   type: PortType;
   at: number;
+  /** Generate extra outputs instead of inputs (Bundle Output). */
+  outputs?: boolean;
 }
 export const dynamicInputs: Partial<Record<NodeKind, DynamicInputs>> = {
   join: { type: 'geometry', at: 2 },
@@ -1372,8 +1378,11 @@ export const dynamicInputs: Partial<Record<NodeKind, DynamicInputs>> = {
   composite: { type: 'image', at: 2 },
   textJoin: { type: 'text', at: 2 },
   combineValues: { type: 'value', at: 4 },
+  bundleIn: { type: 'bundle', at: 2 },
+  bundleOut: { type: 'bundle', at: 2, outputs: true },
 };
-export const dynamicExtraId = (meta: DynamicInputs, i: number) => `in${meta.at + i + 1}`;
+export const dynamicExtraId = (meta: DynamicInputs, i: number) =>
+  meta.outputs ? `out${meta.at + i + 1}` : `in${meta.at + i + 1}`;
 /** Shown for kinds this build does not know (e.g. a project saved by a newer
  * version or a removed plugin node). The node and its settings stay in the
  * document; evaluation warns instead of crashing (plan 3). */
@@ -1400,10 +1409,23 @@ export function specFor(n: GraphNode): NodeSpec {
   const dyn = dynamicInputs[n.kind];
   if (dyn) {
     const extra = Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Math.floor(n.dyn ?? 0) || 0));
+    const base = catalog[n.kind];
+    if (dyn.outputs) {
+      const names = String(n.values.names ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const ports = Array.from({ length: extra }, (_, i) =>
+        socket(dynamicExtraId(dyn, i), names[dyn.at + i] || `Value ${dyn.at + i + 1}`, dyn.type)
+      );
+      const outputs = [...base.outputs.slice(0, dyn.at), ...ports, ...base.outputs.slice(dyn.at)].map(
+        (p, i) => (names[i] ? { ...p, title: names[i] } : p)
+      );
+      return { ...base, outputs };
+    }
     const ports = Array.from({ length: extra }, (_, i) =>
       socket(dynamicExtraId(dyn, i), `Input ${dyn.at + i + 1}`, dyn.type)
     );
-    const base = catalog[n.kind];
     return {
       ...base,
       inputs: [...base.inputs.slice(0, dyn.at), ...ports, ...base.inputs.slice(dyn.at)],

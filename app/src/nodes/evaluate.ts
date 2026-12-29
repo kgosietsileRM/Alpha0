@@ -1015,6 +1015,26 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         const [r, g, b] = rgb(color('color'));
         return { r, g, b };
       }
+      case 'bundleIn':
+        return {
+          bundle: {
+            type: 'bundle',
+            values: spec.inputs.map((p) => input[p.id] ?? 0),
+          } as import('./types').BundleSignal,
+        };
+      case 'bundleOut': {
+        const b = input.bundle;
+        const vals =
+          b && typeof b === 'object' && (b as { type?: string }).type === 'bundle'
+            ? (b as import('./types').BundleSignal).values
+            : undefined;
+        const values: Signals = {};
+        spec.outputs.forEach((p, i) => {
+          const v = vals ? vals[i] : i === 0 ? b : undefined;
+          if (v !== undefined) values[p.id] = v;
+        });
+        return values;
+      }
       case 'mixColor': {
         const b = rgb(color('b'));
         return { color: hex(rgb(color('a')).map((v, i) => mix(v, b[i], clamp(x('factor'), 0, 1)))) };

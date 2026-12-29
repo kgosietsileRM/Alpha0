@@ -97,6 +97,7 @@ export function NodeCard(props: CardProps) {
     isDynamicExtra,
     addDynamicInput,
     removeDynamicInput,
+    dynMeta,
   } = nodeFields(props);
   const drawing = isDrawing(kind);
   const boundary = isBoundary(n);
@@ -363,10 +364,10 @@ export function NodeCard(props: CardProps) {
                     type="button"
                     disabled={group.lock || dynCount >= dynMax}
                     onClick={() => addDynamicInput()}
-                    {...tip('Add another input')}
+                    {...tip(dynMeta?.outputs ? 'Add another output' : 'Add another input')}
                   >
                     <Icon name="Plus" size={14} />
-                    Add input
+                    {dynMeta?.outputs ? 'Add output' : 'Add input'}
                   </button>
                 </div>
               );

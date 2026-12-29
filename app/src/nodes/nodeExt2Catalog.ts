@@ -493,6 +493,29 @@ const boolOut = (id: string, title: string) => socket(id, title, 'boolean');
 /** Flow control: typed switches plus stateful loop/feedback nodes.
  * Stateful nodes advance one frame at a time during playback; seeking
  * backward (or jumping) resets them to their initial value. */
+/** Bundle pack/unpack: many sockets combined into one bundle socket, and
+ * a bundle unpacked back into separate outputs by position. */
+export const bundleNodes = {
+  bundleIn: spec(
+    'Flow & Time',
+    'Bundle Input',
+    'Combine several sockets into one bundle socket. Use + on the card to add more inputs; unpack with Bundle Output.',
+    [socket('in1', 'Input 1', 'bundle'), socket('in2', 'Input 2', 'bundle')],
+    [socket('bundle', 'Bundle', 'bundle')],
+    [],
+    'PackageOpen'
+  ),
+  bundleOut: spec(
+    'Flow & Time',
+    'Bundle Output',
+    'Unpack a bundle into separate outputs by position. Use + on the card to add more outputs; comma-separated Field names label them.',
+    [socket('bundle', 'Bundle', 'bundle')],
+    [socket('out1', 'Value 1', 'bundle'), socket('out2', 'Value 2', 'bundle')],
+    [field('names', 'Field names', 'text')],
+    'PackageOpen'
+  ),
+};
+
 export const flowNodes = {
   ifColor: spec(
     'Flow & Time',

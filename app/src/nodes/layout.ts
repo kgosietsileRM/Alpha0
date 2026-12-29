@@ -101,12 +101,14 @@ export function cardRows(n: GraphNode, pages?: PageMap): FieldRow[] {
     } else rows.push({ part: 'inherited' });
     return [...rows, ...outputs];
   }
+  const dynMeta = dynamicInputs[n.kind];
   const rows = [
     ...inputs.filter((r) => r.part === 'section' || (r.part === 'input' && r.port.type === 'layer')),
     ...controls,
     ...inputs.filter((r) => r.part === 'input' && r.port.type !== 'layer'),
-    ...(dynamicInputs[n.kind] ? [{ part: 'dynamic' as const }] : []),
+    ...(dynMeta && !dynMeta.outputs ? [{ part: 'dynamic' as const }] : []),
     ...outputs,
+    ...(dynMeta?.outputs ? [{ part: 'dynamic' as const }] : []),
   ] as FieldRow[];
   if (n.kind === 'cloth') rows.splice(2, 0, { part: 'pins' });
   if (['data', 'media', 'file'].includes(n.kind)) rows.push({ part: 'action' });

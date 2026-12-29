@@ -162,6 +162,10 @@ export function starterGraph(layer = ''): NodeGraph {
 const barriers = ['geometry', 'layer', 'force'];
 const textFamily = (t: PortType) => t === 'text' || t === 'enum' || t === 'menu';
 export const compatible = (a: PortType, b: PortType) =>
+  // A bundle carries any signal by position, so it links to and from every
+  // other socket type; the unpacking node decides what each slot means.
+  a === 'bundle' ||
+  b === 'bundle' ||
   a === b ||
   (textFamily(a) && textFamily(b)) ||
   (b === 'field' && (a === 'boolean' || a === 'value')) ||

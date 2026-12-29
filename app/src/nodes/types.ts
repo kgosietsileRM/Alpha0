@@ -124,7 +124,9 @@ export type PortType =
   | 'enum'
   | 'menu'
   | 'collection'
-  | 'list';
+  | 'list'
+  | 'bundle'
+  | 'closure';
 /** Editor slot flavour layered on a port type (custom-node slots and a few
  * regular nodes). Float/integer ride on `value`, string on `text`, and a
  * layer-group slot rides on `layer`. */
@@ -286,9 +288,21 @@ export interface SoundBus {
   type: 'audio';
   parts: SoundPart[];
 }
+export interface BundleSignal {
+  type: 'bundle';
+  values: Signal[];
+}
+/** A wrapped subgraph produced by a Closure zone: the zone node's id.
+ * Evaluate Closure resolves it back to the enclosed nodes at compile time. */
+export interface ClosureSignal {
+  type: 'closure';
+  zone: string;
+}
 export interface Vec2Signal { type: 'vec2'; x: number; y: number }
 export interface Vec3Signal { type: 'vec3'; x: number; y: number; z: number }
 export type Signal =
+  | BundleSignal
+  | ClosureSignal
   | Vec2Signal
   | Vec3Signal
   | import('./element').ElementField

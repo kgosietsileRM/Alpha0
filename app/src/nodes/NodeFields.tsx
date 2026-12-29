@@ -77,6 +77,8 @@ export function display(v: Signal | undefined) {
   if (v.type === 'vec3') return `(${displayNumber(v.x)}, ${displayNumber(v.y)}, ${displayNumber(v.z)})`;
   if (v.type === 'space') return v.items.length + ' in 3D';
   if (v.type === 'surface') return v.color;
+  if (v.type === 'bundle') return `${v.values.length} bundled`;
+  if (v.type === 'closure') return 'Closure';
   if (!v.parts.length) return '—';
   return `${v.parts.length} ${v.type === 'image' ? 'image' : 'source'}${v.parts.length === 1 ? '' : 's'}`;
 }
@@ -401,13 +403,23 @@ export function nodeFields(props: FieldProps) {
       if (at === dynIds.length - 1) delete t.values[id];
       t.dyn = dynCount - 1;
       if (!t.dyn) delete t.dyn;
-      g.links = g.links
-        .filter((w) => !(w.to === t.id && w.input === id))
-        .map((w) =>
-          w.to === t.id && dynIds.includes(w.input) && dynIds.indexOf(w.input) > at
-            ? { ...w, input: dynIds[dynIds.indexOf(w.input) - 1]! }
-            : w
-        );
+      if (dynMeta.outputs) {
+        g.links = g.links
+          .filter((w) => !(w.from === t.id && w.output === id))
+          .map((w) =>
+            w.from === t.id && dynIds.includes(w.output) && dynIds.indexOf(w.output) > at
+              ? { ...w, output: dynIds[dynIds.indexOf(w.output) - 1]! }
+              : w
+          );
+      } else {
+        g.links = g.links
+          .filter((w) => !(w.to === t.id && w.input === id))
+          .map((w) =>
+            w.to === t.id && dynIds.includes(w.input) && dynIds.indexOf(w.input) > at
+              ? { ...w, input: dynIds[dynIds.indexOf(w.input) - 1]! }
+              : w
+          );
+      }
     });
   }
   function layerChoice(port?: Port, labeled = false) {
