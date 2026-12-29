@@ -203,7 +203,7 @@ export const sections: { name: string; icon: string; info: string; fields: Field
       color(
         'cursorTint',
         'Cursor accent',
-        '#ff8358',
+        '#62d7c2',
         'Set a separate highlight without changing the rest of the theme.'
       ),
       flag('cursorBold', 'Extra contrast', false, 'Strengthen the keyline over bright art and busy footage.'),
