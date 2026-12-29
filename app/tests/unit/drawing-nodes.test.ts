@@ -7,7 +7,7 @@ import { drawingNodes, drawingTools, drawingSpec, drawKind, type DrawTool } from
 import { drawingNode } from '@/nodes/draw/evaluate';
 import { handleModel } from '@/nodes/draw/handles';
 import { pictureOf, poly, wave } from '@/nodes/draw/flow';
-import { cardRows, cardHeight, portAt, HEADER, PAD, ROW } from '@/nodes/layout';
+import { cardRows, cardHeight, portAt, rowHeights, HEADER, PAD, ROW } from '@/nodes/layout';
 import { geometry, rectangle, pointLimit, pathLimit, transformGeometry } from '@/nodes/geometry';
 import { createNode, validateGraph, loadGraph } from '@/nodes/graph';
 import { compileGraph, evaluateGraph } from '@/nodes/evaluate';
@@ -60,7 +60,14 @@ describe('Drawing is an independent, procedural Add Node family', () => {
           const index = rows.findIndex((row) => row.part === 'input' && row.port.id === p.id);
           const position = portAt(n, { id: n.id, port: p.id, side: 'in' }, tabs);
           expect(position.parked).toBe(false);
-          expect(position.y).toBe(HEADER + PAD + ROW * (Math.max(0, index) + 0.5));
+          const heights = rowHeights(n, tabs);
+          const at = Math.max(0, index);
+          expect(position.y).toBe(
+            HEADER +
+              PAD +
+              heights.slice(0, at).reduce((a, b) => a + b, 0) +
+              (heights[at] ?? ROW) / 2
+          );
         }
         for (const p of spec.outputs)
           expect(portAt(n, { id: n.id, port: p.id, side: 'out' }, tabs).y).toBeLessThan(

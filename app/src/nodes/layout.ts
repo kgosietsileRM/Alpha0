@@ -1,5 +1,6 @@
 import { settings } from '@/studio/settings';
 import { drawingSpec, isDrawing } from './draw/catalog';
+import { SKETCH_HEIGHTS, sketchKinds } from './draw/sketch';
 import { clamp } from '@/model/math';
 import { activePaintPort, hasPaint, propertyPages, type PageMap, type PropertyPage } from './appearance';
 import { dynamicInputs, isBoundary, specFor } from './catalog';
@@ -31,7 +32,8 @@ type FieldRow =
   | { part: 'dynamic' }
   | { part: 'fields'; index: number }
   | { part: 'fields-add' }
-  | { part: 'section'; title: string };
+  | { part: 'section'; title: string }
+  | { part: 'sketch' };
 export const finishPages: PropertyPage[] = [
   { name: 'Finish', keys: ['shading', 'color', 'roughness', 'metallic', 'opacity', 'radiance', 'glow'] },
   { name: 'Maps', keys: ['base', 'alpha', 'normal', 'height', 'rough', 'metal', 'ao', 'emit'] },
@@ -115,6 +117,8 @@ function cardRowsOpen(n: GraphNode, pages?: PageMap): FieldRow[] {
         controls.find((r) => r.part === 'field' && r.field.id === id);
       if (row) rows.push(row);
     }
+    if (sketchKinds.has(n.kind))
+      rows.splice(rows[0]?.part === 'pages' ? 1 : 0, 0, { part: 'sketch' as const });
     return [...rows, ...outputs];
   }
   if (hasPaint(n)) {
@@ -154,6 +158,12 @@ function cardRowsOpen(n: GraphNode, pages?: PageMap): FieldRow[] {
       ...(n.fieldOps ?? []).map((_, index) => ({ part: 'fields' as const, index })),
       { part: 'fields-add' as const }
     );
+  if (sketchKinds.has(n.kind)) {
+    const at = rows.findIndex(
+      (r) => r.part !== 'section' && !(r.part === 'input' && r.port.type === 'layer')
+    );
+    rows.splice(at === -1 ? 0 : at, 0, { part: 'sketch' as const });
+  }
   return rows;
 }
 export const fieldPreview = (n: GraphNode) =>
@@ -175,11 +185,13 @@ const poseHeights: Partial<Record<string, number>> = {
  * except gizmo pose rows, whose pads/dials render as blocks. */
 export function rowHeights(n: GraphNode, pages?: PageMap): number[] {
   return cardRows(n, pages).map((row) =>
-    row.part === 'field' && row.field.id === 'pose'
-      ? (poseHeights[n.kind] ?? 86)
-      : row.part === 'fields'
-        ? ROW * 2 + 4
-        : ROW
+    row.part === 'sketch'
+      ? (SKETCH_HEIGHTS[n.kind] ?? ROW * 4)
+      : row.part === 'field' && row.field.id === 'pose'
+        ? (poseHeights[n.kind] ?? 86)
+        : row.part === 'fields'
+          ? ROW * 2 + 4
+          : ROW
   );
 }
 export function cardHeight(n: GraphNode, pages?: PageMap) {

@@ -5,6 +5,8 @@ import { SignalProof } from './SignalProof';
 import { RigProbe } from './RigProbe';
 import { DrawingPreview } from './draw/Preview';
 import { drawingSpec } from './draw/catalog';
+import { SketchEditor, sketchSectionTitle } from './draw/SketchEditor';
+import { sketchKinds } from './draw/sketch';
 import { run } from '@/commands/registry';
 import { SpaceProbe } from './SpaceProbe';
 import { Icon, cx, styleVars, tip } from '@/components/controls';
@@ -513,6 +515,8 @@ function Inspector(props: Props & { n: GraphNode }) {
         )}
         {drawing ? (
           <>
+            {sketchKinds.has(n.kind) &&
+              section(sketchSectionTitle(n.kind), [<SketchEditor key="sketch" {...props} />])}
             <DrawingPreview
               n={n}
               group={group}
@@ -532,6 +536,8 @@ function Inspector(props: Props & { n: GraphNode }) {
           paint()
         ) : (
           <>
+            {sketchKinds.has(n.kind) &&
+              section(sketchSectionTitle(n.kind), [<SketchEditor key="sketch" {...props} />])}
             {section('Gizmos', gizmoPose ? [<div key="pose">{control(gizmoPose)}</div>] : [])}
             {grouped(
               spec.controls.filter((c) => c !== gizmoPose),

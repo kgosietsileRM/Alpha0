@@ -21,6 +21,7 @@ import {
   taper,
   type Flow,
 } from './flow';
+import { parsePairs } from './sketch';
 
 function style(q: Flow, solid = false): PathPaint {
   const fill = solid && q.str('style') !== 'Stroke',
@@ -79,6 +80,11 @@ export function figure(q: Flow, t: Figure): Signals {
 export function drawingSource(q: Flow): Signals {
   const { t, x, xy, start, end, str, position } = q;
   if (t === 'pen') {
+    const listed = str('points').trim() ? parsePairs(str('points')).slice(0, 512) : [];
+    if (listed.length >= 2) {
+      const p = flow(line(listed, !!x('closed')), 0.85, true);
+      return visual([fromInk(p, style(q))]);
+    }
     const p = line([start, end], !!x('closed'));
     p.knots[0].o = minus(xy('ax', 'ay'), start);
     p.knots[1].i = minus(xy('bx', 'by'), end);

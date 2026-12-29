@@ -2,6 +2,7 @@ import type { GroupTools } from './GroupProperties';
 import { boundarySide, portLimit, slotNames } from './groupSlots';
 import { Thumbnail } from './draw/Preview';
 import { isDrawing } from './draw/catalog';
+import { SketchEditor } from './draw/SketchEditor';
 import { Icon, cx, styleVars, tip } from '@/components/controls';
 import { Select, TextInput } from '@/components/FormControls';
 import { LiveNumber } from '@/components/LiveFields';
@@ -434,6 +435,12 @@ function NodeCardView(props: CardProps) {
                     <Icon name="Plus" size={14} />
                     {dynMeta?.outputs ? 'Add output' : 'Add input'}
                   </button>
+                </div>
+              );
+            if (row.part === 'sketch')
+              return (
+                <div key="sketch" className={cx(s.row, s.rowAuto)}>
+                  <SketchEditor {...props} />
                 </div>
               );
             if (row.part === 'fields') {

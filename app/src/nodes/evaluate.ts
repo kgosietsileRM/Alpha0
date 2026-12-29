@@ -10,6 +10,8 @@ import { isProcessor, processors, fxKey, pass } from '@/reel/specs';
 import { rigFlow } from './rigFlow';
 import { drawingSpec, drawNumber } from './draw/catalog';
 import { drawingNode } from './draw/evaluate';
+import { curveSamples, parseCurve, parseStrokes, sampleCurve, strokesToGeometry } from './draw/sketch';
+import type { PathPaint } from './types';
 import { spaceFlow } from './spaceFlow';
 import { boneKey } from '@/space/data';
 import { assets } from '@/space/assets';
@@ -2144,6 +2146,63 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         s.last = { pulse: pulse ? 1 : 0, value: level ? 1 : 0 };
         flowState.set(flowKey(n.id), s);
         return s.last;
+      }
+      case 'drawCanvas': {
+        const strokes = parseStrokes(String(input.strokes ?? ''));
+        if (!strokes.length) return warn('Draw on the sketch pad to create strokes');
+        const smoothing = clamp(x('smooth', 60) / 100, 0, 1) * 0.5;
+        const prepared = strokes.map((stroke) => {
+          const softened = stroke.map((pt, i, all) => {
+            const prev = all[Math.max(0, i - 1)]!,
+              next = all[Math.min(all.length - 1, i + 1)]!;
+            return [
+              prev[0] + (next[0] - prev[0]) * smoothing + pt[0] * (1 - smoothing),
+              prev[1] + (next[1] - prev[1]) * smoothing + pt[1] * (1 - smoothing),
+            ] as Point;
+          });
+          const stride = Math.max(1, Math.ceil(softened.length / 256));
+          return stride > 1
+            ? softened.filter((_, i) => i % stride === 0 || i === softened.length - 1)
+            : softened;
+        });
+        const paint: PathPaint = {
+          stroke: color('stroke'),
+          width: x('weight'),
+          opacity: x('opacity', 100) / 100,
+          join: 'miter',
+          cap: 'round',
+        };
+        return {
+          geometry: geometry(
+            strokesToGeometry(
+              prepared,
+              x('width') || 320,
+              x('height') || 220,
+              flowOn(input.closed),
+              paint
+            )
+          ),
+        };
+      }
+      case 'curveGraph': {
+        const curve = parseCurve(String(input.curve ?? ''));
+        const inMin = x('inMin'),
+          inMax = x('inMax'),
+          outMin = x('outMin'),
+          outMax = x('outMax');
+        const span = inMax - inMin;
+        const t =
+          span !== 0 ? clamp((x('input') - inMin) / span, 0, 1) : clamp(x('input'), 0, 1);
+        return {
+          value: outMin + sampleCurve(curve, t) * (outMax - outMin),
+          geometry: geometry([
+            {
+              points: curveSamples(curve, 48).map(([u, v]): Point => [u * 320 - 160, (0.5 - v) * 220]),
+              closed: false,
+              paint: { stroke: '#ff8356', width: 3, opacity: 1 },
+            },
+          ]),
+        };
       }
       case 'file':
         return {};

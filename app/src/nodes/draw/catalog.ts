@@ -129,6 +129,8 @@ const falloff = n('radius', 'Radius px', 236, 1, 8000),
   power = n('power', 'Strength %', 75, -250, 250);
 const closed = check('closed', 'Close path');
 const curvePoints = text('points', 'X,Y pairs', '-170,50 -83,-75 38,42 170,-48');
+/** Pen point list: empty keeps the classic single-cubic Bézier behaviour. */
+const penPoints = text('points', 'Point list', '');
 const shape = select('shape', 'Silhouette', silhouettes);
 const gradient = select('gradient', 'Gradient', gradients);
 const pattern = select('pattern', 'Pattern', patterns);
@@ -221,22 +223,26 @@ add('custom', 'Generate a fitted shape from the silhouette library.', {
   Paint: fill,
   Transform: position,
 });
-add('pen', 'Draw a cubic Bézier. Start, end and both handles are positions in graph pixels.', {
-  Quick: [...endpoints, closed],
-  Path: [
-    n('ax', 'Handle 1 X', -76),
-    n('ay', 'Handle 1 Y', -215),
-    n('bx', 'Handle 2 X', 65),
-    n('by', 'Handle 2 Y', 220),
-  ],
-  Paint: uniform,
-});
+add(
+    'pen',
+    'Place points on the sketch pad to draw a smooth shape through them, or leave the point list empty for a cubic Bézier from start, end and both handles.',
+    {
+      Quick: [...endpoints, closed, penPoints],
+      Path: [
+        n('ax', 'Handle 1 X', -76),
+        n('ay', 'Handle 1 Y', -215),
+        n('bx', 'Handle 2 X', 65),
+        n('by', 'Handle 2 Y', 220),
+      ],
+      Paint: uniform,
+    }
+  );
 for (const t of ['pencil', 'curvature'] as const)
   add(
     t,
     t === 'pencil'
-      ? 'Smooth a connected path or a list of space-separated x,y pairs into pencil strokes.'
-      : 'Pass a curve through x,y pairs or the vertices of connected Geometry.',
+      ? 'Smooth a connected path, or draw one from points on the sketch pad (space-separated x,y pairs).'
+      : 'Pass a smooth curve through points on the sketch pad or the vertices of connected Geometry.',
     {
       Quick: [
         geo,

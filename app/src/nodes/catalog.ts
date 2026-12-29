@@ -601,6 +601,40 @@ export const catalog = {
     [],
     'MoveUpRight'
   ),
+  drawCanvas: spec(
+    'Create',
+    'Drawable Canvas',
+    'Draw free-hand strokes on the sketch pad; each stroke becomes a path sized by Width and Height. Hold Shift while drawing for a straight segment.',
+    [
+      color('stroke', 'Stroke', '#ff8356'),
+      { ...socket('strokes', 'Strokes', 'text'), initial: '' },
+      number('width', 'Width px', 320),
+      number('height', 'Height px', 220),
+      number('weight', 'Stroke px', 4),
+      number('opacity', 'Opacity %', 100),
+      number('smooth', 'Smooth %', 60),
+      socket('closed', 'Close shape', 'boolean'),
+    ],
+    [path],
+    [],
+    'PenLine'
+  ),
+  curveGraph: spec(
+    'Create',
+    'Curve Graph',
+    'A value curve drawn point by point on the graph pad. Input is remapped from In min–max through the curve to Out min–max; the Curve output is the sampled line.',
+    [
+      socket('input', 'Input'),
+      number('inMin', 'In min'),
+      number('inMax', 'In max', 1),
+      number('outMin', 'Out min'),
+      number('outMax', 'Out max', 1),
+      { ...socket('curve', 'Curve points', 'text'), initial: '0,0 0.5,0.5 1,1' },
+    ],
+    [socket('value', 'Value'), socket('geometry', 'Curve', 'geometry')],
+    [],
+    'ChartSpline'
+  ),
   layerPath: spec(
     'Create',
     'Layer Path',
@@ -1201,6 +1235,8 @@ for (const [kind, groups] of Object.entries(controlSectionGroups)) {
 
 /** Second hierarchy level inside Add Node categories (rendered as subheads). */
 export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
+  drawCanvas: 'Drawing Tools',
+  curveGraph: 'Drawing Tools',
   constBool: 'Constants',
   constCollection: 'Constants',
   constLayer: 'Constants',

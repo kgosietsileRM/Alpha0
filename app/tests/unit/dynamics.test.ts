@@ -47,11 +47,11 @@ const alpha = (pixels: Uint8ClampedArray) => pixels.reduce((v, p, i) => (i % 4 =
 describe('field nodes, sockets and document data', () => {
   it('registers distinct nodes with complete icons, controls, socket colors and bindings', () => {
     const count = (name: string) => nodeKinds.filter((k) => catalog[k].category === name).length;
-    expect(nodeKinds.length).toBe(639);
+    expect(nodeKinds.length).toBe(641);
     expect(count('Material')).toBe(66);
     expect([count('Audio'), count('Video & Image')]).toEqual([33, 48]);
     expect(count('Rig')).toBe(32);
-    expect(count('Create')).toBe(164);
+    expect(count('Create')).toBe(166);
     expect(Object.keys(categories)).toHaveLength(13);
     expect([count('Simulate'), count('Vector FX'), count('Math'), count('Flow & Time')]).toEqual([52, 89, 58, 32]);
     for (const k of nodeKinds) {
