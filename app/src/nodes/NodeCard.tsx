@@ -7,7 +7,7 @@ import { Select, TextInput } from '@/components/FormControls';
 import { LiveNumber } from '@/components/LiveFields';
 import { surface } from '@/engine/fieldImages';
 import type { Layer } from '@/model/types';
-import { useLayoutEffect, useRef, type PointerEvent, type MouseEvent } from 'react';
+import { memo, useLayoutEffect, useRef, type PointerEvent, type MouseEvent } from 'react';
 import { PaintPages, SourcePaint } from './PaintFields';
 import { FileControls, display, nodeFields } from './NodeFields';
 import type { PageMap, PaintPage } from './appearance';
@@ -52,7 +52,7 @@ const FIELD_EXPRS: [string, string][] = [
 export interface CardProps {
   n: GraphNode;
   dim: boolean;
-  onEnter: () => void;
+  onEnter: (n: GraphNode) => void;
   group: GraphLayer;
   members: Layer[];
   graph: GraphResult;
@@ -61,8 +61,8 @@ export interface CardProps {
   tools?: GroupTools;
   overview: boolean;
   pages: PageMap;
-  onPage: (page: PaintPage) => void;
-  onPreview: () => void;
+  onPage: (id: string, page: PaintPage) => void;
+  onPreview: (n: GraphNode) => void;
   onZoomTo: (node: GraphNode) => void;
   onMove: (e: PointerEvent, n: GraphNode) => void;
   onResize: (e: PointerEvent, n: GraphNode) => void;
@@ -99,7 +99,7 @@ function FieldPreview({ raster }: { raster?: Raster }) {
   );
 }
 
-export function NodeCard(props: CardProps) {
+function NodeCardView(props: CardProps) {
   const { n, group, active, selected } = props;
   const { kind, muted } = n,
     links = group.nodeGraph.links;
@@ -244,7 +244,7 @@ export function NodeCard(props: CardProps) {
         outputs={outputs}
         inputs={inputs}
         issue={issue}
-        open={props.overview ? undefined : props.onPreview}
+        open={props.overview ? undefined : () => props.onPreview(n)}
       />
     ) : (
       !n.collapsed && fieldPreview(n) && <FieldPreview raster={asPicture(outputs?.image)?.parts[0]?.raster} />
@@ -298,12 +298,12 @@ export function NodeCard(props: CardProps) {
         <Icon name={spec.icon} size={14} />
         <strong
           {...tip(spec.description)}
-          onDoubleClick={() => (n.component ? props.onEnter() : props.onZoomTo(n))}
+          onDoubleClick={() => (n.component ? props.onEnter(n) : props.onZoomTo(n))}
         >
           {title}
         </strong>
         {n.component && (
-          <button type="button" {...tip('Edit custom network|Enter')} onClick={props.onEnter}>
+          <button type="button" {...tip('Edit custom network|Enter')} onClick={() => props.onEnter(n)}>
             <Icon name="CornerDownRight" size={14} />
           </button>
         )}
@@ -355,7 +355,7 @@ export function NodeCard(props: CardProps) {
                   key="pages"
                   {...row}
                   connected={connected}
-                  onPage={props.onPage}
+                  onPage={(page) => props.onPage(n.id, page)}
                 />
               );
             if (row.part === 'inherited')
@@ -651,3 +651,7 @@ export function NodeCard(props: CardProps) {
     </article>
   );
 }
+
+/** Memoized: the editor re-renders on pan/zoom/drag/selection, and cards
+ * are memoized on stable props so only affected cards re-render. */
+export const NodeCard = memo(NodeCardView);

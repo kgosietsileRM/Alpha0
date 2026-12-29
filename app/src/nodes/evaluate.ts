@@ -257,18 +257,19 @@ export function compileGraph(
   group: GraphLayer,
   audioOnly = false,
   definitions: import('./types').NodeType[] = [],
-  focus?: string
+  focus?: string,
+  options?: { timing?: boolean }
 ) {
   const { nodes, links, literals, groupStrict, defaultAttrs } = expand(group.nodeGraph, definitions, !!focus);
   const list = members(sc, group.id);
   const byId = new Map(list.map((l) => [l.id, l]));
   const keys = new Map(list.map((l) => [l.id, new Set(channelsFor(l).map(([k]) => k))]));
-  const byNode = new Map(nodes.map((n) => [n.id, n]));
+  const everyNode = new Map(nodes.map((n) => [n.id, n]));
   const incoming = new Map<string, Map<string, Wire>>();
   for (const link of links) {
     // A parked paint cable must not invalidate As is (even if its source is
     // disconnected or muted). It stays in the document for switching back.
-    const target = byNode.get(link.to);
+    const target = everyNode.get(link.to);
     if (target && !activePaintPort(target, link.input)) continue;
     let m = incoming.get(link.to);
     if (!m) incoming.set(link.to, (m = new Map()));
@@ -281,13 +282,13 @@ export function compileGraph(
     seen.add(node.id);
     for (const l of incoming.get(node.id)?.values() ?? []) {
       if (audioOnly && node.kind === 'file' && l.input !== 'audio') continue;
-      visit(byNode.get(l.from));
+      visit(everyNode.get(l.from));
     }
     order.push(node);
   }
   // Monitor blocks and offline mixes can both skip unrelated
   // geometry, fluids and shaders; keep property automation and audio taps.
-  if (focus) visit(byNode.get(focus));
+  if (focus) visit(everyNode.get(focus));
   else if (audioOnly) {
     const linked = sc.layers.some((l) => Object.values(l.props).some((t) => t.expr || t.link));
     for (const n of nodes) {
@@ -303,21 +304,23 @@ export function compileGraph(
         visit(n);
     }
   } else nodes.forEach(visit);
-  return { group, sc, order, byId, keys, incoming, literals, groupStrict, defaultAttrs };
+  // Everything evaluateGraph used to rebuild on every frame (node lookup,
+  // consumed-output set, per-node specs) is static for a compiled program:
+  // programs are cached per project revision and reused across frames, so
+  // precompute here and keep per-frame evaluation allocation-light.
+  const byNode = new Map(order.map((n) => [n.id, n]));
+  const consumed = new Set<string>();
+  for (const node of order)
+    for (const wire of incoming.get(node.id)?.values() ?? []) consumed.add(`${wire.from}:${wire.output}`);
+  const specs = new Map(order.map((n) => [n.id, specFor(n)]));
+  return { group, sc, order, byId, keys, incoming, literals, groupStrict, defaultAttrs, byNode, consumed, specs, timing: !!options?.timing };
 }
 export type Program = ReturnType<typeof compileGraph>;
 
 /** Pure data flow: reads always sample the original curves, never a partially
  * evaluated scene. Side-effecting file operations are deliberately not here. */
 export function evaluateGraph(program: Program, f: number, sampler: Sampler): GraphResult {
-  const { sc, byId, keys, incoming, order } = program;
-  const byNode = new Map(order.map((n) => [n.id, n]));
-  // A node asset output is a terminal only for sockets not routed onward.
-  const consumed = new Set(
-    order.flatMap((node) =>
-      [...(incoming.get(node.id)?.values() ?? [])].map((wire) => `${wire.from}:${wire.output}`)
-    )
-  );
+  const { sc, byId, keys, incoming, order, byNode, consumed } = program;
   const shapes = memberInputs(sc, program.group, sampler, f);
   const out: GraphResult = {
     cloth: new Map(),
@@ -331,6 +334,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     replaceImage: new Set(),
     replaceAudio: new Set(),
   };
+  if (program.timing) out.times = new Map();
   function replaceSpaceSources(parts: PicturePart[], seen = new Set<PicturePart>()) {
     for (const p of parts) {
       if (seen.has(p)) continue;
@@ -369,7 +373,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
   }
   function compute(n: GraphNode): Signals {
     const config = n.values,
-      spec = specFor(n),
+      spec = program.specs.get(n.id) ?? specFor(n),
       wires = incoming.get(n.id),
       assigned = program.literals?.get(n.id);
     const has = (key: string) => !!(wires?.has(key) || assigned?.has(key));
@@ -2172,6 +2176,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     partLimitListener = (kind, requested) =>
       limits.push(`${kind === 'image' ? 'Image' : 'Audio'} chain limit: ${requested} parts requested, 64 kept`);
     let values: ReturnType<typeof compute>;
+    const started = program.timing ? performance.now() : 0;
     try {
       values = compute(n);
     } finally {
@@ -2186,6 +2191,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     for (const [key, v] of Object.entries(values)) if (typeof v === 'number') values[key] = bounded(v);
     values = applyFieldOps(n, values, out.inputs.get(n.id));
     out.values.set(n.id, values);
+    if (program.timing) out.times!.set(n.id, Math.max(0, performance.now() - started));
   }
   return out;
 }

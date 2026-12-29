@@ -68,7 +68,7 @@ import {
 import { ClothPins } from './ClothPins';
 import { NodeProperties } from './NodeProperties';
 import inspector from './NodeProperties.module.css';
-import { NodeCard } from './NodeCard';
+import { NodeCard, type CardProps } from './NodeCard';
 import { TextInput } from '@/components/FormControls';
 import { actionMenu, nodeGuide, nodeLibrary, presetMenu, describeChoice, type Choice } from './NodeLibrary';
 import { MemberPanel, NodeBar, NodeFooter, NoGraph, type BarProps } from './NodePanels';
@@ -83,9 +83,11 @@ import {
   connect,
   connectionIssue,
   createNode,
+  linkedNodes,
   MAX_NODES,
   members,
   removeNodes,
+  similarNodes,
   resolvedPortType,
   zoneOfNode,
   type GraphLayer,
@@ -108,7 +110,7 @@ import {
 } from './layout';
 import { mainRank } from './schema';
 import { recipe, recipes, type Recipe } from './recipes';
-import { sceneFrame } from './runtime';
+import { profileNetwork, sceneFrame } from './runtime';
 import type { GraphNode, NodeGraph, PortType, Wire } from './types';
 import s from './NodeEditor.module.css';
 
@@ -176,7 +178,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
   const frame = useEditor((st) => st.ui.frame),
     current = useEditor((st) => st.ui.sel[0]);
   const result = innerSignals(sceneFrame(sc, frame).graphs.get(root.id)!, dir.prefix, scope);
-  const list = members(sc, root.id);
+  const list = useMemo(() => members(sc, root.id), [sc, root.id]);
   const [narrow, setNarrow] = useState(() => innerWidth <= 570 && innerHeight >= 570);
   const baseNodes = narrow ? narrowStarter(g.nodes) : g.nodes;
   const reflow = baseNodes !== g.nodes;
@@ -211,13 +213,17 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
   });
   const [wire, pick] = useState<Wire>();
   const [drag, setDrag] = useState<CableDrag>();
+  const activeSocket = useMemo(
+    () => (drag ? { socket: drag.socket, type: drag.type } : undefined),
+    [drag?.socket, drag?.type]
+  );
   const [move, setMove] = useState<{ ids: string[]; delta: XY }>();
   const [wHint, setWHint] = useState<{ id: string; w: number }>();
   const [dropping, setDropping] = useState(false);
   const autoFit = useRef(true),
     nodesRef = useRef(nodes);
   nodesRef.current = nodes;
-  const index = new Map(nodes.map((n) => [n.id, n]));
+  const index = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const selected = selection.flatMap((id) => index.get(id) ?? []);
   const graphRef = useRef(g);
   graphRef.current = g;
@@ -441,6 +447,29 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     select(ids);
     pick(undefined);
     setDrag(undefined);
+  }
+  function profileGraph() {
+    try {
+      const { total, rows } = profileNetwork(sc, root, frame);
+      if (!rows.length) return say('Nothing to profile in this graph yet', 'Gauge');
+      const top = rows.slice(0, 14);
+      modal(
+        'Graph profile',
+        <div>
+          <p>{`${g.nodes.length} nodes · ${total.toFixed(2)} ms total at frame ${frame}`}</p>
+          {top.map((r) => {
+            const node = nodes.find((t) => t.id === r.id);
+            const title = node ? node.label || specFor(node).title : r.id;
+            const share = total > 0 ? Math.round((r.ms / total) * 100) : 0;
+            return <p key={r.id}>{`${r.ms.toFixed(2)} ms (${share}%) — ${title}`}</p>;
+          })}
+          {rows.length > top.length && <p>{`…and ${rows.length - top.length} more`}</p>}
+        </div>,
+        { ok: 'Done', icon: 'Gauge' }
+      );
+    } catch {
+      say('Could not profile this graph', 'TriangleAlert');
+    }
   }
   function edit(fn: (graph: NodeGraph) => void, redraw = true) {
     graphEdit(
@@ -852,7 +881,64 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       ),
     ]);
   }
-  const slots = useGroupTools(dir, edit, single, () => toggleProperties(true));
+  // Stable card callbacks: NodeCard is memoized, so handlers must keep
+  // identity across renders. They dispatch through a ref refreshed every
+  // render with the latest closures (same pattern as graphRef/nodesRef).
+  const live = useRef<{
+    edit?: (fn: (graph: NodeGraph) => void, redraw?: boolean) => void;
+    single?: (ids?: string[]) => void;
+    toggleProperties?: (open?: boolean) => void;
+    enter?: (n: GraphNode) => void;
+    focusNode?: CardProps['onZoomTo'];
+    startMove?: CardProps['onMove'];
+    startResize?: CardProps['onResize'];
+    socketDown?: CardProps['onSocket'];
+    togglePins?: CardProps['onPins'];
+    disconnect?: CardProps['onDisconnect'];
+    context?: CardProps['onMenu'];
+    remove?: (ids: string[]) => void;
+    onSelect?: CardProps['onSelect'];
+    onPreview?: CardProps['onPreview'];
+    onQuickValue?: CardProps['onQuickValue'];
+  }>({});
+  const stableEdit = useCallback(
+    (fn: (graph: NodeGraph) => void, redraw?: boolean) => live.current.edit?.(fn, redraw),
+    []
+  );
+  const stableSingle = useCallback((ids?: string[]) => live.current.single?.(ids), []);
+  const stableOpenProperties = useCallback(() => live.current.toggleProperties?.(true), []);
+  const cardEnter = useCallback<CardProps['onEnter']>((n) => live.current.enter?.(n), []);
+  const cardSelect = useCallback<CardProps['onSelect']>(
+    (e, n) => live.current.onSelect?.(e, n),
+    []
+  );
+  const cardZoomTo = useCallback<CardProps['onZoomTo']>((n) => live.current.focusNode?.(n), []);
+  const cardMove = useCallback<CardProps['onMove']>((e, n) => live.current.startMove?.(e, n), []);
+  const cardResize = useCallback<CardProps['onResize']>(
+    (e, n) => live.current.startResize?.(e, n),
+    []
+  );
+  const cardMenu = useCallback<CardProps['onMenu']>((e, n) => live.current.context?.(e, n), []);
+  const cardSocket = useCallback<CardProps['onSocket']>(
+    (e, port) => live.current.socketDown?.(e, port),
+    []
+  );
+  const cardPins = useCallback<CardProps['onPins']>((n) => live.current.togglePins?.(n), []);
+  const cardDisconnect = useCallback<CardProps['onDisconnect']>(
+    (sock) => live.current.disconnect?.(sock),
+    []
+  );
+  const cardRemove = useCallback<CardProps['onRemove']>((n) => live.current.remove?.([n.id]), []);
+  const cardPreview = useCallback<CardProps['onPreview']>((n) => live.current.onPreview?.(n), []);
+  const cardQuickValue = useCallback<CardProps['onQuickValue']>(
+    (n) => live.current.onQuickValue?.(n),
+    []
+  );
+  const cardPage = useCallback<CardProps['onPage']>(
+    (id, page) => setPages((prev) => new Map(prev).set(id, page)),
+    []
+  );
+  const slots = useGroupTools(dir, stableEdit, stableSingle, stableOpenProperties);
   const groupProperties = () => slots?.properties();
   const custom = customCommands({
     dir,
@@ -1092,6 +1178,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
           run: () => run('node-bypass', root.id),
         },
         { name: 'Fit all nodes', icon: 'Scan', shortcut: 'F', run: () => fitAll() },
+        !scope && { name: 'Profile graph…', icon: 'Gauge', run: () => profileGraph() },
         !scope && {
           name: 'Restore baked channels…',
           icon: 'RotateCcw',
@@ -1181,6 +1268,21 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
           run: () => paste(cloneSubgraph(items, g, 0)),
         },
         { name: 'Copy', icon: 'Copy', shortcut: 'Ctrl C', run: () => copyNodes(items) },
+        {
+          name: 'Select similar nodes',
+          icon: 'Shapes',
+          run: () => select(similarNodes(g, n)),
+        },
+        {
+          name: 'Select linked upstream',
+          icon: 'Link2',
+          run: () => select(linkedNodes(g, items.map((t) => t.id), 'up')),
+        },
+        {
+          name: 'Select linked downstream',
+          icon: 'Link2',
+          run: () => select(linkedNodes(g, items.map((t) => t.id), 'down')),
+        },
         {
           name: 'Disconnect',
           icon: 'Unplug',
@@ -1733,11 +1835,43 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
         onQuickValue={(n) =>
           add('value', undefined, undefined, { id: n.id, port: 'value', side: 'in' }, 'value')
         }
-        onPage={(page) => {
-          if (selected.length === 1) setPages((prev) => new Map(prev).set(selected[0].id, page));
-        }}
+        onPage={cardPage}
       />
     ) : null;
+  live.current = {
+    edit,
+    single,
+    toggleProperties,
+    enter: (n) => dir.enter(n),
+    focusNode,
+    startMove,
+    startResize,
+    socketDown,
+    togglePins,
+    disconnect,
+    context,
+    remove,
+    onSelect: (e, n) => {
+      if (e.button !== 0 || swallowed) return;
+      e.stopPropagation();
+      single(e.shiftKey ? [...new Set([...selection, n.id])] : [n.id]);
+    },
+    onPreview: (n) => {
+      single([n.id]);
+      toggleProperties(true);
+      requestAnimationFrame(() =>
+        document.querySelector('[data-drawing-inspector]')?.parentElement?.scrollTo(0, 0)
+      );
+    },
+    onQuickValue: (n) =>
+      add(
+        'value',
+        { x: n.x - WIDTH * 0.5 - 80, y: n.y + 115 },
+        undefined,
+        { id: n.id, port: 'value', side: 'in' },
+        'value'
+      ),
+  };
   return (
     <>
       {bar.embed ? (
@@ -2206,45 +2340,27 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                   group={group}
                   selected={selection.includes(n.id)}
                   dim={!relevant(n)}
-                  onEnter={() => dir.enter(n)}
+                  onEnter={cardEnter}
                   graph={result}
                   members={list}
-                  active={drag}
+                  active={activeSocket}
                   tools={slots}
-                  onSelect={(e, n) => {
-                    if (e.button !== 0 || swallowed) return;
-                    e.stopPropagation();
-                    single(e.shiftKey ? [...new Set([...selection, n.id])] : [n.id]);
-                  }}
+                  onSelect={cardSelect}
                   pages={pages}
-                  onPage={(page) => setPages((prev) => new Map(prev).set(n.id, page))}
+                  onPage={cardPage}
                   overview={overview}
-                  onPreview={() => {
-                    single([n.id]);
-                    toggleProperties(true);
-                    requestAnimationFrame(() =>
-                      document.querySelector('[data-drawing-inspector]')?.parentElement?.scrollTo(0, 0)
-                    );
-                  }}
-                  onZoomTo={focusNode}
-                  onMove={startMove}
-                  onResize={startResize}
+                  onPreview={cardPreview}
+                  onZoomTo={cardZoomTo}
+                  onMove={cardMove}
+                  onResize={cardResize}
                   wHint={wHint?.id === n.id ? wHint.w : undefined}
-                  onMenu={context}
-                  onSocket={socketDown}
+                  onMenu={cardMenu}
+                  onSocket={cardSocket}
                   picking={picking === n.id}
-                  onPins={togglePins}
-                  onDisconnect={disconnect}
-                  onRemove={(n) => remove([n.id])}
-                  onQuickValue={(n) =>
-                    add(
-                      'value',
-                      { x: n.x - WIDTH * 0.5 - 80, y: n.y + 115 },
-                      undefined,
-                      { id: n.id, port: 'value', side: 'in' },
-                      'value'
-                    )
-                  }
+                  onPins={cardPins}
+                  onDisconnect={cardDisconnect}
+                  onRemove={cardRemove}
+                  onQuickValue={cardQuickValue}
                 />
               ))}
             <Notes

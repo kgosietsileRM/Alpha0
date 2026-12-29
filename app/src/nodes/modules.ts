@@ -728,8 +728,17 @@ export function makeUnique(project: Project, n: GraphNode) {
 /** The current instance is just a view into the expanded run. Keep the full
  * Eval result (including inputs coming from ancestors) and strip only this
  * breadcrumb prefix. Edits go to a single definition, never this evaluation. */
+/** Results are immutable once evaluation (and the runtime's override
+ * notes) finish, so the prefixed views can be memoized per result object:
+ * the node editor asks on every render, scoped editing included. */
+const innerCache = new WeakMap<GraphResult, Map<string, GraphResult>>();
 export function innerSignals(root: GraphResult, prefix: string, scope?: NodeType): GraphResult {
   if (!prefix) return root;
+  let seen = innerCache.get(root);
+  if (!seen) innerCache.set(root, (seen = new Map()));
+  const cacheKey = prefix + '|' + (scope?.id ?? '');
+  const hit = seen.get(cacheKey);
+  if (hit) return hit;
   const local = <T>(m: Map<string, T>) =>
     new Map([...m].flatMap(([k, t]) => (k.startsWith(prefix) ? [[k.slice(prefix.length), t] as const] : [])));
   const values = local(root.values),
@@ -739,13 +748,15 @@ export function innerSignals(root: GraphResult, prefix: string, scope?: NodeType
     values.set(terminal(scope.body, 'inputs').id, root.inputs.get(key) ?? {});
     inputs.set(terminal(scope.body, 'outputs').id, root.values.get(key) ?? {});
   }
-  return {
+  const out: GraphResult = {
     ...root,
     values,
     inputs,
     issues: local(root.issues),
     cloth: local(root.cloth),
   };
+  seen.set(cacheKey, out);
+  return out;
 }
 export type Place = { id: string; type: string };
 /** Resolve a stable breadcrumb or an evaluated slash-qualified node ID.

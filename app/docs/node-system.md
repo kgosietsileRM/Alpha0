@@ -113,6 +113,22 @@ effects through the **Layer Effect** node. `tests/unit/artist-parity.test.ts`
 is the ratchet — a new effect that is neither fails the suite until it is
 wired up.
 
+## Performance notes
+
+`compileGraph` precomputes everything evaluation needs per program — the
+node lookup (`byNode`), the consumed-output set and each node's resolved
+spec (`specs`) — so `evaluateGraph` does no per-frame map/set building;
+programs are cached per project revision in the runtime and reused across
+frames. Compiling with `{ timing: true }` records per-node evaluation
+milliseconds on `GraphResult.times` (used by the editor's Profile graph
+action via `profileNetwork`); untimed programs pay nothing. Isolated
+previews (`previewNetwork`, the material study, the creative-plugin
+preview) cache their compiled programs keyed by scene/graph identity and
+definition set, so playback frames evaluate without recompiling. In the
+editor, `NodeCard` is memoized and receives stable handler props (via
+latest-ref dispatch), so pan/zoom/drag/selection re-render only the cards
+they affect; `innerSignals` views are memoized per result.
+
 ## Performance harness
 
 `npm run bench:nodes` benchmarks graph evaluation and compilation over

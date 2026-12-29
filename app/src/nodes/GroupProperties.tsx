@@ -1,5 +1,5 @@
 import { LiveColor, useParameter } from '@/components/LiveFields';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { closePop, pop, say } from '@/app/overlays';
 import { confirmDialog } from '@/components/Fields';
 import { Icon, styleVars, tip } from '@/components/controls';
@@ -57,89 +57,95 @@ export function useGroupTools(
 ) {
   const [active, setActive] = useState<ActiveSlot>();
   const { scope, group } = dir;
-  if (!scope) return;
-  const t = scope,
-    locked = !!group.lock;
-  function change(fn: (d: NodeType) => void, redraw = true) {
-    if (locked) return false;
-    const current = workingProject().nodeTypes?.find((d) => d.id === t.id);
-    if (!current) return false;
-    try {
-      // The field that just blurred may already have committed another edit.
-      const draft = copy(current);
-      fn(draft);
-      edit(() => Object.assign(current, draft), redraw);
-      return workingProject().nodeTypes?.some((d) => d === current) ?? false;
-    } catch (e) {
-      say(e instanceof Error ? e.message : 'Could not edit group', 'Info');
-      return false;
+  const locked = !!group.lock;
+  // Memoized so the tools prop does not bust NodeCard memoization on every
+  // editor render; refreshes only when the definition, lock, active slot
+  // or (stable) callbacks change.
+  return useMemo(() => {
+    if (!scope) return;
+    const t = scope,
+      locked = !!group.lock;
+    function change(fn: (d: NodeType) => void, redraw = true) {
+      if (locked) return false;
+      const current = workingProject().nodeTypes?.find((d) => d.id === t.id);
+      if (!current) return false;
+      try {
+        // The field that just blurred may already have committed another edit.
+        const draft = copy(current);
+        fn(draft);
+        edit(() => Object.assign(current, draft), redraw);
+        return workingProject().nodeTypes?.some((d) => d === current) ?? false;
+      } catch (e) {
+        say(e instanceof Error ? e.message : 'Could not edit group', 'Info');
+        return false;
+      }
     }
-  }
-  function inspect(side: End, id?: string) {
-    select([terminal(t.body, side).id]);
-    setActive(id ? { side, id } : undefined);
-    open();
-  }
-  function add(side: End, at: HTMLElement, card = false) {
-    if (locked) return;
-    if (t[side].length >= portLimit) return say(`Use up to ${portLimit} ${side} per group`, 'Info');
-    const choose = (type: PortType, slot?: SlotKind) => {
-      closePop();
+    function inspect(side: End, id?: string) {
+      select([terminal(t.body, side).id]);
+      setActive(id ? { side, id } : undefined);
+      open();
+    }
+    function add(side: End, at: HTMLElement, card = false) {
+      if (locked) return;
+      if (t[side].length >= portLimit) return say(`Use up to ${portLimit} ${side} per group`, 'Info');
+      const choose = (type: PortType, slot?: SlotKind) => {
+        closePop();
+        let id = '';
+        if (
+          !change((d) => {
+            id = appendSlot(d, side, type, slot).id;
+          })
+        )
+          return;
+        if (card) select([terminal(t.body, side).id]);
+        setActive({ side, id, rename: true });
+        open();
+      };
+      pop(
+        at,
+        <div className={s.picker} data-slot-picker={side}>
+          <strong>
+            <Icon name={icon(side)} size={14} />
+            Add {label(side)} slot
+          </strong>
+          <div>
+            <strong className={s.pickerGroup}>Slots</strong>
+            {slotEntries.map((entry) => (
+              <button
+                role="menuitem"
+                type="button"
+                data-slot-type={entry.type}
+                data-slot-kind={entry.slot}
+                key={entry.slot ?? entry.type}
+                onClick={() => choose(entry.type, entry.slot)}
+              >
+                <i style={{ backgroundColor: portColors[entry.type] }} />
+                {entry.label}
+              </button>
+            ))}
+          </div>
+        </div>,
+        250
+      );
+    }
+    function expose(side: End, node: string, port: string) {
       let id = '';
       if (
         !change((d) => {
-          id = appendSlot(d, side, type, slot).id;
+          id = exposeSlot(d, side, node, port).id;
         })
       )
         return;
-      if (card) select([terminal(t.body, side).id]);
-      setActive({ side, id, rename: true });
+      select([terminal(t.body, side).id]);
+      setActive({ side, id });
+    }
+    function properties() {
+      setActive(undefined);
+      select([]);
       open();
-    };
-    pop(
-      at,
-      <div className={s.picker} data-slot-picker={side}>
-        <strong>
-          <Icon name={icon(side)} size={14} />
-          Add {label(side)} slot
-        </strong>
-        <div>
-          <strong className={s.pickerGroup}>Slots</strong>
-          {slotEntries.map((entry) => (
-            <button
-              role="menuitem"
-              type="button"
-              data-slot-type={entry.type}
-              data-slot-kind={entry.slot}
-              key={entry.slot ?? entry.type}
-              onClick={() => choose(entry.type, entry.slot)}
-            >
-              <i style={{ backgroundColor: portColors[entry.type] }} />
-              {entry.label}
-            </button>
-          ))}
-        </div>
-      </div>,
-      250
-    );
-  }
-  function expose(side: End, node: string, port: string) {
-    let id = '';
-    if (
-      !change((d) => {
-        id = exposeSlot(d, side, node, port).id;
-      })
-    )
-      return;
-    select([terminal(t.body, side).id]);
-    setActive({ side, id });
-  }
-  function properties() {
-    setActive(undefined);
-    select([]);
-    open();
-  }
-  return { t, locked, change, active, setActive, add, expose, inspect, properties };
+    }
+    return { t, locked, change, active, setActive, add, expose, inspect, properties };
+  }, [scope, locked, active, edit, select, open]);
 }
 export type GroupTools = NonNullable<ReturnType<typeof useGroupTools>>;
 

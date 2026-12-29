@@ -31,6 +31,45 @@ export function ancestors(layer: Layer, sc: Scene) {
   }
   return list;
 }
+/** Seeds plus every node reachable along wires in one direction:
+ * 'up' follows inputs back to their producers, 'down' follows outputs
+ * to their consumers. Powers Select linked upstream/downstream. */
+export function linkedNodes(g: NodeGraph, ids: string[], dir: 'up' | 'down'): string[] {
+  const present = new Set(g.nodes.map((n) => n.id));
+  const next = new Map<string, string[]>();
+  for (const l of g.links) {
+    const [from, to] = dir === 'up' ? [l.to, l.from] : [l.from, l.to];
+    const list = next.get(from);
+    if (list) list.push(to);
+    else next.set(from, [to]);
+  }
+  const seen = new Set<string>(),
+    out: string[] = [],
+    queue: string[] = [];
+  for (const id of ids)
+    if (present.has(id) && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+      queue.push(id);
+    }
+  for (let i = 0; i < queue.length; i++)
+    for (const id of next.get(queue[i]!) ?? [])
+      if (!seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+        queue.push(id);
+      }
+  return out;
+}
+
+/** Nodes of the same kind (custom-node placements: same definition). */
+export function similarNodes(g: NodeGraph, n: GraphNode): string[] {
+  const type = n.kind === 'component' ? n.component?.id : undefined;
+  return g.nodes
+    .filter((t) => t.kind === n.kind && (type === undefined || t.component?.id === type))
+    .map((t) => t.id);
+}
+
 export function members(sc: Scene, id: string) {
   return sc.layers.filter(
     (l) =>

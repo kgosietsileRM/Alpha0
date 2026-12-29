@@ -418,4 +418,7 @@ export interface GraphResult {
   audio: SoundBus[];
   replaceImage: Set<string>;
   replaceAudio: Set<string>;
+  /** Per-node evaluation milliseconds; only filled when the program was
+   * compiled with `{ timing: true }` (the Profile graph action). */
+  times?: Map<string, number>;
 }

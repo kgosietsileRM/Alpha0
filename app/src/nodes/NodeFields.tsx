@@ -471,7 +471,7 @@ export function nodeFields(props: FieldProps) {
       return;
     }
     if (v === graphDocument(group.id)?.nodeGraph.nodes.find((t) => t.id === n.id)?.values[key]) return;
-    if (ink && key === 'style') props.onPage(v === 'As is' ? 'Transform' : 'Quick');
+    if (ink && key === 'style') props.onPage(n.id, v === 'As is' ? 'Transform' : 'Quick');
     edit((t) => {
       t.values[key] = v;
       if (key === 'layer') {
