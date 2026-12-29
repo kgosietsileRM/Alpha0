@@ -307,9 +307,9 @@
 }
 .kinds [aria-pressed='true'],
 .choicebar [aria-pressed='true'] {
-  background: #ff77481c;
-  border-color: #ff835847;
-  color: #ffa580;
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--accent-light);
 }
 .parts {
   background: #18191d;
@@ -374,13 +374,13 @@
 }
 .bulkbar button:hover,
 .ruleKinds button:hover {
-  border-color: #ff835847;
-  color: #ffa580;
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--accent-light);
 }
 .ruleKinds [aria-pressed='true'] {
-  background: #ff77481c;
-  border-color: #ff835847;
-  color: #ffa580;
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--accent-light);
 }
 .cond,
 .rules {

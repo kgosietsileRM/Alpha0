@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Features — Alpha0, one file from sketch to export</title>
+    <meta name="description" content="Timing, compositing, illustration, writing and node graphs in one local-first document. Explore the four Alpha0 workspaces." />
+    <meta name="theme-color" content="#08090b" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'sha256-qOhFsq0QMV2REqNwk5hGH5bZE9SkX6gt6yeyKdYPv+U='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta property="og:title" content="Features — Alpha0, one file from sketch to export" />
+    <meta property="og:description" content="Timing, compositing, illustration, writing and node graphs in one local-first document. Explore the four Alpha0 workspaces." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Alpha0" />
+    <meta property="og:url" content="https://www.alpha0.studio/features.html" />
+    <meta property="og:image" content="./assets/icon.png?v=20270102" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://www.alpha0.studio/features.html" />
+    <link rel="icon" href="./assets/favicon.svg?v=20270102" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./assets/icon.png?v=20270102" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20270102" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20270102" as="font" type="font/woff2" crossorigin />
+    
+    <script>document.documentElement.classList.add("js")</script>
+    <link rel="stylesheet" href="./styles.css?v=20270102" />
+    <link rel="stylesheet" href="./site.css?v=20270102" />
+    <link rel="stylesheet" href="./cinematic.css?v=20270102" />
+  </head>
+  <body id="top" class="cinematic" data-page="features.html">
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="scroll-progress" aria-hidden="true"><i data-progress></i></div>
+
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" /></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 11l5 5 5-5M5 21h14" /></symbol>
+      <symbol id="i-clapper" viewBox="0 0 24 24"><path d="M4 10h16v10H4zM4 10l1.5-5 15 3-1 4M9 12v8M15 12v8" /></symbol>
+      <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></symbol>
+      <symbol id="i-nodes" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="9" r="2.5" /><circle cx="9" cy="18" r="2.5" /><path d="M8.2 7.3 15.6 8.6M7.2 8.4l1.2 7.2M16.4 11.2 10.8 16.4" /></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10Z" /><path d="m9 12 2 2 4-4" /></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" /><path d="m11 12 9-9M17 3l3 3M14 6l3 3" /></symbol>
+      <symbol id="i-device" viewBox="0 0 24 24"><rect x="2" y="4" width="14" height="10" rx="1.5" /><path d="M7 18h6M10 14v4M18 8h3v12h-8" /></symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M4 15a4 4 0 0 1 .8-7.9A5.5 5.5 0 0 1 15.5 5 4.5 4.5 0 0 1 21 9.5 3.5 3.5 0 0 1 18 15Z" /><path d="M3 21 21 3" /></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7Z" /><path d="M18 16l.9 2.1L21 19l-2.1.9L18 22l-.9-2.1L15 19l2.1-.9Z" /></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v6h-6" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" /></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6M16 6l6 6-6 6" /></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.7 5.7 3.7 9s-1.2 6.3-3.7 9c-2.5-2.7-3.7-5.7-3.7-9S9.5 5.7 12 3Z" /></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Z" /><path d="m3 13 9 5 9-5M3 18l9 5 9-5" /></symbol>
+      <symbol id="i-audio" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 9v6" /></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="m4 18 5-5 4 4 2-2 5 5" /></symbol>
+          <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></symbol>
+      <symbol id="i-message" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z" /><path d="M8 9h8M8 12h5" /></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.9 6.3.7-4.7 4.4 1.3 6.2L12 17l-5.6 3.2 1.3-6.2L3 9.6l6.3-.7Z" /></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="m3 11 18-8-8 18-2-8Z" /><path d="M11 13 21 3" /></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" /></symbol>
+    </svg>
+
+    <header class="site-header" data-header>
+      <div class="wrap header-inner">
+        <a class="brand" href="index.html" aria-label="Alpha0 home">
+          <img src="./assets/mark.svg?v=20270102" alt="" width="22" height="22" />
+          <span>Alpha0</span>
+          <em class="brand-stage" data-release-chip>Preview</em>
+        </a>
+        <nav class="nav" id="site-nav" aria-label="Main">
+          <a href="features.html" aria-current="page">Features</a>
+          <a href="platforms.html">Platforms</a>
+          <a href="pricing.html">Pricing</a>
+          <a href="licensing.html">Licensing</a>
+          <a href="marketplace.html">Marketplace</a>
+          <a href="forum.html">Forum</a>
+          <a href="faq.html">FAQ</a>
+          <a class="nav-mobile" href="legal.html">Legal</a>
+        </nav>
+        <div class="header-actions">
+          <a class="btn btn-ghost btn-sm header-legal" href="legal.html">Legal</a>
+          <a class="header-search" href="search.html" aria-label="Search Alpha0">
+            <svg class="ico"><use href="#i-search" /></svg>
+          </a>
+          <a class="account-chip" href="auth.html" data-account-chip aria-label="Account: sign in">
+            <span class="account-avatar"><svg class="ico"><use href="#i-user" /></svg></span>
+            <span class="account-label">Sign in</span>
+          </a>
+          <a class="btn btn-primary btn-sm" href="pricing.html#plans">
+            <svg class="ico"><use href="#i-download" /></svg>
+            Get Alpha0
+          </a>
+          <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav" data-nav-toggle>
+            <span></span><span></span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="page-hero">
+        <div class="page-char" aria-hidden="true" data-parallax="0.06"><img src="./assets/characters/lyra.webp?v=20270102" alt="" width="500" height="1130" /></div>
+        <div class="wrap page-hero-grid">
+          <div>
+            <p class="eyebrow">Features · the whole pipeline</p>
+            <h1>From the first sketch to the last export.</h1>
+            <p class="lede">
+              Timing, compositing, drawing, writing and node graphs in one document. No round-tripping, no
+              “final_final_v3” folder, no tab pretending to be an application.
+            </p>
+            <div class="page-actions">
+              <a class="btn btn-primary" href="pricing.html#plans">Start the 3-month trial</a>
+              <a class="btn btn-outline" href="platforms.html">See the platforms <svg class="ico"><use href="#i-arrow" /></svg></a>
+            </div>
+          </div>
+          <aside class="page-meta" aria-label="At a glance">
+            <div><span>Workspaces</span><b>4</b></div>
+            <div><span>Platforms</span><b>5</b></div>
+            <div><span>Project format</span><b>.a0</b></div>
+            <div><span>Offline editing</span><b>Always</b></div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="section" id="workspaces">
+        <div class="wrap">
+          <header class="section-head split-head">
+            <div>
+              <p class="eyebrow">01 · Workspaces</p>
+              <h2>Move between drawing, timing, writing and logic without leaving the file.</h2>
+            </div>
+            <p class="section-lede">
+              A project is a single <code>.a0</code> file. Switch workspace from the header; every mode shares
+              the same scene, assets, theme and undo history.
+            </p>
+          </header>
+          <div class="cards-4">
+            <article class="card workspace-card">
+              <span class="card-icon"><svg class="ico"><use href="#i-clapper" /></svg></span>
+              <h3>Artist</h3>
+              <p>Draw, rig, keyframe, composite, mix and grade. Timeline editing, cel animation, 3D layers and live node graphs share one canvas.</p>
+              <ul class="ticks">
+                <li><svg class="ico"><use href="#i-check" /></svg> Timeline, cels and auto-key</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Rigs, IK and puppet pins</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Color, effects and audio</li>
+              </ul>
+            </article>
+            <article class="card workspace-card">
+              <span class="card-icon"><svg class="ico"><use href="#i-pen" /></svg></span>
+              <h3>Writer</h3>
+              <p>Script, planning notes and storyboard shot descriptions live beside the animation. Link a shot to a scene and jump straight to it.</p>
+              <ul class="ticks">
+                <li><svg class="ico"><use href="#i-check" /></svg> Script and planning pages</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Shot list linked to scenes</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Saves inside the project</li>
+              </ul>
+            </article>
+            <article class="card workspace-card">
+              <span class="card-icon"><svg class="ico"><use href="#i-grid" /></svg></span>
+              <h3>Marketplace</h3>
+              <p>A local library for your packages. Review what a plugin can do before installing it; nothing executes outside the sandbox.</p>
+              <ul class="ticks">
+                <li><svg class="ico"><use href="#i-check" /></svg> Local, offline library</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Review before install</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Declarative, no external code</li>
+              </ul>
+            </article>
+            <article class="card workspace-card">
+              <span class="card-icon"><svg class="ico"><use href="#i-nodes" /></svg></span>
+              <h3>Developer</h3>
+              <p>Author panel layouts and creative graphs on a node canvas, expose controls, and export validated <code>.a0x</code> packages.</p>
+              <ul class="ticks">
+                <li><svg class="ico"><use href="#i-check" /></svg> Visual graph authoring</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Exposed plugin controls</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Studio plan</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-alt" id="craft">
+        <div class="wrap">
+          <header class="section-head split-head">
+            <div>
+              <p class="eyebrow">02 · Craft</p>
+              <h2>Built for the whole pipeline.</h2>
+            </div>
+            <p class="section-lede">Three passes through the same document: time it, take it apart, write it down.</p>
+          </header>
+          <div class="feature-row">
+            <div class="feature-copy">
+              <h3>Timing that stays readable</h3>
+              <p>
+                A proper timeline with layers, groups, cels, holds, markers and per-channel keyframes. Draw on
+                twos, hold a pose, retime a section — the artwork and the timing stay independent.
+              </p>
+              <ul class="ticks">
+                <li><svg class="ico"><use href="#i-check" /></svg> Frame-accurate playback and scrubbing</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Easing, custom curves and hold keys</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Work area, scenes and nested comps</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Undo across every workspace</li>
+              </ul>
+            </div>
+            <div class="feature-art"><figure class="feature-shot"><img src="./assets/shots/studio.webp" alt="Artist workspace with the Sunset Run timeline, layers and inspector." loading="lazy" width="1600" height="1000" /><figcaption>Alpha0 · Artist</figcaption></figure></div>
+          </div>
+<div class="feature-row reverse">
+            <div class="feature-copy">
+              <h3>Effects you can take apart</h3>
+              <p>
+                Node graphs drive sound, photo development, vector motion and scene compositing. Every effect is
+                an editable graph, not a black box — and you can package your own as a plugin.
+              </p>
+              <ul class="ticks">
+                <li><svg class="ico"><use href="#i-check" /></svg> Tone, modulation and audio-routing nodes</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Photo and vector processing graphs</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Expose controls in the plugin panel</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Export and install <code>.a0x</code> packages</li>
+              </ul>
+            </div>
+            <div class="feature-art"><figure class="feature-shot"><img src="./assets/shots/home.webp" alt="Alpha0 home screen with project creation and recent projects." loading="lazy" width="1600" height="1000" /><figcaption>Alpha0 · Home</figcaption></figure></div>
+          </div>
+<div class="feature-row">
+            <div class="feature-copy">
+              <h3>Write it, then shoot it</h3>
+              <p>
+                Writer keeps the script, the plan and the shot list in the same file as the animation. A
+                storyboard shot can point at a scene, so “the kitchen scene” is one click away from the script.
+              </p>
+              <ul class="ticks">
+                <li><svg class="ico"><use href="#i-check" /></svg> Script, storyboard and planning tabs</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Shots linked to scenes</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Plain-text script export</li>
+                <li><svg class="ico"><use href="#i-check" /></svg> Templates for repeatable formats</li>
+              </ul>
+            </div>
+            <div class="feature-art"><figure class="feature-shot"><img src="./assets/shots/writer.webp" alt="Writer workspace with script, storyboard and planning views." loading="lazy" width="1600" height="1000" /><figcaption>Alpha0 · Writer</figcaption></figure></div>
+          </div>
+          <div class="export-strip">
+            <div>
+              <h3>Export what you actually need</h3>
+              <p>Stills, frame sequences, sound, cut sheets and editable project files — rendered locally.</p>
+            </div>
+            <ul class="chips">
+              <li>PNG</li><li>JPEG</li><li>PNG sequence + WAV</li><li>GIF</li><li>WAV</li><li>CSV exposure sheet</li><li>.a0</li><li>.a0t</li><li>.a0x</li><li>.and</li><li>MP4*</li>
+            </ul>
+          </div>
+          <p class="footnote">*MP4 output depends on the codecs available on your platform; PNG sequences are always frame-accurate.</p>
+        </div>
+      </section>
+
+      <section class="section" id="engine">
+        <div class="wrap">
+          <header class="section-head split-head">
+            <div>
+              <p class="eyebrow">03 · The engine</p>
+              <h2>Native where it counts. Local by default.</h2>
+            </div>
+            <p class="section-lede">
+              Tauri and Rust handle the window, the media engine and the filesystem. Alpha0 is not Electron
+              with a dark theme; it is a desktop application that happens to look calm.
+            </p>
+          </header>
+          <div class="engine-grid">
+            <article class="engine-card"><span class="card-icon"><svg class="ico"><use href="#i-lock" /></svg></span><h3>Your files stay put</h3><p>Projects, renders and autosaves live on your disk. The app does not upload a project unless you explicitly share a review link.</p></article>
+            <article class="engine-card"><span class="card-icon"><svg class="ico"><use href="#i-code" /></svg></span><h3>Readable by design</h3><p>Package manifests and project metadata are plain, versioned formats. Inspect what a plugin can do before it runs.</p></article>
+            <article class="engine-card"><span class="card-icon"><svg class="ico"><use href="#i-refresh" /></svg></span><h3>Graceful offline</h3><p>Activation needs a connection once. After that the signed license works offline, with a quiet check-in window.</p></article>
+          </div>
+          <p class="section-link"><a class="text-link" href="licensing.html">How licensing works <svg class="ico"><use href="#i-arrow" /></svg></a></p>
+        </div>
+      </section>
+
+      <section class="cta-band">
+        <div class="wrap cta-inner">
+          <img src="./assets/mark.svg?v=20270102" alt="" width="44" height="44" />
+          <div><h2>One file. Every discipline.</h2><p>Try the whole studio for three months.</p></div>
+          <a class="btn btn-primary btn-lg" href="pricing.html#plans">Start the trial</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="index.html" aria-label="Alpha0 home">
+            <img src="./assets/mark.svg?v=20270102" alt="" width="22" height="22" />
+            <span>Alpha0</span>
+          </a>
+          <p class="footer-blurb">A local-first studio for animation, writing and everything between.</p>
+          <p class="footer-meta">Version <span data-version>0.1.0</span> · Preview build</p>
+        </div>
+        <nav class="footer-col" aria-label="Product">
+          <h2>Product</h2>
+          <a href="features.html">Features</a>
+          <a href="platforms.html">Platforms</a>
+          <a href="pricing.html">Pricing</a>
+          <a href="licensing.html">Licensing</a>
+        </nav>
+        <nav class="footer-col" aria-label="Community">
+          <h2>Community</h2>
+          <a href="marketplace.html">Marketplace</a>
+          <a href="forum.html">Forum</a>
+          <a href="forum.html#guidelines">Guidelines</a>
+          <a href="marketplace-package.html?pkg=essential-motion">Featured package</a>
+        </nav>
+        <nav class="footer-col" aria-label="Resources">
+          <h2>Resources</h2>
+          <a href="faq.html">FAQ</a>
+          <a href="search.html">Search</a>
+          <a href="https://github.com/kgosietsileRM/Alpha0" target="_blank" rel="noopener">Source code</a>
+          <a href="https://github.com/kgosietsileRM/Alpha0/tree/main/docs" target="_blank" rel="noopener">Documentation</a>
+          <a href="https://github.com/kgosietsileRM/Alpha0/issues" target="_blank" rel="noopener">Report an issue</a>
+        </nav>
+        <nav class="footer-col" aria-label="Contact">
+          <h2>Contact</h2>
+          <a href="auth.html">Account</a>
+          <a href="mailto:hello@alpha0.studio">hello@alpha0.studio</a>
+          <a href="mailto:support@alpha0.studio">Support</a>
+          <a href="mailto:education@alpha0.studio">Education</a>
+          <a href="legal.html">Legal</a>
+        </nav>
+      </div>
+      <div class="wrap footer-bottom">
+        <p>© <span data-year>2026</span> Alpha0 Studio. Built for the long way home.</p>
+        <div class="footer-links">
+          <a href="legal.html#privacy">Privacy</a>
+          <a href="legal.html#terms">Terms</a>
+          <a href="#top">Back to top <svg class="ico"><use href="#i-arrow" /></svg></a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./site.config.js?v=20270102"></script>
+    <script src="./main.js?v=20270102" type="module"></script>
+    <script src="./store.js?v=20270102"></script>
+    <script src="./accounts.js?v=20270102"></script>
+  </body>
+</html>

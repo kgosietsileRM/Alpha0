@@ -33,6 +33,7 @@ import { RuntimeOpsCapture } from '@/studio/RuntimeOps';
 import { handleCommandClick } from './interaction';
 import { useStudio } from './useStudio';
 import { closeDrawer } from './workspace';
+import { initLicense } from '@/licensing/store';
 
 type FullscreenDocument = Document & {
   webkitFullscreenElement?: Element | null;
@@ -108,6 +109,9 @@ function isAppFullscreen(app: HTMLElement | null) {
 }
 
 export function App() {
+  useEffect(() => {
+    void initLicense();
+  }, []);
   useEffect(() => {
     let disposed = false,
       allowClose = false,

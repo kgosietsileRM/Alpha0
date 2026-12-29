@@ -1,0 +1,203 @@
+{
+  "$comment": "Single source of truth for Alpha0 plans, prices, device limits and feature entitlements. The marketing site (site/catalog.json is a copy), the app (app/src/licensing/plans.ts mirrors this file and is kept honest by a unit test) and the license server all read these values. Change prices here first.",
+  "product": "Alpha0",
+  "catalogVersion": 1,
+  "currency": "USD",
+  "updated": "2026-12-28",
+  "trial": {
+    "days": 90,
+    "planId": "studio",
+    "requiresCard": false,
+    "planIds": [
+      "personal",
+      "studio"
+    ]
+  },
+  "policy": {
+    "graceDays": 30,
+    "offlineDays": 14,
+    "tokenLifetimeDays": 7,
+    "perpetualTokenDays": 400,
+    "refundDays": 14,
+    "includedUpdatesMonths": 12,
+    "majorUpgradeDiscountPercent": 40,
+    "educationDiscountPercent": 50,
+    "minTeamSeats": 3,
+    "maxDevicesPersonal": 2,
+    "platforms": [
+      "macOS",
+      "iOS",
+      "Android",
+      "Windows",
+      "Linux"
+    ],
+    "activation": "A license key is paired with the buyer's email address and activated on a limited number of devices. Each activation is bound to a device fingerprint generated on that device (never to a single, easily changed MAC address alone).",
+    "studentFreeMonths": 24,
+    "studentTermMonths": 12,
+    "studentDevices": 2,
+    "studentProfileLimit": 2,
+    "studentExcludedEntitlements": [
+      "collabHosted",
+      "prioritySupport"
+    ]
+  },
+  "features": [
+    {
+      "id": "core",
+      "name": "Edit, save and organise",
+      "description": "Open, edit and save .a0 projects, templates and assets on this device."
+    },
+    {
+      "id": "export",
+      "name": "Every export format",
+      "description": "PNG, JPEG, PNG sequence ZIP with WAV, GIF, WAV, exposure-sheet CSV and project formats."
+    },
+    {
+      "id": "marketplaceInstall",
+      "name": "Install plugins and node packs",
+      "description": "Review and install local .a0x panels, creative packages and .and node definitions."
+    },
+    {
+      "id": "developerAuthoring",
+      "name": "Developer authoring",
+      "description": "Build panel and creative graphs, expose plugin controls and package .a0x plugins for others."
+    },
+    {
+      "id": "collaboration",
+      "name": "Local collaboration",
+      "description": "Multiple local profiles, shared templates and clean hand-off on a shared machine."
+    },
+    {
+      "id": "collabHosted",
+      "name": "Hosted review",
+      "description": "Review links, comments and version history for people who are not at your desk. Rolling out with Studio subscriptions.",
+      "subscriptionOnly": true
+    },
+    {
+      "id": "prioritySupport",
+      "name": "Priority support",
+      "description": "Email support with a one-business-day target response."
+    },
+    {
+      "id": "adminConsole",
+      "name": "Team admin",
+      "description": "Central billing, seat management, pooled device slots and a shared plugin library. Rolling out with Studio Team."
+    }
+  ],
+  "plans": [
+    {
+      "id": "personal",
+      "name": "Personal",
+      "tagline": "One creator. Every platform.",
+      "audience": "Solo artists, hobbyists and independent creators",
+      "seats": 1,
+      "devices": 2,
+      "profileLimit": 1,
+      "billing": [
+        "perpetual",
+        "annual",
+        "monthly"
+      ],
+      "prices": {
+        "perpetual": 69,
+        "annual": 35,
+        "monthly": 4.5
+      },
+      "entitlements": [
+        "core",
+        "export",
+        "marketplaceInstall"
+      ],
+      "highlights": [
+        "All five platforms with one license",
+        "2 activated devices at a time",
+        "Every export format, no watermark",
+        "Perpetual option includes 12 months of updates",
+        "Commercial work allowed"
+      ]
+    },
+    {
+      "id": "studio",
+      "name": "Studio",
+      "tagline": "The full toolkit for people who ship.",
+      "audience": "Freelancers, small studios and plugin authors",
+      "seats": 1,
+      "devices": 4,
+      "profileLimit": 8,
+      "billing": [
+        "perpetual",
+        "annual",
+        "monthly"
+      ],
+      "prices": {
+        "perpetual": 179,
+        "annual": 109,
+        "monthly": 12.9
+      },
+      "entitlements": [
+        "core",
+        "export",
+        "marketplaceInstall",
+        "developerAuthoring",
+        "collaboration",
+        "prioritySupport",
+        "collabHosted"
+      ],
+      "highlights": [
+        "Everything in Personal",
+        "Developer graph authoring and plugin packaging",
+        "Up to 8 local profiles for shared machines",
+        "4 activated devices at a time",
+        "Hosted review and comments with a subscription (rolling out)",
+        "Priority support"
+      ]
+    },
+    {
+      "id": "team",
+      "name": "Studio Team",
+      "tagline": "One license pool for the whole room.",
+      "audience": "Studios and production teams of three or more",
+      "seats": 3,
+      "devicesPerSeat": 4,
+      "profileLimit": 24,
+      "billing": [
+        "annual",
+        "monthly"
+      ],
+      "prices": {
+        "annualPerSeat": 9,
+        "monthlyPerSeat": 11
+      },
+      "entitlements": [
+        "core",
+        "export",
+        "marketplaceInstall",
+        "developerAuthoring",
+        "collaboration",
+        "prioritySupport",
+        "collabHosted",
+        "adminConsole"
+      ],
+      "highlights": [
+        "Everything in Studio, per seat",
+        "Minimum 3 seats, billed per seat",
+        "Central billing and seat management (rolling out)",
+        "4 device slots per seat, pooled",
+        "Shared plugin and template library (rolling out)",
+        "Priority support"
+      ]
+    }
+  ],
+  "addons": [
+    {
+      "id": "education",
+      "name": "Students, teachers & non-profits",
+      "description": "Verified students get up to 24 months of Studio free, issued as two 12-month terms. Teachers and registered non-profits get 50% off Studio and Team. Students can continue at 50% off for 12 months after a term ends."
+    },
+    {
+      "id": "major-upgrade",
+      "name": "Major version upgrade",
+      "description": "Perpetual licenses keep working forever. When a new major version ships, owners upgrade for 40% off."
+    }
+  ]
+}

@@ -39,8 +39,8 @@
 .numberInput:focus-visible,
 .hexInput:focus-visible,
 .textArea:focus-visible {
-  border-color: #ff8358;
-  box-shadow: 0 0 0 1px #ff8358aa;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 67%, transparent);
 }
 .selectBtn:disabled,
 .textInput:disabled,
@@ -92,7 +92,7 @@
   background: #ffffff14;
 }
 .selectMenu button[aria-selected='true'] {
-  color: #ffa580;
+  color: var(--accent-light);
 }
 /* Checkbox + switch */
 .checkBtn {
@@ -197,7 +197,7 @@
   pointer-events: none;
 }
 .range:focus-visible .rangeThumb {
-  border-color: #ff8358;
+  border-color: var(--accent);
 }
 .rangeVertical {
   width: 28px;

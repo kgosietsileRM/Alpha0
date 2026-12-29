@@ -18,6 +18,8 @@ import { parsePlugin, actionLabels, requiredActions } from './plugins';
 import { confirmDialog } from '@/components/Fields';
 import { say } from '@/app/overlays';
 import { HomeScreen } from './HomeScreen';
+import { requireFeature, StudioLock } from '@/licensing/gate';
+import { useFeature } from '@/licensing/store';
 import { Writer } from './Writer';
 import s from './Workspace.module.css';
 
@@ -31,6 +33,7 @@ function Marketplace() {
   };
   useEffect(refresh, []);
   async function review(item: LocalItem) {
+    if (!requireFeature('marketplaceInstall')) return;
     try {
       if (item.file.size > 100000) throw Error('Plugin exceeds 100 KB');
       const raw = await item.file.text();
@@ -240,6 +243,7 @@ function Developer() {
 }
 
 export function AlphaWorkspace({ page }: { page: 'Home' | Exclude<AlphaMode, 'Artist'> }) {
+  const developerUnlocked = useFeature('developerAuthoring');
   return (
     <main className={`${s.shell} ${page === 'Developer' ? s.developerShell : ''}`}>
       {page === 'Home' ? (
@@ -248,11 +252,28 @@ export function AlphaWorkspace({ page }: { page: 'Home' | Exclude<AlphaMode, 'Ar
         <Writer />
       ) : page === 'Marketplace' ? (
         <Marketplace />
-      ) : (
+      ) : developerUnlocked ? (
         <Developer />
+      ) : (
+        <StudioLock
+          feature="developerAuthoring"
+          title="Developer is a Studio tool."
+          body="Build reusable panel graphs, package .a0x plugins and expose controls to Artist. Everything you already installed or authored stays available."
+          bullets={[
+            'Panel and creative graph authoring',
+            'Package plugins with exposed controls',
+            'Up to 8 local profiles for shared machines',
+            'Hosted review and comments with a subscription',
+          ]}
+        />
       )}
       {page !== 'Developer' && page !== 'Home' && (
-        <button className={`button ${s.export}`} onClick={exportDialog}>
+        <button
+          className={`button ${s.export}`}
+          onClick={() => {
+            if (requireFeature('export')) exportDialog();
+          }}
+        >
           Export project media ↗
         </button>
       )}

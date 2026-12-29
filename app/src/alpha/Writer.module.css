@@ -1413,7 +1413,7 @@ label.dockName {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #ffffff;
+  color: var(--accent-ink, #111217);
   box-shadow: 0 2px 6px var(--accent-edge);
   flex: none;
 }
@@ -2074,7 +2074,7 @@ label.dockName {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #ffffff;
+  color: var(--accent-ink, #111217);
   flex: none;
 }
 .commentAuthor {

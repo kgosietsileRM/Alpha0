@@ -97,6 +97,48 @@
   height: 30px;
   margin-left: 4px;
 }
+.topbar .licenseChip:global(.btn) {
+  height: 30px;
+  width: auto;
+  gap: 6px;
+  padding: 0 10px;
+  margin-left: 4px;
+  font-size: var(--sm);
+  font-weight: 600;
+  color: var(--accent-light);
+  background: var(--accent-wash);
+  border: 1px solid var(--accent-edge);
+  border-radius: 6px;
+}
+.topbar .licenseChip:global(.btn):hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.topbar .licenseChip:global(.btn) span {
+  max-width: 168px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar .licenseChip[data-status='unlicensed'],
+.topbar .licenseChip[data-status='invalid'],
+.topbar .licenseChip[data-status='expired'],
+.topbar .licenseChip[data-status='revoked'] {
+  color: var(--dim);
+  background: transparent;
+  border-color: var(--stroke);
+}
+@media (max-width: 879px) {
+  .topbar .licenseChip:global(.btn) span {
+    display: none;
+  }
+  .topbar .mobileLicense:global(.btn) {
+    width: 28px;
+    color: var(--accent-light);
+  }
+  .topbar .licenseChip:global(.btn) {
+    padding: 0 6px;
+  }
+}
 .topbar .profile:global(.btn):hover {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }

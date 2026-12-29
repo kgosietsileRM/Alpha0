@@ -112,6 +112,12 @@ export const sections: { name: string; icon: string; info: string; fields: Field
     ],
   },
   {
+    name: 'License',
+    icon: 'BadgeCheck',
+    info: 'License status on this device, plans and device slots. The 3-month Personal & Studio trial starts the first time Alpha0 runs.',
+    fields: [],
+  },
+  {
     name: 'Profiles',
     icon: 'CircleUserRound',
     info: 'Save a setup for a task, preview it, then apply it. Profiles include your settings, shortcuts, toolbars, menus and panel arrangement, never project content or device IDs.',
@@ -203,7 +209,7 @@ export const sections: { name: string; icon: string; info: string; fields: Field
       color(
         'cursorTint',
         'Cursor accent',
-        '#ff8358',
+        '#62d7c2',
         'Set a separate highlight without changing the rest of the theme.'
       ),
       flag('cursorBold', 'Extra contrast', false, 'Strengthen the keyline over bright art and busy footage.'),

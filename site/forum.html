@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Forum — Alpha0</title>
+    <meta name="description" content="Show your work, ask for help and argue politely about the next build in the Alpha0 community forum." />
+    <meta name="theme-color" content="#08090b" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'sha256-qOhFsq0QMV2REqNwk5hGH5bZE9SkX6gt6yeyKdYPv+U='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta property="og:title" content="Forum — Alpha0" />
+    <meta property="og:description" content="Show your work, ask for help and argue politely about the next build in the Alpha0 community forum." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Alpha0" />
+    <meta property="og:url" content="https://www.alpha0.studio/forum.html" />
+    <meta property="og:image" content="./assets/icon.png?v=20270102" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://www.alpha0.studio/forum.html" />
+    <link rel="icon" href="./assets/favicon.svg?v=20270102" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./assets/icon.png?v=20270102" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20270102" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20270102" as="font" type="font/woff2" crossorigin />
+    
+    <script>document.documentElement.classList.add("js")</script>
+    <link rel="stylesheet" href="./styles.css?v=20270102" />
+    <link rel="stylesheet" href="./site.css?v=20270102" />
+    <link rel="stylesheet" href="./cinematic.css?v=20270102" />
+  </head>
+  <body id="top" class="cinematic" data-page="forum.html">
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="scroll-progress" aria-hidden="true"><i data-progress></i></div>
+
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" /></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 11l5 5 5-5M5 21h14" /></symbol>
+      <symbol id="i-clapper" viewBox="0 0 24 24"><path d="M4 10h16v10H4zM4 10l1.5-5 15 3-1 4M9 12v8M15 12v8" /></symbol>
+      <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></symbol>
+      <symbol id="i-nodes" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="9" r="2.5" /><circle cx="9" cy="18" r="2.5" /><path d="M8.2 7.3 15.6 8.6M7.2 8.4l1.2 7.2M16.4 11.2 10.8 16.4" /></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10Z" /><path d="m9 12 2 2 4-4" /></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" /><path d="m11 12 9-9M17 3l3 3M14 6l3 3" /></symbol>
+      <symbol id="i-device" viewBox="0 0 24 24"><rect x="2" y="4" width="14" height="10" rx="1.5" /><path d="M7 18h6M10 14v4M18 8h3v12h-8" /></symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M4 15a4 4 0 0 1 .8-7.9A5.5 5.5 0 0 1 15.5 5 4.5 4.5 0 0 1 21 9.5 3.5 3.5 0 0 1 18 15Z" /><path d="M3 21 21 3" /></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7Z" /><path d="M18 16l.9 2.1L21 19l-2.1.9L18 22l-.9-2.1L15 19l2.1-.9Z" /></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v6h-6" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" /></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6M16 6l6 6-6 6" /></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.7 5.7 3.7 9s-1.2 6.3-3.7 9c-2.5-2.7-3.7-5.7-3.7-9S9.5 5.7 12 3Z" /></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Z" /><path d="m3 13 9 5 9-5M3 18l9 5 9-5" /></symbol>
+      <symbol id="i-audio" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 9v6" /></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="m4 18 5-5 4 4 2-2 5 5" /></symbol>
+          <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></symbol>
+      <symbol id="i-message" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z" /><path d="M8 9h8M8 12h5" /></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.9 6.3.7-4.7 4.4 1.3 6.2L12 17l-5.6 3.2 1.3-6.2L3 9.6l6.3-.7Z" /></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="m3 11 18-8-8 18-2-8Z" /><path d="M11 13 21 3" /></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" /></symbol>
+    </svg>
+
+    <header class="site-header" data-header>
+      <div class="wrap header-inner">
+        <a class="brand" href="index.html" aria-label="Alpha0 home">
+          <img src="./assets/mark.svg?v=20270102" alt="" width="22" height="22" />
+          <span>Alpha0</span>
+          <em class="brand-stage" data-release-chip>Preview</em>
+        </a>
+        <nav class="nav" id="site-nav" aria-label="Main">
+          <a href="features.html">Features</a>
+          <a href="platforms.html">Platforms</a>
+          <a href="pricing.html">Pricing</a>
+          <a href="licensing.html">Licensing</a>
+          <a href="marketplace.html">Marketplace</a>
+          <a href="forum.html" aria-current="page">Forum</a>
+          <a href="faq.html">FAQ</a>
+          <a class="nav-mobile" href="legal.html">Legal</a>
+        </nav>
+        <div class="header-actions">
+          <a class="btn btn-ghost btn-sm header-legal" href="legal.html">Legal</a>
+          <a class="header-search" href="search.html" aria-label="Search Alpha0">
+            <svg class="ico"><use href="#i-search" /></svg>
+          </a>
+          <a class="account-chip" href="auth.html" data-account-chip aria-label="Account: sign in">
+            <span class="account-avatar"><svg class="ico"><use href="#i-user" /></svg></span>
+            <span class="account-label">Sign in</span>
+          </a>
+          <a class="btn btn-primary btn-sm" href="pricing.html#plans">
+            <svg class="ico"><use href="#i-download" /></svg>
+            Get Alpha0
+          </a>
+          <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav" data-nav-toggle>
+            <span></span><span></span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="page-hero forum-hero">
+        <div class="page-char" aria-hidden="true" data-parallax="0.06"><img src="./assets/characters/lyra.webp?v=20270102" alt="" width="500" height="1130" /></div>
+        <div class="wrap">
+          <div class="forum-hero-top">
+            <div>
+              <p class="eyebrow">Forum · community preview</p>
+              <h1>Make it. Show it. Ask.</h1>
+              <p class="lede">A place for critique, troubleshooting and the small discoveries that never make it into a manual. The threads below are a working sample; reading is open, posting opens with the community launch.</p>
+            </div>
+            <div class="forum-stamp" aria-hidden="true"><span>12</span><small>live threads<br />in this preview</small></div>
+          </div>
+          <div class="forum-hero-actions">
+            <form class="forum-search" role="search" data-forum-search>
+              <label class="sr-only" for="forum-query">Search discussions</label>
+              <svg class="ico" aria-hidden="true"><use href="#i-search" /></svg>
+              <input id="forum-query" type="search" placeholder="Search discussions, tags, people…" autocomplete="off" data-thread-search />
+              <button class="btn btn-outline btn-sm" type="submit">Search</button>
+            </form>
+            <button class="btn btn-primary" type="button" data-new-thread>
+              <svg class="ico"><use href="#i-plus" /></svg> Start a thread
+            </button>
+          </div>
+          <div class="forum-stats">
+            <span><b>12</b> live threads</span><span><b>6</b> rooms</span><span><b>41</b> posts</span><span><b>0</b> accounts required</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="categories">
+        <div class="wrap">
+          <header class="section-head split-head">
+            <div><p class="eyebrow">01 · Find your room</p><h2>Six places to start.</h2></div>
+            <p class="section-lede">Pick the room that matches the question. If you are not sure, Help is always a safe default — nobody minds.</p>
+          </header>
+          <div class="category-grid"><a class="category-card" href="forum.html#latest"><span class="category-icon" style="--cat:#62d7c2"><svg class="ico"><use href="#i-spark" /></svg></span><span class="category-copy"><h3>Announcements</h3><p>Release notes, preview invites and things we broke on purpose.</p></span><span class="category-count">1 thread</span></a>
+<a class="category-card" href="forum.html#latest"><span class="category-icon" style="--cat:#62d7c2"><svg class="ico"><use href="#i-clapper" /></svg></span><span class="category-copy"><h3>Show &amp; Tell</h3><p>Finished frames, works in progress and the honest process notes.</p></span><span class="category-count">2 threads</span></a>
+<a class="category-card" href="forum.html#latest"><span class="category-icon" style="--cat:#62d7c2"><svg class="ico"><use href="#i-message" /></svg></span><span class="category-copy"><h3>Help &amp; Troubleshooting</h3><p>A real answer from someone who has hit the same wall.</p></span><span class="category-count">2 threads</span></a>
+<a class="category-card" href="forum.html#latest"><span class="category-icon" style="--cat:#62d7c2"><svg class="ico"><use href="#i-spark" /></svg></span><span class="category-copy"><h3>Feature Requests</h3><p>What should the next build do? Argue politely.</p></span><span class="category-count">1 thread</span></a>
+<a class="category-card" href="forum.html#latest"><span class="category-icon" style="--cat:#62d7c2"><svg class="ico"><use href="#i-nodes" /></svg></span><span class="category-copy"><h3>Plugins &amp; Nodes</h3><p>Packages, graphs, manifests and the strange thing you made.</p></span><span class="category-count">1 thread</span></a>
+<a class="category-card" href="forum.html#latest"><span class="category-icon" style="--cat:#62d7c2"><svg class="ico"><use href="#i-shield" /></svg></span><span class="category-copy"><h3>Bug Reports</h3><p>Reproducible steps, version numbers and no shame.</p></span><span class="category-count">1 thread</span></a></div>
+        </div>
+      </section>
+
+      <section class="section section-alt" id="latest">
+        <div class="wrap">
+          <header class="section-head split-head">
+            <div><p class="eyebrow">02 · Latest</p><h2>What people are talking about.</h2></div>
+            <p class="section-lede" data-thread-status aria-live="polite">Showing the latest across every room.</p>
+          </header>
+          <div class="thread-list" data-thread-list>
+<a class="thread-row" href="forum-thread.html?tid=timeline-holds-drift" data-thread data-title="Timeline holds drift when I retime a nested comp" data-category="Help &amp; Troubleshooting" data-tid="timeline-holds-drift">
+              <span class="avatar" style="--avatar:#62d7c2">MR</span>
+              <span class="thread-main"><span class="thread-cat">Help &amp; Troubleshooting</span><span class="thread-title">Timeline holds drift when I retime a nested comp</span><span class="thread-by">by mira · 2h</span></span>
+              <span class="thread-stats"><b>3</b><small>replies</small></span>
+              <span class="thread-stats"><b>348</b><small>views</small></span>
+            </a>
+<a class="thread-row" href="forum-thread.html?tid=title-sequence-on-a-train" data-thread data-title="Show &amp; tell: a title sequence made on a train" data-category="Show &amp; Tell" data-tid="title-sequence-on-a-train">
+              <span class="avatar" style="--avatar:#62d7c2">TH</span>
+              <span class="thread-main"><span class="thread-cat">Show &amp; Tell</span><span class="thread-title">Show &amp; tell: a title sequence made on a train</span><span class="thread-by">by theo · 4h</span></span>
+              <span class="thread-stats"><b>3</b><small>replies</small></span>
+              <span class="thread-stats"><b>1.2k</b><small>views</small></span>
+            </a>
+<a class="thread-row" href="forum-thread.html?tid=next-node-pack" data-thread data-title="What should the next node pack be?" data-category="Feature Requests" data-tid="next-node-pack">
+              <span class="avatar" style="--avatar:#62d7c2">JN</span>
+              <span class="thread-main"><span class="thread-cat">Feature Requests</span><span class="thread-title">What should the next node pack be?</span><span class="thread-by">by jun · 6h</span></span>
+              <span class="thread-stats"><b>4</b><small>replies</small></span>
+              <span class="thread-stats"><b>602</b><small>views</small></span>
+            </a>
+<a class="thread-row" href="forum-thread.html?tid=rig-that-finally-behaves" data-thread data-title="Small win: a rig that finally behaves" data-category="Show &amp; Tell" data-tid="rig-that-finally-behaves">
+              <span class="avatar" style="--avatar:#62d7c2">AR</span>
+              <span class="thread-main"><span class="thread-cat">Show &amp; Tell</span><span class="thread-title">Small win: a rig that finally behaves</span><span class="thread-by">by ada · 8h</span></span>
+              <span class="thread-stats"><b>2</b><small>replies</small></span>
+              <span class="thread-stats"><b>214</b><small>views</small></span>
+            </a>
+<a class="thread-row" href="forum-thread.html?tid=manifest-permissions" data-thread data-title="Manifest permissions: what “project read” actually means" data-category="Plugins &amp; Nodes" data-tid="manifest-permissions">
+              <span class="avatar" style="--avatar:#62d7c2">KM</span>
+              <span class="thread-main"><span class="thread-cat">Plugins &amp; Nodes</span><span class="thread-title">Manifest permissions: what “project read” actually means</span><span class="thread-by">by kai · yesterday</span></span>
+              <span class="thread-stats"><b>3</b><small>replies</small></span>
+              <span class="thread-stats"><b>489</b><small>views</small></span>
+            </a>
+<a class="thread-row" href="forum-thread.html?tid=preview-0-1-0-known-issues" data-thread data-title="Preview build 0.1.0: known issues" data-category="Announcements" data-tid="preview-0-1-0-known-issues">
+              <span class="avatar" style="--avatar:#62d7c2">A0</span>
+              <span class="thread-main"><span class="thread-cat">Announcements</span><span class="thread-title">Preview build 0.1.0: known issues</span><span class="thread-by">by alpha0 · yesterday</span></span>
+              <span class="thread-stats"><b>2</b><small>replies</small></span>
+              <span class="thread-stats"><b>906</b><small>views</small></span>
+            </a>
+<a class="thread-row" href="forum-thread.html?tid=frame-naming-windows" data-thread data-title="Frame-sequence naming on Windows" data-category="Help &amp; Troubleshooting" data-tid="frame-naming-windows">
+              <span class="avatar" style="--avatar:#62d7c2">SO</span>
+              <span class="thread-main"><span class="thread-cat">Help &amp; Troubleshooting</span><span class="thread-title">Frame-sequence naming on Windows</span><span class="thread-by">by sol · 2d</span></span>
+              <span class="thread-stats"><b>2</b><small>replies</small></span>
+              <span class="thread-stats"><b>133</b><small>views</small></span>
+            </a>
+<a class="thread-row" href="forum-thread.html?tid=colour-picker-ipad" data-thread data-title="A bug with the colour picker on iPad" data-category="Bug Reports" data-tid="colour-picker-ipad">
+              <span class="avatar" style="--avatar:#62d7c2">NO</span>
+              <span class="thread-main"><span class="thread-cat">Bug Reports</span><span class="thread-title">A bug with the colour picker on iPad</span><span class="thread-by">by noor · 3d</span></span>
+              <span class="thread-stats"><b>2</b><small>replies</small></span>
+              <span class="thread-stats"><b>276</b><small>views</small></span>
+            </a>
+<a class="thread-row" href="forum-thread.html?tid=smear-frames-on-threes" data-thread data-title="Do you shoot smears on twos or threes?" data-category="Help &amp; Troubleshooting" data-tid="smear-frames-on-threes">
+              <span class="avatar" style="--avatar:#62d7c2">DO</span>
+              <span class="thread-main"><span class="thread-cat">Help &amp; Troubleshooting</span><span class="thread-title">Do you shoot smears on twos or threes?</span><span class="thread-by">by dee · 3d</span></span>
+              <span class="thread-stats"><b>2</b><small>replies</small></span>
+              <span class="thread-stats"><b>158</b><small>views</small></span>
+            </a>
+<a class="thread-row" href="forum-thread.html?tid=sound-sync-without-timemarks" data-thread data-title="Sound sync without time marks?" data-category="Feature Requests" data-tid="sound-sync-without-timemarks">
+              <span class="avatar" style="--avatar:#62d7c2">SO</span>
+              <span class="thread-main"><span class="thread-cat">Feature Requests</span><span class="thread-title">Sound sync without time marks?</span><span class="thread-by">by sol · 4d</span></span>
+              <span class="thread-stats"><b>2</b><small>replies</small></span>
+              <span class="thread-stats"><b>203</b><small>views</small></span>
+            </a>
+<a class="thread-row" href="forum-thread.html?tid=prores-aud-drag" data-thread data-title="Exporting Alpha0 to ProRes for the client&#x27;s editor" data-category="Help &amp; Troubleshooting" data-tid="prores-aud-drag">
+              <span class="avatar" style="--avatar:#62d7c2">TH</span>
+              <span class="thread-main"><span class="thread-cat">Help &amp; Troubleshooting</span><span class="thread-title">Exporting Alpha0 to ProRes for the client&#x27;s editor</span><span class="thread-by">by tom · 5d</span></span>
+              <span class="thread-stats"><b>2</b><small>replies</small></span>
+              <span class="thread-stats"><b>121</b><small>views</small></span>
+            </a>
+<a class="thread-row" href="forum-thread.html?tid=kerning-tables-in-writer" data-thread data-title="Loading kerning tables into the Writer font bench" data-category="Plugins &amp; Nodes" data-tid="kerning-tables-in-writer">
+              <span class="avatar" style="--avatar:#62d7c2">RT</span>
+              <span class="thread-main"><span class="thread-cat">Plugins &amp; Nodes</span><span class="thread-title">Loading kerning tables into the Writer font bench</span><span class="thread-by">by rin · 5d</span></span>
+              <span class="thread-stats"><b>2</b><small>replies</small></span>
+              <span class="thread-stats"><b>187</b><small>views</small></span>
+            </a>
+          </div>
+          <div class="empty-state" data-thread-empty hidden>
+            <span class="card-icon"><svg class="ico"><use href="#i-search" /></svg></span>
+            <h3>Nothing matches that search.</h3>
+            <p>Try a shorter phrase, or clear the search to see every room.</p>
+            <button class="btn btn-outline btn-sm" type="button" data-clear-thread-search>Clear search</button>
+          </div>
+          <p class="section-link"><a class="text-link" href="forum-thread.html">Open a sample thread <svg class="ico"><use href="#i-arrow" /></svg></a></p>
+        </div>
+      </section>
+
+      <section class="section" id="guidelines">
+        <div class="wrap">
+          <header class="section-head split-head">
+            <div><p class="eyebrow">03 · House rules</p><h2>Be useful. Be specific. Be kind.</h2></div>
+            <p class="section-lede">Four rules, no manifesto. They apply to critique, bug reports and the marketplace.</p>
+          </header>
+          <ol class="guideline-grid">
+            <li><span class="step-num">1</span><h3>Critique the work, not the person.</h3><p>Say what you see, what you would try, and why. “This is bad” is not a note.</p></li>
+            <li><span class="step-num">2</span><h3>Show your steps.</h3><p>Version, platform, what you expected and what happened. A short screen recording beats a paragraph.</p></li>
+            <li><span class="step-num">3</span><h3>Search before you post.</h3><p>Somebody has probably hit the same wall. Add to the thread instead of starting a twin.</p></li>
+            <li><span class="step-num">4</span><h3>No piracy, no scraped assets.</h3><p>Share work you have the right to share. Credit references and collaborators.</p></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="cta-band">
+        <div class="wrap cta-inner">
+          <img src="./assets/mark.svg?v=20270102" alt="" width="44" height="44" />
+          <div><h2>Bring the strange thing.</h2><p>The forum is better with work in progress.</p></div>
+          <button class="btn btn-primary btn-lg" type="button" data-new-thread>Start a thread</button>
+        </div>
+      </section>
+
+    <dialog class="dialog" id="new-thread-dialog" aria-labelledby="new-thread-title">
+      <div class="dialog-head">
+        <div><p class="eyebrow">New thread</p><h2 id="new-thread-title">What are you working on?</h2></div>
+        <button class="dialog-close" type="button" aria-label="Close">×</button>
+      </div>
+      <form class="thread-form" data-thread-form>
+        <label>Room<select name="category" data-thread-category><option>Help &amp; Troubleshooting</option><option>Show &amp; Tell</option><option>Feature Requests</option><option>Plugins &amp; Nodes</option><option>Bug Reports</option></select></label>
+        <label>Title<input name="title" type="text" required maxlength="120" placeholder="A short, specific title" /></label>
+        <label>Post<textarea name="body" rows="5" required placeholder="What are you trying to do, and what happened?"></textarea></label>
+        <div class="thread-form-actions"><button class="btn btn-primary" type="submit">Save draft</button><button class="btn btn-ghost" type="button" data-close-dialog>Cancel</button></div>
+        <output class="form-status" data-thread-form-status aria-live="polite">Posting opens with accounts. Drafts save in this browser.</output>
+      </form>
+    </dialog>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="index.html" aria-label="Alpha0 home">
+            <img src="./assets/mark.svg?v=20270102" alt="" width="22" height="22" />
+            <span>Alpha0</span>
+          </a>
+          <p class="footer-blurb">A local-first studio for animation, writing and everything between.</p>
+          <p class="footer-meta">Version <span data-version>0.1.0</span> · Preview build</p>
+        </div>
+        <nav class="footer-col" aria-label="Product">
+          <h2>Product</h2>
+          <a href="features.html">Features</a>
+          <a href="platforms.html">Platforms</a>
+          <a href="pricing.html">Pricing</a>
+          <a href="licensing.html">Licensing</a>
+        </nav>
+        <nav class="footer-col" aria-label="Community">
+          <h2>Community</h2>
+          <a href="marketplace.html">Marketplace</a>
+          <a href="forum.html">Forum</a>
+          <a href="forum.html#guidelines">Guidelines</a>
+          <a href="marketplace-package.html?pkg=essential-motion">Featured package</a>
+        </nav>
+        <nav class="footer-col" aria-label="Resources">
+          <h2>Resources</h2>
+          <a href="faq.html">FAQ</a>
+          <a href="search.html">Search</a>
+          <a href="https://github.com/kgosietsileRM/Alpha0" target="_blank" rel="noopener">Source code</a>
+          <a href="https://github.com/kgosietsileRM/Alpha0/tree/main/docs" target="_blank" rel="noopener">Documentation</a>
+          <a href="https://github.com/kgosietsileRM/Alpha0/issues" target="_blank" rel="noopener">Report an issue</a>
+        </nav>
+        <nav class="footer-col" aria-label="Contact">
+          <h2>Contact</h2>
+          <a href="auth.html">Account</a>
+          <a href="mailto:hello@alpha0.studio">hello@alpha0.studio</a>
+          <a href="mailto:support@alpha0.studio">Support</a>
+          <a href="mailto:education@alpha0.studio">Education</a>
+          <a href="legal.html">Legal</a>
+        </nav>
+      </div>
+      <div class="wrap footer-bottom">
+        <p>© <span data-year>2026</span> Alpha0 Studio. Built for the long way home.</p>
+        <div class="footer-links">
+          <a href="legal.html#privacy">Privacy</a>
+          <a href="legal.html#terms">Terms</a>
+          <a href="#top">Back to top <svg class="ico"><use href="#i-arrow" /></svg></a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./site.config.js?v=20270102"></script>
+    <script src="./main.js?v=20270102" type="module"></script>
+    <script src="./store.js?v=20270102"></script>
+    <script src="./accounts.js?v=20270102"></script>
+    <script src="./forum-data.js?v=20270102"></script>
+    <script src="./forum.js?v=20270102"></script>
+  </body>
+</html>
