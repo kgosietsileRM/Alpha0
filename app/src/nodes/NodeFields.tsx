@@ -53,6 +53,11 @@ function fieldNumber(n: GraphNode, key: string, v: number) {
   if (specFor(n).inputs.find((q) => q.id === key)?.slot === 'integer') return clamp(Math.round(v), -1e7, 1e7);
   const param = drawingSpec(n.kind)?.inputs.find((p) => p.id === key);
   if (param) return param.type === 'boolean' ? +!!v : drawNumber(param, v);
+  // Authored slot ranges clamp on custom-node instances (regular ports keep
+  // their historical soft-hint behaviour).
+  const numbered = specFor(n).inputs.find((q) => q.id === key);
+  if (numbered?.range && (numbered.slot || n.component))
+    return clamp(v, numbered.range[0], numbered.range[1]);
   if (n.kind === 'cloth') {
     if (key === 'rows' || key === 'columns') return meshSide(v);
     if (key === 'iterations') return passes(v);
@@ -193,7 +198,7 @@ function ValueField({
   };
   const title = `${specFor(n).title} · ${p.title}`;
   const dial = isStudio(n.kind) ? tools[n.kind].params[p.id] : undefined;
-  const changeStep = p.slot === 'integer' ? 1 : (dial?.[5] ?? 1);
+  const changeStep = p.step ?? (p.slot === 'integer' ? 1 : (dial?.[5] ?? 1));
   const auto = n.kind === 'geometryProperties' && ['sizeX', 'sizeY', 'resample'].includes(p.id);
   const ink = hasPaint(n);
   const hint =
@@ -224,7 +229,9 @@ function ValueField({
               ? speed * 10
               : 10
             : speed;
-        const next = rnd(clamp(original + dx * step, -1e7, 1e7), 4);
+        const effStep =
+          p.step !== undefined ? (ev.shiftKey ? p.step / 10 : ev.ctrlKey ? p.step * 10 : p.step) : step;
+        const next = rnd(clamp(original + dx * effStep, -1e7, 1e7), 4);
         edit.preview(() => write(next));
       },
       edit.finish,

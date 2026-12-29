@@ -1,5 +1,6 @@
 import { clamp, uid } from '@/model/math';
 import { isBoundary, portColors, specFor } from './catalog';
+import { socketShapes } from './schema';
 import { compatible, connect, createNode, safeKey } from './graph';
 import { cardHeight, cardWidth, WIDTH } from './layout';
 import type { GraphNode, NodeGraph, NodeType, Port, PortType, Setting, SlotKind, Wire } from './types';
@@ -157,6 +158,17 @@ export function bindSlots(t: NodeType) {
       if ((p.type === 'enum' || p.type === 'menu') && !p.options?.length) throw Error('Invalid group slot');
       if (p.axes !== undefined && (!Array.isArray(p.axes) || p.axes.length > 3 || p.axes.some((a) => !Number.isFinite(a))))
         throw Error('Invalid group slot');
+      if (p.description !== undefined && (typeof p.description !== 'string' || p.description.length > 256))
+        throw Error('Invalid group slot');
+      if (p.step !== undefined && (!Number.isFinite(p.step) || p.step <= 0 || p.step > 1e7))
+        throw Error('Invalid group slot');
+      if (p.shape !== undefined && !socketShapes.includes(p.shape)) throw Error('Invalid group slot');
+      if (
+        p.defaultAttribute !== undefined &&
+        (typeof p.defaultAttribute !== 'string' ||
+          !/^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/.test(p.defaultAttribute))
+      )
+        throw Error('Invalid group slot');
       const v = p.initial;
       if (
         v !== undefined &&
@@ -193,6 +205,10 @@ export function inferredPort(n: GraphNode, p: Port, side: End, list: Port[]): Po
     ...(p.section ? { section: p.section } : {}),
     ...(p.options ? { options: [...p.options] } : {}),
     ...(p.axes ? { axes: [...p.axes] } : {}),
+    ...(p.shape ? { shape: p.shape } : {}),
+    ...(p.description ? { description: p.description } : {}),
+    ...(p.step !== undefined ? { step: p.step } : {}),
+    ...(p.defaultAttribute ? { defaultAttribute: p.defaultAttribute } : {}),
   };
   if (side === 'inputs') {
     const initial = n.values[p.id] ?? p.initial;

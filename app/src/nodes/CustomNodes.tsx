@@ -58,7 +58,10 @@ export function fromFile(text: string) {
   );
 }
 function pack(type: NodeType, all: NodeType[]): Bundle {
-  return { kineticCustomNodes: 1, root: type.id, types: copy(bundled(all, [type.id])) };
+  const types = copy(bundled(all, [type.id])) as NodeType[];
+  // Exported snapshots are frozen: their metadata cannot be changed later.
+  for (const t of types) t.exported = true;
+  return { kineticCustomNodes: 1, root: type.id, types };
 }
 const root = (b: Bundle) => b.types.find((d) => d.id === b.root)!;
 export function exportType(type: NodeType) {

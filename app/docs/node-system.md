@@ -89,6 +89,22 @@ with an issue naming the offending types. Single-layer readers
 (set/read/getColor/…) take the first leaf, and an empty group is rejected
 wherever the node actually consumes the layer.
 
+Socket glyphs follow the signal family unless a port pins `Port.shape`:
+field = diamond, geometry = vertical rectangle, dynamic-input extras =
+square, fluid = triangle, volume = 2x2 grid, everything else circle
+(`socketShapeOf` in `schema.ts`). Custom-node definitions carry optional
+`color` (`#rrggbb` card-header/library tint), `subcategory` (Add Node
+grouping below the category), `width` (default card width, applied by
+`instance`) and `exported`; `face()` copies the presentation fields onto
+placements and `bindTypes` validates their shapes. Exporting packs deep
+copies flagged `exported: true`, and the group editor locks metadata
+fields on exported definitions. Socket authoring metadata —
+`description`, `step`, `shape`, `defaultAttribute` — is validated by
+`bindSlots`; authored min/max (`range`) clamps in `fieldNumber` for
+slotted/component ports only, and a field port's `defaultAttribute`
+synthesizes an attribute-reading field signal when unwired (threaded
+through custom-node expansion via the `defaultAttrs` map in `expand`).
+
 ## Artist parity
 
 Every Artist layer effect in the FX catalog is reachable in the graph:

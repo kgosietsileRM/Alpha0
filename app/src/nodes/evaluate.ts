@@ -3,7 +3,7 @@ import { FX } from '@/model/constants';
 import { shaderNodes } from '@/surface/shaderNodes';
 import { shaderFlow, type TileReader } from '@/surface/shaderFlow';
 import { fieldNodes } from './fieldCatalog';
-import { applyFieldOps, fieldFlow } from './element';
+import { applyFieldOps, fieldFlow, fieldOf } from './element';
 import { ids as mapIDs } from '@/surface/model';
 import type { SurfacePass, Style, LightType } from '@/surface/model';
 import { isProcessor, processors, fxKey, pass } from '@/reel/specs';
@@ -259,7 +259,7 @@ export function compileGraph(
   definitions: import('./types').NodeType[] = [],
   focus?: string
 ) {
-  const { nodes, links, literals, groupStrict } = expand(group.nodeGraph, definitions, !!focus);
+  const { nodes, links, literals, groupStrict, defaultAttrs } = expand(group.nodeGraph, definitions, !!focus);
   const list = members(sc, group.id);
   const byId = new Map(list.map((l) => [l.id, l]));
   const keys = new Map(list.map((l) => [l.id, new Set(channelsFor(l).map(([k]) => k))]));
@@ -303,7 +303,7 @@ export function compileGraph(
         visit(n);
     }
   } else nodes.forEach(visit);
-  return { group, sc, order, byId, keys, incoming, literals, groupStrict };
+  return { group, sc, order, byId, keys, incoming, literals, groupStrict, defaultAttrs };
 }
 export type Program = ReturnType<typeof compileGraph>;
 
@@ -401,6 +401,21 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
               ? { type: 'layer' as const, id: String(literal), channel: '' }
               : undefined
             : (keyed ?? literal ?? defaultFrame(p.id, f, sc))));
+      // A field port with a default attribute reads that attribute from the
+      // elements when unwired (same signal shape as a named-attribute node).
+      // Inside a custom node the attribute may arrive via the outer slot.
+      const suppliedAttr =
+        p.type === 'field' ? program.defaultAttrs?.get(n.id + ':' + p.id) : undefined;
+      const attrName = p.type === 'field' ? (p.defaultAttribute ?? suppliedAttr) : undefined;
+      // Direct ports apply only unwired; a slot-supplied attribute also
+      // applies when the slot itself was fed by its literal default (the
+      // boundary wire then carries a plain number, not a real field).
+      const useAttr =
+        !!attrName &&
+        keyed === undefined &&
+        (!link || (!!suppliedAttr && !!program.literals?.get(link.from)?.has(link.output)));
+      if (useAttr)
+        data = fieldOf(attrName!, (sample) => sample.attributes?.get(attrName!) ?? 0);
       if (!link && data === undefined && (p.type === 'vec2' || p.type === 'vec3')) {
         const axes = p.axes ?? [0, 0, 0];
         data =

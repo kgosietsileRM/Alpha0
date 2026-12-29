@@ -43,10 +43,15 @@ export function face(d: NodeType): NodeFace {
     title: d.name,
     inputs: d.inputs.map((p) => ({ ...p })),
     outputs: d.outputs.map((p) => ({ ...p })),
+    ...(d.color ? { color: d.color } : {}),
+    ...(d.subcategory ? { subcategory: d.subcategory } : {}),
+    ...(d.width ? { width: d.width } : {}),
   };
 }
 export function instance(d: NodeType, x = 0, y = 0): GraphNode {
-  return { ...createNode('component', x, y), component: face(d) };
+  const n: GraphNode = { ...createNode('component', x, y), component: face(d) };
+  if (d.width) n.w = Math.round(d.width);
+  return n;
 }
 export function uses(project: Project) {
   return [
@@ -75,6 +80,11 @@ export function bindTypes(types: NodeType[], roots: NodeGraph[], load = false) {
     )
       error();
     if (t.hidden !== undefined && typeof t.hidden !== 'boolean') error();
+    if (t.exported !== undefined && typeof t.exported !== 'boolean') error();
+    if (t.color !== undefined && (typeof t.color !== 'string' || !/^#[\da-f]{6}$/i.test(t.color))) error();
+    if (t.subcategory !== undefined && (typeof t.subcategory !== 'string' || !isTitle(t.subcategory, 32)))
+      error();
+    if (t.width !== undefined && (!Number.isFinite(t.width) || t.width < 120 || t.width > 800)) error();
     if (
       t.metadata !== undefined &&
       (!t.metadata ||
@@ -385,6 +395,7 @@ export function expand(
 ): Pick<NodeGraph, 'nodes' | 'links'> & {
   literals?: Map<string, Map<string, Signal>>;
   groupStrict?: Set<string>;
+  defaultAttrs?: Map<string, string>;
 } {
   if (
     !g.nodes.some(
@@ -404,9 +415,13 @@ export function expand(
   // Inner nodes fed by an outer layer-group slot: their evaluation must
   // reject wrong-type group contents just like a direct layer-group link.
   const groupStrict = new Set<string>();
+  // Inner field ports fed by an outer slot with a default attribute: the
+  // attribute name they should read when the slot is unwired.
+  const defaultAttrs = new Map<string, string>();
   function supply(id: string, key: string, port: Port, value: Setting) {
     if (port.type === 'layer' && !value) return;
     const signals = literals.get(id) ?? new Map<string, Signal>();
+    if (port.type === 'field' && port.defaultAttribute) defaultAttrs.set(id + ':' + key, port.defaultAttribute);
     signals.set(key, port.type === 'layer' ? { type: 'layer', id: String(value), channel: '' } : value);
     literals.set(id, signals);
   }
@@ -666,7 +681,7 @@ export function expand(
     }
   }
   add(g, 0);
-  return { nodes, links, literals, groupStrict };
+  return { nodes, links, literals, groupStrict, defaultAttrs };
 }
 export function bundled(types: NodeType[], ids: string[]) {
   const chosen = new Set<string>();

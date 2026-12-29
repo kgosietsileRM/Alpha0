@@ -79,12 +79,12 @@ export function NodeProperties(props: Props) {
           {panel && props.tools && (
             <GroupProperties tools={props.tools} members={props.members} boundary={n} zoom={props.onZoom} />
           )}
-          <div className={s.indexHeading}>
-            {panel ? 'Inside this group' : selected.length ? `${selected.length} selected` : 'Select a node'}
-            <small>
-              {panel ? group.nodeGraph.nodes.length : selected.length ? 'Inspect one' : nodes.length}
-            </small>
-          </div>
+          {!panel && (
+            <div className={s.indexHeading}>
+              {selected.length ? `${selected.length} selected` : 'Select a node'}
+              <small>{selected.length ? 'Inspect one' : nodes.length}</small>
+            </div>
+          )}
           {props.multi}
           {!panel && gizmoNodes.length > 0 && (
             <section className={s.gizmos} aria-label="Graph gizmos">
@@ -97,7 +97,8 @@ export function NodeProperties(props: Props) {
               ))}
             </section>
           )}
-          {(panel ? group.nodeGraph.nodes : nodes).map((item) => (
+          {!panel &&
+            nodes.map((item) => (
             <button
               className={s.choose}
               type="button"
@@ -118,7 +119,7 @@ export function NodeProperties(props: Props) {
               )}
             </button>
           ))}
-          {!nodes.length && <p className={s.info}>Use Add Node to start a graph.</p>}
+          {!panel && !nodes.length && <p className={s.info}>Use Add Node to start a graph.</p>}
         </div>
       )}
     </aside>
@@ -219,7 +220,12 @@ function Inspector(props: Props & { n: GraphNode }) {
       !['time', 'frame'].includes(p.id) &&
       !(n.kind === 'set' && p.id === 'value');
     const member = p.type === 'layer';
-    const hint = p.type === 'collider' ? 'Geometry, layer or Collider force' : p.title;
+    const hint =
+      p.type === 'collider'
+        ? 'Geometry, layer or Collider force'
+        : p.description?.trim()
+          ? `${p.title} — ${p.description}`
+          : p.title;
     return (
       <div
         key={'i' + p.id}

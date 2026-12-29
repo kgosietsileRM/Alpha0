@@ -46,6 +46,15 @@ export type NodeType = {
   description: string;
   /** Hidden definitions stay in the project but leave the Add Node library. */
   hidden?: boolean;
+  /** Card-header / library tint for this definition (`#rrggbb`). */
+  color?: string;
+  /** Add Node subcategory below the category (defaults to 'Custom'). */
+  subcategory?: string;
+  /** Default card width for new placements (scene units). */
+  width?: number;
+  /** Exported copies are frozen: their metadata cannot be changed. Set by
+   * the exporter on packed copies; project originals stay editable. */
+  exported?: boolean;
   metadata?: {
     author?: string;
     version?: string;
@@ -59,7 +68,15 @@ export type NodeType = {
   inputs: Port[];
   outputs: Port[];
 };
-export type NodeFace = { id: string; title: string; inputs: Port[]; outputs: Port[] };
+export type NodeFace = {
+  id: string;
+  title: string;
+  inputs: Port[];
+  outputs: Port[];
+  color?: string;
+  subcategory?: string;
+  width?: number;
+};
 /** One point-field operation on a geometry-carrying node. */
 export interface FieldOp {
   /** Attribute name written (or deleted) on the output. */
@@ -164,10 +181,22 @@ export type SlotKind =
   | 'layerGroup'
   | 'vec2'
   | 'vec3';
+/** Socket glyphs on node cards. `field` sockets are diamonds, `geometry`
+ * vertical rectangles, dynamic extras squares, `fluid` triangles, `volume`
+ * a 2x2 grid, and everything else a circle unless a port pins its shape. */
+export type SocketShape = 'circle' | 'diamond' | 'rectangle' | 'square' | 'triangle' | 'grid';
 export interface Port {
   id: string;
   title: string;
   type: PortType;
+  /** Socket shape override (see SocketShape); authored per custom slot. */
+  shape?: SocketShape;
+  /** Authored help shown on the socket tooltip and inspector row. */
+  description?: string;
+  /** Editor step for numeric ports (drag and arrow increments). */
+  step?: number;
+  /** `field` ports only: attribute read when the port is unwired. */
+  defaultAttribute?: string;
   initial?: Setting;
   optional?: boolean;
   /** Drawing controls apply the same limits to hand-entered and wired values. */

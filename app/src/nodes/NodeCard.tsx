@@ -12,6 +12,7 @@ import { PaintPages, SourcePaint } from './PaintFields';
 import { FileControls, display, nodeFields } from './NodeFields';
 import type { PageMap, PaintPage } from './appearance';
 import { categories, isBoundary, portColors } from './catalog';
+import { socketShapeOf } from './schema';
 import { asPicture } from './evaluate';
 import { objectSignal, type Raster } from './fields';
 import { compatible, resolvedPortType, type GraphLayer } from './graph';
@@ -134,7 +135,7 @@ export function NodeCard(props: CardProps) {
     ? entry
       ? '#306759'
       : '#65508d'
-    : categories[spec.category as keyof typeof categories][1];
+    : n.component?.color || categories[spec.category as keyof typeof categories][1];
   function socket(p: Port, side: 'in' | 'out') {
     const address = { id: n.id, port: p.id, side };
     const empty = boundary && !p.id;
@@ -148,6 +149,19 @@ export function NodeCard(props: CardProps) {
         : !active.type ||
           (side === 'out' ? compatible(p.type, active.type) : compatible(active.type, p.type)));
     const text = `${p.title} ${side === 'in' ? 'input' : 'output'}`;
+    const shape = socketShapeOf(p, isDynamicExtra(p));
+    const shapeClass =
+      shape === 'diamond'
+        ? s.socketDiamond
+        : shape === 'rectangle'
+          ? s.socketRectangle
+          : shape === 'square'
+            ? s.socketSquare
+            : shape === 'triangle'
+              ? s.socketTriangle
+              : shape === 'grid'
+                ? s.socketGrid
+                : undefined;
     const accepts = p.type === 'collider' ? 'geometry, layer or Collider force' : p.type;
     return (
       <button
@@ -161,6 +175,7 @@ export function NodeCard(props: CardProps) {
         data-wired={wired || undefined}
         className={cx(
           s.socket,
+          shapeClass,
           side === 'in' ? s.left : s.right,
           match && s.match,
           !!active && !match && active.socket.id !== n.id && s.unavailable
@@ -179,7 +194,7 @@ export function NodeCard(props: CardProps) {
         {...tip(
           empty
             ? `Drag a wire here to add a group ${name}`
-            : `${text} · ${accepts}${wired && side === 'in' ? ' · Click to disconnect' : ' · Drag or click to connect'}`
+            : `${text} · ${accepts}${p.description ? ' · ' + p.description : ''}${wired && side === 'in' ? ' · Click to disconnect' : ' · Drag or click to connect'}`
         )}
         aria-label={empty ? `${spec.title} · Empty socket` : `${spec.title} · ${text}`}
         disabled={group.lock || (empty && (n.slots?.length ?? 0) >= portLimit)}

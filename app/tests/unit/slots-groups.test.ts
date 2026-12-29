@@ -11,7 +11,11 @@ import { describe, expect, it } from 'vitest';
 import { makeLayer } from '@/model/factory';
 import { createNode, validateGraph } from '@/nodes/graph';
 import { appendSlot, bindSlots, slotKindNames, slotKindType, slotKinds } from '@/nodes/groupSlots';
-import { expand, instance, bindTypes } from '@/nodes/modules';
+import { expand, face, instance, bindTypes } from '@/nodes/modules';
+import { socketShapeOf } from '@/nodes/schema';
+import { compileGraph, evaluateGraph } from '@/nodes/evaluate';
+import { fromFile } from '@/nodes/CustomNodes';
+import type { ElementSample } from '@/nodes/element';
 import { cardHeight, cardRows } from '@/nodes/layout';
 import { fromDisplayUnit, inferredUnit, toDisplayUnit, unitChoices } from '@/nodes/units';
 import type { NodeGraph, NodeType, Port } from '@/nodes/types';
@@ -288,5 +292,131 @@ describe('layer-group strictness through custom-node expansion', () => {
     const inner = expanded.nodes.find((n) => n.kind === 'layerPath');
     expect(inner).toBeTruthy();
     expect(expanded.groupStrict?.has(inner!.id)).toBe(true);
+  });
+});
+
+describe('socket shapes', () => {
+  const port = (type: Port['type'], extra: Partial<Port> = {}): Port =>
+    ({ id: 'x', title: 'X', type, ...extra }) as Port;
+  it('maps signal families to glyphs, dynamic extras to squares', () => {
+    expect(socketShapeOf(port('field'))).toBe('diamond');
+    expect(socketShapeOf(port('geometry'))).toBe('rectangle');
+    expect(socketShapeOf(port('fluid'))).toBe('triangle');
+    expect(socketShapeOf(port('volume'))).toBe('grid');
+    expect(socketShapeOf(port('value'))).toBe('circle');
+    expect(socketShapeOf(port('layer'))).toBe('circle');
+    expect(socketShapeOf(port('value'), true)).toBe('square');
+  });
+  it('an authored shape wins over the family default', () => {
+    expect(socketShapeOf(port('geometry', { shape: 'diamond' }))).toBe('diamond');
+    expect(socketShapeOf(port('field', { shape: 'circle' }))).toBe('circle');
+  });
+});
+
+describe('socket metadata validation', () => {
+  it('accepts description/step/shape/default attribute and rejects junk', () => {
+    const d = bareType();
+    const p = appendSlot(d, 'inputs', 'field');
+    p.description = 'Read the weight attribute';
+    p.step = 0.1;
+    p.shape = 'diamond';
+    p.defaultAttribute = 'weight';
+    expect(() => bindSlots(d)).not.toThrow();
+    p.step = 0;
+    expect(() => bindSlots(d)).toThrow(/Invalid group slot/);
+    p.step = 0.1;
+    p.shape = 'hexagon' as Port['shape'];
+    expect(() => bindSlots(d)).toThrow(/Invalid group slot/);
+    p.shape = 'diamond';
+    p.defaultAttribute = 'not an attr';
+    expect(() => bindSlots(d)).toThrow(/Invalid group slot/);
+    p.defaultAttribute = 'weight';
+    p.description = 'x'.repeat(300);
+    expect(() => bindSlots(d)).toThrow(/Invalid group slot/);
+  });
+
+  it('bindTypes validates color, subcategory, width and exported', () => {
+    const ok = bareType();
+    ok.color = '#a1b2c3';
+    ok.subcategory = 'Stylize';
+    ok.width = 260;
+    ok.exported = true;
+    expect(() => bindTypes([ok], [])).not.toThrow();
+    const badColor = bareType();
+    badColor.color = 'red';
+    expect(() => bindTypes([badColor], [])).toThrow();
+    const badWidth = bareType();
+    badWidth.width = 40;
+    expect(() => bindTypes([badWidth], [])).toThrow();
+    const badSub = bareType();
+    badSub.subcategory = 'x'.repeat(40);
+    expect(() => bindTypes([badSub], [])).toThrow();
+  });
+
+  it('face carries metadata and instance applies the default width', () => {
+    const d = bareType();
+    d.color = '#112233';
+    d.subcategory = 'Mine';
+    d.width = 300;
+    const f = face(d);
+    expect(f.color).toBe('#112233');
+    expect(f.subcategory).toBe('Mine');
+    expect(f.width).toBe(300);
+    expect(instance(d).w).toBe(300);
+  });
+
+  it('exported flag survives an .and file round trip', () => {
+    const d = bareType();
+    d.exported = true;
+    const bundle = fromFile(JSON.stringify({ kineticCustomNodes: 1, root: d.id, types: [d] }));
+    expect(bundle.types[0]!.exported).toBe(true);
+  });
+});
+
+describe('field socket default attribute', () => {
+  it('an unwired field slot reads its default attribute inside the group', () => {
+    const { graph, sc, group } = fixture();
+    const gi = createNode('groupInput'),
+      go = createNode('groupOutput'),
+      calc = createNode('calcField');
+    calc.values.op = 'Add';
+    const fin: Port = {
+      id: 'pw',
+      title: 'Weight',
+      type: 'field',
+      initial: 0,
+      defaultAttribute: 'weight',
+    };
+    const fout: Port = { id: 'pout', title: 'Field', type: 'field' };
+    gi.slots = [fin];
+    go.slots = [fout];
+    const def: NodeType = {
+      version: 2,
+      id: 'attrprobe',
+      name: 'Attr Probe',
+      category: 'Custom',
+      description: '',
+      body: {
+        version: 1,
+        nodes: [gi, calc, go],
+        links: [
+          { from: gi.id, output: 'pw', to: calc.id, input: 'a' },
+          { from: calc.id, output: 'field', to: go.id, input: 'pout' },
+        ],
+      },
+      inputs: [fin],
+      outputs: [fout],
+    };
+    const inst = instance(def);
+    graph.nodes.push(inst);
+    bindTypes([def], [graph]);
+    const result = evaluateGraph(compileGraph(sc, group, false, [def]), 0, { read: () => 0 });
+    const signal = result.values.get(inst.id)?.pout as
+      | { type: 'field'; read: (s: ElementSample) => number }
+      | undefined;
+    expect(signal?.type).toBe('field');
+    const sample = { attributes: new Map([['weight', 7]]) } as unknown as ElementSample;
+    // Add: attribute weight (7) + B default (1).
+    expect(signal!.read(sample)).toBe(8);
   });
 });

@@ -1,4 +1,4 @@
-import type { Control, NodeSpec, Port, PortType } from './types';
+import type { Control, NodeSpec, Port, PortType, SocketShape } from './types';
 
 export const categories = {
   Input: ['ArrowRightToLine', '#365773'],
@@ -78,7 +78,37 @@ export const mainRank = (type: PortType) => {
   return i < 0 ? mainTypes.length : i;
 };
 
-export const socket = (id: string, title: string, type: PortType = 'value'): Port => ({ id, title, type });
+export const socket = (id: string, title: string, type: PortType = 'value', shape?: SocketShape): Port => ({
+  id,
+  title,
+  type,
+  ...(shape ? { shape } : {}),
+});
+/** Glyph for a socket: an authored shape wins, then dynamic extras are
+ * squares, field diamonds, geometry vertical rectangles, fluids triangles,
+ * volume a 2x2 grid, and everything else stays a circle. */
+export const socketShapeOf = (p: Port, dynamic = false): SocketShape =>
+  p.shape ??
+  (dynamic
+    ? 'square'
+    : p.type === 'field'
+      ? 'diamond'
+      : p.type === 'geometry'
+        ? 'rectangle'
+        : p.type === 'fluid'
+          ? 'triangle'
+          : p.type === 'volume'
+            ? 'grid'
+            : 'circle');
+export const socketShapes: SocketShape[] = ['circle', 'diamond', 'rectangle', 'square', 'triangle', 'grid'];
+export const socketShapeNames: Record<SocketShape, string> = {
+  circle: 'Circle',
+  diamond: 'Diamond',
+  rectangle: 'Vertical rectangle',
+  square: 'Square',
+  triangle: 'Triangle',
+  grid: '2×2 grid',
+};
 export const number = (id: string, title: string, initial = 0, unit?: string): Port => ({
   ...socket(id, title),
   initial,
