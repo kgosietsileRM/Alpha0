@@ -29,6 +29,8 @@ type FieldRow =
   | { part: 'pins' }
   | { part: 'action' }
   | { part: 'dynamic' }
+  | { part: 'fields'; index: number }
+  | { part: 'fields-add' }
   | { part: 'section'; title: string };
 export const finishPages: PropertyPage[] = [
   { name: 'Finish', keys: ['shading', 'color', 'roughness', 'metallic', 'opacity', 'radiance', 'glow'] },
@@ -112,6 +114,12 @@ export function cardRows(n: GraphNode, pages?: PageMap): FieldRow[] {
   ] as FieldRow[];
   if (n.kind === 'cloth') rows.splice(2, 0, { part: 'pins' });
   if (['data', 'media', 'file'].includes(n.kind)) rows.push({ part: 'action' });
+  // Point-field operations on any node whose main output is geometry.
+  if (spec.outputs.some((p) => p.type === 'geometry'))
+    rows.push(
+      ...(n.fieldOps ?? []).map((_, index) => ({ part: 'fields' as const, index })),
+      { part: 'fields-add' as const }
+    );
   return rows;
 }
 export const fieldPreview = (n: GraphNode) =>
@@ -133,7 +141,13 @@ const poseHeights: Partial<Record<string, number>> = {
  * except gizmo pose rows, whose pads/dials render as blocks. */
 export function rowHeights(n: GraphNode, pages?: PageMap): number[] {
   return cardRows(n, pages).map((row) =>
-    row.part === 'field' && row.field.id === 'pose' ? (poseHeights[n.kind] ?? 86) : ROW
+    row.part === 'field' && row.field.id === 'pose'
+      ? (poseHeights[n.kind] ?? 86)
+      : row.part === 'fields'
+        ? n.fieldOps?.[row.index]?.mode === 'delete'
+          ? ROW
+          : ROW * 2 + 4
+        : ROW
   );
 }
 export function cardHeight(n: GraphNode, pages?: PageMap) {

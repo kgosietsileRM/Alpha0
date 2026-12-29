@@ -3,6 +3,8 @@ import { boundarySide, portLimit, slotNames } from './groupSlots';
 import { Thumbnail } from './draw/Preview';
 import { isDrawing } from './draw/catalog';
 import { Icon, cx, styleVars, tip } from '@/components/controls';
+import { Select, TextInput } from '@/components/FormControls';
+import { LiveNumber } from '@/components/LiveFields';
 import { surface } from '@/engine/fieldImages';
 import type { Layer } from '@/model/types';
 import { useLayoutEffect, useRef, type PointerEvent, type MouseEvent } from 'react';
@@ -24,9 +26,27 @@ import {
   junction,
   type Socket,
 } from './layout';
-import type { GraphNode, GraphResult, Port, PortType } from './types';
+import type { FieldOp, GraphNode, GraphResult, Port, PortType } from './types';
 import s from './NodeCard.module.css';
 
+const FIELD_EXPRS: [string, string][] = [
+  ['x', 'Position X'],
+  ['y', 'Position Y'],
+  ['z', 'Position Z'],
+  ['nx', 'Normal X'],
+  ['ny', 'Normal Y'],
+  ['index', 'Index'],
+  ['count', 'Count'],
+  ['factor', 'Factor'],
+  ['part', 'Shape'],
+  ['local', 'Local index'],
+  ['u', 'U'],
+  ['v', 'V'],
+  ['radius', 'Radius'],
+  ['angle', 'Angle'],
+  ['constant', 'Constant'],
+  ['noise', 'Noise'],
+];
 export interface CardProps {
   n: GraphNode;
   dim: boolean;
@@ -98,6 +118,10 @@ export function NodeCard(props: CardProps) {
     addDynamicInput,
     removeDynamicInput,
     dynMeta,
+    fieldOps,
+    addFieldOp,
+    updateFieldOp,
+    removeFieldOp,
   } = nodeFields(props);
   const drawing = isDrawing(kind);
   const boundary = isBoundary(n);
@@ -376,6 +400,86 @@ export function NodeCard(props: CardProps) {
                   >
                     <Icon name="Plus" size={14} />
                     {dynMeta?.outputs ? 'Add output' : 'Add input'}
+                  </button>
+                </div>
+              );
+            if (row.part === 'fields') {
+              const op = fieldOps[row.index];
+              if (!op) return null;
+              return (
+                <div key={'f' + row.index} className={cx(s.row, s.fieldOp)}>
+                  <div className={s.fieldOpMain}>
+                    <TextInput
+                      value={op.name}
+                      disabled={group.lock}
+                      ariaLabel="Point field name"
+                      onChange={(v) => updateFieldOp(row.index, { name: v })}
+                    />
+                    <Select
+                      value={op.mode}
+                      disabled={group.lock}
+                      ariaLabel="Field operation"
+                      onChange={(v) => updateFieldOp(row.index, { mode: v as FieldOp['mode'] })}
+                      options={[
+                        { value: 'direct', label: 'Direct' },
+                        { value: 'indirect', label: 'Indirect' },
+                        { value: 'delete', label: 'Delete' },
+                      ]}
+                    />
+                    <button
+                      type="button"
+                      disabled={group.lock}
+                      onClick={() => removeFieldOp(row.index)}
+                      {...tip('Remove field operation')}
+                    >
+                      <Icon name="X" size={12} />
+                    </button>
+                  </div>
+                  {op.mode !== 'delete' && (
+                    <div className={s.fieldOpSrc}>
+                      {op.mode === 'direct' ? (
+                        <>
+                          <Select
+                            value={op.expr ?? 'x'}
+                            disabled={group.lock}
+                            ariaLabel="Direct field expression"
+                            onChange={(v) => updateFieldOp(row.index, { expr: v })}
+                            options={FIELD_EXPRS.map(([value, label]) => ({ value, label }))}
+                          />
+                          {(op.expr === 'constant' || op.expr === 'noise') && (
+                            <LiveNumber
+                              aria-label={op.expr === 'noise' ? 'Noise scale' : 'Field value'}
+                              value={op.value ?? 0}
+                              disabled={group.lock}
+                              set={(v) => updateFieldOp(row.index, { value: v })}
+                            />
+                          )}
+                        </>
+                      ) : (
+                        <TextInput
+                          value={op.source ?? ''}
+                          disabled={group.lock}
+                          ariaLabel="Source field"
+                          placeholder="Source field"
+                          onChange={(v) => updateFieldOp(row.index, { source: v })}
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+            if (row.part === 'fields-add')
+              return (
+                <div key="field-add" className={cx(s.row, s.append)}>
+                  <button
+                    type="button"
+                    disabled={group.lock}
+                    onClick={() => addFieldOp()}
+                    {...tip('Write a point field on this node’s geometry output')}
+                  >
+                    <Icon name="Plus" size={14} />
+                    Add point field
                   </button>
                 </div>
               );

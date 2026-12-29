@@ -60,6 +60,19 @@ export type NodeType = {
   outputs: Port[];
 };
 export type NodeFace = { id: string; title: string; inputs: Port[]; outputs: Port[] };
+/** One point-field operation on a geometry-carrying node. */
+export interface FieldOp {
+  /** Attribute name written (or deleted) on every point of the output. */
+  name: string;
+  mode: 'direct' | 'indirect' | 'delete';
+  /** Direct expression over the point sample: constant|x|y|z|nx|ny|index|
+   * count|factor|part|local|u|v|radius|angle|noise. */
+  expr?: string;
+  /** Constant value, or noise scale when expr is 'noise'. */
+  value?: number;
+  /** Indirect: attribute name copied from the point's existing fields. */
+  source?: string;
+}
 export interface GraphNode {
   /** Small socket snapshot for layout and type checking. Rebuilt from the project definition on load. */
   component?: NodeFace;
@@ -69,6 +82,10 @@ export interface GraphNode {
   keys?: Partial<Record<string, Keyframe[]>>;
   /** Extra generated inputs for dynamic-input nodes (see dynamicInputs in catalog). Count only; specFor generates the ports. */
   dyn?: number;
+  /** Point-field operations applied to this node's geometry output after it
+   * computes: direct (built-in expression per point), indirect (copy a field
+   * already on the data), or delete. See applyFieldOps in element.ts. */
+  fieldOps?: FieldOp[];
   pipe?: PortType;
   lane?: Exclude<GraphMode, 'Complete'>;
   av?: import('@/reel/routes').PathTag;

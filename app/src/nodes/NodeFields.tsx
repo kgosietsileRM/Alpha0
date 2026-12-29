@@ -34,7 +34,7 @@ import { asRef } from './evaluate';
 import { objectSignal } from './fields';
 import { importNodeMedia, loadSamples, useAsset, writeFile } from './files';
 import type { CardProps } from './NodeCard';
-import type { Control, GraphNode, Port, Setting, Signal } from './types';
+import type { Control, FieldOp, GraphNode, Port, Setting, Signal } from './types';
 import type { GraphLayer } from './graph';
 import s from './NodeCard.module.css';
 
@@ -378,6 +378,25 @@ export function nodeFields(props: FieldProps) {
     : 0;
   const dynIds = dynMeta ? Array.from({ length: dynCount }, (_, i) => dynamicExtraId(dynMeta, i)) : [];
   const isDynamicExtra = (p: Port) => !!dynMeta && dynIds.includes(p.id);
+  // Point-field operations (see applyFieldOps): stored on the node itself.
+  const fieldOps = n.fieldOps ?? [];
+  const setFieldOps = (ops: FieldOp[]) =>
+    edit((t) => {
+      if (ops.length) t.fieldOps = ops;
+      else delete t.fieldOps;
+    });
+  function addFieldOp() {
+    if (group.lock) return;
+    setFieldOps([...fieldOps, { name: `field${fieldOps.length + 1}`, mode: 'direct', expr: 'x' }]);
+  }
+  function updateFieldOp(i: number, patch: Partial<FieldOp>) {
+    if (group.lock) return;
+    setFieldOps(fieldOps.map((o, k) => (k === i ? { ...o, ...patch } : o)));
+  }
+  function removeFieldOp(i: number) {
+    if (group.lock) return;
+    setFieldOps(fieldOps.filter((_, k) => k !== i));
+  }
   function addDynamicInput() {
     if (!dynMeta || group.lock || dynCount >= MAX_DYNAMIC_INPUTS) return;
     edit((t) => {
@@ -1148,6 +1167,10 @@ export function nodeFields(props: FieldProps) {
     isDynamicExtra,
     addDynamicInput,
     removeDynamicInput,
+    fieldOps: n.fieldOps ?? [],
+    addFieldOp,
+    updateFieldOp,
+    removeFieldOp,
   };
 }
 

@@ -2,7 +2,7 @@ import type { Point } from '@/model/types';
 import { clamp, mix, mod } from '@/model/math';
 import { pattern, noise } from '@/surface/patterns';
 import type { TextureSource } from '@/surface/model';
-import type { Geometry, GraphNode, Polyline, Signals, Signal } from './types';
+import type { FieldOp, Geometry, GraphNode, Polyline, Signals, Signal } from './types';
 import { colorParts, noise3, objectSignal, rasterImage, smooth, unit } from './fields';
 import { geometry, TAU } from './geometry';
 
@@ -616,6 +616,12 @@ export function fieldFlow(
   const g = objectSignal(i.geometry, 'geometry');
   if (!g) return warn('Connect a geometry stream');
   const domain = pointDomain(g);
+  // Smallest-unit picking shared by Point At / Edge At / Shape At: the raw
+  // Index setting, clamped or looped over the unit count.
+  const pickAt = (total: number) => {
+    const raw = Math.round(x('index'));
+    return total < 1 ? 0 : c.mode === 'Loop' ? mod(raw, total) : clamp(raw, 0, total - 1);
+  };
   switch (n.kind) {
     case 'captureField':
       return {
@@ -717,7 +723,221 @@ export function fieldFlow(
         sd: Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / (count || 1)),
       };
     }
+    case 'shredGeometry': {
+      // Geometry down to its smallest unit: every point, edge or shape
+      // becomes its own path, stamped with a 'unit' point field.
+      const mode = String(c.domain ?? 'Points');
+      const paths: Polyline[] = [];
+      let units = 0;
+      if (mode === 'Shapes') {
+        g.paths.forEach((line, j) => {
+          paths.push({
+            ...line,
+            attributes: line.points.map((_, i) => new Map(line.attributes?.[i]).set('unit', j)),
+          });
+          units++;
+        });
+      } else if (mode === 'Edges') {
+        g.paths.forEach((line, j) => {
+          const count = line.closed ? line.points.length : Math.max(0, line.points.length - 1);
+          for (let i = 0; i < count; i++) {
+            const a = line.points[i]!,
+              b = line.points[(i + 1) % line.points.length]!;
+            const stamp = (at: number) => new Map(domain[j]![at]!.attributes).set('unit', units);
+            paths.push({
+              points: [a, b],
+              closed: false,
+              paint: line.paint,
+              attributes: [stamp(i), stamp((i + 1) % line.points.length)],
+            });
+            units++;
+          }
+        });
+      } else {
+        g.paths.forEach((line, j) => {
+          line.points.forEach((pt, i) => {
+            paths.push({
+              points: [pt],
+              closed: false,
+              paint: line.paint,
+              attributes: [new Map(domain[j]![i]!.attributes).set('unit', units)],
+            });
+            units++;
+          });
+        });
+      }
+      return { geometry: geometry(paths), count: units };
+    }
+    case 'pointAt': {
+      const flat = domain.flat();
+      if (!flat.length) return warn('Geometry has no points');
+      const k = pickAt(flat.length),
+        p = flat[k]!,
+        line = g.paths[p.part]!,
+        pt = line.points[p.local]!;
+      return {
+        geometry: geometry([
+          { ...line, points: [pt], attributes: [new Map(p.attributes)] },
+        ]),
+        position: { type: 'vec3' as const, x: p.x, y: p.y, z: p.z },
+        x: p.x,
+        y: p.y,
+        index: k,
+        count: flat.length,
+      };
+    }
+    case 'edgeAt': {
+      const edges: { j: number; i: number }[] = [];
+      g.paths.forEach((line, j) => {
+        const count = line.closed ? line.points.length : Math.max(0, line.points.length - 1);
+        for (let i = 0; i < count; i++) edges.push({ j, i });
+      });
+      if (!edges.length) return warn('Geometry has no edges');
+      const k = pickAt(edges.length),
+        { j, i } = edges[k]!,
+        line = g.paths[j]!,
+        a = line.points[i]!,
+        b = line.points[(i + 1) % line.points.length]!;
+      return {
+        geometry: geometry([
+          {
+            points: [a, b],
+            closed: false,
+            paint: line.paint,
+            attributes: [
+              new Map(domain[j]![i]!.attributes),
+              new Map(domain[j]![(i + 1) % line.points.length]!.attributes),
+            ],
+          },
+        ]),
+        length: Math.hypot(b[0] - a[0], b[1] - a[1]),
+        x: (a[0] + b[0]) / 2,
+        y: (a[1] + b[1]) / 2,
+        index: k,
+        count: edges.length,
+      };
+    }
+    case 'shapeAt': {
+      if (!g.paths.length) return warn('Geometry has no shapes');
+      const k = pickAt(g.paths.length),
+        line = g.paths[k]!;
+      return {
+        geometry: geometry([line]),
+        points: line.points.length,
+        index: k,
+        count: g.paths.length,
+      };
+    }
+    case 'toParticles': {
+      // Each point becomes a small disc — geometry in particle form, ready
+      // for viewers, colliders and the Particle Emitter's shape input.
+      const radius = Math.max(0.1, x('radius', 4));
+      const paths: Polyline[] = [];
+      g.paths.forEach((line, j) => {
+        line.points.forEach((pt, i) => {
+          const disc: Point[] = [];
+          for (let s = 0; s < 10; s++) {
+            const a = (s / 10) * TAU;
+            disc.push([pt[0] + Math.cos(a) * radius, pt[1] + Math.sin(a) * radius]);
+          }
+          paths.push({
+            points: disc,
+            closed: true,
+            paint: line.paint,
+            attributes: disc.map(() => new Map(domain[j]![i]!.attributes)),
+          });
+        });
+      });
+      return { geometry: geometry(paths), count: paths.length };
+    }
     default:
       return warn('Choose a field node');
   }
+}
+const isGeometry = (v: Signal | undefined): v is Geometry =>
+  typeof v === 'object' && !!v && v.type === 'geometry';
+const directValue = (op: FieldOp, p: ElementSample) => {
+  switch (op.expr) {
+    case 'constant':
+      return op.value ?? 0;
+    case 'x':
+      return p.x;
+    case 'y':
+      return p.y;
+    case 'z':
+      return p.z;
+    case 'nx':
+      return p.nx;
+    case 'ny':
+      return p.ny;
+    case 'index':
+      return p.index;
+    case 'count':
+      return p.count;
+    case 'factor':
+      return p.count > 1 ? p.index / (p.count - 1) : 0;
+    case 'part':
+      return p.part;
+    case 'local':
+      return p.local;
+    case 'u':
+      return p.u;
+    case 'v':
+      return p.v;
+    case 'radius':
+      return Math.hypot(p.u - 0.5, p.v - 0.5);
+    case 'angle':
+      return Math.atan2(p.v - 0.5, p.u - 0.5);
+    case 'noise': {
+      const s = op.value ?? 0.05;
+      return noise3(p.x * s, p.y * s, p.z * s, 0);
+    }
+    default:
+      return 0;
+  }
+};
+/** Apply a node's point-field operations to its (first) geometry output.
+ * Direct ops compute a value per point from the point sample; indirect ops
+ * copy a field already on the data (the output's own point fields first,
+ * then the matching input point's); delete removes the field. Runs after
+ * every node computes, so it works on any geometry-carrying kind. */
+export function applyFieldOps(n: GraphNode, values: Signals, inputs?: Signals): Signals {
+  const ops = n.fieldOps;
+  if (!ops?.length) return values;
+  const key = Object.keys(values).find((k) => isGeometry(values[k]));
+  if (!key) return values;
+  const src = values[key] as Geometry;
+  const inGeo = inputs
+    ? (Object.values(inputs).find(isGeometry) as Geometry | undefined)
+    : undefined;
+  const domain = pointDomain(src);
+  const paths = src.paths.map((line, j) => {
+    let attributes = line.attributes?.map((a) => new Map(a));
+    for (const op of ops) {
+      const name = op.name?.trim();
+      if (!name) continue;
+      if (op.mode === 'delete') {
+        attributes?.forEach((a) => a.delete(name));
+        continue;
+      }
+      attributes ??= line.points.map(() => new Map<string, number>());
+      const from = op.mode === 'indirect' ? op.source?.trim() || name : name;
+      for (let i = 0; i < line.points.length; i++) {
+        let v: number | undefined;
+        if (op.mode === 'direct') v = directValue(op, domain[j]![i]!);
+        else {
+          v = attributes[i]!.get(from);
+          if (v === undefined && inGeo) {
+            const inLine = inGeo.paths[j];
+            if (inLine && inLine.points.length === line.points.length)
+              v = inLine.attributes?.[i]?.get(from);
+          }
+        }
+        if (v === undefined) attributes[i]!.delete(name);
+        else attributes[i]!.set(name, limit(v));
+      }
+    }
+    return attributes ? { ...line, attributes } : line;
+  });
+  return { ...values, [key]: geometry(paths) };
 }

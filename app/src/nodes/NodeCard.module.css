@@ -988,3 +988,39 @@
 .gizmo .vecAxis {
   height: 20px;
 }
+
+.fieldOp {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  height: auto;
+  min-height: var(--row);
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.fieldOpMain,
+.fieldOpSrc {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.fieldOpMain > :nth-child(1) {
+  flex: 1;
+  min-width: 0;
+}
+.fieldOpMain > :nth-child(2) {
+  width: 82px;
+  flex: none;
+}
+.fieldOpSrc > * {
+  flex: 1;
+  min-width: 0;
+}
+.fieldOpSrc > :last-child {
+  flex: 1;
+}
+.fieldOpSrc input {
+  width: 100%;
+  min-width: 0;
+}

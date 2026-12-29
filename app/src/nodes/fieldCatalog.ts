@@ -312,6 +312,65 @@ export const fieldNodes = {
     [option('mode', 'Mode', ['Clamp', 'Loop'])],
     'ScanEye'
   ),
+  shredGeometry: spec(
+    'Material',
+    'Shred Geometry',
+    'Break geometry down to its smallest unit: every point, edge or shape becomes its own path, stamped with a unit point field. Domain is explicit: Points, Edges or Shapes.',
+    [geo],
+    [geo, socket('count', 'Units')],
+    [option('domain', 'Domain', ['Points', 'Edges', 'Shapes'])],
+    'Scissors'
+  ),
+  pointAt: spec(
+    'Material',
+    'Point At',
+    'Reference one point of the geometry by index: its single-point path, position and place. Index clamps or loops over all points.',
+    [geo, num('index', 'Index', 0)],
+    [
+      geo,
+      socket('position', 'Position', 'vec3'),
+      socket('x', 'X'),
+      socket('y', 'Y'),
+      socket('index', 'Index'),
+      socket('count', 'Points'),
+    ],
+    [option('mode', 'Mode', ['Clamp', 'Loop'])],
+    'CircleDot'
+  ),
+  edgeAt: spec(
+    'Material',
+    'Edge At',
+    'Reference one edge of the geometry by index: its two-point path, length and midpoint. Closed shapes contribute their closing edge. Index clamps or loops.',
+    [geo, num('index', 'Index', 0)],
+    [
+      geo,
+      socket('length', 'Length'),
+      socket('x', 'Mid X'),
+      socket('y', 'Mid Y'),
+      socket('index', 'Index'),
+      socket('count', 'Edges'),
+    ],
+    [option('mode', 'Mode', ['Clamp', 'Loop'])],
+    'Spline'
+  ),
+  shapeAt: spec(
+    'Material',
+    'Shape At',
+    'Reference one shape (path) of the geometry by index: the shape alone, its point count and place. Index clamps or loops over all shapes.',
+    [geo, num('index', 'Index', 0)],
+    [geo, socket('points', 'Points'), socket('index', 'Index'), socket('count', 'Shapes')],
+    [option('mode', 'Mode', ['Clamp', 'Loop'])],
+    'Shapes'
+  ),
+  toParticles: spec(
+    'Material',
+    'To Particles',
+    'Turn every point of the geometry into a particle disc with the point’s fields attached — ready for viewers and colliders.',
+    [geo, num('radius', 'Radius', 4)],
+    [geo, socket('count', 'Particles')],
+    [],
+    'Atom'
+  ),
   statsField: spec(
     'Material',
     'Attribute Statistic',

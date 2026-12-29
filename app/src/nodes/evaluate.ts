@@ -3,7 +3,7 @@ import { FX } from '@/model/constants';
 import { shaderNodes } from '@/surface/shaderNodes';
 import { shaderFlow, type TileReader } from '@/surface/shaderFlow';
 import { fieldNodes } from './fieldCatalog';
-import { fieldFlow } from './element';
+import { applyFieldOps, fieldFlow } from './element';
 import { ids as mapIDs } from '@/surface/model';
 import type { SurfacePass, Style, LightType } from '@/surface/model';
 import { isProcessor, processors, fxKey, pass } from '@/reel/specs';
@@ -2124,6 +2124,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       out.issues.set(n.id, prevIssue ? prevIssue + ' · ' + note : note);
     }
     for (const [key, v] of Object.entries(values)) if (typeof v === 'number') values[key] = bounded(v);
+    values = applyFieldOps(n, values, out.inputs.get(n.id));
     out.values.set(n.id, values);
   }
   return out;

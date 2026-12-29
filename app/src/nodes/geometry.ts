@@ -28,15 +28,21 @@ export const setGeometryLimitListener = (fn: ((limit: GeometryLimit) => void) | 
 export const geometry = (paths: Polyline[] = []): Geometry => {
   let budget = pointLimit;
   const bounded: Polyline[] = [];
-  const requestedPaths = paths.reduce((n, p) => n + (p.points.length >= 2 ? 1 : 0), 0);
-  const requestedPoints = paths.reduce((n, p) => n + (p.points.length >= 2 ? p.points.length : 0), 0);
+  const requestedPaths = paths.reduce((n, p) => n + (p.points.length >= 1 ? 1 : 0), 0);
+  const requestedPoints = paths.reduce((n, p) => n + (p.points.length >= 1 ? p.points.length : 0), 0);
   let cutContours = 0;
   for (const path of paths) {
-    if (path.points.length < 2) continue;
-    if (bounded.length >= pathLimit || budget < 2) break;
+    // A single point is a valid path (the smallest geometry unit); only
+    // empty paths are dropped. Attributes slice alongside their points.
+    if (path.points.length < 1) continue;
+    if (bounded.length >= pathLimit || budget < 1) break;
     if (path.points.length > budget) cutContours++;
     const points = path.points.length > budget ? path.points.slice(0, budget) : path.points;
-    bounded.push({ ...path, points });
+    bounded.push({
+      ...path,
+      points,
+      ...(path.attributes ? { attributes: path.attributes.slice(0, points.length) } : {}),
+    });
     budget -= points.length;
   }
   const keptPoints = pointLimit - budget;
