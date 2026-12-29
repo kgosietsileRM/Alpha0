@@ -112,6 +112,12 @@ export const sections: { name: string; icon: string; info: string; fields: Field
     ],
   },
   {
+    name: 'License',
+    icon: 'BadgeCheck',
+    info: 'License status on this device, plans and device slots. The 3-month Personal & Studio trial starts the first time Alpha0 runs.',
+    fields: [],
+  },
+  {
     name: 'Profiles',
     icon: 'CircleUserRound',
     info: 'Save a setup for a task, preview it, then apply it. Profiles include your settings, shortcuts, toolbars, menus and panel arrangement, never project content or device IDs.',

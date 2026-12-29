@@ -8,6 +8,7 @@ import { Looks, swatch, ProfileEditor, profileData, deviceSnapshot, PanelEditor 
 import { ToolBuilder } from './ToolBuilder';
 import { AssetFoldersEditor } from './AssetFolders.tsx';
 import { UsersPanel } from '@/components/UserManager';
+import { LicensePanel } from '@/components/LicenseManager';
 import { applyLook, ratio } from './theme';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon, styleVars, tip } from '@/components/controls';
@@ -531,7 +532,7 @@ function SettingsPage({ page }: { page: string }) {
             <section key={g.name}>
               <div className={s.title}>
                 <h3>{g.name}</h3>
-                {g.name !== 'Profiles' && g.name !== 'Asset folders' && (
+                {g.name !== 'Profiles' && g.name !== 'Asset folders' && g.name !== 'License' && (
                   <button
                     type="button"
                     {...tip('Reset ' + g.name + ' defaults')}
@@ -565,6 +566,7 @@ function SettingsPage({ page }: { page: string }) {
                   <ProfileEditor current={config} use={replace} message={message} />
                 </>
               )}
+              {!query && !modified && !pinned && g.name === 'License' && <LicensePanel />}
               {!query && !modified && !pinned && g.name === 'Asset folders' && (
                 <AssetFoldersEditor message={message} />
               )}
@@ -601,7 +603,7 @@ function SettingsPage({ page }: { page: string }) {
                 </button>
               )}
               {query &&
-                ['Profiles', 'Asset folders', 'Toolbars & menus', 'Workspace', 'Color studio'].includes(
+                ['Profiles', 'License', 'Asset folders', 'Toolbars & menus', 'Workspace', 'Color studio'].includes(
                   g.name
                 ) && (
                   <button type="button" className={s.launch} onClick={() => select(g.name)}>

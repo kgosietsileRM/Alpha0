@@ -603,6 +603,57 @@ async function buy(planId: PlanId, billing: BillingMode, seats = 1) {
 }
 
 /* ------------------------------------------------------------------ */
+/** Compact license summary embedded in Studio preferences (License section). */
+export function LicensePanel() {
+  const state = useLicense();
+  const evaluation = useEvaluation();
+
+  useEffect(() => {
+    void state.init();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className={s.stack}>
+      <div className={s.stats}>
+        <Stat label="Status" value={statusChip(evaluation)} />
+        <Stat
+          label="Plan"
+          value={
+            evaluation.program === 'student'
+              ? 'Verified student'
+              : evaluation.plan
+                ? `${planName(evaluation.plan)}${evaluation.mode ? ` · ${modeLabel(evaluation.mode)}` : ''}`
+                : 'None yet'
+          }
+        />
+        <Stat
+          label={evaluation.status === 'trial' ? 'Trial ends' : 'Profile slots'}
+          value={
+            evaluation.status === 'trial'
+              ? `${evaluation.daysLeft ?? 0} days left`
+              : `${evaluation.profileLimit} on this device`
+          }
+        />
+        <Stat label="Devices" value={`${state.devices.length || 0} of ${evaluation.deviceLimit}`} />
+      </div>
+      <div className={s.actionsRow}>
+        <button type="button" className="button primary" onClick={() => openLicense('overview')}>
+          <Icon name="BadgeCheck" size={14} /> Manage license &amp; plans
+        </button>
+        <button type="button" className="button" onClick={() => openLicense('devices')}>
+          <Icon name="Laptop" size={14} /> Devices
+        </button>
+        <span className={s.spacer} />
+        <span className={s.hint}>
+          <Icon name="Cloud" size={13} /> Licenses are per device. Profiles are per device, too — every
+          user here shares this license.
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /* Devices                                                             */
 /* ------------------------------------------------------------------ */
 

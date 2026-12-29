@@ -8,7 +8,9 @@ import {
   fittedImageFile,
   renameUser,
   setUserAvatar,
+  setUserColor,
   switchUser,
+  USER_COLORS,
   useUserProfiles,
   type AppUser,
 } from '@/state/userProfiles';
@@ -104,6 +106,20 @@ export function UserManagerBody({ embedded = false, onClose }: { embedded?: bool
                 <strong>{user.name}</strong>
                 {active && <span className={s.badge}>Active user</span>}
               </span>
+              <span className={s.colorRow} role="group" aria-label={`Accent color for ${user.name}`}>
+                {USER_COLORS.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    className={`${s.colorDot} ${user.color === color ? s.colorDotActive : ''}`}
+                    style={{ background: color }}
+                    aria-label={`Set accent color ${color} for ${user.name}`}
+                    aria-pressed={user.color === color}
+                    title="Accent color"
+                    onClick={() => setUserColor(user.id, color)}
+                  />
+                ))}
+              </span>
               <span className={s.rowActions}>
                 {!active && (
                   <button
@@ -169,13 +185,9 @@ export function UserManagerBody({ embedded = false, onClose }: { embedded?: bool
         })}
       </ul>
 
-      <form
-        className={s.addRow}
-        onSubmit={(event) => {
-          event.preventDefault();
-          submitNew();
-        }}
-      >
+      {/* A div, not a form: the dialog shell already renders a form and a
+          nested form is invalid HTML (React hydration warning). */}
+      <div className={s.addRow}>
         <TextInput
           className={s.nameInput}
           ariaLabel="New user name"
@@ -184,12 +196,18 @@ export function UserManagerBody({ embedded = false, onClose }: { embedded?: bool
           autoComplete="off"
           value={name}
           onChange={setName}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              submitNew();
+            }
+          }}
         />
-        <button type="submit" className={s.addBtn} disabled={!name.trim()}>
+        <button type="button" className={s.addBtn} disabled={!name.trim()} onClick={submitNew}>
           <Icon name="UserPlus" size={15} />
           Add user
         </button>
-      </form>
+      </div>
 
       <input
         ref={pictureRef}

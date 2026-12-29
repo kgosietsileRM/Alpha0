@@ -71,7 +71,7 @@ const SETUPS_KEY = 'alpha0.userSetups.v1';
 const HERO_BG_KEY = 'alpha0.homeHeroBg';
 const HOME_VIEW_KEY = 'alpha0.homeView';
 export const DEFAULT_USER_ID = 'default';
-const USER_COLORS = ['#ff784b', '#6cb2ff', '#84d68a', '#e8c766', '#c792ea', '#4fd1c5', '#f27da7', '#9fb4d8'];
+export const USER_COLORS = ['#ff784b', '#6cb2ff', '#84d68a', '#e8c766', '#c792ea', '#4fd1c5', '#f27da7', '#9fb4d8'];
 
 function cleanName(name: string): string {
   return name.trim().slice(0, 42);
@@ -330,6 +330,15 @@ export function renameUser(id: string, name: string): boolean {
 
 /** Set (or clear, with null) a user's profile picture. Stored as a small
  * downscaled data URL inside the user record. */
+export function setUserColor(id: string, color: string): boolean {
+  if (!USER_COLORS.includes(color)) return false;
+  const { users } = useUserProfiles.getState();
+  if (!users.some((u) => u.id === id)) return false;
+  useUserProfiles.setState({ users: users.map((u) => (u.id === id ? { ...u, color } : u)) });
+  writeUsers();
+  return true;
+}
+
 export function setUserAvatar(id: string, avatar: string | null): boolean {
   const { users } = useUserProfiles.getState();
   if (!users.some((u) => u.id === id)) return false;
