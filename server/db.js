@@ -31,7 +31,7 @@ export function openDatabase(path) {
       tier TEXT NOT NULL DEFAULT 'Founding member'
     );
     CREATE TABLE IF NOT EXISTS sessions (
-      token TEXT PRIMARY KEY,
+      token_hash TEXT PRIMARY KEY,
       uid TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       created_at INTEGER NOT NULL,
       last_seen INTEGER NOT NULL,
@@ -79,6 +79,19 @@ export function openDatabase(path) {
       locked_until INTEGER NOT NULL DEFAULT 0
     );
   `);
+  /* Migration: databases created before session tokens were stored hashed
+     keep the old shape — drop just the sessions table so they re-auth. */
+  const columns = db.prepare("PRAGMA table_info(sessions)").all().map((column) => column.name);
+  if (!columns.includes('token_hash')) {
+    db.exec('DROP TABLE IF EXISTS sessions');
+    db.exec(`CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      uid TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      last_seen INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL
+    )`);
+  }
   return db;
 }
 
@@ -117,11 +130,14 @@ export const queries = (db) => {
     ),
     updateUser: run('UPDATE users SET name = ?, bio = ?, color = ?, avatar = ? WHERE id = ?'),
     deleteUser: run('DELETE FROM users WHERE id = ?'),
-    sessionByToken: run('SELECT * FROM sessions WHERE token = ?'),
-    insertSession: run('INSERT INTO sessions (token, uid, created_at, last_seen, expires_at) VALUES (?, ?, ?, ?, ?)'),
-    touchSession: run('UPDATE sessions SET last_seen = ? WHERE token = ?'),
-    deleteSession: run('DELETE FROM sessions WHERE token = ?'),
+    sessionByToken: run('SELECT * FROM sessions WHERE token_hash = ?'),
+    insertSession: run('INSERT INTO sessions (token_hash, uid, created_at, last_seen, expires_at) VALUES (?, ?, ?, ?, ?)'),
+    touchSession: run('UPDATE sessions SET last_seen = ? WHERE token_hash = ?'),
+    deleteSession: run('DELETE FROM sessions WHERE token_hash = ?'),
     deleteExpiredSessions: run('DELETE FROM sessions WHERE expires_at <= ?'),
+    sessionsForUser: run('SELECT token_hash, created_at, last_seen, expires_at FROM sessions WHERE uid = ? ORDER BY last_seen DESC'),
+    deleteOtherSessions: run('DELETE FROM sessions WHERE uid = ? AND token_hash != ?'),
+    updateUserPassword: run('UPDATE users SET hash = ?, salt = ? WHERE id = ?'),
     repliesFor: run('SELECT id, slug, uid, name, body, reply_to, created_at FROM replies WHERE slug = ? ORDER BY created_at ASC'),
     insertReply: run('INSERT INTO replies (slug, uid, name, body, reply_to, created_at) VALUES (?, ?, ?, ?, ?, ?)'),
     replyCount: run('SELECT COUNT(*) AS n FROM replies WHERE slug = ?'),

@@ -1,5 +1,5 @@
 /* Alpha0 preview service worker: offline-friendly, versioned cache. */
-const CACHE = 'alpha0-v20270103';
+const CACHE = 'alpha0-v20270104';
 
 
 self.addEventListener('install', (event) => { self.skipWaiting(); });

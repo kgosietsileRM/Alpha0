@@ -1961,6 +1961,37 @@ code, kbd, pre, samp {
   color: var(--dim);
 }
 
+/* Password change + device management ------------------------------------ */
+.cinematic .pw-change-form label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-weight: 600;
+}
+.cinematic .pw-change-form input {
+  width: 100%;
+  padding: 11px 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius);
+  color: var(--white);
+  font-family: var(--font);
+  font-size: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.cinematic .pw-change-form input:focus { border-color: rgba(98, 215, 194, 0.6); }
+.cinematic .pw-change-actions {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
 /* Account reply trail ---------------------------------------------------- */
 .cinematic .trail-head {
   margin-top: 24px;

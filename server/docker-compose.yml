@@ -1,0 +1,14 @@
+services:
+  alpha0:
+    build: .
+    ports:
+      - "8787:8787"
+    environment:
+      # Behind a TLS-terminating proxy set both of these:
+      # A0_TRUST_PROXY: "1"
+    volumes:
+      - alpha0-data:/app/server/data     # survives rebuilds
+    restart: unless-stopped
+
+volumes:
+  alpha0-data:

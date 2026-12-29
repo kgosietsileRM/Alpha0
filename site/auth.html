@@ -16,19 +16,19 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Alpha0" />
     <meta property="og:url" content="https://www.alpha0.studio/auth.html" />
-    <meta property="og:image" content="./assets/icon.png?v=20270103" />
+    <meta property="og:image" content="./assets/icon.png?v=20270104" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href="https://www.alpha0.studio/auth.html" />
-    <link rel="icon" href="./assets/favicon.svg?v=20270103" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="./assets/icon.png?v=20270103" />
+    <link rel="icon" href="./assets/favicon.svg?v=20270104" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./assets/icon.png?v=20270104" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20270103" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20270103" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20270104" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20270104" as="font" type="font/woff2" crossorigin />
     
     <script>document.documentElement.classList.add("js")</script>
-    <link rel="stylesheet" href="./styles.css?v=20270103" />
-    <link rel="stylesheet" href="./site.css?v=20270103" />
-    <link rel="stylesheet" href="./cinematic.css?v=20270103" />
+    <link rel="stylesheet" href="./styles.css?v=20270104" />
+    <link rel="stylesheet" href="./site.css?v=20270104" />
+    <link rel="stylesheet" href="./cinematic.css?v=20270104" />
   </head>
   <body id="top" class="cinematic" data-page="auth.html">
     <a class="skip" href="#main">Skip to content</a>
@@ -69,7 +69,7 @@
     <header class="site-header" data-header>
       <div class="wrap header-inner">
         <a class="brand" href="index.html" aria-label="Alpha0 home">
-          <img src="./assets/mark.svg?v=20270103" alt="" width="22" height="22" />
+          <img src="./assets/mark.svg?v=20270104" alt="" width="22" height="22" />
           <span>Alpha0</span>
           <em class="brand-stage" data-release-chip>Preview</em>
         </a>
@@ -105,7 +105,7 @@
 
     <main id="main">
       <section class="page-hero auth-hero">
-        <div class="page-char" aria-hidden="true" data-parallax="0.06"><img src="./assets/characters/vane.webp?v=20270103" alt="" width="500" height="1130" /></div>
+        <div class="page-char" aria-hidden="true" data-parallax="0.06"><img src="./assets/characters/vane.webp?v=20270104" alt="" width="500" height="1130" /></div>
         <div class="wrap">
           <p class="eyebrow">Account · local preview</p>
           <h1>You, on this device.</h1>
@@ -214,6 +214,18 @@
                   <div><dt>Brute force</dt><dd data-sec-lock>Five wrong attempts lock sign-in for five minutes.</dd></div>
                   <div><dt>Storage</dt><dd data-sec-storage>Profiles live under alpha0.db.* in this browser's localStorage. Clearing site data clears them.</dd></div>
                 </dl>
+                <div class="server-only" data-server-only hidden>
+                  <h3 class="trail-head">Change password</h3>
+                  <form class="pw-change-form" data-password-form>
+                    <label>Current password<input type="password" data-pw-current autocomplete="current-password" required /></label>
+                    <label>New password<input type="password" data-pw-new autocomplete="new-password" required minlength="8" placeholder="Eight characters, one number" /></label>
+                    <div class="pw-change-actions">
+                      <button class="btn btn-outline" type="submit">Update password</button>
+                      <button class="btn btn-ghost" type="button" data-signout-all>Sign out other devices</button>
+                    </div>
+                    <output class="form-status" data-pw-change-status aria-live="polite"></output>
+                  </form>
+                </div>
                 <h3 class="trail-head">Recent security activity</h3>
                 <div class="audit-list" data-audit-list></div>
               </article>
@@ -239,7 +251,7 @@
 
       <section class="cta-band">
         <div class="wrap cta-inner">
-          <img src="./assets/mark.svg?v=20270103" alt="" width="44" height="44" />
+          <img src="./assets/mark.svg?v=20270104" alt="" width="44" height="44" />
           <div><h2>Real accounts ship with the app.</h2><p>Same profile, synced when you ask for it.</p></div>
           <a class="btn btn-primary btn-lg" href="pricing.html#plans">Get Alpha0</a>
         </div>
@@ -250,7 +262,7 @@
       <div class="wrap footer-grid">
         <div class="footer-brand">
           <a class="brand" href="index.html" aria-label="Alpha0 home">
-            <img src="./assets/mark.svg?v=20270103" alt="" width="22" height="22" />
+            <img src="./assets/mark.svg?v=20270104" alt="" width="22" height="22" />
             <span>Alpha0</span>
           </a>
           <p class="footer-blurb">A local-first studio for animation, writing and everything between.</p>
@@ -297,11 +309,11 @@
       </div>
     </footer>
 
-    <script src="./site.config.js?v=20270103"></script>
-    <script src="./main.js?v=20270103" type="module"></script>
-    <script src="./store.js?v=20270103"></script>
-    <script src="./accounts.js?v=20270103"></script>
-    <script src="./marketplace-data.js?v=20270103"></script>
-    <script src="./forum-data.js?v=20270103"></script>
+    <script src="./site.config.js?v=20270104"></script>
+    <script src="./main.js?v=20270104" type="module"></script>
+    <script src="./store.js?v=20270104"></script>
+    <script src="./accounts.js?v=20270104"></script>
+    <script src="./marketplace-data.js?v=20270104"></script>
+    <script src="./forum-data.js?v=20270104"></script>
   </body>
 </html>

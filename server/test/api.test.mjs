@@ -156,9 +156,90 @@ test('cross-origin POSTs from a different origin are refused', async () => {
   assert.equal(response.status, 403);
 });
 
+test('password change verifies the current password and keeps this session', async () => {
+  await call('/api/auth/signin', { method: 'POST', body: JSON.stringify({ email: EMAIL, password: PASSWORD }) });
+  const wrong = await call('/api/profile/password', { method: 'POST', body: JSON.stringify({ currentPassword: 'not-it', nextPassword: 'AnotherVoid99' }) });
+  assert.equal(wrong.status, 401);
+  const weak = await call('/api/profile/password', { method: 'POST', body: JSON.stringify({ currentPassword: PASSWORD, nextPassword: 'short1' }) });
+  assert.equal(weak.status, 400);
+  const ok = await call('/api/profile/password', { method: 'POST', body: JSON.stringify({ currentPassword: PASSWORD, nextPassword: 'AnotherVoid99' }) });
+  assert.equal(ok.status, 200);
+  const still = await call('/api/auth/session');
+  assert.equal(still.body.user.email, EMAIL, 'current session must survive a password change');
+  // the old password no longer signs in
+  await call('/api/auth/signout', { method: 'POST' });
+  const oldFail = await call('/api/auth/signin', { method: 'POST', body: JSON.stringify({ email: EMAIL, password: PASSWORD }) });
+  assert.equal(oldFail.status, 401);
+  const newOk = await call('/api/auth/signin', { method: 'POST', body: JSON.stringify({ email: EMAIL, password: 'AnotherVoid99' }) });
+  assert.equal(newOk.status, 200);
+});
+
+test('sessions list marks current and revoke-others kills only the rest', async () => {
+  // second session = second cookie jar
+  const savedCookie = jar.cookie;
+  jar.cookie = '';
+  const second = await call('/api/auth/signin', { method: 'POST', body: JSON.stringify({ email: EMAIL, password: 'AnotherVoid99' }) });
+  assert.equal(second.status, 200);
+  const secondCookie = jar.cookie;
+  jar.cookie = savedCookie;
+  const list = await call('/api/sessions');
+  assert.equal(list.status, 200);
+  assert.equal(list.body.sessions.filter((row) => row.current).length, 1);
+  assert.ok(list.body.sessions.length >= 2, 'two live sessions expected');
+  const revoke = await call('/api/sessions/revoke-others', { method: 'POST' });
+  assert.equal(revoke.status, 200);
+  jar.cookie = secondCookie;
+  const dead = await call('/api/auth/session');
+  assert.equal(dead.body.user, null, 'the other device must be signed out');
+  jar.cookie = savedCookie;
+  const alive = await call('/api/auth/session');
+  assert.equal(alive.body.user.email, EMAIL);
+});
+
+test('session tokens are stored hashed, never raw', async () => {
+  const rows = db.prepare('SELECT token_hash FROM sessions').all();
+  assert.ok(rows.length >= 1);
+  for (const row of rows) {
+    assert.match(row.token_hash, /^[0-9a-f]{64}$/, 'sessions must hold sha256 hex');
+  }
+});
+
+test('replies paginate with total counts', async () => {
+  const slug = 'colour-picker-ipad';
+  for (let i = 0; i < 3; i += 1) {
+    const post = await call(`/api/threads/${slug}/replies`, { method: 'POST', body: JSON.stringify({ body: `pagination probe ${i}` }) });
+    assert.equal(post.status, 201);
+  }
+  const page = await call(`/api/threads/${slug}/replies?limit=2&offset=0`);
+  assert.equal(page.body.replies.length, 2);
+  assert.ok(page.body.total >= 3);
+  const next = await call(`/api/threads/${slug}/replies?limit=2&offset=2`);
+  assert.equal(next.body.replies.length, Math.min(2, page.body.total - 2));
+  const capped = await call(`/api/threads/${slug}/replies?limit=9999`);
+  assert.ok(capped.body.replies.length <= 100);
+});
+
+test('static files answer 304 on matching ETag and gzip when asked', async () => {
+  const first = await fetch(`${base}/`);
+  const etag = first.headers.get('etag');
+  assert.ok(etag, 'static responses must carry an ETag');
+  const revalidate = await fetch(`${base}/`, { headers: { 'If-None-Match': etag } });
+  assert.equal(revalidate.status, 304);
+  const compressed = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'gzip' } });
+  assert.equal(compressed.headers.get('content-encoding'), 'gzip');
+  const body = await compressed.text();
+  assert.ok(body.includes('<!doctype html>'));
+});
+
+test('health reports version and uptime', async () => {
+  const { body } = await call('/api/health');
+  assert.match(body.version, /^\d+\.\d+\.\d+$/);
+  assert.ok(Number.isFinite(body.uptime));
+});
+
 test('sign in works again once the lock is cleared', async () => {
   db.prepare('DELETE FROM login_attempts').run();
-  const ok = await call('/api/auth/signin', { method: 'POST', body: JSON.stringify({ email: EMAIL, password: PASSWORD }) });
+  const ok = await call('/api/auth/signin', { method: 'POST', body: JSON.stringify({ email: EMAIL, password: 'AnotherVoid99' }) });
   assert.equal(ok.status, 200);
   const session = await call('/api/auth/session');
   assert.equal(session.body.user.email, EMAIL);

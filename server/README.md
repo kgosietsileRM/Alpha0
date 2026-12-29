@@ -65,8 +65,28 @@ layer. Same pages, same UI, both worlds.
   `X-Frame-Options`, `Permissions-Policy`; path traversal blocked
 - **Audit trail** in the database; the client never decides security
 
+## Deploy
+
+```sh
+docker compose up -d --build          # container with a data volume
+# or bare metal:
+cp deploy/alpha0.service /etc/systemd/system/ && systemctl enable --now alpha0
+```
+
+Behind nginx/Caddy: terminate TLS at the proxy, set `A0_TRUST_PROXY=1`,
+and forward to `127.0.0.1:8787`. Cookies gain the `Secure` flag and HSTS
+automatically when the request arrives over HTTPS. Static assets are
+ETag-revalidated and gzip-compressed by the server itself.
+
+## Operations
+
+- `GET /api/health` reports `{ok, version, uptime, packages, threads}` — wire it to your monitor
+- `SIGTERM`/`SIGINT` close the HTTP server first, then checkpoint the SQLite WAL and exit
+- `A0_LOG=json` switches request logs to one JSON object per line
+- Delete `server/data/alpha0.db*` to reset everything (dev only)
+
 ## Tests
 
 ```sh
-cd server && npm test      # 11 integration tests on a temp database
+cd server && npm test      # 17 integration tests on a temp database
 ```

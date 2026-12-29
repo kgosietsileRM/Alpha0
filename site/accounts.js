@@ -179,6 +179,20 @@
       ...options,
     });
     const body = await response.json().catch(() => ({}));
+    /* A 401 while we believed we were signed in means the session died on
+       the server (revoked, expired, password change elsewhere). Mirror that
+       state — but never on the profile-password endpoint, whose 401 simply
+       means "wrong current password". */
+    if (
+      response.status === 401 &&
+      remoteUser &&
+      path !== '/api/profile/password' &&
+      !path.startsWith('/api/auth/signin') &&
+      !path.startsWith('/api/auth/signup')
+    ) {
+      remoteUser = null;
+      notify();
+    }
     return { status: response.status, ok: response.ok, body };
   };
   const remote = {
@@ -188,6 +202,9 @@
     postReply: (slug, reply) => void api(`/api/threads/${encodeURIComponent(slug)}/replies`, { method: 'POST', body: JSON.stringify(reply) }).catch(() => {}),
     fetchReplies: (slug) => api(`/api/threads/${encodeURIComponent(slug)}/replies`).then((out) => (out.ok && out.body.replies) || []).catch(() => []),
     fetchVoteCounts: (slug) => api(`/api/threads/${encodeURIComponent(slug)}/votes`).then((out) => (out.ok && out.body) || { counts: {}, mine: {} }).catch(() => ({ counts: {}, mine: {} })),
+    changePassword: (currentPassword, nextPassword) =>
+      api('/api/profile/password', { method: 'POST', body: JSON.stringify({ currentPassword, nextPassword }) }),
+    revokeOthers: () => api('/api/sessions/revoke-others', { method: 'POST' }),
     fetchAudit: () => api('/api/audit').then((out) => (out.ok && out.body.audit) || []).catch(() => []),
     syncLibrary: async () => {
       if (MODE !== 'server' || !remoteUser) return;
@@ -203,6 +220,24 @@
       store.write(installsKey, installMap);
     },
   };
+  /* Re-validate the session when the tab regains focus so a revoked or
+     expired server session is reflected without a reload. */
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || MODE !== 'server') return;
+    void api('/api/auth/session').then((out) => {
+      if (!out.ok || !out.body.user) {
+        if (remoteUser) {
+          remoteUser = null;
+          notify();
+        }
+      } else if (out.body.user.id !== remoteUser?.id) {
+        remoteUser = out.body.user;
+        void remote.syncLibrary();
+        notify();
+      }
+    });
+  });
+
   const bootstrapRemote = async () => {
     try {
       const control = new AbortController();
@@ -605,6 +640,43 @@
     document.addEventListener('alpha0:audit', paintSecurity);
     document.addEventListener('alpha0:mode', paintSecurity);
     document.querySelector('[data-signin-form]')?.addEventListener('input', paintSecurity);
+    /* Password change + device sign-out (server mode only). */
+    const serverOnly = panel.querySelectorAll('[data-server-only]');
+    const paintServerOnly = () => {
+      for (const node of serverOnly) node.hidden = MODE !== 'server';
+    };
+    paintServerOnly();
+    document.addEventListener('alpha0:mode', paintServerOnly);
+
+    const passwordForm = panel.querySelector('[data-password-form]');
+    passwordForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const output = panel.querySelector('[data-pw-change-status]');
+      if (MODE !== 'server') return;
+      const out = await remote
+        .changePassword(
+          passwordForm.querySelector('[data-pw-current]').value,
+          passwordForm.querySelector('[data-pw-new]').value
+        )
+        .catch(() => ({ ok: false, body: { error: 'Could not reach the server.' } }));
+      output.textContent = out.ok
+        ? 'Password updated. Other devices were signed out; this one stays in.'
+        : out.body.error ?? 'Could not change the password.';
+      output.classList.toggle('is-ok', out.ok);
+      if (out.ok) passwordForm.reset();
+    });
+
+    const signoutAll = panel.querySelector('[data-signout-all]');
+    signoutAll?.addEventListener('click', async () => {
+      if (MODE !== 'server') return;
+      const out = await remote.revokeOthers().catch(() => null);
+      const output = panel.querySelector('[data-pw-change-status]');
+      if (output) {
+        output.textContent = out?.ok ? 'Other devices signed out.' : 'Could not reach the server.';
+        output.classList.toggle('is-ok', Boolean(out?.ok));
+      }
+    });
+
     /* Server mode rewrites the honest-to-goodness notes. */
     document.addEventListener('alpha0:mode', () => {
       if (MODE !== 'server') return;

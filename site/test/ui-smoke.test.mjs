@@ -295,6 +295,7 @@ test(
     assert.ok(csp && csp.content.includes("script-src 'self'"), 'CSP with self scripts missing');
     assert.ok(window.document.querySelector('meta[name="referrer"]'), 'referrer meta missing');
     assert.ok($('[data-pw-meter]') && $('[data-audit-list]') && $('[data-sec-session]'), 'security layer markup missing');
+    assert.ok($('[data-server-only]') && $('[data-password-form]') && $('[data-signout-all]'), 'device/password controls missing');
     assert.ok($('[data-signout]') && $('[data-delete-account]'), 'sign-out / delete controls missing');
     assert.ok($('[data-account-chip]'), 'header account chip missing');
     assert.match($('[data-account-chip]').textContent, /Sign in/, 'signed-out chip should say Sign in');

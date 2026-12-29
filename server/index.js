@@ -4,7 +4,8 @@ import { readFile, stat, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve, extname, normalize } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import {
   openDatabase,
   queries,
@@ -22,6 +23,10 @@ const DB_PATH = process.env.A0_DB ?? join(ROOT, 'server', 'data', 'alpha0.db');
 const PORT = Number(process.env.A0_PORT ?? 8787);
 const HOST = process.env.A0_HOST ?? '0.0.0.0';
 const COOKIE = 'a0_sid';
+const VERSION = '2.0.0';
+const BOOTED = Date.now();
+const TRUST_PROXY = process.env.A0_TRUST_PROXY === '1';
+const tokenHash = (token) => createHash('sha256').update(String(token)).digest('hex');
 
 /* Catalogue slugs are whitelists so library/vote/reply routes can only
    reference real packages and threads. */
@@ -59,14 +64,16 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-const json = (res, status, payload, extra = {}) => {
+const json = (res, status, payload, extra = {}, req = null) => {
   const body = JSON.stringify(payload);
-  res.writeHead(status, {
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     ...extra,
-  });
+  };
+  if (req && isSecure(req)) headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+  res.writeHead(status, headers);
   res.end(body);
 };
 
@@ -101,7 +108,8 @@ const cookies = (req) => {
 };
 
 const isSecure = (req) =>
-  req.socket.encrypted || String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() === 'https';
+  req.socket.encrypted ||
+  (TRUST_PROXY && String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() === 'https');
 
 const sessionCookie = (req, token, maxAge) => {
   let cookie = `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
@@ -113,14 +121,14 @@ const audit = (uid, kind, detail = '') => q.auditAdd.run(uid, kind, detail, Date
 
 const currentSession = (token) => {
   if (!token) return null;
-  const session = q.sessionByToken.get(token);
+  const session = q.sessionByToken.get(tokenHash(token));
   if (!session || session.expires_at <= Date.now()) return null;
   const user = q.userById.get(session.uid);
   if (!user) return null;
   /* Sliding window: touch at most once an hour. */
   if (Date.now() - session.last_seen > 3_600_000) {
-    q.touchSession.run(Date.now(), token);
-    db.prepare('UPDATE sessions SET expires_at = ? WHERE token = ?').run(Date.now() + SESSION_TTL_MS, token);
+    q.touchSession.run(Date.now(), session.token_hash);
+    db.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').run(Date.now() + SESSION_TTL_MS, session.token_hash);
   }
   return { session, user };
 };
@@ -207,8 +215,10 @@ const originAllowed = (req) => {
 };
 
 /* ---- API ------------------------------------------------------------------ */
-async function handleApi(req, res, pathname) {
-  const ip = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress || '?';
+async function handleApi(req, res, pathname, url) {
+  const ip = TRUST_PROXY
+    ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress || '?'
+    : req.socket.remoteAddress || '?';
   const general = rateLimit(`all:${ip}`, 240, 60_000);
   if (!general.ok) return json(res, 429, { error: 'Slow down a little.', retry: general.retry });
   const method = req.method ?? 'GET';
@@ -225,7 +235,15 @@ async function handleApi(req, res, pathname) {
 
   /* --- health --- */
   if (pathname === '/api/health' && method === 'GET') {
-    return json(res, 200, { ok: true, server: 'alpha0', palette: PALETTE, threads: threadSlugs.size, packages: packageSlugs.size });
+    return json(res, 200, {
+      ok: true,
+      server: 'alpha0',
+      version: VERSION,
+      uptime: Math.round((Date.now() - BOOTED) / 1000),
+      palette: PALETTE,
+      threads: threadSlugs.size,
+      packages: packageSlugs.size,
+    });
   }
 
   /* --- auth --- */
@@ -244,7 +262,7 @@ async function handleApi(req, res, pathname) {
     const id = `u_${Date.now().toString(36)}_${randomBytes(3).toString('hex')}`;
     q.insertUser.run(id, name, handle, email, hash, salt, color, '', new Date().toISOString(), 'Founding member');
     const token = randomBytes(32).toString('base64url');
-    q.insertSession.run(token, id, Date.now(), Date.now(), Date.now() + SESSION_TTL_MS);
+    q.insertSession.run(tokenHash(token), id, Date.now(), Date.now(), Date.now() + SESSION_TTL_MS);
     q.loginDelete.run(email);
     audit(id, 'profile created', email);
     return json(res, 201, { user: publicUser(q.userById.get(id)) }, { 'Set-Cookie': sessionCookie(req, token, 2_592_000) });
@@ -274,14 +292,14 @@ async function handleApi(req, res, pathname) {
     }
     q.loginDelete.run(email);
     const token = randomBytes(32).toString('base64url');
-    q.insertSession.run(token, user.id, Date.now(), Date.now(), Date.now() + SESSION_TTL_MS);
+    q.insertSession.run(tokenHash(token), user.id, Date.now(), Date.now(), Date.now() + SESSION_TTL_MS);
     audit(user.id, 'signed in', email);
     return json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(req, token, 2_592_000) });
   }
 
   if (pathname === '/api/auth/signout' && method === 'POST') {
     if (auth) {
-      q.deleteSession.run(token);
+      q.deleteSession.run(tokenHash(token));
       audit(me.id, 'signed out', me.email);
     }
     return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) });
@@ -310,10 +328,50 @@ async function handleApi(req, res, pathname) {
     return json(res, 200, { user: publicUser(q.userById.get(me.id)) });
   }
 
+  if (pathname === '/api/profile/password' && method === 'POST') {
+    if (!needAuth()) return;
+    const body = await readBody(req);
+    const currentPassword = String(body.currentPassword ?? '');
+    const nextPassword = String(body.nextPassword ?? '');
+    if (!(await verifyPassword(currentPassword, me.salt, me.hash))) {
+      return json(res, 401, { error: 'Current password is not right.' });
+    }
+    if (!PASSWORD_RE.test(nextPassword)) {
+      return json(res, 400, { error: 'New passwords need eight characters or more, with at least one letter and one number.' });
+    }
+    if (await verifyPassword(nextPassword, me.salt, me.hash)) {
+      return json(res, 400, { error: 'That is already your password.' });
+    }
+    const { salt, hash } = await hashPassword(nextPassword);
+    q.updateUserPassword.run(hash, salt, me.id);
+    /* Keep this device signed in; every other session dies. */
+    q.deleteOtherSessions.run(me.id, tokenHash(token));
+    audit(me.id, 'password changed');
+    return json(res, 200, { ok: true });
+  }
+
+  /* --- device sessions: list + revoke others --- */
+  if (pathname === '/api/sessions' && method === 'GET') {
+    if (!needAuth()) return;
+    const sessions = q.sessionsForUser.all(me.id).map((row) => ({
+      current: row.token_hash === tokenHash(token),
+      created: row.created_at,
+      lastSeen: row.last_seen,
+      expires: row.expires_at,
+    }));
+    return json(res, 200, { sessions });
+  }
+
+  if (pathname === '/api/sessions/revoke-others' && method === 'POST') {
+    if (!needAuth()) return;
+    q.deleteOtherSessions.run(me.id, tokenHash(token));
+    audit(me.id, 'sessions revoked');
+    return json(res, 200, { ok: true });
+  }
+
   if (pathname === '/api/account' && method === 'DELETE') {
     if (!needAuth()) return;
     q.deleteUser.run(me.id);
-    q.deleteSession.run(token);
     audit(null, 'profile deleted', me.email);
     return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) });
   }
@@ -357,8 +415,14 @@ async function handleApi(req, res, pathname) {
       if (!threadSlugs.has(slug)) return json(res, 404, { error: 'Unknown thread.' });
 
       if (kind === 'replies' && method === 'GET') {
-        const rows = q.repliesFor.all(slug);
+        const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') ?? 50)));
+        const offset = Math.max(0, Number(url.searchParams.get('offset') ?? 0));
+        const total = q.replyCount.get(slug).n;
+        const rows = db
+          .prepare('SELECT id, slug, uid, name, body, reply_to, created_at FROM replies WHERE slug = ? ORDER BY created_at ASC LIMIT ? OFFSET ?')
+          .all(slug, limit, offset);
         return json(res, 200, {
+          total,
           replies: rows.map((row) => ({
             id: row.id,
             name: row.name,
@@ -447,7 +511,7 @@ const serveStatic = async (req, res, pathname) => {
     }
     return json(res, 404, { error: 'Not found.' });
   }
-  const body = await readFile(filePath);
+  const raw = await readFile(filePath);
   const ext = extname(filePath).toLowerCase();
   const type = MIME[ext] ?? 'application/octet-stream';
   const headers = {
@@ -456,10 +520,24 @@ const serveStatic = async (req, res, pathname) => {
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'X-Frame-Options': 'SAMEORIGIN',
     'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
+    ETag: `"${createHash('sha1').update(raw).digest('hex')}"`,
   };
   if (ext === '.html') headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=()';
+  if (isSecure(req)) headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+  if (req.headers['if-none-match'] === headers.ETag) {
+    res.writeHead(304, headers);
+    return res.end();
+  }
+  const compressible = /^(text\/|application\/(json|xml|javascript|manifest))/.test(type) && raw.length > 1024;
+  if (compressible && String(req.headers['accept-encoding'] ?? '').includes('gzip')) {
+    headers['Content-Encoding'] = 'gzip';
+    headers.Vary = 'Accept-Encoding';
+    res.writeHead(200, headers);
+    return res.end(gzipSync(raw));
+  }
+  headers['Content-Length'] = raw.length;
   res.writeHead(200, headers);
-  res.end(body);
+  res.end(raw);
 };
 
 /* ---- server ---------------------------------------------------------------- */
@@ -469,7 +547,8 @@ const server = createServer(async (req, res) => {
   const pathname = url.pathname.replace(/\/+$/, '') || '/';
   try {
     if (pathname === '/api' || pathname.startsWith('/api/')) {
-      await handleApi(req, res, pathname);
+      if (isSecure(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+      await handleApi(req, res, pathname, url);
     } else if (req.method === 'GET' || req.method === 'HEAD') {
       await serveStatic(req, res, pathname);
     } else {
@@ -481,12 +560,33 @@ const server = createServer(async (req, res) => {
     if (!res.headersSent) json(res, status, { error: status === 500 ? 'Server error.' : error.message });
     else res.end();
   } finally {
-    console.log(`${req.method} ${pathname} ${res.statusCode} ${Date.now() - started}ms`);
+    const line = { method: req.method, path: pathname, status: res.statusCode, ms: Date.now() - started };
+    if (process.env.A0_LOG === 'json') console.log(JSON.stringify(line));
+    else console.log(`${line.method} ${line.path} ${line.status} ${line.ms}ms`);
   }
 });
 
+server.headersTimeout = 10_000;
+server.requestTimeout = 30_000;
+server.keepAliveTimeout = 5_000;
+
 server.listen(PORT, HOST, () => {
-  console.log(`Alpha0 server on http://${HOST}:${PORT} — site: ${SITE} — db: ${DB_PATH}`);
+  console.log(`Alpha0 server v${VERSION} on http://${HOST}:${PORT} — site: ${SITE} — db: ${DB_PATH}`);
 });
+
+/* Graceful shutdown: stop accepting, flush SQLite WAL, exit. */
+let closing = false;
+const shutdown = (signal) => {
+  if (closing) return;
+  closing = true;
+  console.log(`${signal} received — closing server`);
+  server.close(() => {
+    try { db.close(); } catch { /* already closed */ }
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(0), 3000).unref();
+};
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
 export { server, db };
