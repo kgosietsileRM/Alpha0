@@ -9,12 +9,21 @@
     <meta property="og:title" content="Timeline holds drift when I retime a nested comp — Alpha0 Forum" />
     <meta property="og:description" content="A sample Alpha0 forum thread about timeline holds and nested comp retiming, with a workaround." />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="./assets/icon.png?v=20261229b" />
-    <link rel="icon" href="./assets/favicon.svg?v=20261229b" type="image/svg+xml" />
+    <meta property="og:site_name" content="Alpha0" />
+    <meta property="og:url" content="https://www.alpha0.studio/forum.html" />
+    <meta property="og:image" content="./assets/icon.png?v=20261230" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://www.alpha0.studio/forum.html" />
+    <link rel="icon" href="./assets/favicon.svg?v=20261230" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./assets/icon.png?v=20261230" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20261230" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20261230" as="font" type="font/woff2" crossorigin />
+    
     <script>document.documentElement.classList.add("js")</script>
-    <link rel="stylesheet" href="./styles.css?v=20261229b" />
-    <link rel="stylesheet" href="./site.css?v=20261229b" />
-    <link rel="stylesheet" href="./cinematic.css?v=20261229e" />
+    <link rel="stylesheet" href="./styles.css?v=20261230" />
+    <link rel="stylesheet" href="./site.css?v=20261230" />
+    <link rel="stylesheet" href="./cinematic.css?v=20261230" />
   </head>
   <body id="top" class="cinematic" data-page="forum.html">
     <a class="skip" href="#main">Skip to content</a>
@@ -54,7 +63,7 @@
     <header class="site-header" data-header>
       <div class="wrap header-inner">
         <a class="brand" href="index.html" aria-label="Alpha0 home">
-          <img src="./assets/mark.svg?v=20261229b" alt="" width="22" height="22" />
+          <img src="./assets/mark.svg?v=20261230" alt="" width="22" height="22" />
           <span>Alpha0</span>
           <em class="brand-stage" data-release-chip>Preview</em>
         </a>
@@ -83,36 +92,36 @@
 
     <main id="main">
       <nav class="breadcrumb wrap" aria-label="Breadcrumb">
-        <a href="forum.html">Forum</a><span aria-hidden="true">/</span><a href="forum.html#latest">Help &amp; Troubleshooting</a><span aria-hidden="true">/</span><span>Timeline holds drift</span>
+        <a href="forum.html">Forum</a><span aria-hidden="true">/</span><a href="forum.html#latest" data-t-room>Help &amp; Troubleshooting</a><span aria-hidden="true">/</span><span data-t-crumb>Timeline holds drift when I </span>
       </nav>
 
       <section class="thread-detail">
         <div class="wrap detail-grid thread-grid">
           <article class="thread-main-col">
             <header class="thread-head">
-              <p class="eyebrow">Help &amp; Troubleshooting · solved-ish</p>
-              <h1>Timeline holds drift when I retime a nested comp</h1>
-              <div class="thread-byline"><span class="avatar" style="--avatar:#62d7c2">MR</span><span>mira · 2h ago · 348 views</span><span class="thread-tags"><span class="tag">timeline</span><span class="tag">nested comps</span><span class="tag">holds</span></span></div>
+              <p class="eyebrow" data-t-eyebrow>Help &amp; Troubleshooting · Workaround found</p>
+              <h1 data-t-title>Timeline holds drift when I retime a nested comp</h1>
+              <div class="thread-byline"><span class="avatar" style="--avatar:#62d7c2">MR</span><span data-t-byline>mira · 2h ago · 348 views</span><span class="thread-tags" data-t-tags><span class="tag">timeline</span><span class="tag">nested comps</span><span class="tag">holds</span></span></div>
             </header>
 
-            <article class="post post-op">
-              <div class="post-body">
+            <article class="post post-op" data-op-post>
+              <div class="post-body" data-t-op>
                 <p>I have a 12-frame hold inside a nested comp. When I retime the parent, the child drifts by exactly the hold difference. It looks like the parent is caching the old hold length.</p>
                 <p>Steps: Artist → new comp → nested comp with a 12-frame hold → retime the parent by +6 frames. The child art is six frames late from that point on. Removing the hold fixes it, but I need the hold for the exposure sheet.</p>
-                <pre class="code-block"><code>Alpha0 0.1.0 · macOS 14.4
+<pre class="code-block"><code>Alpha0 0.1.0 · macOS 14.4
 Project: hold-drift.a0
 Workspace: Artist
 Playback: 24 fps</code></pre>
-                <p>Has anyone found a clean workaround? I would rather not flatten the comp before the client review.</p>
+<p>Has anyone found a clean workaround? I would rather not flatten the comp before the client review.</p>
               </div>
               <footer class="post-foot"><button class="text-button" type="button" data-reply-to="mira">Reply</button><span>Report</span></footer>
             </article>
 
-            <div class="post-divider"><span>3 replies</span></div>
+            <div class="post-divider"><span data-t-reply-count>3 replies</span></div>
             <div class="post-list" data-post-list>
-<article class="post"><header class="post-head"><span class="avatar" style="--avatar:#62d7c2">MR</span><div><b>mira</b><small>Original poster · 2h</small></div><span class="post-vote"><button type="button" data-vote aria-label="Upvote post">▲</button><span data-votes>1</span></span></header><div class="post-body"><p>Nested comp retime is where it falls apart. The parent keeps the old hold length, so the child drifts by exactly the hold difference. Try converting the nested comp to a scene and retiming the scene instead — the hold length is recalculated.</p></div><footer class="post-foot"><button class="text-button" type="button" data-reply-to="mira">Reply</button><span>Report</span></footer></article>
-<article class="post"><header class="post-head"><span class="avatar" style="--avatar:#62d7c2">JN</span><div><b>jun</b><small>Member · 1h</small></div><span class="post-vote"><button type="button" data-vote aria-label="Upvote post">▲</button><span data-votes>1</span></span></header><div class="post-body"><p>I can reproduce this on 0.1.0, macOS 14. It is the hold key, not the nested comp itself. If you remove the hold and use a stepped curve, the drift goes away but the exposure sheet loses the hold label.</p></div><footer class="post-foot"><button class="text-button" type="button" data-reply-to="jun">Reply</button><span>Report</span></footer></article>
-<article class="post"><header class="post-head"><span class="avatar" style="--avatar:#62d7c2">AR</span><div><b>ada</b><small>Member · 48m</small></div><span class="post-vote"><button type="button" data-vote aria-label="Upvote post">▲</button><span data-votes>1</span></span></header><div class="post-body"><p>Workaround that kept me sane: duplicate the nested comp, retime the duplicate, then swap the layer. Ugly, but the holds survive. Filing it as a bug with a minimal project.</p></div><footer class="post-foot"><button class="text-button" type="button" data-reply-to="ada">Reply</button><span>Report</span></footer></article>
+<article class="post" data-post-id="0"><header class="post-head"><span class="avatar" style="--avatar:#62d7c2">MR</span><div><b>mira</b><small>Original poster · 2h</small></div><span class="post-vote"><button type="button" data-vote aria-label="Upvote post">▲</button><span data-votes>2</span></span></header><div class="post-body"><p>Nested comp retime is where it falls apart. The parent keeps the old hold length, so the child drifts by exactly the hold difference. Try converting the nested comp to a scene and retiming the scene instead — the hold length is recalculated.</p></div><footer class="post-foot"><button class="text-button" type="button" data-reply-to="mira">Reply</button><span>Report</span></footer></article>
+<article class="post" data-post-id="1"><header class="post-head"><span class="avatar" style="--avatar:#62d7c2">JN</span><div><b>jun</b><small>Member · 1h</small></div><span class="post-vote"><button type="button" data-vote aria-label="Upvote post">▲</button><span data-votes>5</span></span></header><div class="post-body"><p>I can reproduce this on 0.1.0, macOS 14. It is the hold key, not the nested comp itself. If you remove the hold and use a stepped curve, the drift goes away but the exposure sheet loses the hold label.</p></div><footer class="post-foot"><button class="text-button" type="button" data-reply-to="jun">Reply</button><span>Report</span></footer></article>
+<article class="post" data-post-id="2"><header class="post-head"><span class="avatar" style="--avatar:#62d7c2">AR</span><div><b>ada</b><small>Member · 48m</small></div><span class="post-vote"><button type="button" data-vote aria-label="Upvote post">▲</button><span data-votes>8</span></span></header><div class="post-body"><p>Workaround that kept me sane: duplicate the nested comp, retime the duplicate, then swap the layer. Ugly, but the holds survive. Filing it as a bug with a minimal project.</p></div><footer class="post-foot"><button class="text-button" type="button" data-reply-to="ada">Reply</button><span>Report</span></footer></article>
             </div>
 
             <form class="reply-composer" data-reply-form>
@@ -121,7 +130,7 @@ Playback: 24 fps</code></pre>
               <input id="reply-name" type="text" name="name" placeholder="Your name" autocomplete="nickname" />
               <label class="sr-only" for="reply-body">Your reply</label>
               <textarea id="reply-body" name="body" rows="5" required placeholder="Share the fix, the steps, or the thing you tried that did not work…" data-reply-body></textarea>
-              <div class="reply-actions"><button class="btn btn-primary" type="submit">Post reply</button><span class="reply-note">Posting opens with accounts; your draft stays in this browser.</span></div>
+              <div class="reply-actions"><button class="btn btn-primary" type="submit">Post reply</button><span class="reply-note">Replies save to this browser's local database; posting opens with accounts.</span></div>
               <output class="form-status" data-reply-status aria-live="polite"></output>
             </form>
           </article>
@@ -129,7 +138,7 @@ Playback: 24 fps</code></pre>
           <aside class="detail-side thread-side">
             <div class="thread-facts">
               <p class="eyebrow">Thread</p>
-              <dl><div><dt>Room</dt><dd>Help &amp; Troubleshooting</dd></div><div><dt>Started</dt><dd>2 hours ago</dd></div><div><dt>Replies</dt><dd>3</dd></div><div><dt>Views</dt><dd>348</dd></div><div><dt>Status</dt><dd>Workaround found</dd></div></dl>
+              <dl data-t-facts><div><dt>Room</dt><dd>Help &amp; Troubleshooting</dd></div><div><dt>Started</dt><dd>2h ago</dd></div><div><dt>Replies</dt><dd>3</dd></div><div><dt>Views</dt><dd>348</dd></div><div><dt>Status</dt><dd>Workaround found</dd></div></dl>
             </div>
             <div class="permission-panel">
               <p class="eyebrow">Before you post</p>
@@ -138,9 +147,11 @@ Playback: 24 fps</code></pre>
             </div>
             <div class="maker-panel">
               <p class="eyebrow">Related threads</p>
-              <a class="related-thread" href="forum-thread.html">Frame-sequence naming on Windows</a>
-              <a class="related-thread" href="forum-thread.html">Holds vs. stepped curves</a>
-              <a class="related-thread" href="forum-thread.html">Preview build 0.1.0: known issues</a>
+              <div data-t-related>
+              <a class="related-thread" href="forum-thread.html?tid=title-sequence-on-a-train">Show &amp; tell: a title sequence made on a train</a>
+              <a class="related-thread" href="forum-thread.html?tid=next-node-pack">What should the next node pack be?</a>
+              <a class="related-thread" href="forum-thread.html?tid=rig-that-finally-behaves">Small win: a rig that finally behaves</a>
+              </div>
             </div>
           </aside>
         </div>
@@ -148,7 +159,7 @@ Playback: 24 fps</code></pre>
 
       <section class="cta-band">
         <div class="wrap cta-inner">
-          <img src="./assets/mark.svg?v=20261229b" alt="" width="44" height="44" />
+          <img src="./assets/mark.svg?v=20261230" alt="" width="44" height="44" />
           <div><h2>Ask the next question.</h2><p>Somebody here has hit the same wall.</p></div>
           <a class="btn btn-primary btn-lg" href="forum.html#latest">Back to the forum</a>
         </div>
@@ -159,7 +170,7 @@ Playback: 24 fps</code></pre>
       <div class="wrap footer-grid">
         <div class="footer-brand">
           <a class="brand" href="index.html" aria-label="Alpha0 home">
-            <img src="./assets/mark.svg?v=20261229b" alt="" width="22" height="22" />
+            <img src="./assets/mark.svg?v=20261230" alt="" width="22" height="22" />
             <span>Alpha0</span>
           </a>
           <p class="footer-blurb">A local-first studio for animation, writing and everything between.</p>
@@ -204,8 +215,10 @@ Playback: 24 fps</code></pre>
       </div>
     </footer>
 
-    <script src="./site.config.js?v=20261229b"></script>
-    <script src="./main.js?v=20261229b" type="module"></script>
-    <script src="./forum.js?v=20261229b"></script>
+    <script src="./site.config.js?v=20261230"></script>
+    <script src="./main.js?v=20261230" type="module"></script>
+    <script src="./store.js?v=20261230"></script>
+    <script src="./forum-data.js?v=20261230"></script>
+    <script src="./forum.js?v=20261230"></script>
   </body>
 </html>

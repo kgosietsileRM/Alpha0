@@ -135,9 +135,10 @@ test(
     const $ = (selector) => window.document.querySelector(selector);
     $('[data-filter="Writer"]').click();
     const visible = [...window.document.querySelectorAll('[data-package-card]')].filter((card) => !card.hidden);
-    assert.equal(visible.length, 1);
+    assert.equal(visible.length, 2);
     assert.equal(visible[0].dataset.package, 'storyboard-kit');
-    assert.equal($('[data-result-count]').textContent, '1');
+    assert.equal(visible[1].dataset.package, 'board-print');
+    assert.equal($('[data-result-count]').textContent, '2');
 
     const detailHtml = (await read('marketplace-package.html')).replace(/<script[\s\S]*?<\/script>/g, '');
     const detailDom = new JSDOM(detailHtml, {

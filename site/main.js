@@ -572,6 +572,18 @@ function initCinematic() {
 initCinematic();
 
 /* ------------------------------------------------------------------ */
+/* Offline cache (preview service worker)                              */
+/* ------------------------------------------------------------------ */
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      /* Registration is a progressive enhancement; the site works without it. */
+    });
+  });
+}
+
+/* ------------------------------------------------------------------ */
 /* Init                                                                */
 /* ------------------------------------------------------------------ */
 

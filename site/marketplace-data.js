@@ -1,4 +1,4 @@
-/* Generated catalogue data. Plain data only; no framework. */
+/* Generated from site/data/packages.json by tools/build_site.py. Plain data only; no framework. */
 window.ALPHA0_PACKAGES = [
   {
     "slug": "essential-motion",
@@ -11,7 +11,26 @@ window.ALPHA0_PACKAGES = [
       "presets"
     ],
     "rating": 4.9,
-    "reviews": 148,
+    "reviews": [
+      {
+        "name": "Ada R.",
+        "when": "2 weeks ago",
+        "stars": 5,
+        "body": "The curve search alone saved me an afternoon. Everything is legible, and I can pull the graph apart when a shot needs something stranger."
+      },
+      {
+        "name": "Kai M.",
+        "when": "1 month ago",
+        "stars": 5,
+        "body": "Installed offline, read the manifest, nothing surprising. This is how a plugin should behave."
+      },
+      {
+        "name": "June S.",
+        "when": "1 month ago",
+        "stars": 4,
+        "body": "Wish there were a few more staging guides for wide shots, but the ones here are excellent. Would buy again."
+      }
+    ],
     "downloads": "12.4k",
     "version": "1.4.0",
     "price": "Free",
@@ -42,7 +61,8 @@ window.ALPHA0_PACKAGES = [
     ],
     "size": "2.8 MB",
     "updated": "18 Dec 2026",
-    "compat": "Alpha0 0.1+"
+    "compat": "Alpha0 0.1+",
+    "featured": true
   },
   {
     "slug": "type-foundry",
@@ -55,7 +75,20 @@ window.ALPHA0_PACKAGES = [
       "layout"
     ],
     "rating": 4.8,
-    "reviews": 92,
+    "reviews": [
+      {
+        "name": "Theo L.",
+        "when": "1 week ago",
+        "stars": 5,
+        "body": "Kerning tables load straight into the bench. Titles set in minutes, still editable downstream."
+      },
+      {
+        "name": "Rin T.",
+        "when": "2 weeks ago",
+        "stars": 5,
+        "body": "The spec sheet tells you exactly which layers the fonts touch. No surprises."
+      }
+    ],
     "downloads": "8.2k",
     "version": "2.1.0",
     "price": "$18",
@@ -86,7 +119,8 @@ window.ALPHA0_PACKAGES = [
     ],
     "size": "6.1 MB",
     "updated": "12 Dec 2026",
-    "compat": "Alpha0 0.1+"
+    "compat": "Alpha0 0.1+",
+    "featured": false
   },
   {
     "slug": "signal-bed",
@@ -99,7 +133,20 @@ window.ALPHA0_PACKAGES = [
       "nodes"
     ],
     "rating": 4.7,
-    "reviews": 76,
+    "reviews": [
+      {
+        "name": "Sol N.",
+        "when": "3 weeks ago",
+        "stars": 5,
+        "body": "Beds duck under dialogue inside the project — no round-trip to another app."
+      },
+      {
+        "name": "Priya S.",
+        "when": "1 month ago",
+        "stars": 4,
+        "body": "Would love more exterior options, but the interiors are gorgeous."
+      }
+    ],
     "downloads": "5.6k",
     "version": "0.9.4",
     "price": "Free",
@@ -130,7 +177,8 @@ window.ALPHA0_PACKAGES = [
     ],
     "size": "1.2 MB",
     "updated": "08 Dec 2026",
-    "compat": "Alpha0 0.1+"
+    "compat": "Alpha0 0.1+",
+    "featured": false
   },
   {
     "slug": "halftone-lab",
@@ -143,7 +191,20 @@ window.ALPHA0_PACKAGES = [
       "compositing"
     ],
     "rating": 4.6,
-    "reviews": 61,
+    "reviews": [
+      {
+        "name": "Noor F.",
+        "when": "1 week ago",
+        "stars": 5,
+        "body": "Screen angles stay put through export. Printed a test run and it matched the preview."
+      },
+      {
+        "name": "June S.",
+        "when": "2 weeks ago",
+        "stars": 4,
+        "body": "Great presets; the custom gradient editor has a learning curve."
+      }
+    ],
     "downloads": "9.1k",
     "version": "1.2.1",
     "price": "$12",
@@ -174,7 +235,8 @@ window.ALPHA0_PACKAGES = [
     ],
     "size": "4.5 MB",
     "updated": "03 Dec 2026",
-    "compat": "Alpha0 0.1+"
+    "compat": "Alpha0 0.1+",
+    "featured": false
   },
   {
     "slug": "storyboard-kit",
@@ -187,12 +249,25 @@ window.ALPHA0_PACKAGES = [
       "planning"
     ],
     "rating": 4.9,
-    "reviews": 113,
+    "reviews": [
+      {
+        "name": "Mira K.",
+        "when": "1 week ago",
+        "stars": 5,
+        "body": "Shot list links straight to scenes. My director notes finally live where the frames are."
+      },
+      {
+        "name": "Tom H.",
+        "when": "3 weeks ago",
+        "stars": 5,
+        "body": "Boards, script and animatic in one file. This is why we bought Studio."
+      }
+    ],
     "downloads": "6.8k",
     "version": "1.6.0",
     "price": "Free",
     "priceValue": 0,
-    "badge": "Staff pick",
+    "badge": "Popular",
     "blurb": "A page layout, shot-numbering system and printable board set that lives beside the script.",
     "description": "Storyboard Kit gives Writer a production-ready board page: shot numbers, camera notes, dialogue, and a printable cut sheet. Templates are ordinary Alpha0 documents, so you can pull the boards into Artist and keep the shot metadata intact.",
     "features": [
@@ -218,7 +293,8 @@ window.ALPHA0_PACKAGES = [
     ],
     "size": "0.9 MB",
     "updated": "20 Dec 2026",
-    "compat": "Alpha0 0.1+"
+    "compat": "Alpha0 0.1+",
+    "featured": false
   },
   {
     "slug": "rig-ready",
@@ -231,7 +307,20 @@ window.ALPHA0_PACKAGES = [
       "ik"
     ],
     "rating": 4.5,
-    "reviews": 48,
+    "reviews": [
+      {
+        "name": "Ada R.",
+        "when": "2 weeks ago",
+        "stars": 4,
+        "body": "IK handles behave on nearly every silhouette. Two-character types needed tweaking."
+      },
+      {
+        "name": "Dee O.",
+        "when": "1 month ago",
+        "stars": 5,
+        "body": "The pins survive retiming, which no other rig kit managed."
+      }
+    ],
     "downloads": "3.2k",
     "version": "0.8.2",
     "price": "$24",
@@ -262,7 +351,8 @@ window.ALPHA0_PACKAGES = [
     ],
     "size": "3.7 MB",
     "updated": "28 Nov 2026",
-    "compat": "Alpha0 0.1+"
+    "compat": "Alpha0 0.1+",
+    "featured": false
   },
   {
     "slug": "palette-sync",
@@ -275,7 +365,20 @@ window.ALPHA0_PACKAGES = [
       "accessibility"
     ],
     "rating": 4.4,
-    "reviews": 37,
+    "reviews": [
+      {
+        "name": "Rin T.",
+        "when": "2 weeks ago",
+        "stars": 5,
+        "body": "Palettes travel with the file, not a sidecar JSON. Small thing, huge difference."
+      },
+      {
+        "name": "Kai W.",
+        "when": "1 month ago",
+        "stars": 4,
+        "body": "Contrast warnings are opinionated but right more often than not."
+      }
+    ],
     "downloads": "2.1k",
     "version": "1.1.0",
     "price": "Free",
@@ -302,7 +405,8 @@ window.ALPHA0_PACKAGES = [
     ],
     "size": "0.6 MB",
     "updated": "24 Nov 2026",
-    "compat": "Alpha0 0.1+"
+    "compat": "Alpha0 0.1+",
+    "featured": false
   },
   {
     "slug": "export-presets",
@@ -315,7 +419,20 @@ window.ALPHA0_PACKAGES = [
       "delivery"
     ],
     "rating": 4.8,
-    "reviews": 84,
+    "reviews": [
+      {
+        "name": "June S.",
+        "when": "1 week ago",
+        "stars": 5,
+        "body": "Delivery specs stop being a checklist. Name the client, pick the preset, export."
+      },
+      {
+        "name": "Priya S.",
+        "when": "2 weeks ago",
+        "stars": 5,
+        "body": "Presets are plain graphs — I made one for our festival spec in an evening."
+      }
+    ],
     "downloads": "7.7k",
     "version": "1.2.0",
     "price": "$8",
@@ -346,6 +463,351 @@ window.ALPHA0_PACKAGES = [
     ],
     "size": "0.4 MB",
     "updated": "15 Dec 2026",
-    "compat": "Alpha0 0.1+"
+    "compat": "Alpha0 0.1+",
+    "featured": false
+  },
+  {
+    "slug": "inkline-brushes",
+    "name": "Inkline Brushes",
+    "author": "Void Drawn Studio",
+    "category": "Effects",
+    "tags": [
+      "brushes",
+      "ink",
+      "textured lines"
+    ],
+    "rating": 4.8,
+    "reviews": [
+      {
+        "name": "Rin T.",
+        "when": "1 week ago",
+        "stars": 5,
+        "body": "The taper behaviour alone is worth it — lines stay alive at any zoom. Feels like paper, exports like vector."
+      },
+      {
+        "name": "Ola B.",
+        "when": "3 weeks ago",
+        "stars": 5,
+        "body": "Read the manifest before installing: brushes, nothing else. Exactly how a package should behave."
+      }
+    ],
+    "downloads": "6.3k",
+    "version": "2.1.0",
+    "price": "$14",
+    "priceValue": 14,
+    "badge": "Staff pick",
+    "blurb": "Rough ink brushes and tapered line tools that keep the hand-drawn edge on every frame.",
+    "description": "Inkline Brushes is a drawing kit for artists who want the frame to feel pencilled, not vectorised. It ships 28 pressure-mapped ink brushes, tapered-line behaviours that survive resizing, and a paper-grain overlay stack that composites in linear light without wrecking your colour pipeline.",
+    "features": [
+      "28 pressure-mapped ink brushes",
+      "Tapered-line resize behaviour",
+      "Paper-grain overlay stack",
+      "Smudge-safe eraser set",
+      "Works offline, no account"
+    ],
+    "changelog": [
+      [
+        "2.1.0",
+        "Added six dry-brush variants and a taper editor."
+      ],
+      [
+        "2.0.0",
+        "Rebuilt brush engine on the 0.1 node API."
+      ],
+      [
+        "1.6.2",
+        "Fixed eraser leaking through locked layers."
+      ]
+    ],
+    "size": "9.4 MB",
+    "updated": "21 Dec 2026",
+    "compat": "Alpha0 0.1+",
+    "featured": true
+  },
+  {
+    "slug": "keyframe-copilot",
+    "name": "Keyframe Copilot",
+    "author": "Peach Labs",
+    "category": "Animation",
+    "tags": [
+      "tweening",
+      "curves",
+      "automation"
+    ],
+    "rating": 4.6,
+    "reviews": [
+      {
+        "name": "Mira K.",
+        "when": "5 days ago",
+        "stars": 4,
+        "body": "Suggestions are surprisingly respectful of my spacing. It never touches keys without asking, which is the whole point."
+      },
+      {
+        "name": "Dee O.",
+        "when": "2 weeks ago",
+        "stars": 5,
+        "body": "The reject history saved me twice. Feels like a trainee who actually listens."
+      }
+    ],
+    "downloads": "4.9k",
+    "version": "1.2.1",
+    "price": "$16",
+    "priceValue": 16,
+    "badge": null,
+    "blurb": "Suggests in-betweens from your existing keys and keeps every suggestion editable.",
+    "description": "Keyframe Copilot watches how you animate and proposes in-betweens as editable suggestions, never silent rewrites. It learns your spacing habits per layer, offers arc fixes when a path wobbles, and writes every proposal to a reviewable node so you can accept, tweak or throw it away.",
+    "features": [
+      "Editable in-between suggestions",
+      "Per-layer spacing memory",
+      "Arc-wobble detection",
+      "One-click reject history",
+      "No network, no telemetry"
+    ],
+    "changelog": [
+      [
+        "1.2.1",
+        "Suggestion cards now survive undo across workspaces."
+      ],
+      [
+        "1.2.0",
+        "Arc-wobble detection and per-layer memory."
+      ],
+      [
+        "1.0.0",
+        "First release."
+      ]
+    ],
+    "size": "3.1 MB",
+    "updated": "19 Dec 2026",
+    "compat": "Alpha0 0.1+",
+    "featured": false
+  },
+  {
+    "slug": "board-print",
+    "name": "Board Print",
+    "author": "Frame 24",
+    "category": "Writer",
+    "tags": [
+      "storyboard",
+      "pdf",
+      "print"
+    ],
+    "rating": 4.7,
+    "reviews": [
+      {
+        "name": "Priya S.",
+        "when": "1 month ago",
+        "stars": 5,
+        "body": "Our board reviews got shorter the week we installed this. Slates and stamps just appear, correctly."
+      },
+      {
+        "name": "Tom H.",
+        "when": "1 month ago",
+        "stars": 4,
+        "body": "Template graphs are a smart move. I tinted the whole layout in ten minutes."
+      }
+    ],
+    "downloads": "3.7k",
+    "version": "1.1.0",
+    "price": "Free",
+    "priceValue": 0,
+    "badge": null,
+    "blurb": "Turns any Writer board into a client-ready PDF with slates, notes and revision stamps.",
+    "description": "Board Print lays out Writer boards into clean, printable PDFs: slate headers, panel numbers, action columns and revision stamps that survive re-export. Templates are plain node graphs, so you can restyle the whole document without touching code.",
+    "features": [
+      "Five print templates",
+      "Revision stamp tracking",
+      "Panel numbering that survives reordering",
+      "Linear-light PDF export",
+      "Editable template graphs"
+    ],
+    "changelog": [
+      [
+        "1.1.0",
+        "Revision stamps and a landscape TV template."
+      ],
+      [
+        "1.0.1",
+        "Fixed a margin bug on A4 export."
+      ],
+      [
+        "1.0.0",
+        "First release."
+      ]
+    ],
+    "size": "1.9 MB",
+    "updated": "14 Dec 2026",
+    "compat": "Alpha0 0.1+",
+    "featured": false
+  },
+  {
+    "slug": "node-lint",
+    "name": "Node Lint",
+    "author": "Chroma Office",
+    "category": "Pipeline",
+    "tags": [
+      "developer",
+      "validation",
+      "cleanup"
+    ],
+    "rating": 4.9,
+    "reviews": [
+      {
+        "name": "Kai W.",
+        "when": "2 weeks ago",
+        "stars": 5,
+        "body": "Caught a panel reading outside the project before we shipped a client build. Paid for itself that afternoon."
+      },
+      {
+        "name": "Ada R.",
+        "when": "3 weeks ago",
+        "stars": 5,
+        "body": "The on-canvas annotations are the feature. You see the leak where it lives."
+      }
+    ],
+    "downloads": "2.8k",
+    "version": "0.9.2",
+    "price": "$10",
+    "priceValue": 10,
+    "badge": "Staff pick",
+    "blurb": "Audits node graphs for leaks, dead branches and manifest mismatches before you ship.",
+    "description": "Node Lint walks a project's graphs and reports what a reviewer would: disconnected branches, node types your manifest does not declare, duplicate exposed controls and panels that read files they should not. One click turns any finding into an annotated marker on the graph.",
+    "features": [
+      "Dead-branch detection",
+      "Manifest/graph consistency audit",
+      "Exposed-control dedupe",
+      "Sandbox permission cross-check",
+      "Annotates findings on-canvas"
+    ],
+    "changelog": [
+      [
+        "0.9.2",
+        "Faster walks on graphs over 5k nodes."
+      ],
+      [
+        "0.9.0",
+        "Permission cross-check against package manifests."
+      ],
+      [
+        "0.8.0",
+        "First beta."
+      ]
+    ],
+    "size": "1.2 MB",
+    "updated": "22 Dec 2026",
+    "compat": "Alpha0 0.1+",
+    "featured": true
+  },
+  {
+    "slug": "room-tone",
+    "name": "Room Tone",
+    "author": "Lowlight Audio",
+    "category": "Audio",
+    "tags": [
+      "ambience",
+      "foley",
+      "sound"
+    ],
+    "rating": 4.5,
+    "reviews": [
+      {
+        "name": "Sol N.",
+        "when": "1 week ago",
+        "stars": 5,
+        "body": "Loops actually loop at 24. I stopped fighting crossfades entirely."
+      },
+      {
+        "name": "Jun P.",
+        "when": "2 weeks ago",
+        "stars": 4,
+        "body": "Wish the foley set had more surface variety, but what is here is recorded beautifully."
+      }
+    ],
+    "downloads": "2.2k",
+    "version": "1.3.0",
+    "price": "$12",
+    "priceValue": 12,
+    "badge": null,
+    "blurb": "Layered ambience beds and foley one-shots recorded for animation timing, not games.",
+    "description": "Room Tone is a sound kit built around animation timing: ambience beds cut to loop cleanly at 24 fps, foley one-shots mapped to common actions (steps, cloth, paper, cups), and a bed mixer node that duck beds under dialogue automatically inside the project.",
+    "features": [
+      "120 loop-clean ambience beds",
+      "240 foley one-shots",
+      "Frame-accurate loop points",
+      "Auto-ducking bed mixer",
+      "Royalty-free, project-embedded"
+    ],
+    "changelog": [
+      [
+        "1.3.0",
+        "Bed mixer node and 30 new interior beds."
+      ],
+      [
+        "1.2.0",
+        "Foley maps for common actions."
+      ],
+      [
+        "1.0.0",
+        "First release."
+      ]
+    ],
+    "size": "46 MB",
+    "updated": "12 Dec 2026",
+    "compat": "Alpha0 0.1+",
+    "featured": false
+  },
+  {
+    "slug": "gravity-wells",
+    "name": "Gravity Wells",
+    "author": "Studio Miro",
+    "category": "Effects",
+    "tags": [
+      "particles",
+      "motion",
+      "nodes"
+    ],
+    "rating": 4.4,
+    "reviews": [
+      {
+        "name": "Theo L.",
+        "when": "3 weeks ago",
+        "stars": 4,
+        "body": "Particles that respect twos — finally. The orbit field makes great hair motion."
+      },
+      {
+        "name": "Noor F.",
+        "when": "1 month ago",
+        "stars": 5,
+        "body": "Re-sims are deterministic, so client notes no longer mean re-rolling dice."
+      }
+    ],
+    "downloads": "1.8k",
+    "version": "1.0.2",
+    "price": "$9",
+    "priceValue": 9,
+    "badge": null,
+    "blurb": "Attractor-based particle fields that read as drawn smears, not sim sims.",
+    "description": "Gravity Wells is a particle toolkit for stylised motion: attractor nodes you paint onto the canvas, wells that pull or repel existing layers, and a smear-preserving renderer that keeps particles on twos so they match your frame rate instead of fighting it.",
+    "features": [
+      "Paintable attractor wells",
+      "Pull, repel and orbit fields",
+      "Twos-preserving renderer",
+      "Smear-frame compatible",
+      "Deterministic re-sims"
+    ],
+    "changelog": [
+      [
+        "1.0.2",
+        "Deterministic seeds across exports."
+      ],
+      [
+        "1.0.0",
+        "First release."
+      ]
+    ],
+    "size": "5.5 MB",
+    "updated": "9 Dec 2026",
+    "compat": "Alpha0 0.1+",
+    "featured": false
   }
 ];

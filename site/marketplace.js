@@ -5,6 +5,7 @@
 
   const $ = (selector, scope = document) => scope.querySelector(selector);
   const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
+  const store = window.ALPHA0_STORE;
   const catalogue = Array.isArray(window.ALPHA0_PACKAGES) ? window.ALPHA0_PACKAGES : [];
   const bySlug = new Map(catalogue.map((item) => [item.slug, item]));
 
@@ -121,7 +122,7 @@
   setText('[data-pkg-blurb]', pkg.blurb);
   setText('[data-pkg-description]', pkg.description);
   setText('[data-pkg-rating]', pkg.rating);
-  setText('[data-pkg-reviews]', String(pkg.reviews));
+  setText('[data-pkg-reviews]', String(Array.isArray(pkg.reviews) ? pkg.reviews.length : pkg.reviews));
   setText('[data-pkg-downloads]', pkg.downloads);
   setText('[data-pkg-version]', pkg.version);
   setText('[data-pkg-size]', pkg.size);
@@ -162,26 +163,118 @@
     }
   }
 
+  /* Reviews from the package database. */
+  const reviewGrid = $('[data-pkg-reviews-grid]', detail);
+  if (reviewGrid && Array.isArray(pkg.reviews)) {
+    reviewGrid.replaceChildren();
+    const palette = ['#62d7c2', '#9be9da', '#3eb9a6', '#a9eee2', '#7fe3cf'];
+    pkg.reviews.forEach((review, index) => {
+      const card = document.createElement('article');
+      card.className = 'review-card';
+      const top = document.createElement('div');
+      top.className = 'review-top';
+      const avatar = document.createElement('span');
+      avatar.className = 'avatar';
+      avatar.style.setProperty('--avatar', palette[index % palette.length]);
+      avatar.textContent = review.name.slice(0, 2).toUpperCase();
+      const who = document.createElement('span');
+      const name = document.createElement('b');
+      name.textContent = review.name;
+      const when = document.createElement('small');
+      when.textContent = review.when;
+      who.append(name, when);
+      const stars = document.createElement('span');
+      stars.className = 'review-stars';
+      stars.textContent = '★'.repeat(review.stars) + '☆'.repeat(5 - review.stars);
+      top.append(avatar, who, stars);
+      const body = document.createElement('p');
+      body.textContent = `“${review.body}”`;
+      card.append(top, body);
+      reviewGrid.append(card);
+    });
+  }
+
+  /* Related packages: same discipline first, then the rest of the index. */
+  const relatedGrid = $('[data-pkg-related]', detail);
+  if (relatedGrid) {
+    relatedGrid.replaceChildren();
+    const others = catalogue.filter((item) => item.slug !== pkg.slug);
+    const related = [
+      ...others.filter((item) => item.category === pkg.category),
+      ...others.filter((item) => item.category !== pkg.category),
+    ].slice(0, 3);
+    for (const item of related) {
+      const link = document.createElement('a');
+      link.className = 'related-package';
+      link.href = `marketplace-package.html?pkg=${item.slug}`;
+      const cat = document.createElement('span');
+      cat.className = 'related-cat';
+      cat.textContent = item.category;
+      const title = document.createElement('h3');
+      title.textContent = item.name;
+      const by = document.createElement('p');
+      by.textContent = `by ${item.author}`;
+      const price = document.createElement('span');
+      price.className = 'related-price';
+      price.textContent = item.price;
+      link.append(cat, title, by, price);
+      relatedGrid.append(link);
+    }
+  }
+
   document.title = `${pkg.name} — Alpha0 Marketplace`;
   const meta = document.querySelector('meta[name="description"]');
   if (meta) meta.setAttribute('content', `${pkg.name} by ${pkg.author}: ${pkg.blurb}`);
 
+  /* Install + save: persistent, local, honest. */
   const status = $('[data-install-status]', detail);
-  install?.addEventListener('click', async () => {
-    const message =
-      `Open Alpha0 → Marketplace and search for “${pkg.slug}”. ` +
-      'This preview copies the package ID; it does not download or run anything.';
-    try {
-      await navigator.clipboard.writeText(pkg.slug);
-      if (status) {
-        status.textContent = `Package ID “${pkg.slug}” copied. ${message}`;
-        status.classList.add('is-ok');
-      }
-    } catch {
-      if (status) {
-        status.textContent = message;
-        status.classList.add('is-ok');
-      }
+  const syncInstall = () => {
+    const installed = store ? store.has('installs', pkg.slug) : false;
+    install?.classList.toggle('is-installed', installed);
+    const label = install?.querySelector('[data-install-label]');
+    if (label) label.textContent = installed ? 'Installed · open in Alpha0' : 'Get this package';
+    if (status && installed) {
+      status.textContent = `Marked installed in this browser. In the app: Marketplace → search “${pkg.slug}”.`;
+      status.classList.add('is-ok');
     }
+  };
+
+  install?.addEventListener('click', async () => {
+    if (store ? store.has('installs', pkg.slug) : false) {
+      const message =
+        `Open Alpha0 → Marketplace and search for “${pkg.slug}”. ` +
+        'This preview copies the package ID; it does not download or run anything.';
+      try {
+        await navigator.clipboard.writeText(pkg.slug);
+        if (status) {
+          status.textContent = `Package ID “${pkg.slug}” copied. ${message}`;
+          status.classList.add('is-ok');
+        }
+      } catch {
+        if (status) status.textContent = message;
+      }
+      return;
+    }
+    store?.write('installs', { ...store.read('installs', {}), [pkg.slug]: Date.now() });
+    syncInstall();
+    if (status) status.classList.add('is-ok');
   });
+  syncInstall();
+
+  /* Save-to-collection toggle next to install. */
+  const save = $('[data-save]', detail);
+  if (save) {
+    const syncSave = () => {
+      const saved = store ? store.has('saved', pkg.slug) : false;
+      save.classList.toggle('is-saved', saved);
+      save.setAttribute('aria-pressed', String(saved));
+      const label = save.querySelector('[data-save-label]');
+      if (label) label.textContent = saved ? 'Saved' : 'Save';
+    };
+    save.addEventListener('click', () => {
+      store?.toggle('saved', pkg.slug);
+      syncSave();
+    });
+    syncSave();
+  }
 })();

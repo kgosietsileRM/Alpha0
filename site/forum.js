@@ -1,10 +1,14 @@
-/* Forum: local search, a draft composer and a preview reply flow.
-   There is no account system or server here; nothing is posted anywhere. */
+/* Forum: a local database of threads, live search, and a reply flow that
+   persists to the browser's store. Reading is open; posting opens with the
+   community launch — until then every vote and reply stays on this device. */
 (function () {
   'use strict';
 
   const $ = (selector, scope = document) => scope.querySelector(selector);
   const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
+  const store = window.ALPHA0_STORE;
+  const threads = Array.isArray(window.ALPHA0_THREADS) ? window.ALPHA0_THREADS : [];
+  const byslug = new Map(threads.map((thread) => [thread.slug, thread]));
 
   const scrollBehavior = () =>
     typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -24,21 +28,18 @@
   };
 
   const close = (dialog) => {
-    if (!dialog) return;
     if (typeof dialog.close === 'function') dialog.close();
     else dialog.removeAttribute('open');
   };
 
-  const saveDraft = (key, value) => {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-      /* Private mode and sandboxed frames can refuse storage. */
-    }
+  const escape_ = (value) => {
+    const span = document.createElement('span');
+    span.textContent = value;
+    return span;
   };
 
   /* ------------------------------------------------------------------ */
-  /* Thread search                                                      */
+  /* Thread search                                                       */
   /* ------------------------------------------------------------------ */
   const search = $('[data-thread-search]');
   const rows = $$('[data-thread]');
@@ -58,7 +59,7 @@
       }
       if (status) {
         status.textContent = query
-          ? `Showing ${visible} of ${rows.length} recent threads for “${search.value.trim()}”.`
+          ? `Showing ${visible} of ${rows.length} live threads for “${search.value.trim()}”.`
           : 'Showing the latest across every room.';
       }
       if (empty) empty.hidden = visible !== 0;
@@ -78,7 +79,7 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* New thread dialog                                                  */
+  /* New thread dialog                                                   */
   /* ------------------------------------------------------------------ */
   const threadDialog = $('#new-thread-dialog');
   for (const button of $$('[data-new-thread]')) {
@@ -94,32 +95,225 @@
     const category = String(data.get('category') ?? 'Help & Troubleshooting');
     if (!title || !body) return;
 
-    saveDraft('alpha0-thread-draft', { title, body, category, saved: new Date().toISOString() });
-    toast($('[data-thread-form-status]', threadForm), 'Draft saved in this browser. Posting opens with accounts.');
+    if (store) store.append('drafts', 'thread', { title, body, category, saved: new Date().toISOString() });
+    toast($('[data-thread-form-status]', threadForm), 'Draft saved to this browser. Posting opens with accounts.');
     close(threadDialog);
     if (status) status.textContent = 'Your draft is saved. Sign-in and posting open with the community launch.';
   });
 
   /* ------------------------------------------------------------------ */
-  /* Thread detail: votes, replies and reply-to                          */
+  /* Thread detail: render from the database by ?tid=                    */
   /* ------------------------------------------------------------------ */
   const postList = $('[data-post-list]');
-  if (!postList) return;
+  const detail = $('.thread-detail');
+  if (!postList || !detail || !threads.length) return;
 
-  for (const button of $$('[data-vote]')) {
-    button.addEventListener('click', () => {
-      const voted = button.classList.toggle('is-voted');
-      const count = button.parentElement?.querySelector('[data-votes]');
-      if (count) count.textContent = String(Math.max(0, Number(count.textContent) + (voted ? 1 : -1)));
-      button.setAttribute('aria-pressed', String(voted));
+  const params = new URLSearchParams(window.location.search);
+  const thread = byslug.get(params.get('tid')) || threads[0];
+  const slug = thread.slug;
+
+  const setText = (selector, value) => {
+    for (const node of $$(selector, detail)) node.textContent = value;
+  };
+
+  const number_ = (value) => (value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(value));
+
+  const renderThread = () => {
+    document.title = `${thread.title} — Alpha0 Forum`;
+    const meta = document.querySelector('meta[name="description"]');
+    if (meta) meta.setAttribute('content', `${thread.title}: a live Alpha0 forum thread in ${thread.room}.`);
+
+    setText('[data-t-room]', thread.room);
+    setText('[data-t-crumb]', thread.title.length > 28 ? `${thread.title.slice(0, 28)}…` : thread.title);
+    setText('[data-t-eyebrow]', `${thread.room} · ${thread.status}`);
+    setText('[data-t-title]', thread.title);
+    setText('[data-t-byline]', `${thread.author} · ${thread.activity} ago · ${number_(thread.views)} views`);
+
+    const tags = $('[data-t-tags]', detail);
+    if (tags) {
+      tags.replaceChildren();
+      for (const tag of thread.tags) {
+        const item = document.createElement('span');
+        item.className = 'tag';
+        item.textContent = tag;
+        tags.append(item);
+      }
+    }
+
+    const opBody = $('[data-t-op]', detail);
+    if (opBody) {
+      opBody.replaceChildren();
+      for (const paragraph of thread.op) {
+        const node = document.createElement('p');
+        node.textContent = paragraph;
+        opBody.append(node);
+      }
+      if (thread.op_code) {
+        const pre = document.createElement('pre');
+        pre.className = 'code-block';
+        const code = document.createElement('code');
+        code.textContent = thread.op_code;
+        pre.append(code);
+        opBody.append(pre);
+      }
+      if (thread.op_outro) {
+        const node = document.createElement('p');
+        node.textContent = thread.op_outro;
+        opBody.append(node);
+      }
+      const opVote = $('[data-op-post] [data-votes]');
+      if (opVote) opVote.textContent = String(Math.max(1, Math.round(thread.views / 90)));
+    }
+
+    const facts = $('[data-t-facts]', detail);
+    if (facts) {
+      facts.replaceChildren();
+      const entries = [
+        ['Room', thread.room],
+        ['Started', `${thread.activity} ago`],
+        ['Replies', String(thread.replies.length + (store ? ((store.read('replies', {})[slug] || []).length) : 0))],
+        ['Views', number_(thread.views)],
+        ['Status', thread.status],
+      ];
+      for (const [term, description] of entries) {
+        const wrap = document.createElement('div');
+        const dt = document.createElement('dt');
+        const dd = document.createElement('dd');
+        dt.textContent = term;
+        dd.textContent = description;
+        wrap.append(dt, dd);
+        facts.append(wrap);
+      }
+    }
+
+    const related = $('[data-t-related]', detail);
+    if (related) {
+      related.replaceChildren();
+      const others = threads.filter((item) => item.slug !== slug);
+      const sameRoomFirst = [...others].sort((a, b) => (b.room === thread.room) - (a.room === thread.room));
+      for (const item of sameRoomFirst.slice(0, 3)) {
+        const link = document.createElement('a');
+        link.className = 'related-thread';
+        link.href = `forum-thread.html?tid=${item.slug}`;
+        link.textContent = item.title;
+        related.append(link);
+      }
+    }
+
+    renderReplies();
+    renderStoredReplies();
+    bindVotes();
+    updateReplyCount();
+  };
+
+  /* Posts -------------------------------------------------------------- */
+  const postKey = (index) => `${slug}#${index}`;
+
+  const buildPost = (reply, index) => {
+    const article = document.createElement('article');
+    article.className = 'post';
+    article.dataset.postId = String(index);
+
+    const header = document.createElement('header');
+    header.className = 'post-head';
+
+    const avatar = document.createElement('span');
+    avatar.className = 'avatar';
+    avatar.style.setProperty('--avatar', reply.color || '#62d7c2');
+    avatar.textContent = reply.initials || reply.author.slice(0, 2).toUpperCase();
+
+    const person = document.createElement('div');
+    const personName = document.createElement('b');
+    personName.textContent = reply.author;
+    const meta = document.createElement('small');
+    meta.textContent = `${reply.role || 'Member'} · ${reply.time}`;
+    person.append(personName, meta);
+
+    const vote = document.createElement('span');
+    vote.className = 'post-vote';
+    const voteButton = document.createElement('button');
+    voteButton.type = 'button';
+    voteButton.dataset.vote = '';
+    voteButton.setAttribute('aria-label', 'Upvote post');
+    voteButton.textContent = '▲';
+    const voteCount = document.createElement('span');
+    voteCount.dataset.votes = '';
+    voteCount.textContent = String(reply.votes ?? 1);
+    vote.append(voteButton, voteCount);
+
+    header.append(avatar, person, vote);
+
+    const bodyWrap = document.createElement('div');
+    bodyWrap.className = 'post-body';
+    const paragraph = document.createElement('p');
+    paragraph.textContent = reply.body;
+    bodyWrap.append(paragraph);
+
+    const footer = document.createElement('footer');
+    footer.className = 'post-foot';
+    const replyButton = document.createElement('button');
+    replyButton.type = 'button';
+    replyButton.className = 'text-button';
+    replyButton.dataset.replyTo = reply.author;
+    replyButton.textContent = 'Reply';
+    const report = document.createElement('span');
+    report.textContent = 'Report';
+    footer.append(replyButton, report);
+
+    article.append(header, bodyWrap, footer);
+    return article;
+  };
+
+  const renderReplies = () => {
+    postList.replaceChildren();
+    thread.replies.forEach((reply, index) => {
+      postList.append(buildPost(reply, index));
     });
-  }
+  };
 
+  const renderStoredReplies = () => {
+    if (!store) return;
+    const stored = store.read('replies', {})[slug] || [];
+    stored.forEach((entry, index) => {
+      postList.append(buildPost({ author: entry.name, role: 'You · local', time: entry.when, body: entry.body, votes: 1 }, `local-${index}`));
+    });
+  };
+
+  /* Votes -------------------------------------------------------------- */
+  const bindVotes = () => {
+    for (const counter of $$('[data-votes]', detail)) counter.dataset.base = counter.textContent;
+
+    for (const button of $$('[data-vote]', detail)) {
+      const postId = button.closest('[data-post-id]')?.dataset.postId ?? 'op';
+      const key = postKey(postId);
+      const count = button.parentElement?.querySelector('[data-votes]');
+      const voted = store ? store.has('votes', key) : false;
+      if (voted && count) count.textContent = String(Number(count.dataset.base) + 1);
+      button.classList.toggle('is-voted', voted);
+      button.setAttribute('aria-pressed', String(voted));
+
+      button.addEventListener('click', () => {
+        const nowVoted = store ? store.toggle('votes', key) : !button.classList.contains('is-voted');
+        button.classList.toggle('is-voted', nowVoted);
+        button.setAttribute('aria-pressed', String(nowVoted));
+        if (count) count.textContent = String(Number(count.dataset.base) + (nowVoted ? 1 : 0));
+      });
+    }
+  };
+
+  const updateReplyCount = () => {
+    const divider = $('.post-divider span');
+    if (!divider) return;
+    const stored = store ? (store.read('replies', {})[slug] || []).length : 0;
+    divider.textContent = `${thread.replies.length + stored} replies`;
+  };
+
+  /* Reply composer ------------------------------------------------------ */
   const replyForm = $('[data-reply-form]');
   const replyBody = $('[data-reply-body]');
   const replyName = $('#reply-name');
 
-  for (const button of $$('[data-reply-to]')) {
+  for (const button of $$('[data-reply-to]', detail)) {
     button.addEventListener('click', () => {
       if (!replyBody) return;
       const author = button.dataset.replyTo;
@@ -140,75 +334,26 @@
       return;
     }
     const name = (replyName?.value.trim() || 'You').slice(0, 40);
+    const when = 'just now';
 
-    const article = document.createElement('article');
-    article.className = 'post';
-
-    const header = document.createElement('header');
-    header.className = 'post-head';
-
-    const avatar = document.createElement('span');
-    avatar.className = 'avatar';
-    avatar.style.setProperty('--avatar', '#62d7c2');
-    avatar.textContent = name.slice(0, 2).toUpperCase();
-
-    const person = document.createElement('div');
-    const personName = document.createElement('b');
-    personName.textContent = name;
-    const meta = document.createElement('small');
-    meta.textContent = 'Member · just now';
-    person.append(personName, meta);
-
-    const vote = document.createElement('span');
-    vote.className = 'post-vote';
-    const voteButton = document.createElement('button');
-    voteButton.type = 'button';
-    voteButton.dataset.vote = '';
-    voteButton.setAttribute('aria-label', 'Upvote post');
-    voteButton.textContent = '▲';
-    const voteCount = document.createElement('span');
-    voteCount.dataset.votes = '';
-    voteCount.textContent = '1';
-    vote.append(voteButton, voteCount);
-
-    header.append(avatar, person, vote);
-
-    const bodyWrap = document.createElement('div');
-    bodyWrap.className = 'post-body';
-    const paragraph = document.createElement('p');
-    paragraph.textContent = body;
-    bodyWrap.append(paragraph);
-
-    const footer = document.createElement('footer');
-    footer.className = 'post-foot';
-    const reply = document.createElement('button');
-    reply.type = 'button';
-    reply.className = 'text-button';
-    reply.dataset.replyTo = name;
-    reply.textContent = 'Reply';
-    const report = document.createElement('span');
-    report.textContent = 'Report';
-    footer.append(reply, report);
-
-    article.append(header, bodyWrap, footer);
+    const article = buildPost({ author: name, role: 'You · local', time: when, body, votes: 1 }, `local-new`);
     postList.append(article);
+    bindVotes();
+    // Restore base counters for the new post.
+    const newCounter = article.querySelector('[data-votes]');
+    if (newCounter) newCounter.dataset.base = newCounter.textContent;
 
-    voteButton.addEventListener('click', () => {
-      const voted = voteButton.classList.toggle('is-voted');
-      voteCount.textContent = String(Math.max(0, Number(voteCount.textContent) + (voted ? 1 : -1)));
-      voteButton.setAttribute('aria-pressed', String(voted));
-    });
-    reply.addEventListener('click', () => {
-      if (!replyBody) return;
-      replyBody.value = `@${name} ${replyBody.value}`.trim();
-      replyBody.focus();
-    });
+    if (store) {
+      store.append('replies', slug, { name, body, at: new Date().toISOString(), when });
+      store.trim('replies', slug, 50);
+      store.append('drafts', `${slug}|reply`, { body, saved: new Date().toISOString() });
+    }
 
-    const divider = $('.post-divider span');
-    if (divider) divider.textContent = `${postList.children.length} replies`;
-    toast($('[data-reply-status]', replyForm), 'Reply added locally for this preview. Sign-in and posting open with the community launch.');
-    saveDraft('alpha0-reply-draft', { thread: document.title, body, saved: new Date().toISOString() });
+    updateReplyCount();
+    toast($('[data-reply-status]', replyForm), 'Reply saved to this browser’s local database. Posting opens with accounts.');
     replyForm.reset();
     article.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
   });
+
+  renderThread();
 })();
