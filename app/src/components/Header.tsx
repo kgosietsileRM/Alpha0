@@ -242,9 +242,7 @@ export function Header({ timeline }: { timeline: boolean }) {
         >
           <span>{name}</span>
           {words.state !== 'saved' && (
-            <span className={s.saveBadge} data-state={words.state} aria-hidden="true">
-              {words.button}
-            </span>
+            <span className={s.saveBadge} data-state={words.state} aria-hidden="true" />
           )}
           <Chevron />
         </button>
