@@ -292,6 +292,9 @@ test(
     assert.ok($('[data-avatar-btn]') && $('[data-avatar-input]') && $('[data-avatar-clear]'), 'avatar controls missing');
     assert.ok($('[data-pw-toggle]') && $('[data-signin-toggle]'), 'password visibility toggles missing');
     assert.ok($('[data-device-list]') && $('[data-signout-all]'), 'device management missing');
+    assert.ok($('[data-recover-link]') && $('[data-recover-form]'), 'password recovery missing');
+    assert.ok($('[data-recovery-offer]') && $('[data-recovery-regen]'), 'recovery kit UI missing');
+    assert.ok($('[data-delete-password]'), 'typed deletion confirmation missing');
     assert.ok($('[data-stat-replies]') && $('[data-stat-votes]') && $('[data-stat-saved]') && $('[data-stat-installed]'), 'activity stats missing');
     assert.ok($('[data-saved-grid]') && $('[data-recent-replies]'), 'saved grid / reply trail missing');
     const csp = window.document.querySelector('meta[http-equiv="Content-Security-Policy"]');

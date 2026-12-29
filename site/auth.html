@@ -16,19 +16,19 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Alpha0" />
     <meta property="og:url" content="https://www.alpha0.studio/auth.html" />
-    <meta property="og:image" content="./assets/icon.png?v=20270105" />
+    <meta property="og:image" content="./assets/icon.png?v=20270106" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href="https://www.alpha0.studio/auth.html" />
-    <link rel="icon" href="./assets/favicon.svg?v=20270105" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="./assets/icon.png?v=20270105" />
+    <link rel="icon" href="./assets/favicon.svg?v=20270106" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./assets/icon.png?v=20270106" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20270105" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20270105" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20270106" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20270106" as="font" type="font/woff2" crossorigin />
     
     <script>document.documentElement.classList.add("js")</script>
-    <link rel="stylesheet" href="./styles.css?v=20270105" />
-    <link rel="stylesheet" href="./site.css?v=20270105" />
-    <link rel="stylesheet" href="./cinematic.css?v=20270105" />
+    <link rel="stylesheet" href="./styles.css?v=20270106" />
+    <link rel="stylesheet" href="./site.css?v=20270106" />
+    <link rel="stylesheet" href="./cinematic.css?v=20270106" />
   </head>
   <body id="top" class="cinematic" data-page="auth.html">
     <a class="skip" href="#main">Skip to content</a>
@@ -69,7 +69,7 @@
     <header class="site-header" data-header>
       <div class="wrap header-inner">
         <a class="brand" href="index.html" aria-label="Alpha0 home">
-          <img src="./assets/mark.svg?v=20270105" alt="" width="22" height="22" />
+          <img src="./assets/mark.svg?v=20270106" alt="" width="22" height="22" />
           <span>Alpha0</span>
           <em class="brand-stage" data-release-chip>Preview</em>
         </a>
@@ -108,7 +108,7 @@
 
     <main id="main">
       <section class="page-hero auth-hero">
-        <div class="page-char" aria-hidden="true" data-parallax="0.06"><img src="./assets/characters/vane.webp?v=20270105" alt="" width="500" height="1130" /></div>
+        <div class="page-char" aria-hidden="true" data-parallax="0.06"><img src="./assets/characters/vane.webp?v=20270106" alt="" width="500" height="1130" /></div>
         <div class="wrap">
           <p class="eyebrow">Account</p>
           <h1>Your work. Your name.</h1>
@@ -171,10 +171,43 @@
                   <output class="form-status" data-signin-status aria-live="polite"></output>
                   <p class="auth-note" data-auth-note>No verification email by design — this preview has no mail server and no backend.</p>
                 </form>
+                <p class="form-foot"><button type="button" class="linklike" data-recover-link>Forgot password?</button></p>
+              </div>
+
+              <div class="auth-pane" id="pane-recover" role="tabpanel" data-auth-pane="recover" hidden>
+                <form data-recover-form novalidate>
+                  <label>Email
+                    <input type="email" name="email" required placeholder="you@studio.com" autocomplete="email" inputmode="email" />
+                  </label>
+                  <label>Recovery code
+                    <input type="text" name="code" required placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" class="mono-input" />
+                    <small class="field-note">The 16-character code from your recovery kit — shown once when you signed up.</small>
+                  </label>
+                  <label>New password
+                    <span class="pw-wrap">
+                      <input type="password" name="next" required minlength="8" placeholder="8+ characters, one number" autocomplete="new-password" data-recover-pw />
+                      <button type="button" class="pw-toggle" data-recover-toggle aria-label="Show password">Show</button>
+                    </span>
+                  </label>
+                  <button class="btn btn-primary btn-block" type="submit" data-recover-submit>Recover account</button>
+                  <output class="form-status" data-recover-status aria-live="polite"></output>
+                  <p class="form-foot"><button type="button" class="linklike" data-recover-back>Back to sign in</button></p>
+                </form>
               </div>
             </div>
 
             <div class="account-center" data-auth-signed-in hidden>
+              <aside class="recovery-offer" data-recovery-offer hidden>
+                <div>
+                  <strong>Save your recovery kit now</strong>
+                  <p>If you ever forget your password, this code is the only way back in. It is shown once and stored only as a hash.</p>
+                  <code class="recovery-code" data-recovery-code>—</code>
+                </div>
+                <div class="recovery-actions">
+                  <button class="btn btn-outline btn-sm" type="button" data-recovery-copy>Copy code</button>
+                  <button class="btn btn-ghost btn-sm" type="button" data-recovery-done>I saved it</button>
+                </div>
+              </aside>
               <header class="account-head">
                 <span class="avatar profile-avatar" data-profile-avatar></span>
                 <div class="profile-id">
@@ -247,11 +280,27 @@
                     <p class="auth-note" data-server-note>Changing your password signs out every other device and keeps this one.</p>
                   </div>
                   <div class="auth-card">
+                    <h3 class="pane-title">Recovery kit</h3>
+                    <p class="pane-sub">Forgot your password? This 16-character code is the only way back in. Stored hashed, shown once, replaceable with your password.</p>
+                    <p><code class="recovery-code" data-recovery-code-view>—</code></p>
+                    <form class="regen-form" data-recovery-regen-form>
+                      <label>Confirm with your current password
+                        <input type="password" data-recovery-pw autocomplete="current-password" required placeholder="Your password" />
+                      </label>
+                      <div class="pw-change-actions">
+                        <button class="btn btn-outline" type="submit" data-recovery-regen>Regenerate code</button>
+                        <button class="btn btn-ghost" type="button" data-recovery-copy2>Copy code</button>
+                      </div>
+                      <output class="form-status" data-recovery-status aria-live="polite"></output>
+                    </form>
+                  </div>
+                  <div class="auth-card">
                     <h3 class="pane-title">How this account is protected</h3>
                     <dl class="security-facts">
                       <div><dt>Session</dt><dd data-sec-session>Auto signs out after 30 days of inactivity.</dd></div>
                       <div><dt>Passwords</dt><dd data-sec-passwords>SHA-256 hashed in this browser. Never stored raw, never sent anywhere.</dd></div>
                       <div><dt>Brute force</dt><dd data-sec-lock>Five wrong attempts lock sign-in for five minutes.</dd></div>
+                      <div><dt>Recovery</dt><dd data-sec-recovery>Forgot-password recovery uses your saved 16-character kit code. It is hashed at rest and single-use.</dd></div>
                       <div><dt>Storage</dt><dd data-sec-storage>Profiles live under alpha0.db.* in this browser's localStorage. Clearing site data clears them.</dd></div>
                     </dl>
                   </div>
@@ -269,8 +318,11 @@
               </div>
 
               <footer class="danger-zone">
-                <button class="btn btn-ghost" type="button" data-delete-account>Delete this profile</button>
-                <p class="auth-note">Deleting removes the profile and its library. Your forum replies stay.</p>
+                <div class="danger-form">
+                  <label class="danger-label">Your password<input type="password" data-delete-password autocomplete="current-password" placeholder="Type your password to confirm" /></label>
+                  <button class="btn btn-ghost" type="button" data-delete-account>Delete account</button>
+                </div>
+                <p class="auth-note">Deleting removes the account, its sessions and library. Forum replies stay but show as by “Deleted member”.</p>
               </footer>
             </div>
           </div>
@@ -282,7 +334,7 @@
       <div class="wrap footer-grid">
         <div class="footer-brand">
           <a class="brand" href="index.html" aria-label="Alpha0 home">
-            <img src="./assets/mark.svg?v=20270105" alt="" width="22" height="22" />
+            <img src="./assets/mark.svg?v=20270106" alt="" width="22" height="22" />
             <span>Alpha0</span>
           </a>
           <p class="footer-blurb">A local-first studio for animation, writing and everything between.</p>
@@ -329,11 +381,11 @@
       </div>
     </footer>
 
-    <script src="./site.config.js?v=20270105"></script>
-    <script src="./main.js?v=20270105" type="module"></script>
-    <script src="./store.js?v=20270105"></script>
-    <script src="./accounts.js?v=20270105"></script>
-    <script src="./marketplace-data.js?v=20270105"></script>
-    <script src="./forum-data.js?v=20270105"></script>
+    <script src="./site.config.js?v=20270106"></script>
+    <script src="./main.js?v=20270106" type="module"></script>
+    <script src="./store.js?v=20270106"></script>
+    <script src="./accounts.js?v=20270106"></script>
+    <script src="./marketplace-data.js?v=20270106"></script>
+    <script src="./forum-data.js?v=20270106"></script>
   </body>
 </html>

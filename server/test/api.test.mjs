@@ -8,6 +8,7 @@ import { join } from 'node:path';
 const workdir = mkdtempSync(join(tmpdir(), 'a0srv-'));
 process.env.A0_DB = join(workdir, 'test.db');
 process.env.A0_PORT = '0';
+process.env.A0_AUTH_LIMIT = '200';
 
 const { server, db } = await import('../index.js');
 const { PALETTE } = await import('../db.js');
@@ -58,6 +59,8 @@ test('signup validates, creates a user and sets a session', async () => {
   assert.equal(ok.body.user.handle, 'kaya-voss');
   assert.ok(ok.body.user.id.startsWith('u_'));
   assert.ok(PALETTE.includes(ok.body.user.color));
+  assert.ok(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(ok.body.recoveryCode), 'signup hands out a recovery kit once');
+  globalThis.__recoveryCode = ok.body.recoveryCode;
   const again = await call('/api/auth/signup', { method: 'POST', body: JSON.stringify({ name: 'Kaya Voss', email: EMAIL, password: PASSWORD }) });
   assert.equal(again.status, 409);
 });
@@ -194,6 +197,80 @@ test('sessions list marks current and revoke-others kills only the rest', async 
   jar.cookie = savedCookie;
   const alive = await call('/api/auth/session');
   assert.equal(alive.body.user.email, EMAIL);
+});
+
+test('sessions remember the device fingerprint', async () => {
+  const { status, body } = await call('/api/sessions');
+  assert.equal(status, 200);
+  const row = body.sessions[0];
+  assert.ok(typeof row.ua === 'string' && row.ua.length > 0);
+  assert.ok(typeof row.ip === 'string');
+});
+
+test('recovery kit regenerates with password and spends the old code', async () => {
+  const bad = await call('/api/recovery', { method: 'POST', body: JSON.stringify({ password: 'wrong' }) });
+  assert.equal(bad.status, 401);
+  const ok = await call('/api/recovery', { method: 'POST', body: JSON.stringify({ password: 'AnotherVoid99' }) });
+  assert.equal(ok.status, 200);
+  assert.ok(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(ok.body.recoveryCode));
+  globalThis.__recoveryCode = ok.body.recoveryCode;
+});
+
+test('forgot password: recovery restores access and revokes other sessions', async () => {
+  const email = 'recover-me@alpha0.studio';
+  const joined = await call('/api/auth/signup', { method: 'POST', body: JSON.stringify({ name: 'Recover Me', email, password: 'OldPass2026' }) });
+  assert.equal(joined.status, 201);
+  const code = joined.body.recoveryCode;
+  // second device signs in, then recovery must kill it
+  const jarBackup = jar.cookie;
+  jar.cookie = '';
+  const second = await call('/api/auth/signin', { method: 'POST', body: JSON.stringify({ email, password: 'OldPass2026' }) });
+  assert.equal(second.status, 200);
+  jar.cookie = jarBackup;
+  const wrong = await call('/api/auth/recover', { method: 'POST', body: JSON.stringify({ email, code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', nextPassword: 'NewPass2026' }) });
+  assert.equal(wrong.status, 401);
+  const weak = await call('/api/auth/recover', { method: 'POST', body: JSON.stringify({ email, code, nextPassword: 'short1' }) });
+  assert.equal(weak.status, 400);
+  const ok = await call('/api/auth/recover', { method: 'POST', body: JSON.stringify({ email, code, nextPassword: 'NewPass2026' }) });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.user.email, email);
+  // the code is single-use
+  const reuse = await call('/api/auth/recover', { method: 'POST', body: JSON.stringify({ email, code, nextPassword: 'Again2026x' }) });
+  assert.equal(reuse.status, 401);
+  // the pre-recovery session jar (first device) is dead; new cookie works
+  const jarAfterRecovery = jar.cookie;
+  jar.cookie = jarBackup;
+  const stale = await call('/api/auth/session');
+  assert.equal(stale.body.user, null);
+  jar.cookie = jarAfterRecovery;
+  const fresh = await call('/api/auth/session');
+  assert.equal(fresh.body.user.email, email);
+  const resignin = await call('/api/auth/signin', { method: 'POST', body: JSON.stringify({ email, password: 'NewPass2026' }) });
+  assert.equal(resignin.status, 200);
+});
+
+test('account deletion demands the password and anonymizes the trail', async () => {
+  const mainCookie = jar.cookie;
+  const email = 'delete-me@alpha0.studio';
+  const joined = await call('/api/auth/signup', { method: 'POST', body: JSON.stringify({ name: 'Delete Me', email, password: 'Doomed2026x' }) });
+  assert.equal(joined.status, 201);
+  // leave a forum reply so anonymization has a target
+  const slug = 'timeline-holds-drift';
+  const posted = await call(`/api/threads/${slug}/replies`, { method: 'POST', body: JSON.stringify({ body: 'A reply that will outlive its author.' }) });
+  assert.equal(posted.status, 201);
+  const noPass = await call('/api/account', { method: 'DELETE', body: JSON.stringify({ password: 'wrong' }) });
+  assert.equal(noPass.status, 401);
+  const ok = await call('/api/account', { method: 'DELETE', body: JSON.stringify({ password: 'Doomed2026x' }) });
+  assert.equal(ok.status, 200);
+  const gone = await call('/api/auth/session');
+  assert.equal(gone.body.user, null);
+  const reauth = await call('/api/auth/signin', { method: 'POST', body: JSON.stringify({ email, password: 'Doomed2026x' }) });
+  assert.equal(reauth.status, 401);
+  const replies = await call(`/api/threads/${slug}/replies`);
+  const mine = replies.body.replies.find((r) => r.body === 'A reply that will outlive its author.');
+  assert.ok(mine, 'the reply itself stays');
+  assert.equal(mine.name, 'Deleted member');
+  jar.cookie = mainCookie;
 });
 
 test('session tokens are stored hashed, never raw', async () => {

@@ -127,6 +127,31 @@ const sessionCookie = (req, token, maxAge) => {
 
 const audit = (uid, kind, detail = '') => q.auditAdd.run(uid, kind, detail, Date.now());
 
+/* Recovery kits: a 16-char Crockford-base32 code shown once at signup and
+   again only when regenerated. Stored scrypt-hashed like a password, so a
+   database leak never reveals a usable code. */
+const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const recoveryCode = () => {
+  const bytes = randomBytes(16);
+  let raw = '';
+  for (const byte of bytes) raw += CODE_ALPHABET[byte % 32];
+  return raw.slice(0, 4) + '-' + raw.slice(4, 8) + '-' + raw.slice(8, 12) + '-' + raw.slice(12, 16);
+};
+const normalizeCode = (value) =>
+  String(value ?? '')
+    .toUpperCase()
+    .replace(/O/g, '0')
+    .replace(/[IL]/g, '1')
+    .replace(/[^0-9A-Z]/g, '');
+const setRecovery = async (id) => {
+  const code = recoveryCode();
+  const { salt, hash } = await hashPassword(normalizeCode(code));
+  q.updateRecovery.run(hash, salt, id);
+  return code;
+};
+const fingerprint = (req) => String(req.headers['user-agent'] ?? '').slice(0, 160) || 'Unknown device';
+
+
 const currentSession = (token) => {
   if (!token) return null;
   const session = q.sessionByToken.get(tokenHash(token));
@@ -166,6 +191,7 @@ const cleanHandle = (name, email) => {
 
 /* ---- rate limiting ------------------------------------------------------- */
 const buckets = new Map();
+const AUTH_LIMIT = Number(process.env.A0_AUTH_LIMIT ?? 20);
 const rateLimit = (key, limit, windowMs) => {
   const now = Date.now();
   const bucket = buckets.get(key) ?? { n: 0, reset: now + windowMs };
@@ -256,7 +282,7 @@ async function handleApi(req, res, pathname, url) {
 
   /* --- auth --- */
   if (pathname === '/api/auth/signup' && method === 'POST') {
-    if (!rateLimit(`auth:${ip}`, 20, 300_000).ok) return json(res, 429, { error: 'Too many attempts. Wait a few minutes.' });
+    if (!rateLimit(`auth:${ip}`, AUTH_LIMIT, 300_000).ok) return json(res, 429, { error: 'Too many attempts. Wait a few minutes.' });
     const body = await readBody(req);
     const name = String(body.name ?? '').trim();
     const email = String(body.email ?? '').trim().toLowerCase();
@@ -269,15 +295,16 @@ async function handleApi(req, res, pathname, url) {
     const { salt, hash } = await hashPassword(password);
     const id = `u_${Date.now().toString(36)}_${randomBytes(3).toString('hex')}`;
     q.insertUser.run(id, name, handle, email, hash, salt, color, '', new Date().toISOString(), 'Founding member');
+    const recoveryCode_ = await setRecovery(id);
     const token = randomBytes(32).toString('base64url');
-    q.insertSession.run(tokenHash(token), id, Date.now(), Date.now(), Date.now() + SESSION_TTL_MS);
+    q.insertSession.run(tokenHash(token), id, Date.now(), Date.now(), Date.now() + SESSION_TTL_MS, fingerprint(req), ip);
     q.loginDelete.run(email);
     audit(id, 'profile created', email);
-    return json(res, 201, { user: publicUser(q.userById.get(id)) }, { 'Set-Cookie': sessionCookie(req, token, 2_592_000) });
+    return json(res, 201, { user: publicUser(q.userById.get(id)), recoveryCode: recoveryCode_ }, { 'Set-Cookie': sessionCookie(req, token, 2_592_000) });
   }
 
   if (pathname === '/api/auth/signin' && method === 'POST') {
-    if (!rateLimit(`auth:${ip}`, 20, 300_000).ok) return json(res, 429, { error: 'Too many attempts. Wait a few minutes.' });
+    if (!rateLimit(`auth:${ip}`, AUTH_LIMIT, 300_000).ok) return json(res, 429, { error: 'Too many attempts. Wait a few minutes.' });
     const body = await readBody(req);
     const email = String(body.email ?? '').trim().toLowerCase();
     const password = String(body.password ?? '');
@@ -300,7 +327,7 @@ async function handleApi(req, res, pathname, url) {
     }
     q.loginDelete.run(email);
     const token = randomBytes(32).toString('base64url');
-    q.insertSession.run(tokenHash(token), user.id, Date.now(), Date.now(), Date.now() + SESSION_TTL_MS);
+    q.insertSession.run(tokenHash(token), user.id, Date.now(), Date.now(), Date.now() + SESSION_TTL_MS, fingerprint(req), ip);
     audit(user.id, 'signed in', email);
     return json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(req, token, 2_592_000) });
   }
@@ -311,6 +338,51 @@ async function handleApi(req, res, pathname, url) {
       audit(me.id, 'signed out', me.email);
     }
     return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) });
+  }
+
+  /* --- forgot password: recover with the saved recovery-kit code --- */
+  if (pathname === '/api/auth/recover' && method === 'POST') {
+    if (!rateLimit(`auth:${ip}`, AUTH_LIMIT, 300_000).ok) return json(res, 429, { error: 'Too many attempts. Wait a few minutes.' });
+    const body = await readBody(req);
+    const email = String(body.email ?? '').trim().toLowerCase();
+    const code = normalizeCode(body.code);
+    const nextPassword = String(body.nextPassword ?? '');
+    const locked = lockoutFor(email);
+    if (locked) return json(res, 429, { error: `Too many failed attempts. Recovery for that email is locked for ${locked} more minute${locked === 1 ? '' : 's'}.` });
+    const user = q.userByEmail.get(email);
+    const ok = user && user.recovery_hash && (await verifyPassword(code, user.recovery_salt, user.recovery_hash));
+    if (!ok) {
+      if (user) {
+        const fresh = recordLoginFail(email);
+        audit(user.id, 'failed recovery', email);
+        if (fresh.n >= LOCK_LIMIT) return json(res, 401, { error: 'Too many failed attempts. Recovery is locked for 5 minutes.' });
+      }
+      return json(res, 401, { error: 'Email or recovery code is not right.' });
+    }
+    if (!PASSWORD_RE.test(nextPassword)) return json(res, 400, { error: 'New passwords need eight characters or more, with at least one letter and one number.' });
+    const { salt, hash } = await hashPassword(nextPassword);
+    q.updateUserPassword.run(hash, salt, user.id);
+    /* A used kit is a spent kit: force a fresh regeneration next time. */
+    q.clearRecovery.run(user.id);
+    q.loginDelete.run(email);
+    /* Every existing device loses access; this one signs in fresh. */
+    q.deleteOtherSessions.run(user.id, '');
+    const token = randomBytes(32).toString('base64url');
+    q.insertSession.run(tokenHash(token), user.id, Date.now(), Date.now(), Date.now() + SESSION_TTL_MS, fingerprint(req), ip);
+    audit(user.id, 'password recovered');
+    return json(res, 200, { user: publicUser(q.userById.get(user.id)) }, { 'Set-Cookie': sessionCookie(req, token, 2_592_000) });
+  }
+
+  /* --- recovery kit: mint a fresh code (shown once) --- */
+  if (pathname === '/api/recovery' && method === 'POST') {
+    if (!needAuth()) return;
+    const body = await readBody(req);
+    if (!(await verifyPassword(String(body.password ?? ''), me.salt, me.hash))) {
+      return json(res, 401, { error: 'Password is not right. Regenerating a recovery kit needs your password.' });
+    }
+    const code = await setRecovery(me.id);
+    audit(me.id, 'recovery kit regenerated');
+    return json(res, 200, { recoveryCode: code });
   }
 
   if (pathname === '/api/auth/session' && method === 'GET') {
@@ -366,6 +438,8 @@ async function handleApi(req, res, pathname, url) {
       created: row.created_at,
       lastSeen: row.last_seen,
       expires: row.expires_at,
+      ua: row.ua ?? 'Unknown device',
+      ip: row.ip ?? '',
     }));
     return json(res, 200, { sessions });
   }
@@ -379,8 +453,18 @@ async function handleApi(req, res, pathname, url) {
 
   if (pathname === '/api/account' && method === 'DELETE') {
     if (!needAuth()) return;
+    const body = await readBody(req);
+    if (!(await verifyPassword(String(body.password ?? ''), me.salt, me.hash))) {
+      return json(res, 401, { error: 'Password is not right. Deleting an account needs your password.' });
+    }
+    /* Forum posts stay but stop pointing at a person; votes and the
+       library die with the account; sessions cascade. */
+    q.anonymizeReplies.run(me.id);
+    q.deleteVotesFor.run(me.id);
+    q.savedClear.run(me.id);
+    q.installsClear.run(me.id);
     q.deleteUser.run(me.id);
-    audit(null, 'profile deleted', me.email);
+    audit(null, 'account deleted', me.email);
     return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) });
   }
 

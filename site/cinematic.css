@@ -1561,6 +1561,109 @@ code, kbd, pre, samp {
 .cinematic .account-menu .menu-signout:hover { color: #e07a6a; background: rgba(224, 122, 106, 0.08); }
 
 /* Account page ---------------------------------------------------------- */
+.cinematic .form-foot { margin-top: 10px; text-align: center; }
+.cinematic .linklike {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.cinematic .linklike:hover { text-decoration: underline; }
+.cinematic .mono-input { font-family: var(--mono); letter-spacing: 0.14em; text-transform: uppercase; }
+.cinematic .recovery-offer {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 18px;
+  padding: 16px 18px;
+  border: 1px solid rgba(232, 178, 106, 0.45);
+  border-radius: var(--radius);
+  background: rgba(232, 178, 106, 0.07);
+}
+.cinematic .recovery-offer strong { color: #e8b26a; font-size: 14.5px; }
+.cinematic .recovery-offer p { margin-top: 4px; color: var(--dim); font-size: 13px; max-width: 52ch; }
+.cinematic .recovery-offer > div:first-child { flex: 1; }
+.cinematic .recovery-actions { display: grid; gap: 8px; }
+.cinematic .recovery-code {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 1px dashed rgba(232, 178, 106, 0.5);
+  border-radius: 4px;
+  color: #e8b26a;
+  font-family: var(--mono);
+  font-size: 14px;
+  letter-spacing: 0.18em;
+  user-select: all;
+}
+.cinematic .regen-form { margin-top: 4px; }
+.cinematic .danger-form { flex: 1; display: flex; align-items: flex-end; gap: 14px; }
+.cinematic .danger-form .danger-label {
+  flex: 1;
+  max-width: 320px;
+  display: grid;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.cinematic .danger-form input {
+  padding: 9px 12px;
+  background: rgba(224, 122, 106, 0.05);
+  border: 1px solid rgba(224, 122, 106, 0.35);
+  border-radius: var(--radius);
+  color: var(--white);
+  font-family: var(--font);
+  font-size: 14px;
+}
+.cinematic .btn-ghost { color: #e07a6a; }
+.cinematic .btn-ghost:hover { border-color: rgba(224, 122, 106, 0.6); color: #e07a6a; }
+
+/* Toasts ----------------------------------------------------------------- */
+.toasts {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 8px;
+  z-index: 200;
+  pointer-events: none;
+}
+.toast {
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--stroke);
+  background: rgba(12, 14, 17, 0.94);
+  color: var(--white);
+  font-size: 13.5px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.25s var(--ease), transform 0.25s var(--ease);
+}
+.toast.is-in { opacity: 1; transform: translateY(0); }
+.toast.is-ok { border-color: rgba(98, 215, 194, 0.5); }
+.toast.is-error { border-color: rgba(224, 122, 106, 0.6); color: #e07a6a; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cinematic *, .toast {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Account page ---------------------------------------------------------- */
 .cinematic .auth-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
