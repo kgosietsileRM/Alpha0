@@ -3,6 +3,7 @@ import type { Point } from '@/model/types';
 import Delaunator from 'delaunator';
 import { fractal } from './fields';
 import { geometry, mapping, radians } from './geometry';
+import { alignedUV, averageUV, lerpUV, uvAtDistance } from './uv';
 import type { Geometry, PathPaint, Polyline } from './types';
 
 /**
@@ -140,18 +141,31 @@ export function smoothGeometry(src: Geometry, iterations: number) {
   for (let r = 0; r < rounds; r++)
     paths = paths.map((path) => {
       const pts = path.points,
-        out: Point[] = [];
-      const seg = (a: Point, b: Point) => {
+        uv = alignedUV(path),
+        out: Point[] = [],
+        outUV: Point[] = [];
+      const seg = (a: Point, b: Point, ua?: Point, ub?: Point) => {
         out.push([(3 * a[0] + b[0]) / 4, (3 * a[1] + b[1]) / 4], [(a[0] + 3 * b[0]) / 4, (a[1] + 3 * b[1]) / 4]);
+        if (ua && ub) outUV.push(lerpUV(ua, ub, 0.25), lerpUV(ua, ub, 0.75));
       };
       const n = path.closed ? pts.length : pts.length - 1;
-      if (path.closed && pts.length > 2) for (let i = 0; i < n; i++) seg(pts[i], pts[(i + 1) % pts.length]);
+      if (path.closed && pts.length > 2)
+        for (let i = 0; i < n; i++)
+          seg(pts[i]!, pts[(i + 1) % pts.length]!, uv?.[i], uv?.[(i + 1) % pts.length]);
       else {
-        out.push(pts[0]);
-        for (let i = 0; i < n; i++) seg(pts[i], pts[i + 1]);
+        out.push(pts[0]!);
+        if (uv) outUV.push(uv[0]!);
+        for (let i = 0; i < n; i++) seg(pts[i]!, pts[i + 1]!, uv?.[i], uv?.[i + 1]);
         out.push(pts.at(-1)!);
+        if (uv) outUV.push(uv.at(-1)!);
       }
-      return { ...path, points: out.length > 1 ? out : pts };
+      // Chaikin points ride their segment at 1/4 and 3/4, so their UVs
+      // interpolate the same way and the texture follows the smoothing.
+      return {
+        ...path,
+        points: out.length > 1 ? out : pts,
+        uv: out.length > 1 ? (uv ? outUV : undefined) : uv,
+      };
     });
   return geometry(paths);
 }
@@ -191,8 +205,14 @@ export function simplifyGeometry(src: Geometry, tolerance: number) {
     src.paths.map((path) => {
       const keep = path.points.map(() => false);
       douglas(path.points, tol, keep);
-      const points = path.points.filter((_, i) => keep[i]);
-      return { ...path, points: points.length > 1 ? points : path.points };
+      const points = path.points.filter((_, i) => keep[i]),
+        uv = alignedUV(path),
+        keptUV = uv?.filter((_, i) => keep[i]);
+      return {
+        ...path,
+        points: points.length > 1 ? points : path.points,
+        uv: points.length > 1 ? keptUV : uv,
+      };
     })
   );
 }
@@ -224,8 +244,15 @@ export function resampleGeometry(src: Geometry, count: number) {
     src.paths.map((path) => {
       const { length, at } = measure(path);
       if (!length) return path;
-      const steps = path.closed ? n : n - 1;
-      return { ...path, points: Array.from({ length: n }, (_, i) => at((i / steps) * length)) };
+      const steps = path.closed ? n : n - 1,
+        uv = alignedUV(path);
+      return {
+        ...path,
+        points: Array.from({ length: n }, (_, i) => at((i / steps) * length)),
+        uv: uv
+          ? Array.from({ length: n }, (_, i) => uvAtDistance(path.points, uv, path.closed, (i / steps) * length)!)
+          : undefined,
+      };
     })
   );
 }
@@ -239,20 +266,38 @@ export function sliceGeometry(src: Geometry, start: number, end: number) {
       if (!length) return [];
       const lo = a * length,
         hi = b * length,
-        points = [at(lo)];
+        points = [at(lo)],
+        distances = [lo];
       const line = path.closed ? [...path.points, path.points[0]] : path.points;
       let acc = 0;
       for (let i = 1; i < line.length; i++) {
         acc += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
-        if (acc > lo + 1e-9 && acc < hi - 1e-9) points.push(line[i]);
+        if (acc > lo + 1e-9 && acc < hi - 1e-9) {
+          points.push(line[i]!);
+          distances.push(acc);
+        }
       }
       points.push(at(hi));
-      return [{ ...path, closed: path.closed && a === 0 && b === 1, points }];
+      distances.push(hi);
+      const uv = alignedUV(path);
+      return [
+        {
+          ...path,
+          closed: path.closed && a === 0 && b === 1,
+          points,
+          uv: uv ? distances.map((d) => uvAtDistance(path.points, uv, path.closed, d)!) : undefined,
+        },
+      ];
     })
   );
 }
 export const reverseGeometry = (src: Geometry) =>
-  geometry(src.paths.map((p) => ({ ...p, points: [...p.points].reverse() })));
+  geometry(
+    src.paths.map((p) => {
+      const uv = alignedUV(p);
+      return { ...p, points: [...p.points].reverse(), uv: uv ? [...uv].reverse() : undefined };
+    })
+  );
 
 /** Instance placement shared by the array nodes: copies of `src` centred on
  * each placement, optionally rotated to a heading. */
@@ -367,11 +412,14 @@ export function triangulate(src: Geometry) {
       soup.push(path);
       continue;
     }
-    const c = centroid(path.points);
+    const c = centroid(path.points),
+      uv = alignedUV(path),
+      cUV = uv ? averageUV(uv) : undefined;
     for (let i = 0; i < path.points.length; i++)
       soup.push({
         closed: true,
-        points: [c, path.points[i], path.points[(i + 1) % path.points.length]],
+        points: [c, path.points[i]!, path.points[(i + 1) % path.points.length]!],
+        ...(uv && cUV ? { uv: [cUV, uv[i]!, uv[(i + 1) % path.points.length]!] as Point[] } : {}),
         ...(path.paint ? { paint: path.paint } : {}),
       });
   }
@@ -446,10 +494,12 @@ export function roundCorners(src: Geometry, radius: number, segments: number) {
   return geometry(
     src.paths.map((path) => {
       const pts = path.points,
+        uv = alignedUV(path),
         n = pts.length;
       if (n < 3) return path;
       const idx = path.closed ? pts.map((_, i) => i) : pts.map((_, i) => i).filter((i) => i > 0 && i < n - 1);
-      const replaced = new Map<number, Point[]>();
+      const replaced = new Map<number, Point[]>(),
+        replacedUV = new Map<number, Point[]>();
       for (const i of idx) {
         const prev = pts[(i - 1 + n) % n],
           p = pts[i],
@@ -460,7 +510,12 @@ export function roundCorners(src: Geometry, radius: number, segments: number) {
         if (cut <= 0) continue;
         const a: Point = [p[0] + ((prev[0] - p[0]) / d1) * cut, p[1] + ((prev[1] - p[1]) / d1) * cut],
           b: Point = [p[0] + ((next[0] - p[0]) / d2) * cut, p[1] + ((next[1] - p[1]) / d2) * cut];
-        const arc: Point[] = [];
+        const arc: Point[] = [],
+          arcUV: Point[] = [];
+        // Arc endpoints sit on the incoming/outgoing edges; their UVs
+        // interpolate toward the corner UV, and the arc blends through it.
+        const ua = uv ? lerpUV(uv[(i - 1 + n) % n]!, uv[i]!, 1 - cut / d1) : undefined,
+          ub = uv ? lerpUV(uv[i]!, uv[(i + 1) % n]!, cut / d2) : undefined;
         for (let s = 0; s <= segs; s++) {
           const t = s / segs,
             mt = 1 - t;
@@ -468,17 +523,25 @@ export function roundCorners(src: Geometry, radius: number, segments: number) {
             mt * mt * a[0] + 2 * mt * t * p[0] + t * t * b[0],
             mt * mt * a[1] + 2 * mt * t * p[1] + t * t * b[1],
           ]);
+          if (ua && ub) arcUV.push(t < 0.5 ? lerpUV(ua, uv![i]!, t * 2) : lerpUV(uv![i]!, ub, (t - 0.5) * 2));
         }
         replaced.set(i, arc);
+        if (arcUV.length) replacedUV.set(i, arcUV);
       }
       if (!replaced.size) return path;
-      const out: Point[] = [];
+      const out: Point[] = [],
+        outUV: Point[] = [];
       for (let i = 0; i < n; i++) {
         const arc = replaced.get(i);
-        if (arc) out.push(...arc);
-        else out.push(pts[i]);
+        if (arc) {
+          out.push(...arc);
+          if (uv) outUV.push(...(replacedUV.get(i) ?? arc.map(() => uv[i]!)));
+        } else {
+          out.push(pts[i]!);
+          if (uv) outUV.push(uv[i]!);
+        }
       }
-      return { ...path, points: out };
+      return { ...path, points: out, uv: uv ? outUV : undefined };
     })
   );
 }
@@ -489,19 +552,27 @@ export function dashSplit(src: Geometry, dash: number, gap: number, offset: numb
     period = d + g;
   const out: Polyline[] = [];
   for (const path of src.paths) {
-    const pts = path.points;
+    const pts = path.points,
+      uv = alignedUV(path);
     if (pts.length < 2) continue;
-    const segs: [Point, Point][] = [];
-    for (let i = 0; i < pts.length - 1; i++) segs.push([pts[i], pts[i + 1]]);
-    if (path.closed && pts.length > 2) segs.push([pts[pts.length - 1], pts[0]]);
+    const segs: [Point, Point, Point | undefined, Point | undefined][] = [];
+    for (let i = 0; i < pts.length - 1; i++) segs.push([pts[i]!, pts[i + 1]!, uv?.[i], uv?.[i + 1]]);
+    if (path.closed && pts.length > 2) segs.push([pts[pts.length - 1]!, pts[0]!, uv?.[pts.length - 1], uv?.[0]]);
     let travelled = mod(offset, period),
-      current: Point[] = [];
+      current: Point[] = [],
+      currentUV: Point[] = [];
     const flush = () => {
       if (current.length > 1)
-        out.push({ closed: false, points: current, ...(path.paint ? { paint: path.paint } : {}) });
+        out.push({
+          closed: false,
+          points: current,
+          ...(uv ? { uv: currentUV } : {}),
+          ...(path.paint ? { paint: path.paint } : {}),
+        });
       current = [];
+      currentUV = [];
     };
-    for (const [a, b] of segs) {
+    for (const [a, b, ua, ub] of segs) {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (!len) continue;
       let done = 0;
@@ -512,8 +583,12 @@ export function dashSplit(src: Geometry, dash: number, gap: number, offset: numb
         const p0: Point = [a[0] + ((b[0] - a[0]) * done) / len, a[1] + ((b[1] - a[1]) * done) / len],
           p1: Point = [a[0] + ((b[0] - a[0]) * (done + step)) / len, a[1] + ((b[1] - a[1]) * (done + step)) / len];
         if (inDash) {
-          if (!current.length) current.push(p0);
+          if (!current.length) {
+            current.push(p0);
+            if (ua && ub) currentUV.push(lerpUV(ua, ub, done / len));
+          }
           current.push(p1);
+          if (ua && ub) currentUV.push(lerpUV(ua, ub, (done + step) / len));
         } else if (current.length) flush();
         travelled = mod(travelled + step, period);
         done += step;
@@ -738,7 +813,9 @@ export function chamferGeometry(src: Geometry, distance: number) {
         n = pts.length;
       if (n < 3) return path;
       const idx = path.closed ? pts.map((_, i) => i) : pts.map((_, i) => i).filter((i) => i > 0 && i < n - 1);
-      const replaced = new Map<number, Point[]>();
+      const uv = alignedUV(path),
+        replaced = new Map<number, Point[]>(),
+        replacedUV = new Map<number, Point[]>();
       for (const i of idx) {
         const prev = pts[(i - 1 + n) % n],
           p = pts[i],
@@ -751,15 +828,26 @@ export function chamferGeometry(src: Geometry, distance: number) {
           [p[0] + ((prev[0] - p[0]) / d1) * cut, p[1] + ((prev[1] - p[1]) / d1) * cut],
           [p[0] + ((next[0] - p[0]) / d2) * cut, p[1] + ((next[1] - p[1]) / d2) * cut],
         ]);
+        if (uv)
+          replacedUV.set(i, [
+            lerpUV(uv[(i - 1 + n) % n]!, uv[i]!, 1 - cut / d1),
+            lerpUV(uv[i]!, uv[(i + 1) % n]!, cut / d2),
+          ]);
       }
       if (!replaced.size) return path;
-      const out: Point[] = [];
+      const out: Point[] = [],
+        outUV: Point[] = [];
       for (let i = 0; i < n; i++) {
         const pair = replaced.get(i);
-        if (pair) out.push(...pair);
-        else out.push(pts[i]);
+        if (pair) {
+          out.push(...pair);
+          if (uv) outUV.push(...(replacedUV.get(i) ?? pair.map(() => uv[i]!)));
+        } else {
+          out.push(pts[i]!);
+          if (uv) outUV.push(uv[i]!);
+        }
       }
-      return { ...path, points: out };
+      return { ...path, points: out, uv: uv ? outUV : undefined };
     })
   );
 }
@@ -819,6 +907,8 @@ export function splitCornersGeometry(src: Geometry, minTurnDegrees: number) {
   const out: Polyline[] = [];
   for (const path of src.paths) {
     const ring = path.closed ? ringPoints(path) : path.points,
+      // ringPoints strips a duplicated closing point; slice UVs to match.
+      ringUV = alignedUV(path)?.slice(0, ring.length),
       n = ring.length;
     if (n < 3) {
       out.push(path);
@@ -836,35 +926,53 @@ export function splitCornersGeometry(src: Geometry, minTurnDegrees: number) {
     if (!path.closed) {
       let start = 0;
       for (const i of cuts) {
-        out.push({ ...path, points: ring.slice(start, i + 1), closed: false });
+        out.push({
+          ...path,
+          points: ring.slice(start, i + 1),
+          ...(ringUV ? { uv: ringUV.slice(start, i + 1) } : {}),
+          closed: false,
+        });
         start = i;
       }
-      out.push({ ...path, points: ring.slice(start), closed: false });
+      out.push({ ...path, points: ring.slice(start), ...(ringUV ? { uv: ringUV.slice(start) } : {}), closed: false });
     } else {
       const cutSet = new Set(cuts);
-      let cur: Point[] = [ring[cuts[0]]];
+      let cur: Point[] = [ring[cuts[0]!]!],
+        curUV: Point[] = ringUV ? [ringUV[cuts[0]!]!] : [];
       for (let k = 1; k <= n; k++) {
-        const i = (cuts[0] + k) % n;
-        cur.push(ring[i]);
+        const i = (cuts[0]! + k) % n;
+        cur.push(ring[i]!);
+        if (ringUV) curUV.push(ringUV[i]!);
         if (k < n && cutSet.has(i)) {
-          out.push({ ...path, points: cur, closed: false });
-          cur = [ring[i]];
+          out.push({ ...path, points: cur, ...(ringUV ? { uv: curUV } : {}), closed: false });
+          cur = [ring[i]!];
+          curUV = ringUV ? [ringUV[i]!] : [];
         }
       }
-      if (cur.length > 1) out.push({ ...path, points: cur, closed: false });
+      if (cur.length > 1) out.push({ ...path, points: cur, ...(ringUV ? { uv: curUV } : {}), closed: false });
     }
   }
   return geometry(out);
 }
 /** Connect every point of the stream, in order, into a single open path. */
 export function pointsToPath(src: Geometry) {
-  const points: Point[] = [];
-  for (const path of src.paths)
-    for (const p of path.points) {
+  const points: Point[] = [],
+    uvs: Point[] = [];
+  let allUV = true;
+  for (const path of src.paths) {
+    const uv = alignedUV(path);
+    if (!uv) allUV = false;
+    path.points.forEach((p, i) => {
       const last = points[points.length - 1];
-      if (!last || last[0] !== p[0] || last[1] !== p[1]) points.push(p);
-    }
-  return points.length > 1 ? geometry([{ points, closed: false }]) : src;
+      if (!last || last[0] !== p[0] || last[1] !== p[1]) {
+        points.push(p);
+        if (uv) uvs.push(uv[i]!);
+      }
+    });
+  }
+  return points.length > 1
+    ? geometry([{ points, closed: false, ...(allUV && uvs.length === points.length ? { uv: uvs } : {}) }])
+    : src;
 }
 
 const meanRadius = (path: Polyline) => {
@@ -1387,18 +1495,29 @@ export function gradientBandsGeometry(src: Geometry, from: string, to: string, b
 }
 /** Delaunay triangulation of every point in the stream. */
 export function delaunayMesh(src: Geometry) {
-  let pts = src.paths.flatMap((p) => p.points);
-  if (pts.length < 3) return src;
-  if (pts.length > 3000) pts = pts.filter((_, i) => i % Math.ceil(pts.length / 3000) === 0);
+  let entries = src.paths.flatMap((p) => {
+    const uv = alignedUV(p);
+    return p.points.map((pt, i) => ({ pt, uv: uv?.[i] }));
+  });
+  if (entries.length < 3) return src;
+  if (entries.length > 3000)
+    entries = entries.filter((_, i) => i % Math.ceil(entries.length / 3000) === 0);
+  const pts = entries.map((e) => e.pt);
   const del = Delaunator.from(pts),
     paint = src.paths[0]?.paint,
     out: Polyline[] = [];
   for (let i = 0; i < del.triangles.length; i += 3) {
-    const a = pts[del.triangles[i]],
-      b = pts[del.triangles[i + 1]],
-      c = pts[del.triangles[i + 2]];
+    const a = entries[del.triangles[i]!],
+      b = entries[del.triangles[i + 1]!],
+      c = entries[del.triangles[i + 2]!];
     if (!a || !b || !c) continue;
-    out.push({ points: [a, b, c], closed: true, ...(paint ? { paint } : {}) });
+    const triUV = a.uv && b.uv && c.uv ? [a.uv, b.uv, c.uv] as Point[] : undefined;
+    out.push({
+      points: [a.pt, b.pt, c.pt],
+      closed: true,
+      ...(triUV ? { uv: triUV } : {}),
+      ...(paint ? { paint } : {}),
+    });
   }
   return geometry(out);
 }
@@ -1419,34 +1538,56 @@ export function meshEdgesGeometry(src: Geometry) {
   const seen = new Map<string, Polyline>();
   for (const path of src.paths) {
     const pts = path.points,
+      uv = alignedUV(path),
       m = path.closed ? pts.length : pts.length - 1;
     for (let i = 0; i < m; i++) {
-      const a = pts[i],
-        b = pts[(i + 1) % pts.length],
+      const a = pts[i]!,
+        b = pts[(i + 1) % pts.length]!,
         k = edgeKey(a, b);
-      if (!seen.has(k)) seen.set(k, { points: [a, b], closed: false, ...(path.paint ? { paint: path.paint } : {}) });
+      if (!seen.has(k))
+        seen.set(k, {
+          points: [a, b],
+          closed: false,
+          ...(uv ? { uv: [uv[i]!, uv[(i + 1) % pts.length]!] as Point[] } : {}),
+          ...(path.paint ? { paint: path.paint } : {}),
+        });
     }
   }
   return geometry([...seen.values()]);
 }
 /** Only the edges belonging to a single face: the mesh boundary. */
 export function meshOutlineGeometry(src: Geometry) {
-  const counts = new Map<string, { a: Point; b: Point; paint?: PathPaint; n: number }>();
+  const counts = new Map<string, { a: Point; b: Point; ua?: Point; ub?: Point; paint?: PathPaint; n: number }>();
   for (const path of src.paths) {
     const pts = path.points,
+      uv = alignedUV(path),
       m = path.closed ? pts.length : pts.length - 1;
     for (let i = 0; i < m; i++) {
-      const a = pts[i],
-        b = pts[(i + 1) % pts.length],
+      const a = pts[i]!,
+        b = pts[(i + 1) % pts.length]!,
         k = edgeKey(a, b),
         hit = counts.get(k);
       if (hit) hit.n++;
-      else counts.set(k, { a, b, paint: path.paint, n: 1 });
+      else
+        counts.set(k, {
+          a,
+          b,
+          ua: uv?.[i],
+          ub: uv?.[(i + 1) % pts.length],
+          paint: path.paint,
+          n: 1,
+        });
     }
   }
   const out: Polyline[] = [];
   for (const e of counts.values())
-    if (e.n === 1) out.push({ points: [e.a, e.b], closed: false, ...(e.paint ? { paint: e.paint } : {}) });
+    if (e.n === 1)
+      out.push({
+        points: [e.a, e.b],
+        closed: false,
+        ...(e.ua && e.ub ? { uv: [e.ua, e.ub] as Point[] } : {}),
+        ...(e.paint ? { paint: e.paint } : {}),
+      });
   return geometry(out);
 }
 /** Split every triangle into four by edge midpoints, pass by pass. */
@@ -1461,15 +1602,22 @@ export function subdivideMeshGeometry(src: Geometry, passes: number) {
         next.push(path);
         continue;
       }
-      const [a, b, c] = path.points,
+      const [a, b, c] = path.points as [Point, Point, Point],
         ab = mid(a, b),
         bc = mid(b, c),
-        ca = mid(c, a);
+        ca = mid(c, a),
+        uv = alignedUV(path),
+        muv = (p: Point, q: Point): Point => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const tri = (pts: Point[], uvs?: Point[]): Polyline => ({
+        ...path,
+        points: pts,
+        uv: uvs,
+      });
       next.push(
-        { ...path, points: [a, ab, ca] },
-        { ...path, points: [ab, b, bc] },
-        { ...path, points: [ca, bc, c] },
-        { ...path, points: [ab, bc, ca] }
+        tri([a, ab, ca], uv ? [uv[0]!, muv(uv[0]!, uv[1]!), muv(uv[2]!, uv[0]!)] : undefined),
+        tri([ab, b, bc], uv ? [muv(uv[0]!, uv[1]!), uv[1]!, muv(uv[1]!, uv[2]!)] : undefined),
+        tri([ca, bc, c], uv ? [muv(uv[2]!, uv[0]!), muv(uv[1]!, uv[2]!), uv[2]!] : undefined),
+        tri([ab, bc, ca], uv ? [muv(uv[0]!, uv[1]!), muv(uv[1]!, uv[2]!), muv(uv[2]!, uv[0]!)] : undefined)
       );
     }
     out = geometry(next);
@@ -1654,27 +1802,44 @@ export function joinPathsGeometry(src: Geometry, tolerance: number) {
     if (start.used) continue;
     start.used = true;
     let pts = [...start.path.points],
+      puv = alignedUV(start.path),
       grew = true;
     while (grew) {
       grew = false;
-      const head = pts[0],
-        tail = pts[pts.length - 1];
+      const head = pts[0]!,
+        tail = pts[pts.length - 1]!;
       for (const cand of pools) {
         if (cand.used) continue;
         const cp = cand.path.points,
-          cHead = cp[0],
-          cTail = cp[cp.length - 1];
-        if (near(tail, cHead)) pts.push(...cp.slice(1));
-        else if (near(tail, cTail)) pts.push(...cp.slice(0, -1).reverse());
-        else if (near(head, cTail)) pts.unshift(...cp.slice(0, -1));
-        else if (near(head, cHead)) pts.unshift(...cp.slice(1).reverse());
-        else continue;
+          cuv = alignedUV(cand.path),
+          joinUV = puv && cuv ? cuv : undefined,
+          cHead = cp[0]!,
+          cTail = cp[cp.length - 1]!;
+        if (near(tail, cHead)) {
+          pts.push(...cp.slice(1));
+          if (joinUV) puv = [...puv!, ...joinUV.slice(1)];
+        } else if (near(tail, cTail)) {
+          pts.push(...cp.slice(0, -1).reverse());
+          if (joinUV) puv = [...puv!, ...joinUV.slice(0, -1).reverse()];
+        } else if (near(head, cTail)) {
+          pts.unshift(...cp.slice(0, -1));
+          if (joinUV) puv = [...joinUV.slice(0, -1), ...puv!];
+        } else if (near(head, cHead)) {
+          pts.unshift(...cp.slice(1).reverse());
+          if (joinUV) puv = [...joinUV.slice(1).reverse(), ...puv!];
+        } else continue;
+        if (!joinUV) puv = undefined;
         cand.used = true;
         grew = true;
         break;
       }
     }
-    out.push({ ...start.path, points: pts, closed: pts.length > 2 && near(pts[0], pts[pts.length - 1]) });
+    out.push({
+      ...start.path,
+      points: pts,
+      uv: puv && puv.length === pts.length ? puv : undefined,
+      closed: pts.length > 2 && near(pts[0]!, pts[pts.length - 1]!),
+    });
   }
   return geometry(out);
 }
@@ -1683,8 +1848,15 @@ export function breakPathsGeometry(src: Geometry) {
   const out: Polyline[] = [];
   for (const path of src.paths) {
     const pts = path.points,
+      uv = alignedUV(path),
       m = path.closed ? pts.length : pts.length - 1;
-    for (let i = 0; i < m; i++) out.push({ ...path, closed: false, points: [pts[i], pts[(i + 1) % pts.length]] });
+    for (let i = 0; i < m; i++)
+      out.push({
+        ...path,
+        closed: false,
+        points: [pts[i]!, pts[(i + 1) % pts.length]!],
+        uv: uv ? [uv[i]!, uv[(i + 1) % pts.length]!] : undefined,
+      });
   }
   return geometry(out);
 }
@@ -1696,14 +1868,20 @@ export function splineThroughGeometry(src: Geometry, samples: number) {
       const pts = path.closed ? ringPoints(path) : path.points,
         n = pts.length;
       if (n < 3) return path;
-      const get = (i: number): Point => (path.closed ? pts[((i % n) + n) % n] : pts[clamp(i, 0, n - 1)]);
+      const get = (i: number): Point => (path.closed ? pts[((i % n) + n) % n]! : pts[clamp(i, 0, n - 1)]!);
+      const uv = alignedUV(path)?.slice(0, n),
+        getUV = (i: number): Point | undefined =>
+          uv ? (path.closed ? uv[((i % n) + n) % n] : uv[clamp(i, 0, n - 1)]) : undefined;
       const out: Point[] = [],
+        outUV: Point[] = [],
         spans = path.closed ? n : n - 1;
       for (let sIdx = 0; sIdx < spans; sIdx++) {
         const p0 = get(sIdx - 1),
           p1 = get(sIdx),
           p2 = get(sIdx + 1),
-          p3 = get(sIdx + 2);
+          p3 = get(sIdx + 2),
+          ua = getUV(sIdx),
+          ub = getUV(sIdx + 1);
         for (let j = 0; j < per; j++) {
           const t = j / per,
             t2 = t * t,
@@ -1712,10 +1890,14 @@ export function splineThroughGeometry(src: Geometry, samples: number) {
             0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
             0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
           ]);
+          if (ua && ub) outUV.push(lerpUV(ua, ub, t));
         }
       }
-      if (!path.closed) out.push(pts[n - 1]);
-      return { ...path, points: out };
+      if (!path.closed) {
+        out.push(pts[n - 1]!);
+        if (uv) outUV.push(uv[n - 1]!);
+      }
+      return { ...path, points: out, uv: uv ? outUV : undefined };
     })
   );
 }
@@ -1964,16 +2146,21 @@ export function polygonTriangulateGeometry(src: Geometry) {
       continue;
     }
     const ring = ringPoints(path),
-      pts = [...ring, centroid(ring)];
+      ringUV = alignedUV(path)?.slice(0, ring.length),
+      cUV = ringUV ? averageUV(ringUV) : undefined,
+      entries = [...ring.map((pt, i) => ({ pt, uv: ringUV?.[i] })), { pt: centroid(ring), uv: cUV }],
+      pts = entries.map((e) => e.pt);
     let made = 0;
     if (pts.length >= 3) {
       const del = Delaunator.from(pts);
       for (let i = 0; i < del.triangles.length; i += 3) {
-        const tri = [pts[del.triangles[i]], pts[del.triangles[i + 1]], pts[del.triangles[i + 2]]];
-        if (tri.some((p) => !p)) continue;
+        const triEntries = [entries[del.triangles[i]!], entries[del.triangles[i + 1]!], entries[del.triangles[i + 2]!]];
+        if (triEntries.some((e) => !e?.pt)) continue;
+        const tri = triEntries.map((e) => e!.pt);
         const tc = centroid(tri);
         if (pointInRing(tc[0], tc[1], ring)) {
-          out.push({ ...path, points: tri, closed: true });
+          const triUV = triEntries.every((e) => e!.uv) ? triEntries.map((e) => e!.uv!) : undefined;
+          out.push({ ...path, points: tri, uv: triUV, closed: true });
           made++;
         }
       }
@@ -2110,7 +2297,7 @@ export function clipBoxGeometry(src: Geometry, x: number, y: number, width: numb
     y0 = y,
     x1 = x + width,
     y1 = y + height;
-  const clipSeg = (a: Point, b: Point): Point[] | null => {
+  const clipSeg = (a: Point, b: Point): [Point, Point, number, number] | null => {
     let t0 = 0,
       t1 = 1;
     const dx = b[0] - a[0],
@@ -2136,27 +2323,38 @@ export function clipBoxGeometry(src: Geometry, x: number, y: number, width: numb
       : [
           [a[0] + dx * t0, a[1] + dy * t0],
           [a[0] + dx * t1, a[1] + dy * t1],
+          t0,
+          t1,
         ];
   };
   const out: Polyline[] = [];
   for (const path of src.paths) {
     const pts = path.points,
+      uv = alignedUV(path),
       m = path.closed ? pts.length : pts.length - 1;
-    let run: Point[] = [];
+    let run: Point[] = [],
+      runUV: Point[] = [];
     const flush = () => {
-      if (run.length > 1) out.push({ ...path, closed: false, points: run });
+      if (run.length > 1) out.push({ ...path, closed: false, points: run, uv: uv ? runUV : undefined });
       run = [];
+      runUV = [];
     };
     for (let i = 0; i < m; i++) {
-      const seg = clipSeg(pts[i], pts[(i + 1) % pts.length]);
+      const seg = clipSeg(pts[i]!, pts[(i + 1) % pts.length]!);
       if (!seg) {
         flush();
         continue;
       }
       const lastPt = run[run.length - 1];
       if (lastPt && Math.hypot(lastPt[0] - seg[0][0], lastPt[1] - seg[0][1]) > 1e-6) flush();
-      if (!run.length) run.push(seg[0]);
+      const ua = uv?.[i],
+        ub = uv?.[(i + 1) % pts.length];
+      if (!run.length) {
+        run.push(seg[0]);
+        if (ua && ub) runUV.push(lerpUV(ua, ub, seg[2]));
+      }
       run.push(seg[1]);
+      if (ua && ub) runUV.push(lerpUV(ua, ub, seg[3]));
     }
     flush();
   }

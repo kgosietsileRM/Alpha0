@@ -8,7 +8,44 @@
 import { describe, expect, it } from 'vitest';
 import { applyFieldOps, pointDomain } from '@/nodes/element';
 import { geometry, transformGeometry } from '@/nodes/geometry';
-import { applyUV, boundsAffine, generateUVs, mapUV, uvAffine, wrapUVValue } from '@/nodes/uv';
+import {
+  applyUV,
+  barycentricWeights,
+  boundsAffine,
+  conformingUVField,
+  generateUVs,
+  mapUV,
+  triangulatePath,
+  uvAffine,
+  uvAtDistance,
+  wrapUVValue,
+} from '@/nodes/uv';
+import {
+  bendGeometry,
+  breakPathsGeometry,
+  chamferGeometry,
+  clipBoxGeometry,
+  dashSplit,
+  delaunayMesh,
+  explodeGeometry,
+  joinPathsGeometry,
+  meshEdgesGeometry,
+  noiseDisplace,
+  pointsToPath,
+  polygonTriangulateGeometry,
+  resampleGeometry,
+  reverseGeometry,
+  roundCorners,
+  simplifyGeometry,
+  sliceGeometry,
+  smoothGeometry,
+  splineThroughGeometry,
+  splitCornersGeometry,
+  scalePaths,
+  subdivideMeshGeometry,
+  triangulate,
+  twistGeometry,
+} from '@/nodes/vectorFx';
 import {
   applyMat,
   gradientPigment,
@@ -398,3 +435,498 @@ describe('SVG gradient conversion', () => {
   });
 });
 
+
+describe('conforming UV field (deformation)', () => {
+  const avgUV = (tri: [number, number, number], uv: [number, number][]) => {
+    const pts = tri.map((i) => uv[i]!);
+    return [pts.reduce((s2, q) => s2 + q[0], 0) / 3, pts.reduce((s2, q) => s2 + q[1], 0) / 3];
+  };
+  const centroidOf = (pts: [number, number][]) => [
+    pts.reduce((s2, q) => s2 + q[0], 0) / pts.length,
+    pts.reduce((s2, q) => s2 + q[1], 0) / pts.length,
+  ];
+
+  it('triangulates concave rings and samples inside barycentrically', () => {
+    // L-shape ring with per-point UVs.
+    const points: [number, number][] = [
+      [0, 0],
+      [100, 0],
+      [100, 50],
+      [50, 50],
+      [50, 100],
+      [0, 100],
+    ];
+    const uv: [number, number][] = points.map(([x, y]) => [x / 100, y / 100]);
+    const tri = triangulatePath(points, uv)!;
+    expect(tri).toBeDefined();
+    expect(tri.triangles.length).toBeGreaterThanOrEqual(4);
+    const field = conformingUVField(points, uv, true)!;
+    expect(field).toBeDefined();
+    // A point in the missing notch corner is outside the shape.
+    expect(field.sample(75, 75)).toBeUndefined();
+    // Triangle centroids sample to the average of their corner UVs.
+    for (const t of tri.triangles) {
+      const c = centroidOf(t.map((i) => tri.points[i]!));
+      const got = field.sample(c[0]!, c[1]!);
+      const want = avgUV(t, tri.uv!);
+      expect(got?.[0]).toBeCloseTo(want[0]!, 6);
+      expect(got?.[1]).toBeCloseTo(want[1]!, 6);
+    }
+    expect(barycentricWeights(0, 0, [0, 0], [0, 0], [1, 1])).toBeNull();
+  });
+
+  it('bent geometry: interior texture follows the bend, not one affine', () => {
+    const src = generateUVs(rect(0, 0, 200, 100), 'Per Shape', 1, false);
+    const bent = bendGeometry(src, 90, 0, 0);
+    // UVs are untouched by the bend (material coordinates).
+    expect(bent.paths[0]!.uv).toEqual(src.paths[0]!.uv);
+    const field = conformingUVField(bent.paths[0]!.points, bent.paths[0]!.uv, true)!;
+    const tri = triangulatePath(bent.paths[0]!.points, bent.paths[0]!.uv)!;
+    const affine = uvAffine(bent.paths[0]!.points, bent.paths[0]!.uv!)!;
+    let maxDeviation = 0;
+    for (const t of tri.triangles) {
+      const c = centroidOf(t.map((i) => tri.points[i]!));
+      const want = avgUV(t, tri.uv!);
+      const got = field.sample(c[0]!, c[1]!);
+      expect(got?.[0]).toBeCloseTo(want[0]!, 6);
+      expect(got?.[1]).toBeCloseTo(want[1]!, 6);
+      const [au, av] = applyUV(affine, c[0]!, c[1]!);
+      maxDeviation = Math.max(maxDeviation, Math.hypot(au - want[0]!, av - want[1]!));
+    }
+    // The old single-affine sampling demonstrably misses on a bent shape.
+    expect(maxDeviation).toBeGreaterThan(0.02);
+  });
+
+  it('melted (noise-displaced) geometry: texture conforms piecewise', () => {
+    // Edge midpoints included so the melt displacement varies *within* the
+    // boundary — a corner-only rectangle melts almost affinely.
+    const edgePts: [number, number][] = [
+      [0, 0],
+      [100, 0],
+      [200, 0],
+      [200, 50],
+      [200, 100],
+      [100, 100],
+      [0, 100],
+      [0, 50],
+    ];
+    const src = geometry([
+      { points: edgePts, closed: true, uv: edgePts.map(([x, y]) => [x / 200, y / 100]) },
+    ]);
+    const melted = noiseDisplace(src, 40, 5, 7);
+    expect(melted.paths[0]!.uv).toEqual(src.paths[0]!.uv);
+    const field = conformingUVField(melted.paths[0]!.points, melted.paths[0]!.uv, true)!;
+    const tri = triangulatePath(melted.paths[0]!.points, melted.paths[0]!.uv)!;
+    const affine = uvAffine(melted.paths[0]!.points, melted.paths[0]!.uv!)!;
+    let maxDeviation = 0;
+    for (const t of tri.triangles) {
+      const c = centroidOf(t.map((i) => tri.points[i]!));
+      const want = avgUV(t, tri.uv!);
+      const got = field.sample(c[0]!, c[1]!);
+      expect(got?.[0]).toBeCloseTo(want[0]!, 6);
+      expect(got?.[1]).toBeCloseTo(want[1]!, 6);
+      const [au, av] = applyUV(affine, c[0]!, c[1]!);
+      maxDeviation = Math.max(maxDeviation, Math.hypot(au - want[0]!, av - want[1]!));
+    }
+    expect(maxDeviation).toBeGreaterThan(0.01);
+  });
+
+  it('twisted and stretched geometry keeps material UVs registered', () => {
+    const src = generateUVs(rect(0, 0, 200, 100), 'Per Shape', 1, false);
+    const twisted = twistGeometry(src, 120, 100, 50, 150);
+    expect(twisted.paths[0]!.points).not.toEqual(src.paths[0]!.points);
+    expect(twisted.paths[0]!.uv).toEqual(src.paths[0]!.uv);
+    const field = conformingUVField(twisted.paths[0]!.points, twisted.paths[0]!.uv, true)!;
+    const tri = triangulatePath(twisted.paths[0]!.points, twisted.paths[0]!.uv)!;
+    for (const t of tri.triangles) {
+      const c = centroidOf(t.map((i) => tri.points[i]!));
+      const want = avgUV(t, tri.uv!);
+      const got = field.sample(c[0]!, c[1]!);
+      expect(got?.[0]).toBeCloseTo(want[0]!, 6);
+      expect(got?.[1]).toBeCloseTo(want[1]!, 6);
+    }
+    // Stretch ×2 about each path centroid: same material UVs, doubled span.
+    const stretched = scalePaths(src, 200, 0, 0);
+    expect(stretched.paths[0]!.uv).toEqual(src.paths[0]!.uv);
+    const span = (pts: [number, number][]) => Math.max(...pts.map((p) => p[0])) - Math.min(...pts.map((p) => p[0]));
+    expect(span(stretched.paths[0]!.points as [number, number][])).toBeCloseTo(400, 6);
+    const sfield = conformingUVField(stretched.paths[0]!.points, stretched.paths[0]!.uv, true)!;
+    const stri = triangulatePath(stretched.paths[0]!.points, stretched.paths[0]!.uv)!;
+    const t0 = stri.triangles[0]!;
+    const c0 = centroidOf(t0.map((i) => stri.points[i]!));
+    const want0 = avgUV(t0, stri.uv!);
+    const got0 = sfield.sample(c0[0]!, c0[1]!);
+    expect(got0?.[0]).toBeCloseTo(want0[0]!, 6);
+    expect(got0?.[1]).toBeCloseTo(want0[1]!, 6);
+  });
+
+  it('tearing apart (explode / break / split corners) keeps per-piece UVs', () => {
+    const two = geometry([
+      { points: [[0, 0], [100, 0], [100, 100], [0, 100]], closed: true, uv: [[0, 0], [1, 0], [1, 1], [0, 1]] },
+      { points: [[200, 0], [300, 0], [300, 100], [200, 100]], closed: true, uv: [[0, 0], [1, 0], [1, 1], [0, 1]] },
+    ]);
+    const exploded = explodeGeometry(two, 30);
+    expect(exploded.paths[0]!.uv).toEqual(two.paths[0]!.uv);
+    expect(exploded.paths[0]!.points).not.toEqual(two.paths[0]!.points);
+    const pieces = breakPathsGeometry(geometry([two.paths[0]!]));
+    expect(pieces.paths).toHaveLength(4);
+    expect(pieces.paths[0]!.uv).toEqual([
+      [0, 0],
+      [1, 0],
+    ]);
+    expect(pieces.paths[3]!.uv).toEqual([
+      [0, 1],
+      [0, 0],
+    ]);
+    // Split at corners tears the ring into open pieces with matching UVs.
+    const torn = splitCornersGeometry(geometry([two.paths[0]!]), 45);
+    expect(torn.paths.length).toBeGreaterThanOrEqual(4);
+    for (const piece of torn.paths) {
+      expect(piece.uv).toHaveLength(piece.points.length);
+      expect(piece.closed).toBe(false);
+    }
+    expect(torn.paths[0]!.uv).toEqual([
+      [0, 0],
+      [1, 0],
+    ]);
+  });
+
+  it('open paths sample UV along the nearest segment after bending', () => {
+    const src = geometry([
+      {
+        points: [
+          [0, 0],
+          [100, 0],
+          [100, 100],
+        ],
+        closed: false,
+        uv: [
+          [0, 0],
+          [0.5, 0],
+          [0.5, 1],
+        ],
+      },
+    ]);
+    const bent = bendGeometry(src, 90, 0, 0);
+    const pts = bent.paths[0]!.points;
+    const field = conformingUVField(pts, bent.paths[0]!.uv, false)!;
+    const mid: [number, number] = [(pts[1]![0] + pts[2]![0]) / 2, (pts[1]![1] + pts[2]![1]) / 2];
+    const got = field.sample(mid[0], mid[1]);
+    expect(got?.[0]).toBeCloseTo(0.5, 6);
+    expect(got?.[1]).toBeCloseTo(0.5, 6);
+  });
+
+  it('uvAtDistance interpolates, wraps closed paths and clamps open ones', () => {
+    const pts: [number, number][] = [
+      [0, 0],
+      [100, 0],
+      [100, 100],
+    ];
+    const uv: [number, number][] = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ];
+    expect(uvAtDistance(pts, uv, false, 50)).toEqual([0.5, 0]);
+    expect(uvAtDistance(pts, uv, false, 999)).toEqual([1, 1]);
+    const wrapped = uvAtDistance(pts, uv, true, 250)!;
+    const diagT = 50 / Math.hypot(100, 100);
+    expect(wrapped[0]).toBeCloseTo(1 - diagT, 12);
+    expect(wrapped[1]).toBeCloseTo(1 - diagT, 12);
+    expect(uvAtDistance(pts, undefined, false, 10)).toBeUndefined();
+  });
+});
+
+describe('UV preservation through point-rewriting ops', () => {
+  const line = (pts: [number, number][], uv: [number, number][], closed = false) =>
+    geometry([{ points: pts, closed, uv }]);
+
+  it('Chaikin smoothing interpolates UVs at quarter points', () => {
+    const src = line(
+      [
+        [0, 0],
+        [100, 0],
+        [200, 0],
+      ],
+      [
+        [0, 0],
+        [0.5, 0],
+        [1, 0],
+      ]
+    );
+    const out = smoothGeometry(src, 1);
+    expect(out.paths[0]!.points).toHaveLength(6);
+    expect(out.paths[0]!.uv).toEqual([
+      [0, 0],
+      [0.125, 0],
+      [0.375, 0],
+      [0.625, 0],
+      [0.875, 0],
+      [1, 0],
+    ]);
+  });
+
+  it('simplify keeps UVs only for kept points; reverse reverses them', () => {
+    const src = line(
+      [
+        [0, 0],
+        [50, 1],
+        [100, 0],
+      ],
+      [
+        [0, 0],
+        [0.5, 0.9],
+        [1, 0],
+      ]
+    );
+    const simplified = simplifyGeometry(src, 5);
+    expect(simplified.paths[0]!.points).toEqual([
+      [0, 0],
+      [100, 0],
+    ]);
+    expect(simplified.paths[0]!.uv).toEqual([
+      [0, 0],
+      [1, 0],
+    ]);
+    const reversed = reverseGeometry(src);
+    expect(reversed.paths[0]!.uv).toEqual([
+      [1, 0],
+      [0.5, 0.9],
+      [0, 0],
+    ]);
+  });
+
+  it('resample and slice place UVs at their arc-length positions', () => {
+    const src = line(
+      [
+        [0, 0],
+        [100, 0],
+        [200, 0],
+      ],
+      [
+        [0, 0],
+        [0.5, 0],
+        [1, 0],
+      ]
+    );
+    const resampled = resampleGeometry(src, 5);
+    expect(resampled.paths[0]!.uv).toEqual([
+      [0, 0],
+      [0.25, 0],
+      [0.5, 0],
+      [0.75, 0],
+      [1, 0],
+    ]);
+    const sliced = sliceGeometry(src, 0.25, 0.75);
+    expect(sliced.paths[0]!.points).toEqual([
+      [50, 0],
+      [100, 0],
+      [150, 0],
+    ]);
+    expect(sliced.paths[0]!.uv).toEqual([
+      [0.25, 0],
+      [0.5, 0],
+      [0.75, 0],
+    ]);
+  });
+
+  it('chamfer and round-corners interpolate UVs across the cut', () => {
+    const src = line(
+      [
+        [0, 0],
+        [200, 0],
+        [200, 100],
+        [0, 100],
+      ],
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ],
+      true
+    );
+    const chamfered = chamferGeometry(src, 10);
+    expect(chamfered.paths[0]!.points[0]).toEqual([0, 10]);
+    expect(chamfered.paths[0]!.uv![0]![0]).toBe(0);
+    expect(chamfered.paths[0]!.uv![0]![1]).toBeCloseTo(0.1, 12);
+    expect(chamfered.paths[0]!.points[1]).toEqual([10, 0]);
+    expect(chamfered.paths[0]!.uv![1]).toEqual([0.05, 0]);
+    expect(chamfered.paths[0]!.uv).toHaveLength(chamfered.paths[0]!.points.length);
+
+    const rounded = roundCorners(src, 10, 2);
+    expect(rounded.paths[0]!.uv![0]![0]).toBe(0);
+    expect(rounded.paths[0]!.uv![0]![1]).toBeCloseTo(0.1, 12);
+    expect(rounded.paths[0]!.uv![1]).toEqual([0, 0]);
+    expect(rounded.paths[0]!.uv![2]).toEqual([0.05, 0]);
+    expect(rounded.paths[0]!.uv).toHaveLength(rounded.paths[0]!.points.length);
+  });
+
+  it('dash-split and box-clip interpolate UVs at cut boundaries', () => {
+    const src = line(
+      [
+        [0, 0],
+        [100, 0],
+        [100, 100],
+      ],
+      [
+        [0, 0],
+        [0.5, 0],
+        [0.5, 1],
+      ]
+    );
+    const dashes = dashSplit(src, 60, 20, 0);
+    expect(dashes.paths[0]!.points).toEqual([
+      [0, 0],
+      [60, 0],
+    ]);
+    expect(dashes.paths[0]!.uv).toEqual([
+      [0, 0],
+      [0.3, 0],
+    ]);
+    expect(dashes.paths[1]!.uv).toEqual([
+      [0.4, 0],
+      [0.5, 0],
+      [0.5, 0.4],
+    ]);
+
+    const clipped = clipBoxGeometry(
+      line(
+        [
+          [-50, 50],
+          [150, 50],
+        ],
+        [
+          [0, 0],
+          [1, 0],
+        ]
+      ),
+      0,
+      0,
+      100,
+      100
+    );
+    expect(clipped.paths[0]!.points).toEqual([
+      [0, 50],
+      [100, 50],
+    ]);
+    expect(clipped.paths[0]!.uv).toEqual([
+      [0.25, 0],
+      [0.75, 0],
+    ]);
+  });
+
+  it('spline-through samples interpolate UV along each span', () => {
+    const src = line(
+      [
+        [0, 0],
+        [100, 0],
+        [200, 0],
+      ],
+      [
+        [0, 0],
+        [0.5, 0],
+        [1, 0],
+      ]
+    );
+    const out = splineThroughGeometry(src, 2);
+    expect(out.paths[0]!.uv).toEqual([
+      [0, 0],
+      [0.25, 0],
+      [0.5, 0],
+      [0.75, 0],
+      [1, 0],
+    ]);
+    expect(out.paths[0]!.uv).toHaveLength(out.paths[0]!.points.length);
+  });
+
+  it('join and points-to-path carry concatenated UVs', () => {
+    const src = geometry([
+      { points: [[0, 0], [50, 0]], closed: false, uv: [[0, 0], [0.5, 0]] },
+      { points: [[50, 0], [100, 0]], closed: false, uv: [[0.5, 0], [1, 0]] },
+    ]);
+    const joined = joinPathsGeometry(src, 1);
+    expect(joined.paths[0]!.points).toEqual([
+      [0, 0],
+      [50, 0],
+      [100, 0],
+    ]);
+    expect(joined.paths[0]!.uv).toEqual([
+      [0, 0],
+      [0.5, 0],
+      [1, 0],
+    ]);
+    const flattened = pointsToPath(src);
+    expect(flattened.paths[0]!.uv).toEqual([
+      [0, 0],
+      [0.5, 0],
+      [1, 0],
+    ]);
+  });
+
+  it('mesh ops carry corner and midpoint UVs', () => {
+    const tri = geometry([
+      {
+        points: [
+          [0, 0],
+          [100, 0],
+          [0, 100],
+        ],
+        closed: true,
+        uv: [
+          [0, 0],
+          [1, 0],
+          [0, 1],
+        ],
+      },
+    ]);
+    const fan = triangulate(generateUVs(rect(0, 0, 200, 100), 'Per Shape', 1, false));
+    expect(fan.paths).toHaveLength(4);
+    // Fan centre UV is the corner average; every triangle carries 3 UVs.
+    for (const p of fan.paths) {
+      expect(p.uv).toHaveLength(3);
+      expect(p.uv![0]).toEqual([0.5, 0.5]);
+    }
+
+    const subdivided = subdivideMeshGeometry(tri, 1);
+    expect(subdivided.paths).toHaveLength(4);
+    // First sub-triangle [a, ab, ca]: ab UV is the a–b midpoint.
+    expect(subdivided.paths[0]!.uv).toEqual([
+      [0, 0],
+      [0.5, 0],
+      [0, 0.5],
+    ]);
+    const edges = meshEdgesGeometry(tri);
+    expect(edges.paths[0]!.uv).toEqual([
+      [0, 0],
+      [1, 0],
+    ]);
+
+    const ring = geometry([
+      {
+        points: [
+          [0, 0],
+          [200, 0],
+          [200, 100],
+          [0, 100],
+        ],
+        closed: true,
+        uv: [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ],
+      },
+    ]);
+    const delaunay = delaunayMesh(ring);
+    expect(delaunay.paths.length).toBeGreaterThanOrEqual(2);
+    for (const p of delaunay.paths) {
+      expect(p.uv).toHaveLength(3);
+      for (const corner of p.uv!) expect(corner).toMatchObject(expect.anything());
+    }
+    const poly = polygonTriangulateGeometry(ring);
+    expect(poly.paths.length).toBeGreaterThanOrEqual(2);
+    for (const p of poly.paths) expect(p.uv).toHaveLength(3);
+  });
+});

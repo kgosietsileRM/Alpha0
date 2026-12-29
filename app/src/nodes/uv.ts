@@ -1,6 +1,7 @@
+import { ShapeUtils, Vector2 } from 'three';
 import type { Point } from '@/model/types';
 import { clamp, mod } from '@/model/math';
-import type { Geometry } from './types';
+import type { Geometry, Polyline } from './types';
 import { geometry } from './geometry';
 
 /** Pure UV math shared by the Generate UVs / Texture Fill nodes and the
@@ -140,4 +141,251 @@ export function generateUVs(src: Geometry, projection: UVProjection, scale: numb
       ),
     }))
   );
+}
+
+/** The path's UVs when they align with its points, else undefined. Ops that
+ * rewrite points use this to decide whether texture coordinates can follow. */
+export const alignedUV = (path: Polyline): Point[] | undefined =>
+  path.uv && path.uv.length === path.points.length ? path.uv : undefined;
+
+export const lerpUV = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+
+export const averageUV = (uv: readonly Point[]): Point | undefined =>
+  uv.length ? [uv.reduce((s2, p) => s2 + p[0], 0) / uv.length, uv.reduce((s2, p) => s2 + p[1], 0) / uv.length] : undefined;
+
+/** UV at an arc-length distance along a path, interpolating between the
+ * surrounding points' UVs. Closed paths wrap; open paths clamp. This is how
+ * resampling, slicing and dash-splitting keep texture registered to the
+ * material even though every output point is newly computed. */
+export function uvAtDistance(
+  points: readonly Point[],
+  uv: readonly Point[] | undefined,
+  closed: boolean,
+  distance: number
+): Point | undefined {
+  if (!uv || uv.length !== points.length || points.length < 2) return undefined;
+  const n = points.length,
+    spans = closed ? n : n - 1;
+  let total = 0;
+  const lengths: number[] = [];
+  for (let i = 0; i < spans; i++) {
+    const a = points[i]!,
+      b = points[(i + 1) % n]!;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    lengths.push(len);
+    total += len;
+  }
+  if (!(total > 0)) return uv[0];
+  let d = closed ? mod(distance, total) : clamp(distance, 0, total);
+  for (let i = 0; i < spans; i++) {
+    const len = lengths[i]!;
+    if (d <= len || i === spans - 1) {
+      const t = len > 0 ? clamp(d / len, 0, 1) : 0;
+      return lerpUV(uv[i]!, uv[(i + 1) % n]!, t);
+    }
+    d -= len;
+  }
+  return uv[n - 1];
+}
+
+export interface TriangulatedPath {
+  points: Point[];
+  uv?: Point[];
+  triangles: [number, number, number][];
+}
+/** Triangulate a closed ring (earcut via three's ShapeUtils), dropping
+ * consecutive duplicate points. Returned indices address the returned
+ * (cleaned) points/uvs. Undefined for open, degenerate or unusable rings —
+ * callers fall back to affine/segment sampling. */
+export function triangulatePath(
+  points: readonly Point[],
+  uv?: readonly Point[],
+  closed = true
+): TriangulatedPath | undefined {
+  if (!closed || points.length < 3) return undefined;
+  const aligned = !!uv && uv.length === points.length;
+  const cleanPoints: Point[] = [],
+    cleanUV: Point[] = [];
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i]!;
+    const prev = cleanPoints[cleanPoints.length - 1];
+    if (prev && Math.hypot(p[0] - prev[0], p[1] - prev[1]) < 1e-9) continue;
+    cleanPoints.push(p);
+    if (aligned) cleanUV.push(uv[i]!);
+  }
+  if (cleanPoints.length > 1) {
+    const first = cleanPoints[0]!,
+      last = cleanPoints[cleanPoints.length - 1]!;
+    if (Math.hypot(first[0] - last[0], first[1] - last[1]) < 1e-9) {
+      cleanPoints.pop();
+      if (aligned) cleanUV.pop();
+    }
+  }
+  if (cleanPoints.length < 3) return undefined;
+  let faces: number[][] | undefined;
+  try {
+    faces = ShapeUtils.triangulateShape(
+      cleanPoints.map((p) => new Vector2(p[0], p[1])),
+      []
+    );
+  } catch {
+    return undefined;
+  }
+  const triangles = (faces ?? []).filter(
+    (f): f is [number, number, number] =>
+      f.length === 3 && f.every((i) => Number.isInteger(i) && i >= 0 && i < cleanPoints.length)
+  );
+  return triangles.length
+    ? { points: cleanPoints, uv: aligned ? cleanUV : undefined, triangles }
+    : undefined;
+}
+
+export const barycentricWeights = (
+  x: number,
+  y: number,
+  a: Point,
+  b: Point,
+  c: Point
+): [number, number, number] | null => {
+  const denom = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+  if (!Number.isFinite(denom) || Math.abs(denom) < 1e-12) return null;
+  const wa = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / denom,
+    wb = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / denom;
+  return [wa, wb, 1 - wa - wb];
+};
+
+export interface ConformingUVField {
+  bounds: [number, number, number, number];
+  /** UV at a world point inside the shape, interpolated barycentrically
+   * within the containing triangle (closed) or along the nearest segment
+   * (open). Undefined outside the searched neighbourhood. */
+  sample: (x: number, y: number) => Point | undefined;
+  /** UV extrapolated from the nearest triangle/segment (weights clamped),
+   * for textured strokes whose ink extends past the boundary. */
+  nearest: (x: number, y: number) => Point | undefined;
+}
+/** A deformation-conforming UV field over one path: closed shapes are
+ * triangulated so interior texture follows bends, twists, melts and tears
+ * piecewise-affinely with the material instead of one global affine fit;
+ * open paths sample along their segments. Triangles/segments are bucketed
+ * into a coarse grid so per-pixel lookup stays local. */
+export function conformingUVField(
+  points: readonly Point[],
+  uv: readonly Point[] | undefined,
+  closed: boolean
+): ConformingUVField | undefined {
+  if (!uv || uv.length !== points.length || points.length < 2) return undefined;
+  const tri = closed ? triangulatePath(points, uv, true) : undefined;
+  const primPoints = tri ? tri.points : points,
+    primUV = tri?.uv ?? uv;
+  if (primUV.length !== primPoints.length) return undefined;
+  type Prim = { a: number; b: number; c: number };
+  const prims: Prim[] = [];
+  if (tri) for (const [a, b, c] of tri.triangles) prims.push({ a, b, c });
+  else {
+    const spans = closed ? primPoints.length : primPoints.length - 1;
+    for (let i = 0; i < spans; i++) prims.push({ a: i, b: (i + 1) % primPoints.length, c: i });
+  }
+  if (!prims.length) return undefined;
+  const bounds = boundsOf(primPoints),
+    [x0, y0, x1, y1] = bounds,
+    bw = x1 - x0,
+    bh = y1 - y0,
+    GRID = 32,
+    cells = new Map<number, number[]>();
+  const cellX = (x: number) => (bw > 0 ? clamp(Math.floor(((x - x0) / bw) * GRID), 0, GRID - 1) : 0),
+    cellY = (y: number) => (bh > 0 ? clamp(Math.floor(((y - y0) / bh) * GRID), 0, GRID - 1) : 0);
+  const primBounds = prims.map((pr) => {
+    const pts = pr.c === pr.a ? [primPoints[pr.a]!, primPoints[pr.b]!] : [primPoints[pr.a]!, primPoints[pr.b]!, primPoints[pr.c]!];
+    return boundsOf(pts);
+  });
+  prims.forEach((_, pi) => {
+    const [bx0, by0, bx1, by1] = primBounds[pi]!;
+    for (let cy = cellY(by0); cy <= cellY(by1); cy++)
+      for (let cx = cellX(bx0); cx <= cellX(bx1); cx++) {
+        const key = cy * GRID + cx,
+          bucket = cells.get(key) ?? [];
+        bucket.push(pi);
+        cells.set(key, bucket);
+      }
+  });
+  const stamp = new Int32Array(prims.length).fill(-1);
+  let query = 0;
+  const candidates = (x: number, y: number, radius: number): number[] => {
+    query++;
+    if (query > 1e9) {
+      stamp.fill(-1);
+      query = 1;
+    }
+    const out: number[] = [],
+      cx = cellX(x),
+      cy = cellY(y);
+    for (let gy = Math.max(0, cy - radius); gy <= Math.min(GRID - 1, cy + radius); gy++)
+      for (let gx = Math.max(0, cx - radius); gx <= Math.min(GRID - 1, cx + radius); gx++)
+        for (const pi of cells.get(gy * GRID + gx) ?? [])
+          if (stamp[pi] !== query) {
+            stamp[pi] = query;
+            out.push(pi);
+          }
+    return out;
+  };
+  const mixUV = (weights: readonly number[], idx: readonly number[]): Point => {
+    let u = 0,
+      v = 0,
+      sum = 0;
+    idx.forEach((pi, k) => {
+      const w = Math.max(0, weights[k] ?? 0),
+        p = primUV[pi]!;
+      u += p[0] * w;
+      v += p[1] * w;
+      sum += w;
+    });
+    if (!(sum > 0)) {
+      const avg = averageUV(idx.map((pi) => primUV[pi]!)) ?? [0.5, 0.5];
+      return avg;
+    }
+    return [u / sum, v / sum];
+  };
+  const sample = (x: number, y: number): Point | undefined => {
+    if (!tri) return nearest(x, y);
+    for (const pi of candidates(x, y, 0)) {
+      const pr = prims[pi]!;
+      const w = barycentricWeights(x, y, primPoints[pr.a]!, primPoints[pr.b]!, primPoints[pr.c]!);
+      if (w && w.every((v) => v >= -1e-6)) return mixUV(w, [pr.a, pr.b, pr.c]);
+    }
+    return undefined;
+  };
+  const nearest = (x: number, y: number): Point | undefined => {
+    let best: Point | undefined,
+      bestScore = -Infinity;
+    for (const pi of candidates(x, y, 2)) {
+      const pr = prims[pi]!;
+      if (tri) {
+        const w = barycentricWeights(x, y, primPoints[pr.a]!, primPoints[pr.b]!, primPoints[pr.c]!);
+        if (!w) continue;
+        const score = Math.min(...w);
+        if (score > bestScore) {
+          bestScore = score;
+          best = mixUV(w, [pr.a, pr.b, pr.c]);
+          if (score >= 0) break;
+        }
+      } else {
+        const a = primPoints[pr.a]!,
+          b = primPoints[pr.b]!,
+          dx = b[0] - a[0],
+          dy = b[1] - a[1],
+          len2 = dx * dx + dy * dy;
+        const t = len2 > 0 ? clamp(((x - a[0]) * dx + (y - a[1]) * dy) / len2, 0, 1) : 0,
+          qx = a[0] + dx * t,
+          qy = a[1] + dy * t,
+          dist2 = (x - qx) ** 2 + (y - qy) ** 2;
+        if (-dist2 > bestScore) {
+          bestScore = -dist2;
+          best = lerpUV(primUV[pr.a]!, primUV[pr.b]!, t);
+        }
+      }
+    }
+    return best;
+  };
+  return { bounds, sample, nearest };
 }

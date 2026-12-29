@@ -2,7 +2,7 @@ import { paintField } from '@/art/paint';
 import { sampler } from '@/art/color';
 import { line } from '@/ink/curves';
 import { pathPaint } from '@/nodes/appearance';
-import { applyUV, boundsAffine, boundsOf, mapUV, uvAffine, wrapUVValue } from '@/nodes/uv';
+import { applyUV, boundsAffine, boundsOf, conformingUVField, mapUV, uvAffine, wrapUVValue } from '@/nodes/uv';
 import { makeCanvas } from '@/app/dom';
 import { clamp } from '@/model/math';
 import type { Ctx } from './types';
@@ -36,10 +36,19 @@ interface TextureTile {
 }
 /** Sample one texture (procedural pigment or image picture) per pixel inside
  * a path's bounds, in UV space, then let the canvas clip supply the shape —
- * the same tile strategy paintField uses for world-space pigments. The UV
- * affine is fit from the path's stored UVs when projecting by UV, else from
- * its bounds. Tiles are resolution-capped like paintField's. */
-function textureTile(p: Polyline, tex: TexturePaint, painter?: TextureImagePainter): TextureTile | undefined {
+ * the same tile strategy paintField uses for world-space pigments. In UV
+ * projection the sample comes from the path's conforming UV field
+ * (triangulated barycentric interpolation), so bends, twists, melts and
+ * tears carry the texture with the material; a least-squares affine fit
+ * remains the fallback. World projection uses the bounds mapping. Tiles
+ * are resolution-capped like paintField's. `nearest` extrapolates the
+ * field past the boundary for textured strokes. */
+function textureTile(
+  p: Polyline,
+  tex: TexturePaint,
+  painter?: TextureImagePainter,
+  nearest = false
+): TextureTile | undefined {
   const [x0, y0, x1, y1] = boundsOf(p.points);
   const w = x1 - x0,
     h = y1 - y0;
@@ -48,10 +57,33 @@ function textureTile(p: Polyline, tex: TexturePaint, painter?: TextureImagePaint
     tex.projection === 'UV' && p.uv
       ? (uvAffine(p.points, p.uv) ?? boundsAffine(p.points))
       : boundsAffine(p.points);
+  const field =
+    tex.projection === 'UV' && p.uv ? conformingUVField(p.points, p.uv, p.closed) : undefined;
   const s = Math.min(1.5, 1800 / Math.max(w, h), Math.sqrt(1.5e6 / (w * h)));
   const tw = Math.max(1, Math.ceil(w * s)),
     th = Math.max(1, Math.ceil(h * s));
-  const key = [x0.toFixed(2), y0.toFixed(2), tw, th, ...affine.map((n) => n.toFixed(5))].join('|');
+  // Deformations that keep bounds/affine near-identical (a twist inside the
+  // same box) must not reuse a stale tile, so the key hashes the actual
+  // point/UV positions, quantized.
+  let pointHash = 0;
+  p.points.forEach(([px, py], i) => {
+    pointHash = Math.imul(pointHash ^ Math.round(px * 1000), 31) + i;
+    pointHash = Math.imul(pointHash ^ Math.round(py * 1000), 31);
+    const uvp = p.uv?.[i];
+    if (uvp) {
+      pointHash = Math.imul(pointHash ^ Math.round(uvp[0] * 100000), 31);
+      pointHash = Math.imul(pointHash ^ Math.round(uvp[1] * 100000), 31);
+    }
+  });
+  const key = [
+    x0.toFixed(2),
+    y0.toFixed(2),
+    tw,
+    th,
+    nearest ? 1 : 0,
+    pointHash,
+    ...affine.map((n) => n.toFixed(5)),
+  ].join('|');
   let byKey = tileCache.get(tex);
   const hit = byKey?.get(key);
   if (hit) return { tile: hit, x: x0, y: y0, w, h };
@@ -106,7 +138,8 @@ function textureTile(p: Polyline, tex: TexturePaint, painter?: TextureImagePaint
     for (let i = 0; i < tw; i++, k += 4) {
       const wx = x0 + ((i + 0.5) * w) / tw,
         wy = y0 + ((j + 0.5) * h) / th;
-      const [uu, vv] = applyUV(affine, wx, wy);
+      const [uu, vv] =
+        field?.sample(wx, wy) ?? (nearest ? field?.nearest(wx, wy) : undefined) ?? applyUV(affine, wx, wy);
       const [mu, mv] = mapUV(uu, vv, tex);
       const u = wrapUVValue(mu, tex.wrap),
         v = wrapUVValue(mv, tex.wrap);
@@ -167,7 +200,7 @@ function texturedStrokePath(
   alpha: number,
   painter?: TextureImagePainter
 ) {
-  const t = textureTile(p, tex, painter);
+  const t = textureTile(p, tex, painter, true);
   if (!t) return;
   const scratch = makeCanvas(c.canvas.width, c.canvas.height).getContext('2d')!;
   scratch.setTransform(c.getTransform());
