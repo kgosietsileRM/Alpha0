@@ -240,7 +240,8 @@
         "color": "#62d7c2",
         "role": "Member",
         "time": "20h",
-        "body": "Node Lint's permission cross-check catches exactly this mismatch before you submit. Saved me one review cycle already."
+        "body": "Node Lint's permission cross-check catches exactly this mismatch before you submit. Saved me one review cycle already.",
+        "replyTo": "kai"
       }
     ]
   },
@@ -355,7 +356,8 @@
         "color": "#62d7c2",
         "role": "Member",
         "time": "3d",
-        "body": "Can confirm the direction of the shift on M1 iPad too. External display makes it worse — the preview path seems to apply display transforms twice."
+        "body": "Can confirm the direction of the shift on M1 iPad too. External display makes it worse — the preview path seems to apply display transforms twice.",
+        "replyTo": "noor"
       },
       {
         "author": "alpha0",

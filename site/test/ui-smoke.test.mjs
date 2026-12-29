@@ -271,3 +271,55 @@ test(
     assert.equal(window.location.search, '');
   }
 );
+
+test(
+  'account page ships sign-up, sign-in, profile and danger controls',
+  { skip: JSDOM ? false : 'jsdom not installed — run npm install in site/' },
+  async () => {
+    const html = (await read('auth.html')).replace(/<script[\s\S]*?<\/script>/g, '');
+    const dom = new JSDOM(html, { url: 'https://alpha0.studio/auth.html' });
+    const { window } = dom;
+    const $ = (selector) => window.document.querySelector(selector);
+    const $$ = (selector) => window.document.querySelectorAll(selector);
+    assert.ok($('[data-auth-panel]'), 'auth panel missing');
+    assert.ok($('[data-signup-form]') && $('[data-signup-form] [data-signup-status]'), 'sign-up form incomplete');
+    assert.ok($('[data-signin-form]') && $('[data-signin-form] [data-signin-status]'), 'sign-in form incomplete');
+    assert.ok($('[data-signup-form] input[type="email"]'), 'sign-up needs an email field');
+    assert.ok($('[data-signin-form] input[type="password"]'), 'sign-in needs a password field');
+    assert.ok($('[data-profile-form]') && $('[data-profile-bio]'), 'profile editor missing');
+    assert.ok($$('[data-color]').length >= 5, 'accent swatches missing');
+    assert.ok($('[data-avatar-input]') && $('[data-avatar-clear]'), 'avatar controls missing');
+    assert.ok($('[data-stat-replies]') && $('[data-stat-votes]') && $('[data-stat-saved]') && $('[data-stat-installed]'), 'activity stats missing');
+    assert.ok($('[data-saved-grid]'), 'saved grid missing');
+    assert.ok($('[data-signout]') && $('[data-delete-account]'), 'sign-out / delete controls missing');
+    assert.ok($('[data-account-chip]'), 'header account chip missing');
+    assert.ok($('img[src*="assets/characters/vane"]'), 'auth page should carry its character');
+    assert.ok(window.document.querySelector('link[rel="canonical"]'), 'canonical missing');
+  }
+);
+
+test(
+  'search page ships a valid page index island and result scaffolding',
+  { skip: JSDOM ? false : 'jsdom not installed — run npm install in site/' },
+  async () => {
+    const html = (await read('search.html')).replace(/<script(?![^>]*type="application\/json")[\s\S]*?<\/script>/g, '');
+    const dom = new JSDOM(html, { url: 'https://alpha0.studio/search.html' });
+    const { window } = dom;
+    const $ = (selector) => window.document.querySelector(selector);
+    assert.ok($('[data-search-form] [data-search-input]'), 'search input missing');
+    assert.ok($('[data-search-count]') && $('[data-search-results]'), 'result scaffolding missing');
+    assert.ok($('[data-account-chip]'), 'header account chip missing');
+    const island = window.document.getElementById('search-pages');
+    assert.ok(island, 'search-pages island missing');
+    const pages = JSON.parse(island.textContent);
+    assert.ok(pages.length >= 10, `expected the full page index, got ${pages.length}`);
+    for (const entry of pages) {
+      assert.ok(entry.title && entry.url && entry.blurb && entry.keywords?.length >= 2, `bad index entry: ${entry.title}`);
+      assert.ok(!entry.url.startsWith('http'), 'index urls must be relative');
+    }
+    const titles = new Set(pages.map((entry) => entry.title));
+    for (const expected of ['Marketplace', 'Forum', 'Pricing', 'Account']) {
+      assert.ok(titles.has(expected), `page index is missing ${expected}`);
+    }
+  }
+);

@@ -7,6 +7,7 @@
   const $ = (selector, scope = document) => scope.querySelector(selector);
   const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
   const store = window.ALPHA0_STORE;
+  const accounts = window.ALPHA0_ACCOUNTS;
   const threads = Array.isArray(window.ALPHA0_THREADS) ? window.ALPHA0_THREADS : [];
   const byslug = new Map(threads.map((thread) => [thread.slug, thread]));
 
@@ -245,6 +246,12 @@
 
     const bodyWrap = document.createElement('div');
     bodyWrap.className = 'post-body';
+    if (reply.replyTo) {
+      const note = document.createElement('p');
+      note.className = 'reply-note';
+      note.textContent = `↳ replying to @${reply.replyTo}`;
+      bodyWrap.append(note);
+    }
     const paragraph = document.createElement('p');
     paragraph.textContent = reply.body;
     bodyWrap.append(paragraph);
@@ -260,6 +267,7 @@
     report.textContent = 'Report';
     footer.append(replyButton, report);
 
+    if (reply.replyTo) article.classList.add('is-nested');
     article.append(header, bodyWrap, footer);
     return article;
   };
@@ -275,7 +283,20 @@
     if (!store) return;
     const stored = store.read('replies', {})[slug] || [];
     stored.forEach((entry, index) => {
-      postList.append(buildPost({ author: entry.name, role: 'You · local', time: entry.when, body: entry.body, votes: 1 }, `local-${index}`));
+      postList.append(
+        buildPost(
+          {
+            author: entry.name,
+            role: entry.uid ? `${accounts?.current()?.tier ?? 'Member'} · you` : 'You · local',
+            time: entry.when,
+            body: entry.body,
+            votes: 1,
+            color: entry.color,
+            replyTo: entry.replyTo,
+          },
+          `local-${index}`
+        )
+      );
     });
   };
 
@@ -312,11 +333,54 @@
   const replyForm = $('[data-reply-form]');
   const replyBody = $('[data-reply-body]');
   const replyName = $('#reply-name');
+  const identity = $('[data-reply-identity]');
+  const targetChip = $('[data-reply-target]');
+  let replyTarget = null;
+
+  const paintIdentity = () => {
+    if (!identity) return;
+    const me = accounts?.current();
+    identity.replaceChildren();
+    if (me) {
+      const label = document.createElement('span');
+      label.textContent = `Posting as ${me.name} (@${me.handle})`;
+      const badge = document.createElement('span');
+      badge.className = 'identity-badge';
+      badge.textContent = me.tier;
+      identity.append(label, badge);
+    } else {
+      const label = document.createElement('span');
+      label.textContent = 'Posting as a guest — replies stay in this browser. ';
+      const link = document.createElement('a');
+      link.href = 'auth.html';
+      link.textContent = 'Create a profile';
+      identity.append(label, link);
+    }
+    if (replyName) replyName.hidden = Boolean(accounts?.current());
+  };
+  paintIdentity();
+  document.addEventListener('alpha0:auth', paintIdentity);
+
+  const setReplyTarget = (author) => {
+    replyTarget = author;
+    if (!targetChip) return;
+    targetChip.hidden = !author;
+    if (author) {
+      targetChip.replaceChildren();
+      targetChip.append(document.createTextNode(`↳ replying to @${author}`));
+      const clear = document.createElement('span');
+      clear.className = 'reply-target-clear';
+      clear.textContent = ' ×';
+      targetChip.append(clear);
+    }
+  };
+  targetChip?.addEventListener('click', () => setReplyTarget(null));
 
   for (const button of $$('[data-reply-to]', detail)) {
     button.addEventListener('click', () => {
-      if (!replyBody) return;
       const author = button.dataset.replyTo;
+      setReplyTarget(author);
+      if (!replyBody) return;
       if (!replyBody.value.includes(`@${author}`)) {
         replyBody.value = `@${author} ${replyBody.value}`.trim();
       }
@@ -333,18 +397,41 @@
       replyBody?.focus();
       return;
     }
-    const name = (replyName?.value.trim() || 'You').slice(0, 40);
+    const me = accounts?.current();
+    const name = me ? me.name : (replyName?.value.trim() || 'You').slice(0, 40);
     const when = 'just now';
+    const replyTo = replyTarget || undefined;
 
-    const article = buildPost({ author: name, role: 'You · local', time: when, body, votes: 1 }, `local-new`);
+    const article = buildPost(
+      {
+        author: name,
+        role: me ? `${me.tier} · you` : 'You · local',
+        time: when,
+        body,
+        votes: 1,
+        color: me?.color,
+        replyTo,
+      },
+      `local-new`
+    );
     postList.append(article);
+    setReplyTarget(null);
     bindVotes();
     // Restore base counters for the new post.
     const newCounter = article.querySelector('[data-votes]');
     if (newCounter) newCounter.dataset.base = newCounter.textContent;
 
     if (store) {
-      store.append('replies', slug, { name, body, at: new Date().toISOString(), when });
+      store.append('replies', slug, {
+        name,
+        handle: me?.handle,
+        uid: me?.id,
+        color: me?.color,
+        body,
+        replyTo,
+        at: new Date().toISOString(),
+        when,
+      });
       store.trim('replies', slug, 50);
       store.append('drafts', `${slug}|reply`, { body, saved: new Date().toISOString() });
     }

@@ -6,6 +6,8 @@
   const $ = (selector, scope = document) => scope.querySelector(selector);
   const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
   const store = window.ALPHA0_STORE;
+  const accounts = window.ALPHA0_ACCOUNTS;
+  const ptable = (name) => (accounts && accounts.current() ? accounts.table(name) : name);
   const catalogue = Array.isArray(window.ALPHA0_PACKAGES) ? window.ALPHA0_PACKAGES : [];
   const bySlug = new Map(catalogue.map((item) => [item.slug, item]));
 
@@ -229,7 +231,7 @@
   /* Install + save: persistent, local, honest. */
   const status = $('[data-install-status]', detail);
   const syncInstall = () => {
-    const installed = store ? store.has('installs', pkg.slug) : false;
+    const installed = store ? store.has(ptable('installs'), pkg.slug) : false;
     install?.classList.toggle('is-installed', installed);
     const label = install?.querySelector('[data-install-label]');
     if (label) label.textContent = installed ? 'Installed · open in Alpha0' : 'Get this package';
@@ -241,9 +243,11 @@
 
   install?.addEventListener('click', async () => {
     if (store ? store.has('installs', pkg.slug) : false) {
+      const me = accounts?.current();
       const message =
         `Open Alpha0 → Marketplace and search for “${pkg.slug}”. ` +
-        'This preview copies the package ID; it does not download or run anything.';
+        'This preview copies the package ID; it does not download or run anything.' +
+        (me ? '' : ' Create a profile on the Account page to keep install marks across visits.');
       try {
         await navigator.clipboard.writeText(pkg.slug);
         if (status) {
@@ -255,7 +259,7 @@
       }
       return;
     }
-    store?.write('installs', { ...store.read('installs', {}), [pkg.slug]: Date.now() });
+    store?.write(ptable('installs'), { ...store.read(ptable('installs'), {}), [pkg.slug]: Date.now() });
     syncInstall();
     if (status) status.classList.add('is-ok');
   });
@@ -265,14 +269,14 @@
   const save = $('[data-save]', detail);
   if (save) {
     const syncSave = () => {
-      const saved = store ? store.has('saved', pkg.slug) : false;
+      const saved = store ? store.has(ptable('saved'), pkg.slug) : false;
       save.classList.toggle('is-saved', saved);
       save.setAttribute('aria-pressed', String(saved));
       const label = save.querySelector('[data-save-label]');
       if (label) label.textContent = saved ? 'Saved' : 'Save';
     };
     save.addEventListener('click', () => {
-      store?.toggle('saved', pkg.slug);
+      store?.toggle(ptable('saved'), pkg.slug);
       syncSave();
     });
     syncSave();

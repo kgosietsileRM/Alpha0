@@ -54,6 +54,7 @@ sprite = sprite.replace('</svg>', """      <symbol id="i-search" viewBox="0 0 24
       <symbol id="i-message" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z" /><path d="M8 9h8M8 12h5" /></symbol>
       <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.9 6.3.7-4.7 4.4 1.3 6.2L12 17l-5.6 3.2 1.3-6.2L3 9.6l6.3-.7Z" /></symbol>
       <symbol id="i-send" viewBox="0 0 24 24"><path d="m3 11 18-8-8 18-2-8Z" /><path d="M11 13 21 3" /></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" /></symbol>
     </svg>""", 1)
 hero_stage = balanced(OLD, '<div class="hero-stage">')
 cards4 = balanced(OLD, '<div class="cards-4">')
@@ -159,6 +160,8 @@ PAGE_CHARS = {
     'faq.html': 'aris',
     'marketplace.html': 'aris',
     'forum.html': 'lyra',
+    'auth.html': 'vane',
+    'search.html': 'nix',
 }
 
 
@@ -168,7 +171,7 @@ def page_character(active: str) -> str:
         return ''
     return (
         '\n        <div class="page-char" aria-hidden="true" data-parallax="0.06">'
-        f'<img src="./assets/characters/{name}.webp?v=20261230" alt="" width="500" height="1130" />'
+        f'<img src="./assets/characters/{name}.webp?v=20261231" alt="" width="500" height="1130" />'
         '</div>'
     )
 
@@ -195,7 +198,7 @@ def footer() -> str:
       <div class="wrap footer-grid">
         <div class="footer-brand">
           <a class="brand" href="index.html" aria-label="Alpha0 home">
-            <img src="./assets/mark.svg?v=20261230" alt="" width="22" height="22" />
+            <img src="./assets/mark.svg?v=20261231" alt="" width="22" height="22" />
             <span>Alpha0</span>
           </a>
           <p class="footer-blurb">A local-first studio for animation, writing and everything between.</p>
@@ -218,12 +221,14 @@ def footer() -> str:
         <nav class="footer-col" aria-label="Resources">
           <h2>Resources</h2>
           <a href="faq.html">FAQ</a>
+          <a href="search.html">Search</a>
           <a href="https://github.com/kgosietsileRM/Alpha0" target="_blank" rel="noopener">Source code</a>
           <a href="https://github.com/kgosietsileRM/Alpha0/tree/main/docs" target="_blank" rel="noopener">Documentation</a>
           <a href="https://github.com/kgosietsileRM/Alpha0/issues" target="_blank" rel="noopener">Report an issue</a>
         </nav>
         <nav class="footer-col" aria-label="Contact">
           <h2>Contact</h2>
+          <a href="auth.html">Account</a>
           <a href="mailto:hello@alpha0.studio">hello@alpha0.studio</a>
           <a href="mailto:support@alpha0.studio">Support</a>
           <a href="mailto:education@alpha0.studio">Education</a>
@@ -240,8 +245,8 @@ def footer() -> str:
       </div>
     </footer>
 
-    <script src="./site.config.js?v=20261230"></script>
-    <script src="./main.js?v=20261230" type="module"></script>
+    <script src="./site.config.js?v=20261231"></script>
+    <script src="./main.js?v=20261231" type="module"></script>
 {extra_scripts}  </body>
 </html>
 '''
@@ -334,19 +339,19 @@ def _head_with_nav(title: str, description: str, active: str) -> str:
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Alpha0" />
     <meta property="og:url" content="{canonical}" />
-    <meta property="og:image" content="./assets/icon.png?v=20261230" />
+    <meta property="og:image" content="./assets/icon.png?v=20261231" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href="{canonical}" />
-    <link rel="icon" href="./assets/favicon.svg?v=20261230" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="./assets/icon.png?v=20261230" />
+    <link rel="icon" href="./assets/favicon.svg?v=20261231" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./assets/icon.png?v=20261231" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20261230" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20261230" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20261231" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20261231" as="font" type="font/woff2" crossorigin />
     {ld_json}
     <script>document.documentElement.classList.add("js")</script>
-    <link rel="stylesheet" href="./styles.css?v=20261230" />
-    <link rel="stylesheet" href="./site.css?v=20261230" />
-    <link rel="stylesheet" href="./cinematic.css?v=20261230" />
+    <link rel="stylesheet" href="./styles.css?v=20261231" />
+    <link rel="stylesheet" href="./site.css?v=20261231" />
+    <link rel="stylesheet" href="./cinematic.css?v=20261231" />
   </head>
   <body id="top" class="cinematic" data-page="{active}">
     <a class="skip" href="#main">Skip to content</a>
@@ -357,7 +362,7 @@ def _head_with_nav(title: str, description: str, active: str) -> str:
     <header class="site-header" data-header>
       <div class="wrap header-inner">
         <a class="brand" href="index.html" aria-label="Alpha0 home">
-          <img src="./assets/mark.svg?v=20261230" alt="" width="22" height="22" />
+          <img src="./assets/mark.svg?v=20261231" alt="" width="22" height="22" />
           <span>Alpha0</span>
           <em class="brand-stage" data-release-chip>Preview</em>
         </a>
@@ -367,6 +372,12 @@ def _head_with_nav(title: str, description: str, active: str) -> str:
         </nav>
         <div class="header-actions">
           <a class="btn btn-ghost btn-sm header-legal" href="legal.html"{' aria-current="page"' if active == 'legal.html' else ''}>Legal</a>
+          <a class="header-search" href="search.html" aria-label="Search Alpha0">
+            <svg class="ico"><use href="#i-search" /></svg>
+          </a>
+          <a class="account-chip" href="auth.html" data-account-chip aria-label="Account">
+            <span class="account-avatar"><svg class="ico"><use href="#i-user" /></svg></span>
+          </a>
           <a class="btn btn-primary btn-sm" href="pricing.html#plans">
             <svg class="ico"><use href="#i-download" /></svg>
             Get Alpha0
@@ -429,7 +440,7 @@ home_body = '''      <section class="hero hero-home" id="home">
 
           <div class="hero-stage2">
             <div class="hero-char" aria-hidden="true" data-parallax="0.12">
-              <img src="./assets/characters/nix.webp?v=20261230" alt="" width="500" height="1130" />
+              <img src="./assets/characters/nix.webp?v=20261231" alt="" width="500" height="1130" />
             </div>
             <figure class="app-window" data-tilt data-parallax="0.04">
               <div class="app-window-screen">
@@ -521,7 +532,7 @@ home_body = '''      <section class="hero hero-home" id="home">
       <section class="section-final" aria-labelledby="final-title">
         <div class="final-glow" aria-hidden="true"></div>
         <div class="final-char" aria-hidden="true" data-parallax="0.08">
-          <img src="./assets/characters/silas.webp?v=20261230" alt="" loading="lazy" width="530" height="1130" />
+          <img src="./assets/characters/silas.webp?v=20261231" alt="" loading="lazy" width="530" height="1130" />
         </div>
         <div class="wrap final-inner">
           <p class="eyebrow" data-reveal>03 · Begin</p>
@@ -616,7 +627,7 @@ features_body = f'''      <section class="page-hero">
 
       <section class="cta-band">
         <div class="wrap cta-inner">
-          <img src="./assets/mark.svg?v=20261230" alt="" width="44" height="44" />
+          <img src="./assets/mark.svg?v=20261231" alt="" width="44" height="44" />
           <div><h2>One file. Every discipline.</h2><p>Try the whole studio for three months.</p></div>
           <a class="btn btn-primary btn-lg" href="pricing.html#plans">Start the trial</a>
         </div>
@@ -694,7 +705,7 @@ platforms_body = f'''      <section class="page-hero">
 
       <section class="cta-band">
         <div class="wrap cta-inner">
-          <img src="./assets/mark.svg?v=20261230" alt="" width="44" height="44" />
+          <img src="./assets/mark.svg?v=20261231" alt="" width="44" height="44" />
           <div><h2>One key. Every screen.</h2><p>Start on the machine in front of you; activate the rest when you need them.</p></div>
           <a class="btn btn-primary btn-lg" href="pricing.html#plans">See pricing</a>
         </div>
@@ -716,7 +727,7 @@ pricing_body = f'''      <section class="section page-section" id="pricing">
 
       <section class="cta-band">
         <div class="wrap cta-inner">
-          <img src="./assets/mark.svg?v=20261230" alt="" width="44" height="44" />
+          <img src="./assets/mark.svg?v=20261231" alt="" width="44" height="44" />
           <div><h2>Start with the trial.</h2><p>Three months, no card. Keep every project you make.</p></div>
           <a class="btn btn-primary btn-lg" href="mailto:hello@alpha0.studio?subject=Alpha0%20trial">Request a key</a>
         </div>
@@ -761,7 +772,7 @@ licensing_body = f'''      <section class="section page-section" id="licensing">
 
       <section class="cta-band">
         <div class="wrap cta-inner">
-          <img src="./assets/mark.svg?v=20261230" alt="" width="44" height="44" />
+          <img src="./assets/mark.svg?v=20261231" alt="" width="44" height="44" />
           <div><h2>Buy once. Work offline.</h2><p>Activate on the devices you actually use.</p></div>
           <a class="btn btn-primary btn-lg" href="pricing.html#plans">See license options</a>
         </div>
@@ -788,7 +799,7 @@ faq_body = f'''      <section class="section page-section" id="faq">
 
       <section class="cta-band">
         <div class="wrap cta-inner">
-          <img src="./assets/mark.svg?v=20261230" alt="" width="44" height="44" />
+          <img src="./assets/mark.svg?v=20261231" alt="" width="44" height="44" />
           <div><h2>Still curious?</h2><p>Try the studio for three months and see for yourself.</p></div>
           <a class="btn btn-primary btn-lg" href="pricing.html#plans">Start the trial</a>
         </div>
@@ -1008,7 +1019,7 @@ package_detail_body = f'''      <nav class="breadcrumb wrap" aria-label="Breadcr
 
       <section class="cta-band">
         <div class="wrap cta-inner">
-          <img src="./assets/mark.svg?v=20261230" alt="" width="44" height="44" />
+          <img src="./assets/mark.svg?v=20261231" alt="" width="44" height="44" />
           <div><h2>Build your own.</h2><p>The Developer workspace exports validated <code>.a0x</code> packages.</p></div>
           <a class="btn btn-primary btn-lg" href="features.html#workspaces">See the workspace</a>
         </div>
@@ -1119,7 +1130,7 @@ forum_body = f'''      <section class="page-hero forum-hero">
 
       <section class="cta-band">
         <div class="wrap cta-inner">
-          <img src="./assets/mark.svg?v=20261230" alt="" width="44" height="44" />
+          <img src="./assets/mark.svg?v=20261231" alt="" width="44" height="44" />
           <div><h2>Bring the strange thing.</h2><p>The forum is better with work in progress.</p></div>
           <button class="btn btn-primary btn-lg" type="button" data-new-thread>Start a thread</button>
         </div>
@@ -1187,6 +1198,8 @@ thread_detail_body = f'''      <nav class="breadcrumb wrap" aria-label="Breadcru
 
             <form class="reply-composer" data-reply-form>
               <h2>Add a reply</h2>
+              <p class="reply-identity" data-reply-identity aria-live="polite"></p>
+              <button class="reply-target" type="button" data-reply-target aria-label="Clear reply target" hidden></button>
               <label class="sr-only" for="reply-name">Your name</label>
               <input id="reply-name" type="text" name="name" placeholder="Your name" autocomplete="nickname" />
               <label class="sr-only" for="reply-body">Your reply</label>
@@ -1218,7 +1231,7 @@ thread_detail_body = f'''      <nav class="breadcrumb wrap" aria-label="Breadcru
 
       <section class="cta-band">
         <div class="wrap cta-inner">
-          <img src="./assets/mark.svg?v=20261230" alt="" width="44" height="44" />
+          <img src="./assets/mark.svg?v=20261231" alt="" width="44" height="44" />
           <div><h2>Ask the next question.</h2><p>Somebody here has hit the same wall.</p></div>
           <a class="btn btn-primary btn-lg" href="forum.html#latest">Back to the forum</a>
         </div>
@@ -1232,6 +1245,164 @@ legal_title = re.search(r'<title>(.*?)</title>', old_legal, re.S).group(1)
 legal_desc = re.search(r'<meta name="description" content="(.*?)"', old_legal, re.S).group(1)
 legal_main = between(old_legal, '<main class="legal" id="main">', '</main>').strip()
 legal_body = f'<div class="legal">\n{legal_main}\n    </div>\n'
+
+# ---------------------------------------------------------------------------
+# Account (local profiles) and search
+# ---------------------------------------------------------------------------
+auth_body = f'''      <section class="page-hero auth-hero">
+        <div class="wrap">
+          <p class="eyebrow">Account · local preview</p>
+          <h1>You, on this device.</h1>
+          <p class="lede">A profile keeps your name, avatar and saved packages. It lives in this browser and nowhere else — no servers, no tracking, no reset emails.</p>
+          <div class="hero-facts">
+            <span>No account required to browse</span>
+            <span>Passwords hashed on-device</span>
+            <span>Delete anytime, for real</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section page-section" id="account">
+        <div class="wrap">
+          <div class="auth-panel" data-auth-panel>
+
+            <div class="auth-grid" data-auth-signed-out>
+              <article class="auth-card" id="join">
+                <p class="eyebrow">01 · Create</p>
+                <h2>Make a profile.</h2>
+                <form data-signup-form novalidate>
+                  <label>Display name<input type="text" name="name" required minlength="2" maxlength="40" placeholder="Kosi" autocomplete="name" /></label>
+                  <label>Email<input type="email" name="email" required placeholder="you@studio.com" autocomplete="email" /></label>
+                  <label>Password<input type="password" name="password" required minlength="8" placeholder="At least 8 characters" autocomplete="new-password" /></label>
+                  <button class="btn btn-primary btn-block" type="submit">Create account</button>
+                  <output class="form-status" data-signup-status aria-live="polite">Hashed with SHA-256 in this browser. It never leaves.</output>
+                </form>
+              </article>
+
+              <article class="auth-card" id="signin">
+                <p class="eyebrow">02 · Return</p>
+                <h2>Sign in.</h2>
+                <form data-signin-form novalidate>
+                  <label>Email<input type="email" name="email" required placeholder="you@studio.com" autocomplete="email" /></label>
+                  <label>Password<input type="password" name="password" required placeholder="Your password" autocomplete="current-password" /></label>
+                  <button class="btn btn-outline btn-block" type="submit">Sign in</button>
+                  <output class="form-status" data-signin-status aria-live="polite">Profiles are per-browser. Clearing site data clears them.</output>
+                </form>
+                <p class="auth-note">No verification email by design — this preview has no mail server and no backend.</p>
+              </article>
+            </div>
+
+            <div class="profile-grid" data-auth-signed-in hidden>
+              <article class="auth-card profile-card" id="profile">
+                <div class="profile-top">
+                  <span class="avatar profile-avatar" data-profile-avatar></span>
+                  <div class="profile-id">
+                    <h2 data-profile-name-view></h2>
+                    <p><span data-profile-handle></span> · <span data-profile-meta></span></p>
+                  </div>
+                </div>
+                <form data-profile-form>
+                  <label>Display name<input type="text" data-profile-name required minlength="2" maxlength="40" autocomplete="name" /></label>
+                  <label>Bio<textarea data-profile-bio rows="3" maxlength="280" placeholder="What do you make?"></textarea></label>
+                  <fieldset class="color-row"><legend>Accent</legend>
+                    <button type="button" data-color="#62d7c2" aria-label="Mint" class="swatch is-active"></button>
+                    <button type="button" data-color="#9be9da" aria-label="Sea foam" class="swatch"></button>
+                    <button type="button" data-color="#3eb9a6" aria-label="Deep mint" class="swatch"></button>
+                    <button type="button" data-color="#a9eee2" aria-label="Pale mint" class="swatch"></button>
+                    <button type="button" data-color="#7fe3cf" aria-label="Spear" class="swatch"></button>
+                    <button type="button" data-color="#c5c7cf" aria-label="Silver" class="swatch"></button>
+                  </fieldset>
+                  <div class="avatar-row">
+                    <label class="btn btn-outline btn-sm avatar-btn">Upload avatar<input type="file" accept="image/*" data-avatar-input hidden /></label>
+                    <button class="btn btn-ghost btn-sm" type="button" data-avatar-clear>Remove avatar</button>
+                  </div>
+                  <button class="btn btn-primary" type="submit">Save profile</button>
+                  <output class="form-status" data-profile-status aria-live="polite"></output>
+                </form>
+              </article>
+
+              <article class="auth-card activity-card" id="activity">
+                <p class="eyebrow">03 · Activity</p>
+                <h2>Your trail.</h2>
+                <dl class="activity-stats">
+                  <div><dt>Replies written</dt><dd data-stat-replies>0</dd></div>
+                  <div><dt>Votes cast</dt><dd data-stat-votes>0</dd></div>
+                  <div><dt>Saved packages</dt><dd data-stat-saved>0</dd></div>
+                  <div><dt>Installed</dt><dd data-stat-installed>0</dd></div>
+                </dl>
+                <div class="saved-grid" data-saved-grid></div>
+              </article>
+
+              <article class="auth-card danger-card">
+                <p class="eyebrow">04 · Exit</p>
+                <h2>Lock up.</h2>
+                <div class="danger-actions">
+                  <button class="btn btn-outline" type="button" data-signout>Sign out</button>
+                  <button class="btn btn-ghost" type="button" data-delete-account>Delete this profile</button>
+                </div>
+                <p class="auth-note">Signing out keeps your replies and votes on this device. Deleting removes the profile only.</p>
+              </article>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-alt" id="local">
+        <div class="wrap">
+          <header class="section-head split-head">
+            <div><p class="eyebrow">Honest by design</p><h2>What an account is here.</h2></div>
+            <p class="section-lede">The site is static. Accounts are a browser feature, not a service.</p>
+          </header>
+          <div class="facts-grid">
+            <article><span class="step-num">1</span><h3>No server.</h3><p>Profiles live in localStorage. There is nothing to breach, because there is nothing central.</p></article>
+            <article><span class="step-num">2</span><h3>No sync.</h3><p>Switching browsers or clearing data starts fresh. Your work files never depended on it.</p></article>
+            <article><span class="step-num">3</span><h3>No resets.</h3><p>There is no password email. Remember it, or make a new profile in ten seconds.</p></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="cta-band">
+        <div class="wrap cta-inner">
+          <img src="./assets/mark.svg?v=20261231" alt="" width="44" height="44" />
+          <div><h2>Real accounts ship with the app.</h2><p>Same profile, synced when you ask for it.</p></div>
+          <a class="btn btn-primary btn-lg" href="pricing.html#plans">Get Alpha0</a>
+        </div>
+      </section>
+'''
+
+search_body = f'''      <section class="page-hero search-hero">
+        <div class="wrap">
+          <p class="eyebrow">Search · everything</p>
+          <h1>Find it. Fast.</h1>
+          <p class="lede">One field over every page, package and thread in this preview. The index is built in your browser, from the local database.</p>
+          <form class="search-form" role="search" data-search-form onsubmit="return false">
+            <label class="sr-only" for="site-search">Search Alpha0</label>
+            <svg class="ico" aria-hidden="true"><use href="#i-search" /></svg>
+            <input id="site-search" type="search" placeholder="Easing, holds, pricing, Room Tone…" autocomplete="off" data-search-input />
+          </form>
+          <p class="search-count" data-search-count aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="section page-section" id="results">
+        <div class="wrap">
+          <div class="search-results" data-search-results></div>
+          <div class="browse-line">
+            <p class="eyebrow">Or wander</p>
+            <nav class="room-line" aria-label="Browse">
+              <a href="marketplace.html">Marketplace</a>
+              <a href="forum.html">Forum</a>
+              <a href="features.html">Features</a>
+              <a href="pricing.html">Pricing</a>
+              <a href="faq.html">FAQ</a>
+            </nav>
+          </div>
+        </div>
+      </section>
+
+    <script type="application/json" id="search-pages">__SEARCH_PAGES__</script>
+'''
 
 # ---------------------------------------------------------------------------
 # Write pages
@@ -1284,28 +1455,42 @@ pages = {
         'Browse animation, effects, audio, writing, rigging, colour, pipeline and typography packages for Alpha0.',
         'marketplace.html',
         marketplace_body,
-        '    <script src="./store.js?v=20261230"></script>\n    <script src="./marketplace-data.js?v=20261230"></script>\n    <script src="./marketplace.js?v=20261230"></script>\n',
+        '    <script src="./store.js?v=20261231"></script>\n    <script src="./marketplace-data.js?v=20261231"></script>\n    <script src="./marketplace.js?v=20261231"></script>\n',
     ),
     'marketplace-package.html': (
         'Essential Motion — Alpha0 Marketplace',
         'Essential Motion by Peach Labs: easing curves, staging presets and timeline behaviours for Alpha0.',
         'marketplace.html',
         package_detail_body,
-        '    <script src="./store.js?v=20261230"></script>\n    <script src="./marketplace-data.js?v=20261230"></script>\n    <script src="./marketplace.js?v=20261230"></script>\n',
+        '    <script src="./store.js?v=20261231"></script>\n    <script src="./marketplace-data.js?v=20261231"></script>\n    <script src="./marketplace.js?v=20261231"></script>\n',
     ),
     'forum.html': (
         'Forum — Alpha0',
         'Show your work, ask for help and argue politely about the next build in the Alpha0 community forum.',
         'forum.html',
         forum_body,
-        '    <script src="./store.js?v=20261230"></script>\n    <script src="./forum-data.js?v=20261230"></script>\n    <script src="./forum.js?v=20261230"></script>\n',
+        '    <script src="./store.js?v=20261231"></script>\n    <script src="./forum-data.js?v=20261231"></script>\n    <script src="./forum.js?v=20261231"></script>\n',
     ),
     'forum-thread.html': (
         'Timeline holds drift when I retime a nested comp — Alpha0 Forum',
         'A sample Alpha0 forum thread about timeline holds and nested comp retiming, with a workaround.',
         'forum.html',
         thread_detail_body,
-        '    <script src="./store.js?v=20261230"></script>\n    <script src="./forum-data.js?v=20261230"></script>\n    <script src="./forum.js?v=20261230"></script>\n',
+        '    <script src="./store.js?v=20261231"></script>\n    <script src="./forum-data.js?v=20261231"></script>\n    <script src="./forum.js?v=20261231"></script>\n',
+    ),
+    'auth.html': (
+        'Account — Alpha0',
+        'Create a local Alpha0 profile: your name, avatar, saved packages and forum identity. Lives in this browser only.',
+        'auth.html',
+        auth_body,
+        '    <script src="./marketplace-data.js?v=20261231"></script>\n',
+    ),
+    'search.html': (
+        'Search — Alpha0',
+        'Search every Alpha0 page, marketplace package and forum thread from one field.',
+        'search.html',
+        search_body,
+        '    <script src="./marketplace-data.js?v=20261231"></script>\n    <script src="./forum-data.js?v=20261231"></script>\n    <script src="./search.js?v=20261231"></script>\n',
     ),
     'legal.html': (
         legal_title,
@@ -1316,11 +1501,33 @@ pages = {
     ),
 }
 
+# Fill the search index island with the real page list.
+SEARCH_PAGES = [
+    {'url': 'index.html', 'title': 'Home', 'blurb': 'Every frame. Every word. One file. The local-first studio for animation, writing and everything between.', 'keywords': ['alpha0', 'studio', 'a0', 'local-first', 'animation', 'writing']},
+    {'url': 'features.html', 'title': 'Features', 'blurb': 'Artist, Writer, Marketplace and Developer workspaces in one .a0 file.', 'keywords': ['artist', 'writer', 'marketplace', 'developer', 'workspaces', 'nodes']},
+    {'url': 'platforms.html', 'title': 'Platforms', 'blurb': 'Alpha0 on macOS, Windows, Linux, iOS and Android. One license, five platforms.', 'keywords': ['macos', 'windows', 'linux', 'ios', 'android', 'ipad', 'download']},
+    {'url': 'pricing.html', 'title': 'Pricing', 'blurb': 'Personal, Studio and Studio Team plans with a 3-month trial and perpetual licenses.', 'keywords': ['personal', 'studio', 'team', 'trial', 'students', 'perpetual', 'price']},
+    {'url': 'licensing.html', 'title': 'Licensing', 'blurb': 'Device fingerprints, offline activation and a license that does not hold your work hostage.', 'keywords': ['offline', 'activation', 'device', 'fingerprint', 'license', 'drm']},
+    {'url': 'faq.html', 'title': 'FAQ', 'blurb': 'Trial, licenses, offline work, refunds, the student program, the marketplace and the forum.', 'keywords': ['trial', 'refund', 'student', 'offline', 'questions']},
+    {'url': 'marketplace.html', 'title': 'Marketplace', 'blurb': 'The package index: animation, effects, audio, writer, rigs, colour and pipeline packages.', 'keywords': ['packages', 'effects', 'audio', 'rigs', 'colour', 'pipeline', 'storyboard']},
+    {'url': 'forum.html', 'title': 'Forum', 'blurb': 'Show your work, ask for help and argue politely about the next build.', 'keywords': ['threads', 'rooms', 'community', 'help', 'show']},
+    {'url': 'forum-thread.html', 'title': 'Sample thread', 'blurb': 'Timeline holds drift when I retime a nested comp — with a workaround.', 'keywords': ['timeline', 'drift', 'retime', 'nested', 'comp']},
+    {'url': 'auth.html', 'title': 'Account', 'blurb': 'Create a local profile: name, avatar, saved packages and forum identity.', 'keywords': ['profile', 'signup', 'signin', 'avatar', 'saved', 'identity', 'guest']},
+    {'url': 'legal.html', 'title': 'Legal', 'blurb': 'Terms, privacy and the Alpha0 license, without the nonsense.', 'keywords': ['terms', 'privacy', 'license', 'refund policy']},
+]
+search_body = search_body.replace('__SEARCH_PAGES__', json.dumps(SEARCH_PAGES, ensure_ascii=False))
+pages['search.html'] = (pages['search.html'][0], pages['search.html'][1], pages['search.html'][2], search_body, pages['search.html'][4])
+
+BASE_SCRIPTS = (
+    '    <script src="./store.js?v=20261231"></script>\n'
+    '    <script src="./accounts.js?v=20261231"></script>\n'
+)
+
 for name, (title, desc, active, body, scripts) in pages.items():
     global _scripts
     _scripts = scripts
-    # footer() reads the current module-level extra_scripts
-    extra_scripts = scripts
+    # footer() reads the current module-level extra_scripts; base scripts first.
+    extra_scripts = BASE_SCRIPTS + scripts.replace('    <script src="./store.js?v=20261231"></script>\n', '')
     (ROOT / name).write_text(_head_with_nav(title, desc, active) + with_character(body, active) + footer())
 
 # Marketplace data used by both catalogue and detail pages.
@@ -1361,7 +1568,7 @@ sitemap_url = lambda name: f"{CANONICAL_ORIGIN}/{name if name != 'index.html' el
     'display': 'standalone',
     'background_color': '#050608',
     'theme_color': THEME,
-    'icons': [{'src': './assets/icon.png?v=20261230', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'any'}],
+    'icons': [{'src': './assets/icon.png?v=20261231', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'any'}],
 }, indent=2) + '\n')
 
 not_found_body = '''      <section class="section page-section" id="not-found">
@@ -1416,6 +1623,6 @@ self.addEventListener('fetch', (event) => {
   );
 });
 """
-(ROOT / 'sw.js').write_text('/* Alpha0 preview service worker: offline-friendly, versioned cache. */\nconst CACHE = \'alpha0-v20261230\';\n\n' + SW_SOURCE)
+(ROOT / 'sw.js').write_text('/* Alpha0 preview service worker: offline-friendly, versioned cache. */\nconst CACHE = \'alpha0-v20261231\';\n\n' + SW_SOURCE)
 
 print('built', len(pages), 'pages + deployment extras')

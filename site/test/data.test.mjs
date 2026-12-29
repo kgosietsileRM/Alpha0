@@ -114,7 +114,7 @@ test('deployment extras exist and are valid', async () => {
 });
 
 test('the new client scripts never call a service and the generator is tracked', async () => {
-  for (const file of ['store.js', 'forum-data.js', 'forum.js', 'marketplace.js']) {
+  for (const file of ['store.js', 'accounts.js', 'search.js', 'forum-data.js', 'forum.js', 'marketplace.js']) {
     const source = await read(new URL(file, root));
     assert.doesNotMatch(source, /https?:\/\/(localhost|127\.0\.0\.1)/, `${file} calls a local service`);
   }
