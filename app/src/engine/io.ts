@@ -65,7 +65,7 @@ import { defaults, type EditorUI } from '@/state/view';
 
 /* Project transport, media handling, local recovery, and client-side renders. */
 export let db: IDBDatabase | null = null;
-export let savedAt: number | undefined;
+
 let autoTimer: number | undefined;
 export const EMBED_MB = 12;
 const local = new Map<string, string>();
@@ -590,7 +590,7 @@ export function scheduleSave() {
         if (prev) await store('backup', prev).catch(() => {});
       }
       await store('recovery', doc);
-      savedAt = doc.time;
+      useEditor.setState({ savedAt: doc.time });
       patchUI({ saveFailed: false });
     } catch {
       patchUI({ saveFailed: true });
@@ -645,7 +645,7 @@ export async function recovery(load = false, earlier = false) {
   try {
     if (!db) await storeReady();
     data = await store(earlier ? 'backup' : 'recovery');
-    savedAt = data?.time;
+    useEditor.setState({ savedAt: data?.time });
     if (!load) return;
   } catch {
     if (load) say('This viewer blocks local recovery. Save a project file.', 'Info');
@@ -661,7 +661,7 @@ export async function recovery(load = false, earlier = false) {
     'Restore',
     () => {
       void confirmProjectTransition(saveProject).then(async (proceed) => {
-        if (proceed && (await loadProject(data))) useEditor.setState({ dirty: true });
+        if (proceed && (await loadProject(data))) useEditor.setState({ dirty: true, savedAt: data?.time });
       });
     }
   );
@@ -764,7 +764,7 @@ export async function saveProject(saveAs = false): Promise<boolean> {
       workingProject().uid === projectId && editor().revision === revision && !editor().pending;
     if (result === 'kept') {
       if (saveAs && unchanged) projectFile = undefined;
-      if (unchanged) useEditor.setState({ dirty: false });
+      if (unchanged) useEditor.setState({ dirty: false, savedAt: Date.now() });
       say(destinationResultMessage(target, result, 'Project saved'), 'FileDown');
       return unchanged;
     }
@@ -778,7 +778,7 @@ export async function saveProject(saveAs = false): Promise<boolean> {
       dirty: false,
       thumbnail: renderProjectThumbnail(),
     });
-    if (unchanged) useEditor.setState({ dirty: false });
+    if (unchanged) useEditor.setState({ dirty: false, savedAt: Date.now() });
     const linked = packaged.data.project.media.filter((m) => m.linked).length;
     say(
       `${destinationResultMessage(target, result, 'Project saved')}${linked ? ` · Keep ${linked} linked ${linked === 1 ? 'file' : 'files'} separately` : ''}`,
@@ -1717,6 +1717,7 @@ async function loadProject(data: ProjectFile, remember = true): Promise<boolean>
     }
     cleanup();
     replaceProject(p, data.scene, data.frame);
+    useEditor.setState({ savedAt: data.time });
     if (p.media.some((m) => m.linked && !sources[m.id])) missingPrompt();
     if (remember) void rememberRecentProject(data, { dirty: true });
     say(

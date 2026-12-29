@@ -12,6 +12,7 @@ import { LOGO_PATH, LOGO_VIEWBOX } from '@/logo';
 import s from './Header.module.css';
 import { Btn, Chevron, Divider, Icon, cmd, cx, tip } from './controls';
 import { WindowControls } from './WindowControls';
+import { saveStatusWords } from './saveStatus';
 import { Select } from '@/components/FormControls';
 
 const WRITER_TABS: { id: WriterTab; icon: string }[] = [
@@ -42,20 +43,22 @@ export function Header({ timeline }: { timeline: boolean }) {
   const writerTab = useAlpha((state) => state.writerTab);
   const setWriterTab = useAlpha((state) => state.setWriterTab);
   const editing = useEditor((st) => st.ui.mode === 'edit' && timelineVisible(st.ui));
-  const { name, profile, dirty, failed, canUndo, canRedo, shotCount } = useEditor(
+  const { name, profile, dirty, failed, savedAt, canUndo, canRedo, shotCount } = useEditor(
     useShallow((state) => ({
       name: state.project.name,
       profile: state.ui.profile,
       dirty: state.dirty,
       failed: state.ui.saveFailed,
+      savedAt: state.savedAt,
       canUndo: state.undoStack.length > 0,
       canRedo: state.redoStack.length > 0,
       shotCount: state.project.story?.shots.length ?? 0,
     }))
   );
+  const words = saveStatusWords(dirty, !!failed, savedAt);
   useEffect(() => {
-    document.title = `${name} — Alpha0`;
-  }, [name]);
+    document.title = `${dirty ? '• ' : ''}${name} — Alpha0`;
+  }, [name, dirty]);
   const avatar = useUserProfiles((state) => state.users.find((u) => u.id === state.activeId)?.avatar);
   // Timeline-editing chrome (Animate back, preview, docks, export) belongs
   // to Artist only; in other modes the studio sits hidden behind the page.
@@ -94,6 +97,16 @@ export function Header({ timeline }: { timeline: boolean }) {
         </nav>
         <span className={s.homeSpacer} />
         <div className={s.homeActions}>
+          <Btn
+            act="save-status"
+            icon={failed ? 'CloudOff' : dirty ? 'CloudUpload' : 'CloudCheck'}
+            label={words.tip}
+            hidden={!prefs.showStatus}
+            className={s.status}
+            data-state={words.state}
+          >
+            <span className={s.statusText}>{words.button}</span>
+          </Btn>
           <Btn
             act="palette"
             icon="Search"
@@ -222,8 +235,14 @@ export function Header({ timeline }: { timeline: boolean }) {
           <Icon name="House" size={17} className={s.projectHomeIcon} />
           <LogoMark />
         </button>
-        <button className={s.projectTitle} {...cmd('menu', 'Project')} {...tip('Project menu')}>
+        <button
+          className={s.projectTitle}
+          {...cmd('menu', 'Project')}
+          {...tip(dirty ? 'Project menu · Unsaved changes' : 'Project menu')}
+          aria-label={dirty ? `${name} (unsaved changes)` : undefined}
+        >
           <span>{name}</span>
+          {dirty && <span className={s.dirtyDot} aria-hidden="true" />}
           <Chevron />
         </button>
         <Select
@@ -264,10 +283,13 @@ export function Header({ timeline }: { timeline: boolean }) {
         <Btn
           act="save-status"
           icon={failed ? 'CloudOff' : dirty ? 'CloudUpload' : 'CloudCheck'}
-          label={failed ? 'In memory • Download a copy' : dirty ? 'Save project status' : 'Project status'}
+          label={words.tip}
           hidden={!prefs.showStatus}
           className={s.status}
-        />
+          data-state={words.state}
+        >
+          <span className={s.statusText}>{words.button}</span>
+        </Btn>
       </div>
       <div id="appbuttons" className={s.actions} data-tauri-drag-region>
         {(page === 'Artist' || page === 'Writer') && (

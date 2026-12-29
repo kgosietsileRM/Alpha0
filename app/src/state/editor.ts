@@ -23,6 +23,8 @@ export interface EditorState {
   direction: number;
   ready: boolean;
   dirty: boolean;
+  /** When the document was last persisted (project-file save or autosave). */
+  savedAt?: number;
   revision: number;
   /** A new document even when reopening the same saved file. Not history. */
   documentVersion: number;
@@ -196,6 +198,7 @@ export function createEditorStore(initial: Project = newProject(true)) {
       playing: false,
       direction: 1,
       dirty: false,
+      savedAt: undefined,
       revision: 0,
       documentVersion: 0,
       ready: false,
@@ -331,6 +334,7 @@ export function createEditorStore(initial: Project = newProject(true)) {
           clipboard: null,
           nodeClipboard: undefined,
           dirty: false,
+          savedAt: undefined,
           revision: get().revision + 1,
           documentVersion: get().documentVersion + 1,
         });

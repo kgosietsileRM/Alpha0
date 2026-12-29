@@ -56,11 +56,11 @@ import {
   saveProject,
   openProject,
   saveWorkspace,
-  savedAt,
   setRelink,
   store,
 } from '@/engine/io';
 import { openNewProjectWizard } from '@/alpha/NewProjectWizard';
+import { savedTimeText } from '@/components/saveStatus';
 import { copy, last, uid } from '@/model/math';
 import { L, cur, media, scene } from '@/state/access';
 import { editor, patchUI, readUI, selectLayer, workingProject } from '@/state/editor';
@@ -173,23 +173,30 @@ register({
     $('mediaInput').click();
   },
   export: () => exportDialog(),
-  'save-status': (_, el) =>
-    pop(
+  'save-status': (_, el) => {
+    const failed = readUI().saveFailed,
+      dirty = editor().dirty && !failed,
+      savedAt = editor().savedAt;
+    return pop(
       at(el),
       [
-        readUI().saveFailed
-          ? 'Browser storage restricted'
-          : editor().dirty
+        failed
+          ? 'Storage unavailable — in memory only'
+          : dirty
             ? 'Unsaved changes'
             : savedAt
-              ? 'Local copy · ' + new Date(savedAt).toLocaleTimeString()
-              : 'Local project',
+              ? 'Saved · ' + savedTimeText(savedAt)
+              : 'All changes saved',
+        ...(dirty && !failed
+          ? [readUI().autosave ? 'A recovery copy is kept automatically' : 'Auto-recovery is off']
+          : []),
         ['Save a project file', 'save', 'FileDown', 'Ctrl S'],
         ['Restore autosave…', 'restore', 'History'],
         ['Auto-recovery', 'toggle', 'HardDrive', '', 'autosave', readUI().autosave],
       ],
       230
-    ),
+    );
+  },
   demo: () =>
     confirmDialog(
       'Load Sunset Run',
