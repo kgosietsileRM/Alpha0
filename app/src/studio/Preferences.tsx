@@ -243,7 +243,11 @@ function Control({
 function SettingsPage({ page }: { page: string }) {
   const [v, update] = useState(current),
     [tab, choose] = useState(() => resolvePageId(page)),
-    [closed, collapse] = useState<string[]>([]),
+    [closed, collapse] = useState<string[]>(() =>
+      navTree.flatMap((e) =>
+        e.kind === 'group' && !e.group.pages.some((pg) => pg.id === tab) ? [e.group.id] : []
+      )
+    ),
     [q, search] = useState(''),
     [result, message] = useState(''),
     [devices, load] = useState<MediaDeviceInfo[]>([]),
