@@ -61,11 +61,12 @@ describe('Emberfall showcase project', () => {
     const posed = solve(hero.skeleton!, (k) => val(hero, k, f, sc));
     const elbow = hero.skeleton!.bones.find((b) => b.name === 'Elbow F')!;
     const fore = posed.find((p) => p.bone.id === elbow.id)!;
-    // Beat f10: punchF hand offset [132,-116] (solve works in rig space).
-    expect(Math.hypot(fore.b[0] - 132, fore.b[1] + 116)).toBeLessThan(8);
+    // Beat f10: punchF hand offset [132,-116] scaled to the rig proportions
+    // (x1.12/x1.1) = [148,-128] (solve works in rig space).
+    expect(Math.hypot(fore.b[0] - 148, fore.b[1] + 128)).toBeLessThan(8);
     const knee = hero.skeleton!.bones.find((b) => b.name === 'Knee F')!;
     const shin = posed.find((p) => p.bone.id === knee.id)!;
-    expect(Math.hypot(shin.b[0] - 46, shin.b[1] - 158)).toBeLessThan(8);
+    expect(Math.hypot(shin.b[0] - 59, shin.b[1] - 196)).toBeLessThan(8);
   });
   it('moves through the acts on keyed roots and bone turns', () => {
     const sc = byName('02 · First Exchange');

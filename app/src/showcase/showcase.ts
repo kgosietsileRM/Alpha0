@@ -25,7 +25,7 @@ export const SHOWCASE_NAME = 'Emberfall · Alpha0 Showcase';
 const W = 1920,
   H = 1080,
   GY = 884,
-  STAND_Y = 726;
+  STAND_Y = 688;
 
 const key = (l: Layer, k: string, at: [number, number][], e = 'Ease In Out') => {
   for (const [f, v] of at) insertKey(l, k, f, v, e);
@@ -281,11 +281,11 @@ function makeShrine(sc: Scene, opts: { banner?: boolean; sunY?: number } = {}): 
 }
 
 // ------------------------------------------------------------------- fighters
-const TORSO = 96,
-  UPPER = 68,
-  FORE = 62,
-  THIGH = 84,
-  SHIN = 80;
+const TORSO = 112,
+  UPPER = 76,
+  FORE = 70,
+  THIGH = 102,
+  SHIN = 97;
 interface PoseOff {
   lean: number;
   head: number;
@@ -328,6 +328,7 @@ interface Beat {
   x: number;
   y?: number;
   p: string;
+  ease?: string;
 }
 interface Fighter {
   rig: Layer;
@@ -391,14 +392,14 @@ function makeFighter(sc: Scene, host: Layer, name: string, style: FighterStyle, 
     return bn;
   };
   const pelvis = bone('Pelvis', [0, 0], [0, -TORSO]);
-  const head = bone('Head', [0, -TORSO], [0, -TORSO - 52], pelvis);
-  const shF = bone('Shoulder F', [25, -86], [25, -86 + UPPER], pelvis);
-  const elF = bone('Elbow F', [25, -86 + UPPER], [25, -86 + UPPER + FORE], shF);
-  const shB = bone('Shoulder B', [-25, -86], [-25, -86 + UPPER], pelvis);
-  const elB = bone('Elbow B', [-25, -86 + UPPER], [-25, -86 + UPPER + FORE], shB);
-  const hipF = bone('Hip F', [14, -4], [14, -4 + THIGH], pelvis);
-  const kneeF = bone('Knee F', [14, -4 + THIGH], [14, -4 + THIGH + SHIN], hipF);
-  const hipB = bone('Hip B', [-14, -4], [-14, -4 + THIGH], pelvis);
+  const head = bone('Head', [0, -TORSO], [0, -TORSO - 30], pelvis);
+  const shF = bone('Shoulder F', [24, -100], [24, -100 + UPPER], pelvis);
+  const elF = bone('Elbow F', [24, -100 + UPPER], [24, -100 + UPPER + FORE], shF);
+  const shB = bone('Shoulder B', [-24, -100], [-24, -100 + UPPER], pelvis);
+  const elB = bone('Elbow B', [-24, -100 + UPPER], [-24, -100 + UPPER + FORE], shB);
+  const hipF = bone('Hip F', [15, -2], [15, -2 + THIGH], pelvis);
+  const kneeF = bone('Knee F', [15, -2 + THIGH], [15, -2 + THIGH + SHIN], hipF);
+  const hipB = bone('Hip B', [-15, -2], [-15, -2 + THIGH], pelvis);
   const kneeB = bone('Knee B', [-14, -4 + THIGH], [-14, -4 + THIGH + SHIN], hipB);
   const bones: Record<string, Bone2> = {
     Pelvis: pelvis, Head: head, 'Shoulder F': shF, 'Elbow F': elF, 'Shoulder B': shB,
@@ -423,13 +424,29 @@ function makeFighter(sc: Scene, host: Layer, name: string, style: FighterStyle, 
             fill: style.rim,
             paths: s.art.paths.map((p) => ({
               ...p,
-              knots: p.knots.map((k) => ({ p: [cx + (k.p[0] - cx) * 1.09 + dx, cy + (k.p[1] - cy) * 1.09 + dy] as Point })),
+              knots: p.knots.map((k) => ({ p: [cx + (k.p[0] - cx) * 1.14 + dx, cy + (k.p[1] - cy) * 1.14 + dy] as Point })),
             })),
           },
         } as Stroke;
       return { ...s, color: style.rim, w: (s.w ?? 4) + grow, pts: s.pts.map(([x, y]) => [x + dx, y + dy] as Point) };
     });
   };
+  const xform = (strokes: Stroke[], fn: (q: Point) => Point, wScale = 1): Stroke[] =>
+    strokes.map((st) =>
+      st.art
+        ? {
+            ...st,
+            w: (st.w ?? 4) * wScale,
+            art: {
+              ...st.art,
+              paths: st.art.paths.map((pth) => ({
+                ...pth,
+                knots: pth.knots.map((k) => ({ ...k, p: fn(k.p) })),
+              })),
+            },
+          }
+        : { ...st, w: (st.w ?? 4) * wScale, pts: st.pts.map(([x, y]) => fn([x, y])) }
+    );
   const parts: Layer[] = [];
   // Back limbs first (added later = painted behind torso).
   const limb = (label: string, bn: Bone2, w1: number, joint: boolean) => {
@@ -450,9 +467,11 @@ function makeFighter(sc: Scene, host: Layer, name: string, style: FighterStyle, 
     line(style.sash, 10, [-24, -34], [24, -44]),
     poly(style.sash, [[16, -40], [52, -16], [44, -2], [18, -24]]),
   ];
-  parts.push(part('Torso', pelvis, [...rim(torsoStrokes, 7), ...torsoStrokes]));
+  const torsoFit = xform(torsoStrokes, (q) => [q[0] * 1.05, q[1] * 1.17], 1.1);
+  parts.push(part('Torso', pelvis, [...rim(torsoFit, 7), ...torsoFit]));
   // Head with hair sweep, bandana tails and a lit eye.
   const headStrokes = [
+    line(style.body, 20, [2, -142], [2, -96]),
     poly(style.hair, ellipsePts(0, -168, 29, 30, 0, 20)),
     poly(style.body, ellipsePts(4, -160, 24, 24, 0, 20)),
     poly(style.hair, [[-24, -176], [2, -202], [28, -184], [14, -164], [-12, -166]]),
@@ -460,7 +479,8 @@ function makeFighter(sc: Scene, host: Layer, name: string, style: FighterStyle, 
     poly(style.sash, [[-16, -170], [-44, -140], [-34, -132], [-12, -156]]),
     poly(style.rim, ellipsePts(15, -164, 4.5, 4.5, 0, 8)),
   ];
-  parts.push(part('Head', head, [...rim(headStrokes, 6), ...headStrokes]));
+  const headFit = xform(headStrokes, (q) => [2 + (q[0] - 2) * 0.72, -158 + (q[1] + 158) * 0.72], 0.9);
+  parts.push(part('Head', head, [...rim(headFit, 6), ...headFit]));
   // Front limbs.
   limb('Thigh F', hipF, 27, true);
   limb('Shin F', kneeF, 20, false);
@@ -472,16 +492,16 @@ function makeFighter(sc: Scene, host: Layer, name: string, style: FighterStyle, 
   limb('Upper arm F', shF, 22, true);
   const foreF = [line(style.limb, 17, elF.a, elF.b), poly(style.limb, ellipsePts(elF.b[0], elF.b[1], 14, 14, 0, 12))];
   if (style.staff) {
-    foreF.push(line('#5a3a22', 9, [elF.b[0], elF.b[1] - 168], [elF.b[0], elF.b[1] + 128]));
-    foreF.push(poly(style.rim, ellipsePts(elF.b[0], elF.b[1] - 168, 9, 9, 0, 10)));
-    foreF.push(poly('#3d2817', ellipsePts(elF.b[0], elF.b[1] + 128, 7, 7, 0, 10)));
+    foreF.push(line('#5a3a22', 10, [elF.b[0], elF.b[1] - 196], [elF.b[0], elF.b[1] + 150]));
+    foreF.push(poly(style.rim, ellipsePts(elF.b[0], elF.b[1] - 196, 10, 10, 0, 10)));
+    foreF.push(poly('#3d2817', ellipsePts(elF.b[0], elF.b[1] + 150, 8, 8, 0, 10)));
   }
   const foreFL = part('Forearm F', elF, [...rim(foreF, 6), ...foreF]);
   if (style.staff) fx(foreFL, 'staffGlow', 'glow', 26, style.rim);
   parts.push(foreFL);
   // Fists on both forearms.
   for (const bn of [elF, elB]) {
-    parts.push(part(bn === elF ? 'Fist F' : 'Fist B', bn, [poly('#33241c', ellipsePts(bn.b[0], bn.b[1], 12, 12, 0, 12))]));
+    parts.push(part(bn === elF ? 'Fist F' : 'Fist B', bn, [poly('#17110e', ellipsePts(bn.b[0], bn.b[1], 14, 14, 0, 12))]));
   }
   if (style.ghost) for (const p of parts) set(p, { opacity: 0 });
   // Named poses for the Pose panel (turn values solved at a neutral stance).
@@ -514,16 +534,19 @@ function solvePose(args: {
   prev?: { elF: Point; elB: Point; knF: Point; knB: Point };
 }): Solved {
   const { pelvis, off, facing } = args;
-  const T = (p: Point): Point => [pelvis[0] + p[0] * facing, pelvis[1] + p[1]];
+  const T = (p: Point, sx: number, sy: number): Point => [
+    pelvis[0] + p[0] * facing * sx,
+    pelvis[1] + p[1] * sy,
+  ];
   const turnPelvis = facing * off.lean;
-  const shF = addP(pelvis, rot([25, -86], turnPelvis));
-  const shB = addP(pelvis, rot([-25, -86], turnPelvis));
-  const hipFp = addP(pelvis, rot([14, -4], turnPelvis));
-  const hipBp = addP(pelvis, rot([-14, -4], turnPelvis));
-  const handF = T(off.handF),
-    handB = T(off.handB),
-    footF = T(off.footF),
-    footB = T(off.footB);
+  const shF = addP(pelvis, rot([24, -100], turnPelvis));
+  const shB = addP(pelvis, rot([-24, -100], turnPelvis));
+  const hipFp = addP(pelvis, rot([15, -2], turnPelvis));
+  const hipBp = addP(pelvis, rot([-15, -2], turnPelvis));
+  const handF = T(off.handF, 1.12, 1.1),
+    handB = T(off.handB, 1.12, 1.1),
+    footF = T(off.footF, 1.28, 1.24),
+    footB = T(off.footB, 1.28, 1.24);
   const armPole: Point = [-facing * 0.65, 0.75];
   const legPole: Point = [facing * 0.9, 0.3];
   const nearP = (q?: Point): Point | undefined =>
@@ -562,12 +585,15 @@ function keyFighter(fig: Fighter, beats: Beat[], frameShift = 0) {
   let prevMids: Solved['mids'] | undefined;
   for (const beat of beats) {
     const f = beat.f + frameShift;
-    const pelvis: Point = [beat.x, beat.y ?? STAND_Y];
+    const pelvis: Point = [
+      beat.x,
+      beat.y !== undefined ? STAND_Y + (beat.y - 726) * 1.2 : STAND_Y,
+    ];
     const solved = solvePose({ pelvis, off: POSES[beat.p], facing: fig.facing, prev: prevMids });
     prevMids = solved.mids;
     fig.world[f] = solved.world;
-    insertKey(fig.rig, 'x', f, pelvis[0]);
-    insertKey(fig.rig, 'y', f, pelvis[1]);
+    insertKey(fig.rig, 'x', f, pelvis[0], beat.ease);
+    insertKey(fig.rig, 'y', f, pelvis[1], beat.ease);
     for (const [k, boneName] of Object.entries(BONE_KEY)) {
       const bn = fig.bones[boneName];
       let v = solved.turns.get(k) ?? 0;
@@ -577,7 +603,7 @@ function keyFighter(fig: Fighter, beats: Beat[], frameShift = 0) {
         while (v - p < -180) v += 360;
       }
       prev.set(bn.id, v);
-      insertKey(fig.rig, boneChannel(bn), f, Math.round(v * 10) / 10);
+      insertKey(fig.rig, boneChannel(bn), f, Math.round(v * 10) / 10, beat.ease);
     }
   }
 }
@@ -674,8 +700,8 @@ function speedLines(sc: Scene, host: Layer, runs: [number, number][]) {
   return lines;
 }
 
-const HERO_STYLE: FighterStyle = { body: '#31406b', limb: '#28365c', rim: '#ffab5e', sash: '#ff7847', hair: '#141a2e' };
-const RIVAL_STYLE: FighterStyle = { body: '#52263a', limb: '#3d1e2e', rim: '#8eeaff', sash: '#ff5a4d', hair: '#1c0d16', staff: true };
+const HERO_STYLE: FighterStyle = { body: '#121a2c', limb: '#0e1424', rim: '#ffab5e', sash: '#ff7847', hair: '#0a0e1a' };
+const RIVAL_STYLE: FighterStyle = { body: '#1a0d15', limb: '#140a11', rim: '#8eeaff', sash: '#ff5a4d', hair: '#12070e', staff: true };
 
 function fightScene(name: string, n: number): Scene {
   const sc = makeScene(name, W, H, 24, n);
@@ -687,13 +713,15 @@ function actCamera(
   sc: Scene,
   zoom: [number, number][],
   x: [number, number][],
-  y: [number, number][]
+  y: [number, number][],
+  rot: [number, number][] = []
 ) {
   const cam = makeLayer('camera', 'Camera', '', sc, '#838eee');
-  set(cam, { x: 960, y: 540, zoom: 100 });
+  set(cam, { x: 960, y: 540, zoom: 100, rot: 0 });
   key(cam, 'x', x);
   key(cam, 'y', y);
   key(cam, 'zoom', zoom);
+  if (rot.length) key(cam, 'rot', rot);
   add(sc, cam);
   return cam;
 }
@@ -739,17 +767,28 @@ function actStandoff(): Scene {
   actCamera(
     sc,
     [
-      [0, 118],
-      [80, 138],
-      [167, 150],
+      [0, 100],
+      [63, 106],
+      [64, 150],
+      [120, 156],
+      [167, 164],
     ],
     [
       [0, 960],
-      [167, 975],
+      [63, 960],
+      [64, 978],
+      [167, 988],
     ],
     [
-      [0, 685],
-      [167, 672],
+      [0, 702],
+      [64, 688],
+      [167, 678],
+    ],
+    [
+      [0, 0],
+      [143, 0],
+      [150, -2.5],
+      [167, -2.5],
     ]
   );
   const hBeats: Beat[] = [
@@ -797,52 +836,78 @@ function actExchange(): Scene {
   actCamera(
     sc,
     [
-      [0, 145],
-      [24, 155],
-      [28, 168],
-      [40, 150],
-      [70, 160],
-      [76, 178],
-      [88, 155],
-      [102, 180],
-      [114, 158],
-      [146, 176],
+      [0, 138],
+      [6, 144],
+      [10, 166],
+      [14, 150],
+      [28, 176],
+      [36, 152],
+      [52, 166],
+      [62, 150],
+      [76, 183],
+      [86, 156],
+      [102, 186],
+      [112, 158],
+      [146, 178],
       [158, 160],
-      [191, 150],
+      [191, 152],
     ],
     [
-      [0, 985],
-      [76, 1010],
-      [146, 1030],
-      [191, 1035],
+      [0, 972],
+      [28, 998],
+      [76, 1022],
+      [102, 1042],
+      [146, 1048],
+      [191, 1038],
     ],
     [
-      [0, 690],
-      [76, 665],
-      [191, 680],
+      [0, 692],
+      [28, 674],
+      [76, 652],
+      [102, 670],
+      [191, 682],
+    ],
+    [
+      [0, 0],
+      [26, 0],
+      [28, -3],
+      [38, 0],
+      [74, 0],
+      [76, 3],
+      [86, 0],
+      [100, 0],
+      [102, -3.5],
+      [114, 0],
+      [144, 0],
+      [146, 2.5],
+      [158, 0],
+      [191, 0],
     ]
   );
   const hBeats: Beat[] = [
     { f: 0, x: 700, p: 'guard' },
     { f: 6, x: 762, y: 720, p: 'run1' },
-    { f: 10, x: 802, p: 'punchF' },
+    { f: 10, x: 802, p: 'punchF', ease: 'Linear' },
+    { f: 12, x: 802, p: 'punchF' },
     { f: 16, x: 790, p: 'guard' },
     { f: 24, x: 832, y: 720, p: 'run2' },
-    { f: 28, x: 852, y: 712, p: 'kickF' },
+    { f: 28, x: 852, y: 712, p: 'kickF', ease: 'Linear' },
     { f: 36, x: 820, p: 'guard' },
     { f: 44, x: 782, y: 722, p: 'dodge' },
-    { f: 52, x: 812, p: 'punchB' },
+    { f: 52, x: 812, p: 'punchB', ease: 'Linear' },
     { f: 62, x: 792, y: 758, p: 'crouch' },
     { f: 70, x: 852, y: 648, p: 'leap' },
-    { f: 76, x: 902, y: 622, p: 'airKick' },
+    { f: 76, x: 902, y: 622, p: 'airKick', ease: 'Linear' },
     { f: 84, x: 882, p: 'guard' },
     { f: 96, x: 940, y: 720, p: 'run1' },
-    { f: 102, x: 972, p: 'punchF' },
+    { f: 102, x: 972, p: 'punchF', ease: 'Linear' },
+    { f: 104, x: 972, p: 'punchF' },
     { f: 112, x: 950, p: 'guard' },
     { f: 124, x: 950, p: 'blockMid' },
     { f: 136, x: 932, y: 758, p: 'crouch' },
-    { f: 146, x: 940, p: 'blockHi' },
-    { f: 152, x: 962, p: 'punchF' },
+    { f: 146, x: 940, p: 'blockHi', ease: 'Linear' },
+    { f: 148, x: 940, p: 'blockHi' },
+    { f: 152, x: 962, p: 'punchF', ease: 'Linear' },
     { f: 164, x: 942, p: 'guard' },
     { f: 191, x: 942, y: 728, p: 'guard' },
   ];
@@ -852,17 +917,17 @@ function actExchange(): Scene {
     { f: 16, x: 1200, p: 'guard' },
     { f: 26, x: 1252, y: 722, p: 'dodge' },
     { f: 36, x: 1222, p: 'guard' },
-    { f: 42, x: 1182, p: 'punchF' },
-    { f: 52, x: 1242, y: 720, p: 'hit' },
+    { f: 42, x: 1182, p: 'punchF', ease: 'Linear' },
+    { f: 52, x: 1242, y: 720, p: 'hit', ease: 'Ease Out' },
     { f: 62, x: 1222, p: 'guard' },
     { f: 76, x: 1202, p: 'blockMid' },
     { f: 86, x: 1212, p: 'staffHi' },
     { f: 100, x: 1192, p: 'blockHi' },
-    { f: 112, x: 1242, y: 720, p: 'hit' },
-    { f: 124, x: 1222, p: 'spin1' },
-    { f: 134, x: 1226, p: 'spin2' },
-    { f: 144, x: 1220, p: 'staffStrike' },
-    { f: 152, x: 1252, y: 720, p: 'hit' },
+    { f: 112, x: 1242, y: 720, p: 'hit', ease: 'Ease Out' },
+    { f: 124, x: 1222, p: 'spin1', ease: 'Linear' },
+    { f: 134, x: 1226, p: 'spin2', ease: 'Linear' },
+    { f: 144, x: 1220, p: 'staffStrike', ease: 'Linear' },
+    { f: 152, x: 1252, y: 720, p: 'hit', ease: 'Ease Out' },
     { f: 166, x: 1242, p: 'guard' },
     { f: 191, x: 1244, y: 728, p: 'staffHi' },
   ];
@@ -1099,25 +1164,44 @@ function actStorm(): Scene {
     sc,
     [
       [0, 150],
-      [44, 162],
-      [62, 168],
-      [78, 182],
-      [92, 160],
-      [124, 170],
-      [150, 158],
-      [191, 148],
+      [44, 163],
+      [54, 158],
+      [62, 142],
+      [70, 166],
+      [78, 185],
+      [92, 156],
+      [106, 168],
+      [124, 176],
+      [136, 160],
+      [150, 170],
+      [166, 158],
+      [191, 150],
     ],
     [
-      [0, 990],
-      [70, 1030],
-      [96, 1050],
-      [191, 1020],
+      [0, 988],
+      [44, 1008],
+      [70, 1042],
+      [86, 1068],
+      [124, 1058],
+      [158, 1048],
+      [191, 1032],
     ],
     [
-      [0, 685],
-      [70, 650],
-      [96, 660],
-      [191, 680],
+      [0, 688],
+      [62, 658],
+      [78, 642],
+      [124, 666],
+      [191, 682],
+    ],
+    [
+      [0, 0],
+      [76, 0],
+      [78, 3],
+      [94, 0],
+      [122, 0],
+      [124, -3],
+      [138, 0],
+      [191, 0],
     ]
   );
   const ghost1 = makeFighter(sc, shrine.shake, 'Hero echo 1', ghostStyle1, 1);
@@ -1127,42 +1211,42 @@ function actStorm(): Scene {
     { f: 0, x: 720, p: 'guard' },
     { f: 10, x: 732, y: 758, p: 'crouch' },
     { f: 18, x: 726, p: 'blockMid' },
-    { f: 26, x: 700, y: 720, p: 'hit' },
+    { f: 26, x: 700, y: 720, p: 'hit', ease: 'Ease Out' },
     { f: 34, x: 762, y: 758, p: 'crouch' },
-    { f: 44, x: 812, p: 'punchF' },
+    { f: 44, x: 812, p: 'punchF', ease: 'Linear' },
     { f: 54, x: 800, p: 'guard' },
     { f: 62, x: 842, y: 650, p: 'leap' },
-    { f: 70, x: 902, y: 618, p: 'airKick' },
+    { f: 70, x: 902, y: 618, p: 'airKick', ease: 'Linear' },
     { f: 78, x: 952, y: 626, p: 'airKick' },
-    { f: 86, x: 992, y: 662, p: 'punchF' },
+    { f: 86, x: 992, y: 662, p: 'punchF', ease: 'Linear' },
     { f: 94, x: 952, y: 758, p: 'crouch' },
     { f: 102, x: 942, p: 'guard' },
     { f: 112, x: 982, y: 682, p: 'leap' },
-    { f: 124, x: 1032, y: 642, p: 'airKick' },
+    { f: 124, x: 1032, y: 642, p: 'airKick', ease: 'Linear' },
     { f: 134, x: 1002, p: 'guard' },
     { f: 150, x: 1032, y: 622, p: 'leap' },
-    { f: 158, x: 1052, y: 630, p: 'airKick' },
+    { f: 158, x: 1052, y: 630, p: 'airKick', ease: 'Linear' },
     { f: 166, x: 982, p: 'guard' },
     { f: 191, x: 982, y: 728, p: 'guard' },
   ];
   const rBeats: Beat[] = [
     { f: 0, x: 1200, p: 'staffHi' },
-    { f: 12, x: 1192, p: 'staffStrike' },
-    { f: 18, x: 1204, p: 'staffStrike' },
+    { f: 12, x: 1192, p: 'staffStrike', ease: 'Linear' },
+    { f: 18, x: 1204, p: 'staffStrike', ease: 'Linear' },
     { f: 26, x: 1218, p: 'staffHi' },
-    { f: 36, x: 1210, p: 'staffStrike' },
-    { f: 44, x: 1244, y: 720, p: 'hit' },
+    { f: 36, x: 1210, p: 'staffStrike', ease: 'Linear' },
+    { f: 44, x: 1244, y: 720, p: 'hit', ease: 'Ease Out' },
     { f: 54, x: 1222, p: 'staffHi' },
     { f: 70, x: 1202, p: 'blockMid' },
-    { f: 78, x: 1262, y: 720, p: 'hit' },
-    { f: 86, x: 1292, y: 716, p: 'hit' },
+    { f: 78, x: 1262, y: 720, p: 'hit', ease: 'Ease Out' },
+    { f: 86, x: 1292, y: 716, p: 'hit', ease: 'Ease Out' },
     { f: 96, x: 1242, p: 'spin1' },
-    { f: 106, x: 1248, p: 'staffStrike' },
+    { f: 106, x: 1248, p: 'staffStrike', ease: 'Linear' },
     { f: 118, x: 1240, p: 'staffHi' },
-    { f: 124, x: 1282, y: 720, p: 'hit' },
+    { f: 124, x: 1282, y: 720, p: 'hit', ease: 'Ease Out' },
     { f: 138, x: 1242, p: 'guard' },
     { f: 150, x: 1132, y: 632, p: 'leap' },
-    { f: 158, x: 1108, y: 638, p: 'airKick' },
+    { f: 158, x: 1108, y: 638, p: 'airKick', ease: 'Linear' },
     { f: 166, x: 1202, p: 'staffHi' },
     { f: 191, x: 1204, y: 728, p: 'staffHi' },
   ];
@@ -1241,26 +1325,38 @@ function actFinal(): Scene {
   actCamera(
     sc,
     [
-      [0, 145],
-      [30, 155],
-      [58, 170],
-      [84, 186],
-      [92, 186],
-      [110, 160],
-      [160, 148],
-      [215, 138],
+      [0, 148],
+      [30, 158],
+      [58, 171],
+      [84, 180],
+      [88, 192],
+      [96, 192],
+      [104, 168],
+      [130, 152],
+      [215, 130],
     ],
     [
-      [0, 835],
-      [58, 850],
-      [84, 898],
-      [110, 945],
-      [215, 960],
+      [0, 848],
+      [58, 862],
+      [84, 884],
+      [88, 936],
+      [96, 988],
+      [120, 992],
+      [215, 968],
     ],
     [
-      [0, 660],
-      [84, 635],
-      [215, 670],
+      [0, 668],
+      [84, 642],
+      [96, 652],
+      [215, 678],
+    ],
+    [
+      [0, 0],
+      [86, 0],
+      [88, -4],
+      [102, -1],
+      [122, 0],
+      [215, 0],
     ]
   );
   // Aura rings around the hero (manual build-up scale over a graph pulse),
@@ -1305,8 +1401,9 @@ function actFinal(): Scene {
     { f: 58, x: 798, y: 736, p: 'power' },
     { f: 66, x: 802, y: 732, p: 'guard' },
     { f: 78, x: 806, y: 760, p: 'crouch' },
-    { f: 84, x: 852, y: 692, p: 'palmUp' },
-    { f: 88, x: 884, y: 680, p: 'palmUp' },
+    { f: 84, x: 852, y: 692, p: 'palmUp', ease: 'Linear' },
+    { f: 88, x: 884, y: 680, p: 'palmUp', ease: 'Linear' },
+    { f: 90, x: 884, y: 680, p: 'palmUp' },
     { f: 96, x: 902, p: 'guard' },
     { f: 112, x: 904, p: 'stand' },
     { f: 140, x: 904, y: 728, p: 'stand' },
@@ -1320,9 +1417,9 @@ function actFinal(): Scene {
     { f: 54, x: 1174, y: 730, p: 'staffHi' },
     { f: 60, x: 1102, y: 720, p: 'run1' },
     { f: 66, x: 1038, y: 722, p: 'run2' },
-    { f: 72, x: 992, p: 'staffStrike' },
-    { f: 84, x: 982, y: 712, p: 'hit' },
-    { f: 88, x: 996, y: 700, p: 'hit' },
+    { f: 72, x: 992, p: 'staffStrike', ease: 'Linear' },
+    { f: 84, x: 982, y: 712, p: 'hit', ease: 'Ease Out' },
+    { f: 88, x: 996, y: 700, p: 'hit', ease: 'Ease Out' },
     { f: 96, x: 1032, y: 742, p: 'hit' },
     { f: 108, x: 1086, y: 794, p: 'fall' },
     { f: 128, x: 1096, y: 798, p: 'fall' },
