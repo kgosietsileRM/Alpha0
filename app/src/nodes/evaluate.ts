@@ -2237,6 +2237,32 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           ),
         };
       }
+      case 'pointFromStrokes': {
+        const strokes = pointsOf(input.strokes).filter((s) => s.length);
+        if (!strokes.length) return warn('Connect a points signal or draw strokes');
+        const stroke = strokes[clamp(Math.round(x('stroke', 1)) - 1, 0, strokes.length - 1)]!;
+        const k = Math.round(x('index'));
+        const pt =
+          stroke[
+            String(n.values.mode ?? config.mode ?? 'Clamp') === 'Loop'
+              ? ((k % stroke.length) + stroke.length) % stroke.length
+              : clamp(k, 0, stroke.length - 1)
+          ]!;
+        return {
+          position: { type: 'vec2' as const, x: pt[0], y: pt[1] },
+          x: pt[0],
+          y: pt[1],
+          count: stroke.length,
+        };
+      }
+      case 'tableCell': {
+        const rows = tableOf(input.table);
+        if (!rows.length) return warn('Connect a chart or table');
+        const row = rows[clamp(Math.round(x('row', 1)) - 1, 0, rows.length - 1)]!;
+        const width = Math.max(1, ...rows.map((r) => r.v.length));
+        const col = clamp(Math.round(x('series', 1)) - 1, 0, width - 1);
+        return { value: row.v[col] ?? 0, name: row.name };
+      }
       case 'file':
         return {};
       case 'data':

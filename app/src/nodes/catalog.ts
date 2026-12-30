@@ -645,6 +645,37 @@ export const catalog = {
     [],
     'ChartSpline'
   ),
+  pointFromStrokes: spec(
+    'Create',
+    'Point From Strokes',
+    'Read one point from a points signal as a Vector XY. Stroke is 1-based; Index is 0-based within the stroke and clamps or loops. Wire Drawable Canvas or Curve Graph points here to place, aim or measure from drawn strokes.',
+    [
+      { ...socket('strokes', 'Strokes', 'points'), initial: '' },
+      number('stroke', 'Stroke #', 1),
+      number('index', 'Index'),
+    ],
+    [
+      socket('position', 'Position', 'vec2'),
+      socket('x', 'X'),
+      socket('y', 'Y'),
+      socket('count', 'Points'),
+    ],
+    [option('mode', 'Mode', ['Clamp', 'Loop'])],
+    'Waypoints'
+  ),
+  tableCell: spec(
+    'Create',
+    'Table Cell',
+    'Read one cell from a table signal by Row # and Series #, with the row label as text. Feed a chart’s Table output here to drive math, labels or other charts from the same data.',
+    [
+      { ...socket('table', 'Table', 'table'), initial: '' },
+      number('row', 'Row #', 1),
+      number('series', 'Series #', 1),
+    ],
+    [socket('value', 'Cell'), socket('name', 'Row name', 'text')],
+    [],
+    'Table'
+  ),
   layerPath: spec(
     'Create',
     'Layer Path',
@@ -1253,6 +1284,8 @@ for (const [kind, groups] of Object.entries(controlSectionGroups)) {
 export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   drawCanvas: 'Sketch',
   curveGraph: 'Sketch',
+  pointFromStrokes: 'Sketch',
+  tableCell: 'Drawing Tools',
   constBool: 'Constants',
   constCollection: 'Constants',
   constLayer: 'Constants',

@@ -455,3 +455,50 @@ describe('redesigned readers and dedicated sketch nodes', () => {
     expect(table.rows).toEqual([{ name: 'A', v: [25] }]);
   });
 });
+
+describe('points and table reader nodes', () => {
+  it('reads one point from wired Drawable Canvas strokes', () => {
+    const { node, wire, at } = fixture();
+    const canvas = node('drawCanvas', { strokes: '0,0 0.5,0.5 1,1', smooth: 0 }),
+      read = node('pointFromStrokes', { stroke: 1, index: 2 });
+    wire(canvas, 'points', read, 'strokes');
+    const out = at(0).values.get(read.id)!;
+    expect(out.position).toEqual({ type: 'vec2', x: 1, y: 1 });
+    expect(out.x).toBe(1);
+    expect(out.count).toBe(3);
+  });
+
+  it('clamps the index by default and loops on request', () => {
+    const { node, at } = fixture();
+    const clamped = node('pointFromStrokes', { strokes: '0.25,0.75 0.5,0.5', index: 99 }),
+      looped = node('pointFromStrokes', { strokes: '0.25,0.75 0.5,0.5', index: 3, mode: 'Loop' });
+    const r = at(0);
+    expect(r.values.get(clamped.id)?.position).toEqual({ type: 'vec2', x: 0.5, y: 0.5 });
+    expect(r.values.get(looped.id)?.position).toEqual({ type: 'vec2', x: 0.5, y: 0.5 });
+  });
+
+  it('reads one cell from a chart table with its row label', () => {
+    const { node, wire, at } = fixture();
+    const bars = node('drawBars', {
+        table: {
+          type: 'table',
+          rows: [
+            { name: 'A', v: [20, 36] },
+            { name: 'B', v: [49, 24] },
+          ],
+        },
+      }),
+      cell = node('tableCell', { row: 2, series: 1 });
+    wire(bars, 'table', cell, 'table');
+    const out = at(0).values.get(cell.id)!;
+    expect(out.value).toBe(49);
+    expect(out.name).toBe('B');
+  });
+
+  it('reader specs sit in the Sketch and Drawing Tools subcategories', () => {
+    expect(subcategoryFor('pointFromStrokes')).toBe('Sketch');
+    expect(subcategoryFor('tableCell')).toBe('Drawing Tools');
+    expect(catalog.pointFromStrokes.inputs.map((p) => p.type)).toEqual(['points', 'value', 'value']);
+    expect(catalog.tableCell.inputs.map((p) => p.type)).toEqual(['table', 'value', 'value']);
+  });
+});

@@ -104,7 +104,9 @@ outputs with legacy scalar ones rather than replacing them (readers emit
 `position` vec2s, charts emit their animated `table`, Drawable Canvas emits
 `points` first), and Curve Graph's `field` output maps a sample's U through
 its curve via `fieldOf`, so one drawn curve serves math, path shaping,
-ramps and textures. Custom-node definitions carry optional
+ramps and textures. Dedicated readers index both list types without
+converting through geometry or text: `pointFromStrokes` (1-based stroke,
+0-based index, clamp/loop) and `tableCell` (row/series + label). Custom-node definitions carry optional
 `color` (`#rrggbb` card-header/library tint), `subcategory` (Add Node
 grouping below the category), `width` (default card width, applied by
 `instance`) and `exported`; `face()` copies the presentation fields onto
