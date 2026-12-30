@@ -40,7 +40,18 @@ export function measure(q: Flow, read?: SampleColor): Signals {
       [, , width, height] = extent(pts);
     const area = p.closed ? Math.abs(signedArea(pts)) : 0,
       turn = degrees(angle(pts[0], pts[p.closed ? 1 : pts.length - 1]));
-    return { length, angle: turn, area, width, height, text: `${rnd(length)} px` };
+    const first = pts[0] ?? start,
+      last = pts[pts.length - 1] ?? end;
+    return {
+      length,
+      angle: turn,
+      area,
+      width,
+      height,
+      text: `${rnd(length)} px`,
+      position: { type: 'vec2' as const, x: first[0], y: first[1] },
+      end: { type: 'vec2' as const, x: last[0], y: last[1] },
+    };
   }
   if (t === 'dimension') {
     const mode = str('mode'),

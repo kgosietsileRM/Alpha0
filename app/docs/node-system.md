@@ -99,7 +99,12 @@ point strokes (`{type:'points', strokes}`; literals are `x,y` lists with
 `|` stroke breaks) and `table` carries labelled numeric rows for charts
 (literals are CSV). `compatible()` lets text parse into either and either
 serialize back to text, and wraps a single `vec2` as a one-point list;
-geometry never flattens silently into points. Custom-node definitions carry optional
+geometry never flattens silently into points. Producers pair structured
+outputs with legacy scalar ones rather than replacing them (readers emit
+`position` vec2s, charts emit their animated `table`, Drawable Canvas emits
+`points` first), and Curve Graph's `field` output maps a sample's U through
+its curve via `fieldOf`, so one drawn curve serves math, path shaping,
+ramps and textures. Custom-node definitions carry optional
 `color` (`#rrggbb` card-header/library tint), `subcategory` (Add Node
 grouping below the category), `width` (default card width, applied by
 `instance`) and `exported`; `face()` copies the presentation fields onto

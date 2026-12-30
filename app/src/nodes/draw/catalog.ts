@@ -562,7 +562,7 @@ for (const t of graphs)
         n('delta', 'Add to cell'),
       ],
     },
-    [...vector, socket('value', 'Cell'), socket('rows', 'Rows')]
+    [...vector, socket('value', 'Cell'), socket('rows', 'Rows'), socket('table', 'Table', 'table')]
   );
 
 // Annotation and typography. Text sockets accept direct strings as well as
@@ -640,6 +640,8 @@ add(
     socket('angle', 'Angle °'),
     socket('width', 'Width'),
     socket('height', 'Height'),
+    socket('position', 'Start', 'vec2'),
+    socket('end', 'End', 'vec2'),
     textOut,
   ]
 );

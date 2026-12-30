@@ -347,6 +347,7 @@ export const fieldNodes = {
       socket('length', 'Length'),
       socket('x', 'Mid X'),
       socket('y', 'Mid Y'),
+      socket('midpoint', 'Midpoint', 'vec2'),
       socket('index', 'Index'),
       socket('count', 'Edges'),
     ],

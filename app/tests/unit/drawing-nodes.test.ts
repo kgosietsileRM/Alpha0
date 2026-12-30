@@ -107,7 +107,19 @@ describe('Drawing is an independent, procedural Add Node family', () => {
           expect(pts.length).toBeLessThanOrEqual(pointLimit);
         } else if (p.type === 'image') expect((v as Picture).parts.length, t).toBeGreaterThan(0);
         else if (p.type === 'value') expect(Number.isFinite(v), t).toBe(true);
-        else expect(typeof v, t).toBe('string');
+        else if (p.type === 'vec2' || p.type === 'vec3') {
+          const vec = v as { type: string; x: number; y: number };
+          expect(vec.type, t).toBe(p.type);
+          expect(Number.isFinite(vec.x) && Number.isFinite(vec.y), t).toBe(true);
+        } else if (p.type === 'table') {
+          const tbl = v as { type: string; rows: unknown[] };
+          expect(tbl.type, t).toBe('table');
+          expect(Array.isArray(tbl.rows), t).toBe(true);
+        } else if (p.type === 'points') {
+          const pts = v as { type: string; strokes: unknown[] };
+          expect(pts.type, t).toBe('points');
+          expect(Array.isArray(pts.strokes), t).toBe(true);
+        } else expect(typeof v, t).toBe('string');
       }
       expect(JSON.stringify({ shape, other, guide, image }), t).toBe(before);
     }

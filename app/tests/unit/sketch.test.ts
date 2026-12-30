@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { clearFlowState } from '@/nodes/evaluate';
 import { compatible, createNode } from '@/nodes/graph';
 import { cardRows, rowHeights } from '@/nodes/layout';
-import { catalog } from '@/nodes/catalog';
+import { catalog, subcategoryFor } from '@/nodes/catalog';
+import { rectangle } from '@/nodes/geometry';
+import { uvSample } from '@/nodes/element';
 import { drawingNodes, drawKind, type DrawTool } from '@/nodes/draw/catalog';
 import { drawingNode } from '@/nodes/draw/evaluate';
 import {
@@ -378,5 +380,78 @@ describe('wired structured signals', () => {
     expect(pts.type).toBe('points');
     expect(pts.strokes[0]).toHaveLength(48);
     expect(pts.strokes[0]![0]).toEqual([-160, 110]);
+  });
+});
+
+describe('redesigned readers and dedicated sketch nodes', () => {
+  it('geometry readers expose vec2/points outputs alongside legacy values', () => {
+    const { node, wire, at } = fixture();
+    const r = node('rectangle'),
+      sample = node('sample', { factor: 0.5 }),
+      bounds = node('boundsOf'),
+      area = node('areaOf'),
+      points = node('pointsOfGeometry'),
+      edge = node('edgeAt');
+    wire(r, 'geometry', sample, 'geometry');
+    wire(r, 'geometry', bounds, 'geometry');
+    wire(r, 'geometry', area, 'geometry');
+    wire(r, 'geometry', points, 'geometry');
+    wire(r, 'geometry', edge, 'geometry');
+    const g = at(0);
+    expect(g.values.get(sample.id)?.position).toEqual({ type: 'vec2', x: 120, y: 60 });
+    expect(g.values.get(bounds.id)?.center).toEqual({ type: 'vec2', x: 0, y: 0 });
+    expect(g.values.get(bounds.id)?.min).toEqual({ type: 'vec2', x: -120, y: -60 });
+    expect(g.values.get(area.id)?.centroid).toEqual({ type: 'vec2', x: 0, y: 0 });
+    const pt = g.values.get(points.id)!;
+    expect(pt.position).toEqual({ type: 'vec2', x: -120, y: -60 });
+    const all = pt.points as { type: 'points'; strokes: [number, number][][] };
+    expect(all.strokes[0]![0]).toEqual([-120, -60]);
+    expect(g.values.get(edge.id)?.midpoint).toEqual({ type: 'vec2', x: 0, y: -60 });
+  });
+
+  it('layerPath and sample specs carry the new outputs without losing legacy ones', () => {
+    expect(catalog.layerPath.outputs.map((p) => p.id)).toEqual(['geometry', 'points']);
+    expect(catalog.sample.outputs.map((p) => p.id)).toContain('position');
+    expect(catalog.sample.outputs.map((p) => p.id)).toContain('x');
+  });
+
+  it('Measure outputs start/end positions as vec2', () => {
+    const out = runTool('measure', { geometry: rectangle(172, 146) });
+    expect(out.position).toEqual({ type: 'vec2', x: -86, y: -73 });
+    expect(out.end).toEqual({ type: 'vec2', x: -86, y: 73 });
+  });
+
+  it('curveGraph emits a U-ramp field for any geometry domain', () => {
+    const { node, at } = fixture();
+    const n = node('curveGraph', { curve: '0,0 0.5,0.25 1,1', outMin: 10, outMax: 20 });
+    const field = at(0).values.get(n.id)?.field as { type: string; read: (s: never) => number };
+    expect(field.type).toBe('field');
+    expect(field.read(uvSample(0, 0) as never)).toBeCloseTo(10, 6);
+    expect(field.read(uvSample(0.5, 0) as never)).toBeCloseTo(12.5, 6);
+    expect(field.read(uvSample(1, 0) as never)).toBeCloseTo(20, 6);
+  });
+
+  it('Drawable Canvas outputs its strokes as points (normalized) first', () => {
+    const { node, at } = fixture();
+    const n = node('drawCanvas', { strokes: '0,0 1,1', smooth: 0 });
+    const out = at(0).values.get(n.id)!;
+    expect(out.points).toEqual({ type: 'points', strokes: [[[0, 0], [1, 1]]] });
+    expect(catalog.drawCanvas.outputs.map((p) => p.id)).toEqual(['points', 'geometry']);
+  });
+
+  it('sketch nodes sit in their own Sketch subcategory', () => {
+    expect(subcategoryFor('drawCanvas')).toBe('Sketch');
+    expect(subcategoryFor('curveGraph')).toBe('Sketch');
+  });
+
+  it('charts output their animated table as structured rows', () => {
+    const out = runTool(
+      'bars',
+      { table: { type: 'table', rows: [{ name: 'A', v: [20] }] } },
+      { delta: 5 }
+    );
+    const table = out.table as { type: string; rows: { name: string; v: number[] }[] };
+    expect(table.type).toBe('table');
+    expect(table.rows).toEqual([{ name: 'A', v: [25] }]);
   });
 });

@@ -604,7 +604,7 @@ export const catalog = {
   drawCanvas: spec(
     'Create',
     'Drawable Canvas',
-    'Draw free-hand strokes on the sketch pad; each stroke becomes a path sized by Width and Height. Hold Shift while drawing for a straight segment.',
+    'A dedicated sketch surface: draw free-hand strokes and wire them out as points (normalized 0..1) to curves, pens and paths — or take the ready-made geometry sized by Width and Height. Hold Shift while drawing for a straight segment; expand the pad for a full-size canvas.',
     [
       color('stroke', 'Stroke', '#ff8356'),
       { ...socket('strokes', 'Strokes', 'points'), initial: '' },
@@ -615,14 +615,14 @@ export const catalog = {
       number('smooth', 'Smooth %', 60),
       socket('closed', 'Close shape', 'boolean'),
     ],
-    [path],
+    [socket('points', 'Strokes', 'points'), path],
     [],
     'PenLine'
   ),
   curveGraph: spec(
     'Create',
     'Curve Graph',
-    'A value curve drawn point by point on the graph pad. Input is remapped from In min–max through the curve to Out min–max; the Curve output is the sampled line.',
+    'A general-purpose curve: remap Input through the drawn shape to a value (math, adjustments, animated parameters), emit sampled points/geometry for paths, or a field that ramps along any geometry by its U coordinate (path shaping, ramps, textures). Draw the curve here or wire one in from Drawable Canvas.',
     [
       socket('input', 'Input'),
       number('inMin', 'In min'),
@@ -635,6 +635,7 @@ export const catalog = {
       socket('value', 'Value'),
       socket('geometry', 'Curve', 'geometry'),
       socket('points', 'Curve points', 'points'),
+      socket('field', 'Curve field', 'field'),
     ],
     [],
     'ChartSpline'
@@ -644,7 +645,7 @@ export const catalog = {
     'Layer Path',
     'Read a member’s motion path, shape, mask or drawing strokes. As is preserves shape and brush colors, widths and opacity.',
     [layer],
-    [path],
+    [path, socket('points', 'Points', 'points')],
     [option('source', 'Source', ['Motion path', 'Shape', 'First mask', 'Drawing'])],
     'PenTool'
   ),
@@ -680,7 +681,13 @@ export const catalog = {
     'Sample Path',
     'Get a position and tangent at a fraction of the first path.',
     [path, t],
-    [socket('x', 'X'), socket('y', 'Y'), socket('angle', 'Angle °'), socket('length', 'Length')],
+    [
+      socket('x', 'X'),
+      socket('y', 'Y'),
+      socket('angle', 'Angle °'),
+      socket('length', 'Length'),
+      socket('position', 'Position', 'vec2'),
+    ],
     [],
     'Spline'
   ),
@@ -1239,8 +1246,8 @@ for (const [kind, groups] of Object.entries(controlSectionGroups)) {
 
 /** Second hierarchy level inside Add Node categories (rendered as subheads). */
 export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
-  drawCanvas: 'Drawing Tools',
-  curveGraph: 'Drawing Tools',
+  drawCanvas: 'Sketch',
+  curveGraph: 'Sketch',
   constBool: 'Constants',
   constCollection: 'Constants',
   constLayer: 'Constants',

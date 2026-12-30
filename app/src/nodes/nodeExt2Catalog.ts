@@ -367,6 +367,7 @@ export const measureNodes = {
       socket('perimeter', 'Perimeter px', 'value'),
       socket('centroidX', 'Centroid X'),
       socket('centroidY', 'Centroid Y'),
+      socket('centroid', 'Centroid', 'vec2'),
     ],
     [],
     'Square'
@@ -383,6 +384,8 @@ export const measureNodes = {
       socket('height', 'Height px'),
       socket('centerX', 'Center X'),
       socket('centerY', 'Center Y'),
+      socket('min', 'Minimum', 'vec2'),
+      socket('center', 'Center', 'vec2'),
     ],
     [],
     'Maximize'

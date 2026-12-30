@@ -145,7 +145,7 @@ export function chartNode(q: Flow): Signals {
     c.globalAlpha = 1;
     paintLegend(c, chart);
   });
-  return visual(paths, { rows: rows.length, value, image });
+  return visual(paths, { rows: rows.length, value, image, table: { type: 'table' as const, rows } });
 }
 
 export function letters(q: Flow): Signals {

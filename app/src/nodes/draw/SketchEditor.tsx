@@ -1,10 +1,12 @@
 import {
+  useEffect,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { cx, Icon, tip } from '@/components/controls';
 import { clamp } from '@/model/math';
 import type { Point } from '@/model/types';
@@ -87,11 +89,13 @@ function Shell(props: {
   hint: string;
   locked: boolean;
   dimmed?: boolean;
+  height?: number;
+  actions?: ReactNode;
   onClear: () => void;
   children: ReactNode;
 }) {
   return (
-    <div className={s.root} style={{ height: SKETCH_HEIGHTS[props.kind] ?? 168 }}>
+    <div className={s.root} style={{ height: props.height ?? SKETCH_HEIGHTS[props.kind] ?? 168 }}>
       <div className={cx(s.pad, props.dimmed && s.dimmed)}>{props.children}</div>
       <div className={s.bar}>
         <span className={s.count}>{props.label}</span>
@@ -105,6 +109,7 @@ function Shell(props: {
         >
           <Icon name="Trash2" size={13} />
         </button>
+        {props.actions}
       </div>
       <div className={s.hint}>{props.hint}</div>
     </div>
@@ -290,7 +295,42 @@ function PointsPad(props: FieldProps) {
 
 /** Free-hand drawable canvas (drawCanvas). Strokes are normalized 0..1
  * pairs joined by '|'; Shift straightens the current segment. */
+/** Drawable Canvas is a dedicated surface, not a path field: the card pad
+ * is the quick sketch, and the expand button opens the same editor at full
+ * size in an overlay. Both instances edit the same node values. */
 function CanvasPad(props: FieldProps) {
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    if (!big) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setBig(false);
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [big]);
+  return (
+    <>
+      <CanvasBody {...props} onExpand={() => setBig(true)} />
+      {big &&
+        createPortal(
+          <div
+            className={s.backdrop}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              setBig(false);
+            }}
+          >
+            <div className={s.panel} onPointerDown={(e) => e.stopPropagation()}>
+              <CanvasBody {...props} height={560} onClose={() => setBig(false)} />
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
+
+function CanvasBody(props: FieldProps & { height?: number; onExpand?: () => void; onClose?: () => void }) {
   const { edit, connected, inputs } = nodeFields(props);
   const { n, group } = props;
   const ref = useRef<SVGSVGElement>(null);
@@ -364,6 +404,27 @@ function CanvasPad(props: FieldProps) {
       label={wired ? 'Wired strokes' : `${strokes.length} stroke${strokes.length === 1 ? '' : 's'}`}
       hint={wired ? 'Wired strokes signal — disconnect to draw here' : 'Draw free-hand · Shift straightens · double-click a stroke to remove it'}
       locked={locked || wired}
+      height={props.height}
+      actions={
+        <>
+          {props.onExpand && (
+            <button
+              type="button"
+              className={s.iconBtn}
+              disabled={locked}
+              onClick={props.onExpand}
+              {...tip('Open full-size canvas')}
+            >
+              <Icon name="Maximize2" size={13} />
+            </button>
+          )}
+          {props.onClose && (
+            <button type="button" className={s.iconBtn} onClick={props.onClose} {...tip('Close canvas')}>
+              <Icon name="X" size={13} />
+            </button>
+          )}
+        </>
+      }
       onClear={() =>
         edit((t) => {
           t.values.strokes = '';

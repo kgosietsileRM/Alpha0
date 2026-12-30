@@ -118,3 +118,21 @@
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--deep) 74%, transparent);
+}
+.panel {
+  width: min(780px, 92vw);
+  max-height: 92vh;
+  border-radius: 10px;
+  border: 1px solid var(--stroke);
+  background: var(--raised);
+  box-shadow: 0 24px 64px #00000099;
+  padding: 4px 16px;
+}

@@ -1216,13 +1216,12 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         };
       case 'layerPath': {
         const src = String(config.source);
-        return {
-          geometry: groupLeaves?.length
-            ? geometry(
-                groupLeaves.flatMap((l) => fromLayer(l, src, f, (k) => sampler.read(l, k, f, sc)).paths)
-              )
-            : fromLayer(source!, src, f, read),
-        };
+        const g = groupLeaves?.length
+          ? geometry(
+              groupLeaves.flatMap((l) => fromLayer(l, src, f, (k) => sampler.read(l, k, f, sc)).paths)
+            )
+          : fromLayer(source!, src, f, read);
+        return { geometry: g, points: { type: 'points' as const, strokes: g.paths.map((p) => p.points) } };
       }
       case 'array':
       case 'transform':
@@ -1242,8 +1241,10 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
             spec.inputs.filter((p) => p.type === 'geometry').flatMap((p) => path(p.id).paths)
           ),
         };
-      case 'sample':
-        return samplePath(path(), x('factor'));
+      case 'sample': {
+        const s = samplePath(path(), x('factor'));
+        return { ...s, position: { type: 'vec2' as const, x: s.x, y: s.y } };
+      }
       case 'geometryProperties':
       case 'paint':
       case 'geometryOut': {
@@ -1729,6 +1730,8 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           x: spot?.at[0] ?? 0,
           y: spot?.at[1] ?? 0,
           angle: spot ? (spot.angle * 180) / Math.PI : 0,
+          position: { type: 'vec2' as const, x: spot?.at[0] ?? 0, y: spot?.at[1] ?? 0 },
+          points: { type: 'points' as const, strokes: path().paths.map((p) => p.points) },
         };
       }
       case 'rotatePaths':
@@ -1966,7 +1969,13 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         };
       case 'areaOf': {
         const m = geometryMeasure(path());
-        return { area: m.area, perimeter: m.perimeter, centroidX: m.centroid[0], centroidY: m.centroid[1] };
+        return {
+          area: m.area,
+          perimeter: m.perimeter,
+          centroidX: m.centroid[0],
+          centroidY: m.centroid[1],
+          centroid: { type: 'vec2' as const, x: m.centroid[0], y: m.centroid[1] },
+        };
       }
       case 'boundsOf': {
         const b = geoBounds(path());
@@ -1977,6 +1986,8 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           height: b.height,
           centerX: b.x + b.width / 2,
           centerY: b.y + b.height / 2,
+          min: { type: 'vec2' as const, x: b.x, y: b.y },
+          center: { type: 'vec2' as const, x: b.x + b.width / 2, y: b.y + b.height / 2 },
         };
       }
       case 'textCase': {
@@ -2189,6 +2200,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           cap: 'round',
         };
         return {
+          points: { type: 'points' as const, strokes: prepared },
           geometry: geometry(
             strokesToGeometry(
               prepared,
@@ -2219,6 +2231,10 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
             { points: scaled, closed: false, paint: { stroke: '#ff8356', width: 3, opacity: 1 } },
           ]),
           points: { type: 'points', strokes: [scaled] },
+          field: fieldOf(
+            'curve',
+            (s) => outMin + sampleCurve(curve, clamp(s.u, 0, 1)) * (outMax - outMin)
+          ),
         };
       }
       case 'file':

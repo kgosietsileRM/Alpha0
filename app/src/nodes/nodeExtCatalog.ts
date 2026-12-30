@@ -1060,7 +1060,14 @@ export const arrayNodes = {
     'Geometry Points',
     'Read the vertices of a geometry stream as XY positions with headings.',
     sectioned([geo], 'Source'),
-    [socket('count', 'Points'), socket('x', 'First X'), socket('y', 'First Y'), socket('angle', 'First heading °')],
+    [
+      socket('count', 'Points'),
+      socket('x', 'First X'),
+      socket('y', 'First Y'),
+      socket('angle', 'First heading °'),
+      socket('position', 'Position', 'vec2'),
+      socket('points', 'All points', 'points'),
+    ],
     [option('which', 'Read', ['First point', 'Last point', 'Middle point'])],
     'Waypoints'
   ),
