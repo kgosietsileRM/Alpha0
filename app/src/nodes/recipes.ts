@@ -468,7 +468,7 @@ export function recipe(kind: Recipe, list: Layer[], selection: string, sc?: Scen
         order: pulse ? 'X' : 'Index',
       });
       link(instances, 'space', paint, 'space');
-      const kit = node('kit3D', 1060, pulse ? 545 : 495, {
+      const kit = node('kit3D', 1060, pulse ? 580 : 495, {
         look: rail ? 'Moonlight' : globe ? 'Moonlight' : pulse ? 'Softbox' : 'Golden hour',
         power: globe ? 78 : 105,
       });
