@@ -29,6 +29,13 @@ describe('Emberfall showcase project', () => {
     expect(comps[0].in).toBe(0);
     expect(comps[4].out).toBe(816);
     expect(project.scenes.main.n).toBe(816);
+    // The flat acts are reframed through push-in cameras; act 03 keeps its 3D camera.
+    for (const n of ['01', '02', '04', '05']) {
+      const sc = Object.values(project.scenes).find((x) => x.name.startsWith(n))!;
+      const cam = sc.layers.find((l) => l.type === 'camera' && !l.space)!;
+      expect(cam, n).toBeDefined();
+      expect(Math.max(...cam.props.zoom.keys.map((k) => k.v)), n).toBeGreaterThanOrEqual(140);
+    }
   });
   it('rigs both fighters with bones, cutout parts and named poses', () => {
     const sc = byName('02 · First Exchange');

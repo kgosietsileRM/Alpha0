@@ -306,7 +306,7 @@ const POSES: Record<string, PoseOff> = {
   punchB: { lean: 14, head: -74, handF: [30, -80], handB: [96, -100], footF: [40, 158], footB: [-38, 154] },
   blockHi: { lean: 8, head: -78, handF: [66, -148], handB: [22, -112], footF: [38, 158], footB: [-36, 156] },
   blockMid: { lean: 10, head: -76, handF: [86, -96], handB: [14, -74], footF: [40, 156], footB: [-38, 154] },
-  kickF: { lean: -8, head: -82, handF: [18, -124], handB: [-44, -88], footF: [134, -108], footB: [-26, 160] },
+  kickF: { lean: -2, head: -80, handF: [18, -124], handB: [-30, -98], footF: [134, -108], footB: [-26, 160] },
   kickB: { lean: -4, head: -80, handF: [-30, -92], handB: [30, -118], footF: [36, 158], footB: [112, -92] },
   dodge: { lean: -16, head: -66, handF: [10, -52], handB: [-40, -44], footF: [30, 150], footB: [-52, 144] },
   crouch: { lean: 22, head: -68, handF: [58, -64], handB: [6, -44], footF: [56, 120], footB: [-52, 124] },
@@ -439,10 +439,10 @@ function makeFighter(sc: Scene, host: Layer, name: string, style: FighterStyle, 
     if (joint) main.push(poly(style.limb, ellipsePts(a[0], a[1], w1 * 0.55, w1 * 0.55, 0, 12)));
     parts.push(part(label, bn, [...rim(main, 6), ...main]));
   };
-  limb('Thigh B', hipB, 23, true);
-  limb('Shin B', kneeB, 17, false);
-  limb('Upper arm B', shB, 18, true);
-  limb('Forearm B', elB, 14, false);
+  limb('Thigh B', hipB, 27, true);
+  limb('Shin B', kneeB, 20, false);
+  limb('Upper arm B', shB, 22, true);
+  limb('Forearm B', elB, 17, false);
   // Torso: tapered trunk + shoulder bar + sash.
   const torsoStrokes = [
     poly(style.body, [[-21, 8], [-27, -88], [-14, -100], [16, -100], [27, -88], [21, 8]]),
@@ -462,15 +462,15 @@ function makeFighter(sc: Scene, host: Layer, name: string, style: FighterStyle, 
   ];
   parts.push(part('Head', head, [...rim(headStrokes, 6), ...headStrokes]));
   // Front limbs.
-  limb('Thigh F', hipF, 23, true);
-  limb('Shin F', kneeF, 17, false);
+  limb('Thigh F', hipF, 27, true);
+  limb('Shin F', kneeF, 20, false);
   // Shoe tips pointing forward on both shins.
   for (const [bn, lbl] of [[kneeF, 'Shoe F'], [kneeB, 'Shoe B']] as [Bone2, string][]) {
     const b = bn.b;
     parts.push(part(lbl, bn, [poly('#0b0e18', [[b[0] - 4, b[1] - 8], [b[0] + 26, b[1] + 2], [b[0] + 2, b[1] + 10]])]));
   }
-  limb('Upper arm F', shF, 18, true);
-  const foreF = [line(style.limb, 14, elF.a, elF.b), poly(style.limb, ellipsePts(elF.b[0], elF.b[1], 12, 12, 0, 12))];
+  limb('Upper arm F', shF, 22, true);
+  const foreF = [line(style.limb, 17, elF.a, elF.b), poly(style.limb, ellipsePts(elF.b[0], elF.b[1], 14, 14, 0, 12))];
   if (style.staff) {
     foreF.push(line('#5a3a22', 9, [elF.b[0], elF.b[1] - 168], [elF.b[0], elF.b[1] + 128]));
     foreF.push(poly(style.rim, ellipsePts(elF.b[0], elF.b[1] - 168, 9, 9, 0, 10)));
@@ -592,7 +592,7 @@ const globalImpacts: { f: number; kind: Impact['kind']; mag: number }[] = [];
 
 function sparks(sc: Scene, host: Layer, at: Point, color: string, f: number, mag: number, seed: number) {
   const r = rnd(seed);
-  const star = shape(sc, 'Impact', 'Star', '#fff3d6', at[0], at[1], 90 * mag, 90 * mag);
+  const star = shape(sc, 'Impact', 'Star', '#fff3d6', at[0], at[1], 122 * mag, 122 * mag);
   star.folder = host.id;
   star.parent = host.id;
   fx(star, 'sparkGlow', 'glow', 60 * mag, color);
@@ -601,7 +601,7 @@ function sparks(sc: Scene, host: Layer, at: Point, color: string, f: number, mag
   key(star, 'rot', [[f, Math.round(r() * 90)], [f + 8, Math.round(40 + r() * 60)]]);
   key(star, 'opacity', [[f, 100], [f + 8, 0]]);
   add(sc, star);
-  const flash = shape(sc, 'Hit flash', 'Ellipse', '#ffffff', at[0], at[1], 150 * mag, 150 * mag);
+  const flash = shape(sc, 'Hit flash', 'Ellipse', '#ffffff', at[0], at[1], 190 * mag, 190 * mag);
   flash.blend = 'Screen';
   flash.folder = host.id;
   flash.parent = host.id;
@@ -674,12 +674,28 @@ function speedLines(sc: Scene, host: Layer, runs: [number, number][]) {
   return lines;
 }
 
-const HERO_STYLE: FighterStyle = { body: '#26314e', limb: '#1c2438', rim: '#ffab5e', sash: '#ff7847', hair: '#0d1220' };
-const RIVAL_STYLE: FighterStyle = { body: '#3d1824', limb: '#2c1119', rim: '#8eeaff', sash: '#ff5a4d', hair: '#120810', staff: true };
+const HERO_STYLE: FighterStyle = { body: '#31406b', limb: '#28365c', rim: '#ffab5e', sash: '#ff7847', hair: '#141a2e' };
+const RIVAL_STYLE: FighterStyle = { body: '#52263a', limb: '#3d1e2e', rim: '#8eeaff', sash: '#ff5a4d', hair: '#1c0d16', staff: true };
 
 function fightScene(name: string, n: number): Scene {
   const sc = makeScene(name, W, H, 24, n);
   return sc;
+}
+/** Flat 2D camera: the fights are staged wide, so each act is reframed
+ * through a zooming camera that pushes in on the clashes. */
+function actCamera(
+  sc: Scene,
+  zoom: [number, number][],
+  x: [number, number][],
+  y: [number, number][]
+) {
+  const cam = makeLayer('camera', 'Camera', '', sc, '#838eee');
+  set(cam, { x: 960, y: 540, zoom: 100 });
+  key(cam, 'x', x);
+  key(cam, 'y', y);
+  key(cam, 'zoom', zoom);
+  add(sc, cam);
+  return cam;
 }
 function addFighters(sc: Scene, shrine: Shrine) {
   const hero = makeFighter(sc, shrine.shake, 'Hero', HERO_STYLE, 1);
@@ -720,6 +736,22 @@ function actStandoff(): Scene {
   const sc = fightScene('01 · Dusk Standoff', 168);
   const shrine = makeShrine(sc);
   const { hero, rival } = addFighters(sc, shrine);
+  actCamera(
+    sc,
+    [
+      [0, 118],
+      [80, 138],
+      [167, 150],
+    ],
+    [
+      [0, 960],
+      [167, 975],
+    ],
+    [
+      [0, 685],
+      [167, 672],
+    ]
+  );
   const hBeats: Beat[] = [
     { f: 0, x: 300, p: 'stand' },
     { f: 16, x: 402, y: 722, p: 'walk2' },
@@ -762,6 +794,34 @@ function actExchange(): Scene {
   const sc = fightScene('02 · First Exchange', 192);
   const shrine = makeShrine(sc);
   const { hero, rival } = addFighters(sc, shrine);
+  actCamera(
+    sc,
+    [
+      [0, 145],
+      [24, 155],
+      [28, 168],
+      [40, 150],
+      [70, 160],
+      [76, 178],
+      [88, 155],
+      [102, 180],
+      [114, 158],
+      [146, 176],
+      [158, 160],
+      [191, 150],
+    ],
+    [
+      [0, 985],
+      [76, 1010],
+      [146, 1030],
+      [191, 1035],
+    ],
+    [
+      [0, 690],
+      [76, 665],
+      [191, 680],
+    ]
+  );
   const hBeats: Beat[] = [
     { f: 0, x: 700, p: 'guard' },
     { f: 6, x: 762, y: 720, p: 'run1' },
@@ -1035,6 +1095,31 @@ function actStorm(): Scene {
   // they paint behind the real fighters).
   const ghostStyle1: FighterStyle = { ...HERO_STYLE, body: '#ffab5e', limb: '#ffab5e', rim: '#ffd76e', sash: '#ffd76e', hair: '#ffab5e', ghost: true };
   const ghostStyle2: FighterStyle = { ...ghostStyle1, body: '#ffd9a0', limb: '#ffd9a0' };
+  actCamera(
+    sc,
+    [
+      [0, 150],
+      [44, 162],
+      [62, 168],
+      [78, 182],
+      [92, 160],
+      [124, 170],
+      [150, 158],
+      [191, 148],
+    ],
+    [
+      [0, 990],
+      [70, 1030],
+      [96, 1050],
+      [191, 1020],
+    ],
+    [
+      [0, 685],
+      [70, 650],
+      [96, 660],
+      [191, 680],
+    ]
+  );
   const ghost1 = makeFighter(sc, shrine.shake, 'Hero echo 1', ghostStyle1, 1);
   const ghost2 = makeFighter(sc, shrine.shake, 'Hero echo 2', ghostStyle2, 1);
   const { hero, rival } = addFighters(sc, shrine);
@@ -1153,6 +1238,31 @@ function actFinal(): Scene {
     [120, 700],
     [215, 664],
   ]);
+  actCamera(
+    sc,
+    [
+      [0, 145],
+      [30, 155],
+      [58, 170],
+      [84, 186],
+      [92, 186],
+      [110, 160],
+      [160, 148],
+      [215, 138],
+    ],
+    [
+      [0, 835],
+      [58, 850],
+      [84, 898],
+      [110, 945],
+      [215, 960],
+    ],
+    [
+      [0, 660],
+      [84, 635],
+      [215, 670],
+    ]
+  );
   // Aura rings around the hero (manual build-up scale over a graph pulse),
   // built before the fighters so the halo paints behind him.
   const auraOuter = groupIn(sc, 'Aura build', shrine.shake, '#ffb35c');
