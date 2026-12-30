@@ -111,10 +111,19 @@ export function App() {
   // First run opens the Aurora showcase film; once the blank project has been
   // touched (or replaced) this never fires again.
   useEffect(() => {
-    const st = editor(),
-      p = st.project;
-    if (p.name === 'Untitled' && !p.scenes[p.root]?.layers.length && !st.dirty && !st.pending)
-      rememberShowcaseProject();
+    const boot = () => {
+      try {
+        const st = editor(),
+          p = st.project;
+        if (p.name === 'Untitled' && !p.scenes[p.root]?.layers.length && !st.dirty && !st.pending)
+          rememberShowcaseProject();
+      } catch (reason) {
+        // A failed first-run load must never freeze the start page.
+        console.error('Unable to open the showcase film on first run', reason);
+      }
+    };
+    const t = setTimeout(boot, 0);
+    return () => clearTimeout(t);
   }, []);
   useEffect(() => {
     let disposed = false,
