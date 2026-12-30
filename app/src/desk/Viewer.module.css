@@ -5,10 +5,16 @@
   height: 34px;
   background: #1d1f24;
   border-bottom: 1px solid #24252a;
+  container-type: inline-size;
+  container-name: viewer;
+}
+.row {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 0 8px;
+  height: 100%;
+  min-width: 0;
 }
 .bar .scene:global(.btn) {
   width: auto;
@@ -33,9 +39,11 @@
   background: #13151a;
   border-radius: 5px;
   gap: 1px;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  min-width: 0;
 }
 .modes button {
+  min-width: 0;
   color: #a5aab8;
   font-size: 11px;
   gap: 5px;
@@ -43,6 +51,12 @@
   border-radius: 4px;
   padding: 0 8px;
   font-weight: 540;
+}
+.modes button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .modes button[aria-pressed='true'] {
   color: #ff9b70;
@@ -61,12 +75,14 @@
 }
 .tail {
   margin-left: auto;
+  min-width: 0;
 }
 .zoom,
 .channel {
   display: flex;
   align-items: center;
   position: relative;
+  min-width: 0;
 }
 .tail .fieldSelect > button {
   border: 1px solid transparent;
@@ -212,7 +228,7 @@
     padding: 0 8px;
     height: 25px;
   }
-  .bar {
+  .row {
     gap: 2px;
     padding: 0 4px;
   }
@@ -227,12 +243,10 @@
   .modes button {
     padding: 0 6px;
   }
-  .zoom select,
-  .channel select {
-    width: 55px;
+  .tail .fieldSelect > button {
     font-size: 10.5px;
   }
-  .bar {
+  .row {
     padding: 0 3px;
   }
 }
@@ -240,12 +254,11 @@
   .modes button {
     padding: 0 5px;
   }
-  .tail select {
-    width: 52px;
+  .tail .fieldSelect > button {
     padding: 0 10px 0 3px;
   }
   .tail button,
-  .bar > button {
+  .row > button {
     padding: 0 3px;
     min-width: 22px;
   }
@@ -259,7 +272,7 @@
   }
 }
 @container viewer (max-width:291px) {
-  .bar {
+  .row {
     padding-inline: 2px;
   }
   .modes button {
@@ -267,15 +280,14 @@
     min-width: 22px;
     padding-inline: 0;
   }
-  .tail select {
+  .tail .fieldSelect > button {
     padding-left: 1px;
-    width: 47px;
   }
   .tail label > svg {
     right: 2px;
   }
   .tail button,
-  .bar > button {
+  .row > button {
     min-width: 21px;
     width: 21px;
     padding: 0;
