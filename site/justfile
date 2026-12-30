@@ -1,0 +1,22 @@
+set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+
+# Serve the static site on http://localhost:4173
+default: serve
+
+# Serve the static site on http://localhost:4173
+serve:
+    python3 -m http.server 4173 --bind 0.0.0.0
+
+# Alias for serve
+dev: serve
+
+# Install the optional jsdom dev dependency
+install:
+    npm install --no-audit --no-fund
+
+# Run the site test suite
+test:
+    node --test test/*.test.mjs
+
+# Run the site checks
+check: test
