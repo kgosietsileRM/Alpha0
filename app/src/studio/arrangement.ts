@@ -145,11 +145,14 @@ export function workspaceKey(p = usePanes.getState()): SetName {
     : 'shared';
 }
 export function layout(p = usePanes.getState()) {
-  return (
+  const l =
     p.book[workspaceKey(p)] ??
     (settings().organization === 'Independent' ? undefined : p.book.shared) ??
-    initial()
-  );
+    initial();
+  // The node graph's own panels are part of the graph, not the bench:
+  // members always sits at the graph's left edge and the inspector at its
+  // right. They cannot be docked elsewhere or floated.
+  return { ...l, pos: { ...l.pos, members: 'graph' as const, sockets: 'graph' as const } };
 }
 export function changeLayout(diff: Partial<Layout>) {
   putPanes((p) => ({ book: { ...p.book, [workspaceKey(p)]: { ...layout(p), ...diff } } }));

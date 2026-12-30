@@ -34,9 +34,10 @@ import { SignalProof } from './SignalProof';
 import { Trail, useDirectory, customCommands, type Directory, CustomControls } from './Subgraph';
 import { instance, innerSignals, nodeName } from './modules';
 import { shownIn, modes, modeIcons, shiftNotes, chain, bounds, release, spliceForNode, frameAt } from './network';
+import { RAIL_TOOLS_KEY, sanitizeRailTools } from './railTools';
 import type { GraphMode, GuideMark, NodeType } from './types';
 import { guideSpan } from './types';
-import { settings, useConfig } from '@/studio/settings';
+import { readLocal, settings, storeLocal, useConfig } from '@/studio/settings';
 import { NodeDock } from '@/studio/Workbench';
 import { createPortal } from 'react-dom';
 import { Btn } from '@/components/controls';
@@ -48,7 +49,7 @@ import { setWorkspace } from '@/app/workspace';
 import { pause } from '@/engine/transport';
 import { graphEdit, restoreBakes, showBake } from '@/commands/nodes';
 import { run } from '@/commands/registry';
-import { confirmDialog, inputDialog, field, help } from '@/components/Fields';
+import { confirmDialog, inputDialog, field, help, toggleField } from '@/components/Fields';
 import { Icon, cx, styleVars, tip } from '@/components/controls';
 import { clamp, uid } from '@/model/math';
 import { isIn } from '@/model/tracks';
@@ -118,6 +119,42 @@ const findPort = (n: GraphNode, at: Socket) =>
   specFor(n)[at.side === 'out' ? 'outputs' : 'inputs'].find((p) => p.id === at.port)!;
 const sameWire = (a: Wire, b?: Wire) =>
   a.to === b?.to && a.input === b.input && a.from === b.from && a.output === b.output;
+/** Quick tools pinned to the graph rail, in display order. The selection is
+ * customizable (gear at the rail's foot) and persisted across sessions. */
+const RAIL_TOOL_IDS = [
+  'add',
+  'frameSel',
+  'fitAll',
+  'zoomIn',
+  'zoomOut',
+  'zoom100',
+  'groupFrame',
+  'customNodes',
+  'markers',
+  'notes',
+  'release',
+  'wrangler',
+  'wrLink',
+  'wrDuplicate',
+  'wrSwap',
+  'wrArrange',
+  'wrAlign',
+  'wrOutput',
+  'wrReconnect',
+  'studio',
+  'membersToggle',
+  'inspectorToggle',
+] as const;
+interface RailToolDef {
+  id: string;
+  icon: string;
+  tip: string;
+  run: (el: HTMLElement) => void;
+  disabled?: boolean;
+  pressed?: boolean;
+  show?: boolean;
+  gap?: boolean;
+}
 const address = (l: Wire, side: Socket['side']): Socket =>
   side === 'in' ? { id: l.to, port: l.input, side } : { id: l.from, port: l.output, side };
 const inField = (t: EventTarget | null) =>
@@ -221,6 +258,9 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
   /** Live drop feedback while dragging cards: the wire that would splice in
    * (keyed from:output>to:input) and the frame that would adopt the node. */
   const [drop, setDrop] = useState<{ wire?: string; frame?: string }>();
+  const [railToolsOn, setRailToolsOn] = useState<string[]>(() =>
+    sanitizeRailTools(readLocal(RAIL_TOOLS_KEY), RAIL_TOOL_IDS, RAIL_TOOL_IDS)
+  );
   const [wHint, setWHint] = useState<{ id: string; w: number }>();
   const [dropping, setDropping] = useState(false);
   const autoFit = useRef(true),
@@ -1038,100 +1078,76 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       246
     );
   }
-  const railTools = (
-    <>
-      <button type="button" {...tip('Add node')} onClick={(e) => addMenu(e.currentTarget)}>
-        <Icon name="Plus" size={15} />
-      </button>
+  const railCatalog: RailToolDef[] = [
+    { id: 'add', icon: 'Plus', tip: 'Add node|Shift A', run: (el) => addMenu(el) },
+    { id: 'frameSel', icon: 'Scan', tip: 'Frame selection|Shift F', disabled: !selected.length, run: () => focus(selected) },
+    { id: 'fitAll', icon: 'Maximize', tip: 'Fit all nodes|F', run: () => fitAll() },
+    { id: 'zoomIn', icon: 'ZoomIn', tip: 'Zoom in|Ctrl +', gap: true, run: () => zoom(1) },
+    { id: 'zoomOut', icon: 'ZoomOut', tip: 'Zoom out|Ctrl −', run: () => zoom(-1) },
+    { id: 'zoom100', icon: 'Crosshair', tip: 'Zoom 100%', run: () => zoom(0) },
+    { id: 'groupFrame', icon: 'Group', tip: 'Group in frame|Ctrl J', gap: true, run: (el) => board.groups(el) },
+    { id: 'customNodes', icon: 'Component', tip: 'Custom nodes|Ctrl G', run: (el) => custom.menu(el) },
+    { id: 'markers', icon: 'BookmarkPlus', tip: 'Graph markers|Shift M', run: (el) => board.markers(el) },
+    { id: 'notes', icon: 'StickyNote', tip: 'Annotations|Shift N', run: (el) => board.annotations(el) },
+    { id: 'release', icon: 'Ungroup', tip: 'Release selected from frames|Alt J', disabled: !selected.length, run: () => board.releaseSelected() },
+    { id: 'wrangler', icon: 'WandSparkles', tip: 'Node Wrangler|Shift W', gap: true, run: (el) => wrangle.menu(el) },
+    { id: 'wrLink', icon: 'Cable', tip: 'Link active to selected|K', disabled: selected.length < 2, run: () => wrangle.link() },
+    { id: 'wrDuplicate', icon: 'CopyPlus', tip: 'Duplicate with inputs|Alt D', disabled: !selected.length, run: () => wrangle.duplicate() },
+    { id: 'wrSwap', icon: 'ArrowLeftRight', tip: 'Swap links|Alt S', disabled: selected.length !== 2, run: () => wrangle.swapLinks() },
+    { id: 'wrArrange', icon: 'Workflow', tip: 'Arrange by flow|Shift L', disabled: !selected.length, run: () => wrangle.layout() },
+    { id: 'wrAlign', icon: 'AlignHorizontalJustifyCenter', tip: 'Align nodes|Shift =', disabled: !selected.length, run: () => wrangle.layout('Align') },
+    { id: 'wrOutput', icon: 'ArrowUpRight', tip: 'Connect to output|O', disabled: !selected.length, run: () => wrangle.output() },
+    { id: 'wrReconnect', icon: 'Unplug', tip: 'Delete & reconnect|Ctrl Backspace', disabled: !selected.length, run: () => wrangle.reconnect() },
+    { id: 'studio', icon: 'SwatchBook', tip: 'Material Studio', show: lens === 'Material', run: () => openStudio() },
+    { id: 'membersToggle', icon: 'BookOpenText', tip: 'Members panel', gap: true, pressed: panel, run: () => setPanel(!panel) },
+    { id: 'inspectorToggle', icon: 'SlidersHorizontal', tip: 'Inspector panel', pressed: properties, run: () => setProperties(!properties) },
+  ];
+  function customizeRail() {
+    modal(
+      'Customize node rail',
+      <>
+        {help('Choose which quick tools stay pinned to the rail at the left edge of the graph.')}
+        {railCatalog.map((t) => toggleField(t.tip.split('|')[0], t.id, railToolsOn.includes(t.id)))}
+      </>,
+      {
+        icon: 'Settings2',
+        ok: 'Done',
+        nocancel: true,
+        submit: (v) => {
+          const vals = v as unknown as Record<string, unknown>;
+          const on = railCatalog.map((t) => t.id).filter((id) => vals[id]);
+          setRailToolsOn(on);
+          storeLocal(RAIL_TOOLS_KEY, on);
+        },
+      }
+    );
+  }
+  const railEls = [];
+  let seenTool = false;
+  for (const t of railCatalog) {
+    if (t.show === false || !railToolsOn.includes(t.id)) continue;
+    if (t.gap && seenTool) railEls.push(<i key={'gap-' + t.id} />);
+    seenTool = true;
+    railEls.push(
       <button
+        key={t.id}
         type="button"
-        {...tip('Frame selection|Shift F')}
-        disabled={!selected.length}
-        onClick={() => focus(selected)}
+        {...tip(t.tip)}
+        disabled={t.disabled}
+        aria-pressed={t.pressed}
+        onClick={(e) => t.run(e.currentTarget)}
       >
-        <Icon name="Scan" size={15} />
+        <Icon name={t.icon} size={15} />
       </button>
-      <button type="button" {...tip('Fit all nodes')} onClick={() => fitAll()}>
-        <Icon name="Maximize" size={15} />
-      </button>
-      <i />
-      <button type="button" {...tip('Zoom in|Ctrl +')} onClick={() => zoom(1)}>
-        <Icon name="ZoomIn" size={15} />
-      </button>
-      <button type="button" {...tip('Zoom out|Ctrl −')} onClick={() => zoom(-1)}>
-        <Icon name="ZoomOut" size={15} />
-      </button>
-      <button type="button" {...tip('Zoom 100%')} onClick={() => zoom(0)}>
-        <Icon name="Crosshair" size={15} />
-      </button>
-      <i />
-      <button
-        type="button"
-        {...tip('Group in frame|Ctrl J')}
-        onClick={(e) => board.groups(e.currentTarget)}
-      >
-        <Icon name="Group" size={15} />
-      </button>
-      <button
-        type="button"
-        {...tip('Custom nodes|Ctrl G')}
-        onClick={(e) => custom.menu(e.currentTarget)}
-      >
-        <Icon name="Component" size={15} />
-      </button>
-      <button
-        type="button"
-        {...tip('Release selected from frames|Alt J')}
-        disabled={!selected.length}
-        onClick={() => board.releaseSelected()}
-      >
-        <Icon name="Ungroup" size={15} />
-      </button>
-      <button
-        type="button"
-        {...tip('Graph markers|Shift M')}
-        onClick={(e) => board.markers(e.currentTarget)}
-      >
-        <Icon name="BookmarkPlus" size={15} />
-      </button>
-      <button
-        type="button"
-        {...tip('Annotations|Shift N')}
-        onClick={(e) => board.annotations(e.currentTarget)}
-      >
-        <Icon name="StickyNote" size={15} />
-      </button>
-      <button
-        type="button"
-        {...tip('Node Wrangler|Shift W')}
-        onClick={(e) => wrangle.menu(e.currentTarget)}
-      >
-        <Icon name="WandSparkles" size={15} />
-      </button>
-      {lens === 'Material' && (
-        <button type="button" {...tip('Material Studio')} onClick={() => openStudio()}>
-          <Icon name="SwatchBook" size={15} />
-        </button>
-      )}
-      <i />
-      <button
-        type="button"
-        aria-pressed={panel}
-        {...tip('Members panel')}
-        onClick={() => setPanel(!panel)}
-      >
-        <Icon name="BookOpenText" size={15} />
-      </button>
-      <button
-        type="button"
-        aria-pressed={properties}
-        {...tip('Inspector panel')}
-        onClick={() => setProperties(!properties)}
-      >
-        <Icon name="SlidersHorizontal" size={15} />
-      </button>
-    </>
+    );
+  }
+  railEls.push(<i key="gap-gear" />);
+  railEls.push(
+    <button key="customize" type="button" {...tip('Customize rail tools')} onClick={customizeRail}>
+      <Icon name="Settings2" size={15} />
+    </button>
   );
+  const railTools = <>{railEls}</>;
   const tools = (
     <NetworkToolbar
       lens={lens}
@@ -2472,7 +2488,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                   {properties && (
                     <div className={inspector.shade} onClick={() => setProperties(false)} />
                   )}
-                  <NodeDock id="sockets" tools={railTools} open={properties}>
+                  <NodeDock id="sockets" open={properties}>
                     {properties && inspectorUI}
                   </NodeDock>
                 </>

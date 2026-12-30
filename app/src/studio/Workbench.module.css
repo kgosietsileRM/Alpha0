@@ -98,10 +98,6 @@
   scrollbar-width: none;
   z-index: 3;
 }
-.nodeRail[data-node-rail='sockets'] {
-  border-inline-end: none;
-  border-inline-start: 1px solid var(--edge);
-}
 .nodeRail button {
   flex: none;
   width: 24px;
@@ -131,11 +127,6 @@
   margin: 4px auto;
   background: var(--edge);
 }
-.nodeHandle {
-  color: var(--dim);
-  cursor: var(--cur-grab, grab);
-  touch-action: none;
-}
 .heading i {
   flex: 1;
   min-width: 8px;
@@ -159,13 +150,6 @@
 .pop button:hover,
 .selection button:hover,
 .manager button:hover,
-.nodeHandle:hover {
-  background: #ffffff0c;
-  color: var(--hot);
-}
-.nodeRail .nodeHandle {
-  margin-bottom: 2px;
-}
 .resize {
   position: absolute;
   right: 0;
