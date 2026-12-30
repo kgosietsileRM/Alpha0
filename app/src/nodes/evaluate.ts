@@ -2335,6 +2335,54 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     if (ops.length > 32) limits.push(`Effect chain limit: ${ops.length} operations requested, 32 kept`);
     return ops.slice(0, 32);
   };
+  /** Empty payload for an output a starved node failed to produce, so the
+   * rest of the chain keeps evaluating with defaults. */
+  const emptyOutput = (
+    n: GraphNode,
+    p: ReturnType<typeof specFor>['outputs'][number]
+  ): Signals[string] | undefined => {
+    const cfgNum = (k: string, fallback = 0) => {
+      const v = n.values[k];
+      return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+    };
+    switch (p.type) {
+      case 'image':
+        return picture([]);
+      case 'geometry':
+        return geometry();
+      case 'audio':
+        return audio([]);
+      case 'text':
+        return '';
+      case 'color':
+        return '#ffffff';
+      case 'value':
+        return typeof p.initial === 'number' && Number.isFinite(p.initial) ? p.initial : 0;
+      case 'vec2': {
+        const axes = p.axes ?? [0, 0];
+        return {
+          type: 'vec2' as const,
+          x: cfgNum(p.id + 'X', axes[0] ?? 0),
+          y: cfgNum(p.id + 'Y', axes[1] ?? 0),
+        };
+      }
+      case 'vec3': {
+        const axes = p.axes ?? [0, 0, 0];
+        return {
+          type: 'vec3' as const,
+          x: cfgNum(p.id + 'X', axes[0] ?? 0),
+          y: cfgNum(p.id + 'Y', axes[1] ?? 0),
+          z: cfgNum(p.id + 'Z', axes[2] ?? 0),
+        };
+      }
+      default:
+        return undefined;
+    }
+  };
+  /** Nodes fed by a bypassed predecessor that had no similar payload to
+   * pass through (or by another starved node). They run on defaults and
+   * their upstream warnings are dropped instead of chaining downstream. */
+  const starvedIds = new Set<string>();
   for (const n of order) {
     limits = [];
     setGeometryLimitListener((l) =>
@@ -2347,11 +2395,34 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       limits.push(`${kind === 'image' ? 'Image' : 'Audio'} chain limit: ${requested} parts requested, 64 kept`);
     let values: ReturnType<typeof compute>;
     const started = program.timing ? performance.now() : 0;
+    const issueBefore = out.issues.get(n.id);
+    let starved = false;
+    const wiresIn = incoming.get(n.id);
+    if (wiresIn)
+      for (const w of wiresIn.values())
+        if (
+          starvedIds.has(w.from) ||
+          (byNode.get(w.from)?.muted && out.values.get(w.from)?.[w.output] === undefined)
+        ) {
+          starved = true;
+          break;
+        }
     try {
       values = compute(n);
     } finally {
       setGeometryLimitListener(undefined);
       partLimitListener = undefined;
+    }
+    if (starved) {
+      starvedIds.add(n.id);
+      if (out.issues.get(n.id) !== issueBefore)
+        issueBefore === undefined ? out.issues.delete(n.id) : out.issues.set(n.id, issueBefore);
+      const spec = program.specs.get(n.id) ?? specFor(n);
+      for (const p of spec.outputs)
+        if (values[p.id] === undefined) {
+          const empty = emptyOutput(n, p);
+          if (empty !== undefined) values[p.id] = empty;
+        }
     }
     if (limits.length) {
       const note = limits.join(' · '),

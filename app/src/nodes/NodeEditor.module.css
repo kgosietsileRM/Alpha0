@@ -324,6 +324,13 @@
   stroke: var(--hot);
   stroke-width: 3;
 }
+.link.dropTarget .cable {
+  stroke: var(--accent, #62d7c2);
+  stroke-width: 3.6px;
+}
+.link.bypassed .cable {
+  stroke-dasharray: 6 4;
+}
 .faded {
   opacity: 0.35;
 }
@@ -922,42 +929,4 @@
 }
 .canvas.placing {
   cursor: copy;
-}
-.rail {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 35;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 5px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--panel, #2a2b33) 88%, transparent);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
-}
-.rail button {
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-.rail button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-}
-.rail button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.rail .railSep {
-  height: 1px;
-  margin: 2px 4px;
-  background: rgba(255, 255, 255, 0.12);
 }

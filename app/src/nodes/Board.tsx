@@ -497,10 +497,13 @@ export function Frames({
   select,
   move,
   selection,
+  drop,
 }: {
   data: ReturnType<typeof frameRects>;
   board: Board;
   selection: string[];
+  /** Frame a node is being dragged over: it will join this frame on drop. */
+  drop?: string;
   select: (ids: string[]) => void;
   move: (e: PointerEvent, n: GraphNode, ids: string[]) => void;
 }) {
@@ -513,6 +516,7 @@ export function Frames({
             data-frame-group={f.id}
             className={s.frame}
             data-active={f.members.every((id) => selection.includes(id)) || undefined}
+            data-drop={drop === f.id || undefined}
             data-folded={f.folded || undefined}
             style={styleVars({ left: r.x, top: r.y, width: r.width, height: r.height, '--tint': f.color })}
           >

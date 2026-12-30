@@ -33,7 +33,7 @@ import { NetworkToolbar, wrangler, type Preview } from './Wrangler';
 import { SignalProof } from './SignalProof';
 import { Trail, useDirectory, customCommands, type Directory, CustomControls } from './Subgraph';
 import { instance, innerSignals, nodeName } from './modules';
-import { shownIn, modes, modeIcons, shiftNotes, chain, bounds, release } from './network';
+import { shownIn, modes, modeIcons, shiftNotes, chain, bounds, release, spliceForNode, frameAt } from './network';
 import type { GraphMode, GuideMark, NodeType } from './types';
 import { guideSpan } from './types';
 import { settings, useConfig } from '@/studio/settings';
@@ -218,6 +218,9 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     [drag?.socket, drag?.type]
   );
   const [move, setMove] = useState<{ ids: string[]; delta: XY }>();
+  /** Live drop feedback while dragging cards: the wire that would splice in
+   * (keyed from:output>to:input) and the frame that would adopt the node. */
+  const [drop, setDrop] = useState<{ wire?: string; frame?: string }>();
   const [wHint, setWHint] = useState<{ id: string; w: number }>();
   const [dropping, setDropping] = useState(false);
   const autoFit = useRef(true),
@@ -1078,6 +1081,14 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       </button>
       <button
         type="button"
+        {...tip('Release selected from frames|Alt J')}
+        disabled={!selected.length}
+        onClick={() => board.releaseSelected()}
+      >
+        <Icon name="Ungroup" size={15} />
+      </button>
+      <button
+        type="button"
         {...tip('Graph markers|Shift M')}
         onClick={(e) => board.markers(e.currentTarget)}
       >
@@ -1439,10 +1450,47 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       e.nativeEvent,
       (dx, dy, ev) => {
         setFocused(undefined);
-        setMove({ ids, delta: offset(dx, dy, !!settings().nodeSnap || ev.ctrlKey) });
+        const delta = offset(dx, dy, !!settings().nodeSnap || ev.ctrlKey);
+        setMove({ ids, delta });
+        if (altDetach) return;
+        const livePos = (id: string) => {
+          const b = byId.get(id);
+          return b ? { x: b.x + delta.x, y: b.y + delta.y } : undefined;
+        };
+        let hitWire: Wire | undefined;
+        if (!frame)
+          for (const id of ids) {
+            const node = byId.get(id),
+              pos = livePos(id);
+            if (!node || !pos) continue;
+            const hit = spliceForNode({
+              links: g.links,
+              movedIds: new Set(ids),
+              node,
+              pos,
+              nodeOf: (q) => byId.get(q),
+              pages,
+            });
+            if (hit) {
+              hitWire = hit.wire;
+              break;
+            }
+          }
+        let hitFrame: string | undefined;
+        for (const id of ids) {
+          const pos = livePos(id);
+          if (!pos) continue;
+          hitFrame = frameAt(frames.groups, pos.x + WIDTH / 2, pos.y + 30, [id]);
+          if (hitFrame) break;
+        }
+        setDrop((prev) => {
+          const wire = hitWire ? `${hitWire.from}:${hitWire.output}>${hitWire.to}:${hitWire.input}` : undefined;
+          return prev?.wire === wire && prev?.frame === hitFrame ? prev : { wire, frame: hitFrame };
+        });
       },
       (did, ev) => {
         setMove(undefined);
+        setDrop(undefined);
         if (did && ev.type !== 'pointercancel') {
           const delta = offset(
             ev.clientX - start.x,
@@ -1494,55 +1542,22 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
             } else if (!frame) {
               // Drop-on-wire: dropping a node over a wire splices it in when
               // it has a compatible input and output for that wire's types.
-              const distToWire = (wire: (typeof next.links)[number], px: number, py: number) => {
-                const A = nodeOf(wire.from),
-                  B = nodeOf(wire.to);
-                if (!A || !B) return Infinity;
-                const a = portAt(A, { id: A.id, port: wire.output, side: 'out' }, pages),
-                  b = portAt(B, { id: B.id, port: wire.input, side: 'in' }, pages);
-                const d = Math.min(230, Math.max(32, Math.abs(b.x - a.x) * 0.5 + (a.x > b.x ? 60 : 0)));
-                const c1 = { x: a.x + d, y: a.y },
-                  c2 = { x: b.x - d, y: b.y };
-                let best = Infinity;
-                for (let i = 0; i <= 10; i++) {
-                  const u = i / 10,
-                    v = 1 - u,
-                    x = v ** 3 * a.x + 3 * v * v * u * c1.x + 3 * v * u * u * c2.x + u ** 3 * b.x,
-                    y = v ** 3 * a.y + 3 * v * v * u * c1.y + 3 * v * u * u * c2.y + u ** 3 * b.y;
-                  best = Math.min(best, Math.hypot(px - x, py - y));
-                }
-                return best;
-              };
+              // (Same targeting as the live drag highlight via spliceForNode.)
               for (const [id, pos] of moved) {
                 const target = nodeOf(id);
                 if (!target) continue;
-                const spec = specFor(target);
-                const cx = pos.x + WIDTH / 2,
-                  cy = pos.y + 44;
-                let bestWire: (typeof next.links)[number] | undefined,
-                  bestDist = 30;
-                for (const wire of next.links) {
-                  if (wire.from === id || wire.to === id || moved.has(wire.from) || moved.has(wire.to)) continue;
-                  const dd = distToWire(wire, cx, cy);
-                  if (dd < bestDist) {
-                    bestDist = dd;
-                    bestWire = wire;
-                  }
-                }
-                if (!bestWire) continue;
-                const outT = portType(bestWire.from, bestWire.output, 'out'),
-                  inT = portType(bestWire.to, bestWire.input, 'in');
-                if (!outT || !inT) continue;
-                const pickIn = [...spec.inputs]
-                  .filter((p) => compatible(outT, p.type))
-                  .sort((a, b) => Number(a.type !== outT) - Number(b.type !== outT) || mainRank(a.type) - mainRank(b.type))[0];
-                const pickOut = [...spec.outputs]
-                  .filter((p) => compatible(p.type, inT))
-                  .sort((a, b) => Number(a.type !== inT) - Number(b.type !== inT) || mainRank(a.type) - mainRank(b.type))[0];
-                if (!pickIn || !pickOut) continue;
-                next.links = next.links.filter((w) => w !== bestWire);
-                next.links.push({ from: bestWire.from, output: bestWire.output, to: id, input: pickIn.id });
-                next.links.push({ from: id, output: pickOut.id, to: bestWire.to, input: bestWire.input });
+                const hit = spliceForNode({
+                  links: next.links,
+                  movedIds: new Set(moved.keys()),
+                  node: target,
+                  pos,
+                  nodeOf,
+                  pages,
+                });
+                if (!hit) continue;
+                next.links = next.links.filter((w) => w !== hit.wire);
+                next.links.push({ from: hit.wire.from, output: hit.wire.output, to: id, input: hit.input });
+                next.links.push({ from: id, output: hit.output, to: hit.wire.to, input: hit.wire.input });
               }
             }
             // A node dropped onto a frame becomes part of that frame.
@@ -1958,6 +1973,8 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
         'value'
       ),
   };
+  const pendingH =
+    pending && typeof pending.choice === 'string' ? cardHeight(createNode(pending.choice), pages) : 150;
   return (
     <>
       {bar.embed ? (
@@ -2253,77 +2270,11 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
               pendingRef.current = { ...pendingRef.current, x: p.x, y: p.y };
               if (ghost) {
                 ghost.style.left = `${p.x - WIDTH / 2}px`;
-                ghost.style.top = `${p.y - 40}px`;
+                ghost.style.top = `${p.y - pendingH / 2}px`;
               }
             }
           }}
         >
-          <div
-            className={s.rail}
-            data-board-control=""
-            onPointerDown={(e) => e.stopPropagation()}
-            onContextMenu={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              data-node-add-rail=""
-              {...tip('Add node — then click the canvas to place|Shift A')}              aria-label="Add node"
-              disabled={group.lock}
-              onClick={(e) => addMenu(e.currentTarget)}
-            >
-              <Icon name="Plus" size={16} />
-            </button>
-            <span className={s.railSep} />
-            <button
-              type="button"
-              {...tip('Group selection in a frame|Ctrl J')}              aria-label="Frame selection"
-              disabled={group.lock || !selected.length}
-              onClick={() => selected.length && board.group()}
-            >
-              <Icon name="Group" size={15} />
-            </button>
-            <button
-              type="button"
-              {...tip('Release selected from frames|Alt J')}              aria-label="Release selection from frames"
-              disabled={group.lock || !selected.length}
-              onClick={() => board.releaseSelected()}
-            >
-              <Icon name="Ungroup" size={15} />
-            </button>
-            <span className={s.railSep} />
-            <button
-              type="button"
-              {...tip('Graph markers & field markers|Shift M')}              aria-label="Markers"
-              disabled={group.lock}
-              onClick={(e) => board.markers({ x: e.clientX, y: e.clientY })}
-            >
-              <Icon name="BookmarkPlus" size={15} />
-            </button>
-            <button
-              type="button"
-              {...tip('Add annotation|Shift N')}              aria-label="Add annotation"
-              disabled={group.lock}
-              onClick={() => board.note()}
-            >
-              <Icon name="StickyNote" size={15} />
-            </button>
-            <span className={s.railSep} />
-            <button
-              type="button"
-              {...tip('Node Wrangler quick operations|Shift W')}              aria-label="Node Wrangler"
-              disabled={group.lock}
-              onClick={(e) => wrangle.menu({ x: e.clientX, y: e.clientY })}
-            >
-              <Icon name="WandSparkles" size={15} />
-            </button>
-            <button
-              type="button"
-              {...tip('Fit graph|F')}              aria-label="Fit graph"
-              onClick={() => fitAll()}
-            >
-              <Icon name="Scan" size={15} />
-            </button>
-          </div>
           {!nodes.length && (
             <div className={s.zero}>
               <Icon name="Workflow" size={26} />
@@ -2342,7 +2293,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
             })}
           >
             <Zones graph={g} selection={selection} pages={pages} />
-            <Frames data={frames} board={board} select={single} selection={selection} move={startMove} />
+            <Frames data={frames} board={board} select={single} selection={selection} move={startMove} drop={drop?.frame} />
             <svg className={s.wires} width="1" height="1">
               {g.links.map((l) => {
                 const a = byId.get(l.from),
@@ -2369,6 +2320,8 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                     className={cx(
                       s.link,
                       sameWire(l, wire) && s.picked,
+                      drop?.wire === `${l.from}:${l.output}>${l.to}:${l.input}` && s.dropTarget,
+                      a.muted && s.bypassed,
                       (a.muted || b.muted || (!relevant(a) && !relevant(b))) && s.faded
                     )}
                     style={styleVars({ '--color': color })}
@@ -2409,7 +2362,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
               <div
                 ref={ghostRef}
                 className={s.pendingGhost}
-                style={{ left: pending.x - WIDTH / 2, top: pending.y - 40, width: WIDTH }}
+                style={{ left: pending.x - WIDTH / 2, top: pending.y - pendingH / 2, width: WIDTH, height: pendingH }}
                 aria-hidden="true"
               >
                 <Icon name={describeChoice(pending.choice).icon} size={15} />

@@ -287,7 +287,13 @@ export function NodeDock({
       {tools}
     </div>
   );
-  if (mobile) return children;
+  if (mobile)
+    return (
+      <>
+        {rail}
+        {children}
+      </>
+    );
   if (!open) return rail;
   if (active !== 'graph' && target) return createPortal(children, target);
   return (
