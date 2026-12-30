@@ -12,6 +12,9 @@
 .rail {
   background: var(--bar);
   --tap: clamp(29px, 3.74vh, 34px);
+  /* widened by the measured scrollbar thickness (see useRailScrollbar) */
+  width: calc(100% + var(--sbw, 0px));
+  justify-self: start;
   padding: 7px 0;
   z-index: 2;
   grid-row: 1;
@@ -38,6 +41,7 @@
 }
 .rail.right {
   grid-column: -2;
+  justify-self: end;
   box-shadow: inset 1px 0 #ffffff05;
 }
 .rail i {

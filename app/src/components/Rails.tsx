@@ -125,6 +125,31 @@ function reveal(rail: HTMLElement | null) {
   )
     rail.scrollTop = active.offsetTop - (rail.clientHeight - active.offsetHeight) / 2;
 }
+/** When a rail scrolls, widen it by the measured scrollbar thickness
+ * so the content box (and button centering) never changes. The rail
+ * paints over the canvas edge by that many pixels (z-index above it). */
+function useRailScrollbar(
+  rail: { current: HTMLElement | null },
+  box: { current: HTMLElement | null }
+) {
+  const measure = () => {
+    const railEl = rail.current,
+      scroller = box.current;
+    if (!railEl || !scroller) return;
+    const sbw =
+      scroller.scrollHeight > scroller.clientHeight + 1
+        ? scroller.offsetWidth - scroller.clientWidth
+        : 0;
+    railEl.style.setProperty('--sbw', sbw + 'px');
+  };
+  useLayoutEffect(measure);
+  useLayoutEffect(() => {
+    if (!box.current) return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(box.current);
+    return () => ro.disconnect();
+  }, []);
+}
 export function InspectorRail() {
   const { layer: l, section, list } = usePanels(),
     open = useDock('inspector');
@@ -132,6 +157,7 @@ export function InspectorRail() {
   useLayoutEffect(() => {
     if (open) reveal(ref.current);
   }, [open, section, l?.id]);
+  useRailScrollbar(ref, ref);
   return (
     <nav className={cx(s.rail, s.right)} data-rail="right" aria-label="Inspector panels" ref={ref}>
       <Btn act="materials" icon="Palette" label="Materials & maps" size={17} />
@@ -350,7 +376,9 @@ export function ToolRail() {
   const third = useEditor((s) => selectScene(s).layers.some((l) => l.space)) || space || lib === 'scene';
   const tool = useEditor((s) => s.ui.tool),
     id = useEditor((s) => s.ui.sel[0]),
-    ref = useRef<HTMLDivElement>(null);
+    ref = useRef<HTMLDivElement>(null),
+    railRef = useRef<HTMLElement>(null);
+  useRailScrollbar(railRef, ref);
   useLayoutEffect(() => reveal(ref.current), [tool, id, space]);
   useLayoutEffect(() => {
     const observer = new ResizeObserver(() => reveal(ref.current));
@@ -369,7 +397,7 @@ export function ToolRail() {
     />
   );
   return (
-    <nav className={s.rail} data-rail="left" aria-label="Layer tools">
+    <nav className={s.rail} data-rail="left" aria-label="Layer tools" ref={railRef}>
       <div id="canvas-tools" className={s.tools} ref={ref}>
         {space ? (
           <>
