@@ -388,7 +388,7 @@ add('select', 'Offset geometry or move masked pixels. Copy keeps the original in
 add(
   'hand',
   'Pan an image or paths inside the branch. Also outputs X and Y for other controls.',
-  { Quick: [geo, image, ...offset] },
+  { Quick: [geo, image, socket('position', 'Pan', 'vec2'), ...offset] },
   [...vector, socket('x', 'Pan X'), socket('y', 'Pan Y'), socket('position', 'Pan', 'vec2')]
 );
 add(
@@ -623,7 +623,15 @@ for (const t of ['sample', 'directColor'] as const)
     t === 'sample'
       ? 'Read an alpha-weighted color sample with separate RGB outputs.'
       : 'Read a color from an image or vector shape at X/Y. Reuse its color socket as paint.',
-    { Quick: [image, geo, ...xy, int('size', 'Sample px', t === 'sample' ? 9 : 1, 1, 63)] },
+    {
+      Quick: [
+        image,
+        geo,
+        socket('position', 'Position', 'vec2'),
+        ...xy,
+        int('size', 'Sample px', t === 'sample' ? 9 : 1, 1, 63),
+      ],
+    },
     [
       socket('color', 'Color', 'color'),
       socket('alpha', 'Alpha %'),
@@ -633,7 +641,14 @@ for (const t of ['sample', 'directColor'] as const)
 add(
   'measure',
   'Return perimeter, area and angle of the first path. With no path, measure the line between two points.',
-  { Quick: [geo, ...endpoints] },
+  {
+    Quick: [
+      geo,
+      socket('position', 'Start', 'vec2'),
+      socket('end', 'End', 'vec2'),
+      ...endpoints,
+    ],
+  },
   [
     socket('length', 'Length px'),
     socket('area', 'Area px²'),
@@ -649,7 +664,12 @@ add(
   'dimension',
   'Build a dimension line and numeric label. Image includes text, Geometry has editable ticks.',
   {
-    Quick: [...endpoints, select('mode', 'Measure', ['Distance', 'Angle', 'Radius'])],
+    Quick: [
+      socket('position', 'Start', 'vec2'),
+      socket('end', 'End', 'vec2'),
+      ...endpoints,
+      select('mode', 'Measure', ['Distance', 'Angle', 'Radius']),
+    ],
     Paint: [colorA, n('size', 'Type size px', 28, 1, 1000), n('weight', 'Line px', 3, 0, 100)],
   },
   [...vector, socket('value', 'Measure'), textOut]

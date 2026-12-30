@@ -77,7 +77,8 @@ export function scalarNode(
   x: NumericInput,
   sc: Scene,
   f: number,
-  wired: (key: string) => boolean = () => false
+  wired: (key: string) => boolean = () => false,
+  input: Signals = {}
 ): Signals {
   const a = x('a'),
     b = x('b'),
@@ -277,9 +278,11 @@ export function scalarNode(
       return { value: Math.max(0, g * u * (h - 0.5 * u)), speed: g * (h - u) };
     }
     case 'orbit': {
-      const turn = frequency * time + phase,
-        ox = x('x') + Math.cos(turn * TAU) * x('radius'),
-        oy = x('y') + Math.sin(turn * TAU) * x('radius');
+      const turn = frequency * time + phase;
+      const pv = input.position as { type?: string; x?: number; y?: number } | undefined,
+        hasVec = wired('position') && !!pv && (pv.type === 'vec2' || pv.type === 'vec3'),
+        ox = (hasVec ? pv!.x ?? 0 : x('x')) + Math.cos(turn * TAU) * x('radius'),
+        oy = (hasVec ? pv!.y ?? 0 : x('y')) + Math.sin(turn * TAU) * x('radius');
       return {
         x: ox,
         y: oy,

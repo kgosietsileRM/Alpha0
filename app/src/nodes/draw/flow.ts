@@ -31,13 +31,21 @@ export function tableOf(v: unknown): TableRow[] {
   }
   return [];
 }
-export function context(spec: DrawSpec, node: GraphNode, input: Signals, width: number, height: number) {
+export function context(
+  spec: DrawSpec,
+  node: GraphNode,
+  input: Signals,
+  width: number,
+  height: number,
+  wired?: (id: string) => boolean
+) {
   const numbers: Record<string, number> = {},
     strings: Record<string, string> = {},
     images: Record<string, Picture> = {},
     paths: Record<string, Geometry> = {},
     pointLists: Record<string, Point[][]> = {},
-    tables: Record<string, TableRow[]> = {};
+    tables: Record<string, TableRow[]> = {},
+    vectors: Record<string, { x: number; y: number }> = {};
   for (const p of spec.controls) strings[p.id] = String(node.values[p.id] ?? p.initial);
   for (const p of spec.inputs) {
     const v = input[p.id] ?? node.values[p.id] ?? p.initial;
@@ -58,6 +66,8 @@ export function context(spec: DrawSpec, node: GraphNode, input: Signals, width: 
     } else if (typeof v === 'object') {
       if (v.type === 'image') images[p.id] = v;
       if (v.type === 'geometry') paths[p.id] = v;
+      if ((v.type === 'vec2' || v.type === 'vec3') && (!wired || wired(p.id)))
+        vectors[p.id] = { x: v.x, y: v.y };
     } else if (p.type === 'color')
       strings[p.id] = /^#[0-9a-f]{6}$/i.test(String(v)) ? String(v) : String(p.initial || '#ffffff');
     else if (p.type === 'text') strings[p.id] = String(v ?? '').slice(0, 4096);
@@ -92,6 +102,7 @@ export function context(spec: DrawSpec, node: GraphNode, input: Signals, width: 
     opacity,
     paths,
     images,
+    vec2: (id: string) => vectors[id],
     pointStrokes: (key = 'points') => pointLists[key] ?? [],
     tableRows: (key = 'table') => tables[key] ?? [],
     source,

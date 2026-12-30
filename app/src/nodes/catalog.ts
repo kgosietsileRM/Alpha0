@@ -532,7 +532,15 @@ export const catalog = {
     'Simulate',
     'Orbit',
     'Circular motion around a pivot, in pixels.',
-    [time, number('radius', 'Radius', 120), number('frequency', 'Cycles / s', 0.5), phase, X, Y],
+    [
+      time,
+      number('radius', 'Radius', 120),
+      number('frequency', 'Cycles / s', 0.5),
+      phase,
+      socket('position', 'Pivot', 'vec2'),
+      X,
+      Y,
+    ],
     [socket('x', 'X'), socket('y', 'Y'), socket('angle', 'Angle °'), socket('position', 'Position', 'vec2')]
   ),
   pendulum: spec(
@@ -689,7 +697,7 @@ export const catalog = {
     'Create',
     'Transform Geometry',
     'Move, rotate and scale every path in the stream about the origin, in one node. Combine several transforms without chaining nodes.',
-    [path, X, Y, rot, scale],
+    [path, socket('position', 'Position', 'vec2'), X, Y, rot, scale],
     [path],
     [],
     'Move'
@@ -698,7 +706,15 @@ export const catalog = {
     'Create',
     'Array',
     'Instance a shape with incremental translation, rotation and scale.',
-    [path, count, number('x', 'Step X', 60), number('y', 'Step Y'), rot, scale],
+    [
+      path,
+      count,
+      socket('step', 'Step', 'vec2'),
+      number('x', 'Step X', 60),
+      number('y', 'Step Y'),
+      rot,
+      scale,
+    ],
     [path],
     [],
     'Copy'

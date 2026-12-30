@@ -24,17 +24,22 @@ function flatSample(picture: Picture, p: Point) {
 }
 export function measure(q: Flow, read?: SampleColor): Signals {
   const { t, x, start, end, str, inputPath, color } = q;
+  // Wired Position/End vectors override the paired X/Y endpoint ports.
+  const pv = q.vec2('position'),
+    ev = q.vec2('end');
+  const from: Point = pv ? [pv.x, pv.y] : start,
+    to: Point = ev ? [ev.x, ev.y] : end;
   if (t === 'directColor' || t === 'sample') {
     const picture = check(
       q.images.image ?? (inputPath ? pictureOf(q.source()) : undefined),
       'Connect Image or Geometry to sample'
     );
-    const result = (read ?? flatSample)(picture, start, x('size'));
+    const result = (read ?? flatSample)(picture, from, x('size'));
     const [r, g, b] = channels(result.color);
     return t === 'sample' ? { ...result, r, g, b } : result;
   }
   if (t === 'measure') {
-    const p = inputPath ?? poly([start, end], false),
+    const p = inputPath ?? poly([from, to], false),
       pts = p.points;
     const { length } = walk(pts, p.closed),
       [, , width, height] = extent(pts);
@@ -55,29 +60,29 @@ export function measure(q: Flow, read?: SampleColor): Signals {
   }
   if (t === 'dimension') {
     const mode = str('mode'),
-      turn = angle(start, end),
-      length = dist(start, end),
+      turn = angle(from, to),
+      length = dist(from, to),
       a = rnd(degrees(turn));
     const value = mode === 'Angle' ? a : length;
     const text = mode === 'Angle' ? `${a}°` : `${mode === 'Radius' ? 'R ' : ''}${rnd(length)} px`;
     const paint = { stroke: color, width: x('weight') };
     const line = (v: Point[]) => poly(v, false, paint),
       tick = (p: Point) => line([-1, 1].map((d) => plus(p, rotate([0, d * 11], turn))));
-    const lines = [line([start, end]), tick(end)];
-    if (mode === 'Distance') lines.push(tick(start));
+    const lines = [line([from, to]), tick(to)];
+    if (mode === 'Distance') lines.push(tick(from));
     if (mode === 'Radius')
       lines.push(
-        line(Array.from({ length: 65 }, (_, i) => plus(start, rotate([length, 0], (i * Math.PI) / 32))))
+        line(Array.from({ length: 65 }, (_, i) => plus(from, rotate([length, 0], (i * Math.PI) / 32))))
       );
     if (mode === 'Angle')
       lines.push(
-        line([start, plus(start, [length, 0])]),
-        line(Array.from({ length: 33 }, (_, i) => plus(start, rotate([length * 0.28, 0], (turn * i) / 32))))
+        line([from, plus(from, [length, 0])]),
+        line(Array.from({ length: 33 }, (_, i) => plus(from, rotate([length * 0.28, 0], (turn * i) / 32))))
       );
     const result = visual(lines, { text, value });
     const label = pass((f) => {
       const c = local(f);
-      c.translate(...lerp(start, end, 0.5));
+      c.translate(...lerp(from, to, 0.5));
       c.rotate(turn + (Math.cos(turn) < 0 ? Math.PI : 0));
       c.font = `600 ${x('size')}px Inter,sans-serif`;
       c.fillStyle = color;

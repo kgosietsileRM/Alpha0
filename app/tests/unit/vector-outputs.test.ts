@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { insertKey } from '@/model/tracks';
 import { catalog } from '@/nodes/catalog';
 import { createNode } from '@/nodes/graph';
-import { drawingNodes, drawKind } from '@/nodes/draw/catalog';
+import { drawingNodes, drawKind, type DrawTool } from '@/nodes/draw/catalog';
+import { geometry, rectangle } from '@/nodes/geometry';
+import type { Geometry, Signals } from '@/nodes/types';
 import { drawingNode } from '@/nodes/draw/evaluate';
 import { fixture } from './nodeFixture';
 
@@ -170,6 +172,136 @@ describe('structured vector outputs on sim and sample readers', () => {
     const n = createNode(kind);
     Object.assign(n.values, { dx: 12, dy: -5 });
     const out = drawingNode(drawingNodes[kind], n, { ...n.values }, 800, 600);
+    expect(out.position).toEqual({ type: 'vec2', x: 12, y: -5 });
+    expect(out.x).toBe(12);
+    expect(out.y).toBe(-5);
+  });
+});
+
+const runTool = (tool: DrawTool, inputs: Signals = {}, values: Record<string, string | number> = {}) => {
+  const kind = drawKind(tool),
+    node = createNode(kind);
+  Object.assign(node.values, values);
+  return drawingNode(drawingNodes[kind], node, { ...node.values, ...inputs }, 800, 600);
+};
+
+const pathBounds = (g: Geometry) => {
+  const pts = g.paths.flatMap((p) => p.points);
+  return {
+    minX: Math.min(...pts.map((p) => p[0])),
+    minY: Math.min(...pts.map((p) => p[1])),
+    maxX: Math.max(...pts.map((p) => p[0])),
+    maxY: Math.max(...pts.map((p) => p[1])),
+  };
+};
+
+describe('vec2 position inputs override X/Y pairs', () => {
+  it('specs carry position/step vector inputs', () => {
+    const inputType = (kind: string, id: string) =>
+      (catalog as Record<string, { inputs: { id: string; type: string }[] }>)[kind].inputs.find(
+        (p) => p.id === id
+      )?.type;
+    expect(inputType('transform', 'position')).toBe('vec2');
+    expect(inputType('array', 'step')).toBe('vec2');
+    expect(inputType('orbit', 'position')).toBe('vec2');
+    expect(inputType('rigid', 'position')).toBe('vec2');
+    expect(inputType('sampleForce', 'position')).toBe('vec2');
+    expect(inputType('flowSample', 'position')).toBe('vec2');
+    expect(inputType('sampleVolume', 'position')).toBe('vec3');
+    expect(inputType('drawSample', 'position')).toBe('vec2');
+    expect(inputType('drawMeasure', 'position')).toBe('vec2');
+    expect(inputType('drawMeasure', 'end')).toBe('vec2');
+    expect(inputType('drawDimension', 'position')).toBe('vec2');
+    expect(inputType('drawHand', 'position')).toBe('vec2');
+  });
+
+  it('transform moves geometry by a wired Position vector, X/Y as fallback', () => {
+    const { node, wire, at } = fixture();
+    const rect = node('rectangle'),
+      vec = node('constVector', { x: 50, y: 30 }),
+      moved = node('transform'),
+      fallen = node('transform', { x: 5, y: 7 });
+    wire(rect, 'geometry', moved, 'geometry');
+    wire(rect, 'geometry', fallen, 'geometry');
+    wire(vec, 'xy', moved, 'position');
+    const r = at(0);
+    expect(pathBounds(r.values.get(moved.id)!.geometry as Geometry)).toEqual({
+      minX: -70,
+      minY: -30,
+      maxX: 170,
+      maxY: 90,
+    });
+    expect(pathBounds(r.values.get(fallen.id)!.geometry as Geometry).minX).toBe(-115);
+  });
+
+  it('array steps by a wired Step vector', () => {
+    const { node, wire, at } = fixture();
+    const rect = node('rectangle'),
+      vec = node('constVector', { x: 10, y: 0 }),
+      array = node('array', { count: 3 });
+    wire(rect, 'geometry', array, 'geometry');
+    wire(vec, 'xy', array, 'step');
+    const g = at(0).values.get(array.id)!.geometry as Geometry;
+    expect(g.paths).toHaveLength(3);
+    expect(Math.min(...g.paths[2]!.points.map((p) => p[0]))).toBe(-100);
+  });
+
+  it('orbit pivots and rigid starts accept a Position vector', () => {
+    const { node, wire, at } = fixture();
+    const vec = node('constVector', { x: 10, y: 20 }),
+      orbit = node('orbit', { radius: 100, frequency: 0, phase: 0 }),
+      body = node('rigid', { vx: 0, vy: 0, gravity: 0, time: 0 });
+    wire(vec, 'xy', orbit, 'position');
+    wire(vec, 'xy', body, 'position');
+    const r = at(0);
+    expect(r.values.get(orbit.id)?.position).toEqual({ type: 'vec2', x: 110, y: 20 });
+    expect(r.values.get(body.id)?.position).toEqual({ type: 'vec2', x: 10, y: 20 });
+  });
+
+  it('sampleVolume reads a wired Vector XYZ position', () => {
+    const { node, wire, at } = fixture();
+    const ball = node('volumeSphere', { detail: 25, radius: 70 }),
+      vec = node('constVector', { x: 30, y: 25, z: 10 }),
+      probe = node('sampleVolume', { x: 9999, y: 9999, z: 9999 });
+    wire(ball, 'volume', probe, 'volume');
+    wire(vec, 'xyz', probe, 'position');
+    const out = at(11).values.get(probe.id)!;
+    expect(out.density as number).toBeGreaterThan(0);
+    expect(out.gradient).toEqual({ type: 'vec3', x: out.dx, y: out.dy, z: out.dz });
+  });
+
+  it('draw sample, measure and dimension accept endpoint vectors', () => {
+    const painted = geometry([
+      { points: rectangle(172, 146).paths[0]!.points, closed: true, paint: { fill: '#ff0000' } },
+    ]);
+    const inside = runTool('sample', {
+      geometry: painted,
+      position: { type: 'vec2', x: 0, y: 0 },
+    });
+    expect(inside.color).toBe('#ff0000');
+    const outside = runTool('sample', {
+      geometry: painted,
+      position: { type: 'vec2', x: 5000, y: 5000 },
+    });
+    expect(outside.alpha).toBe(0);
+
+    const measured = runTool('measure', {
+      position: { type: 'vec2', x: 0, y: 0 },
+      end: { type: 'vec2', x: 30, y: 40 },
+    });
+    expect(measured.length).toBe(50);
+    expect(measured.position).toEqual({ type: 'vec2', x: 0, y: 0 });
+    expect(measured.end).toEqual({ type: 'vec2', x: 30, y: 40 });
+
+    const dimension = runTool('dimension', {
+      position: { type: 'vec2', x: 0, y: 0 },
+      end: { type: 'vec2', x: 30, y: 40 },
+    });
+    expect(dimension.value).toBe(50);
+  });
+
+  it('hand pan vector replaces Move X/Y in signals and geometry', () => {
+    const out = runTool('hand', { position: { type: 'vec2', x: 12, y: -5 } });
     expect(out.position).toEqual({ type: 'vec2', x: 12, y: -5 });
     expect(out.x).toBe(12);
     expect(out.y).toBe(-5);

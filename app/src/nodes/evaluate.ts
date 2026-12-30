@@ -34,7 +34,7 @@ import { editGeometry } from './geometryProperties';
 import { closedContour, contourBounds, contourCollider, usable } from './contours';
 import { memberInputs, shapeOfBox, type MemberSpace } from './simulationInputs';
 import { fluidNodes, physicsNodes, volumeNodes } from './dynamicsCatalog';
-import { objectSignal, smooth, unit, type DynamicsContext } from './fields';
+import { objectSignal, smooth, unit, vecPoint, type DynamicsContext } from './fields';
 import { fluidNode } from './fluids';
 import { physicsNode } from './physics';
 import { volumeNode } from './volume';
@@ -535,10 +535,10 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       const g = input[k];
       return typeof g === 'object' && g.type === 'geometry' ? g : geometry();
     };
-    const vec2Of = (k: string) => {
-      const s = input[k];
-      if (typeof s === 'object' && s.type === 'vec2') return { x: s.x, y: s.y };
-      if (typeof s === 'object' && s.type === 'vec3') return { x: s.x, y: s.y };
+    const vec2Of = (k: string, fx?: string, fy?: string) => {
+      const s = has(k) ? vecPoint(input[k]) : undefined;
+      if (s) return s;
+      if (fx && fy) return { x: x(fx), y: x(fy) };
       return { x: cfgNum(k + 'X'), y: cfgNum(k + 'Y') };
     };
     const vec3Of = (k: string) => {
@@ -825,7 +825,8 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           input,
           sc.w,
           sc.h,
-          sample ? (picture, p, size) => sample(picture, p, size, program.group, sc, f) : undefined
+          sample ? (picture, p, size) => sample(picture, p, size, program.group, sc, f) : undefined,
+          has
         );
       } catch (error) {
         return warn(error instanceof Error ? error.message : 'Check the drawing inputs');
@@ -908,6 +909,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         artwork: art,
         artBox,
         onCloth: (mesh) => out.cloth.set(n.id, mesh),
+        wired: has,
         n,
         x,
         input,
@@ -1224,17 +1226,19 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return { geometry: g, points: { type: 'points' as const, strokes: g.paths.map((p) => p.points) } };
       }
       case 'array':
-      case 'transform':
+      case 'transform': {
+        const pv = n.kind === 'array' ? vec2Of('step', 'x', 'y') : vec2Of('position', 'x', 'y');
         return {
           geometry: transformGeometry(
             path(),
-            x('x'),
-            x('y'),
+            pv.x,
+            pv.y,
             x('rotation'),
             x('scale'),
             n.kind === 'array' ? x('count') : undefined
           ),
         };
+      }
       case 'join':
         return {
           geometry: geometry(
@@ -2267,9 +2271,9 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return {};
       case 'data':
         if (!n.samples?.length) return warn('Load JSON or CSV samples');
-        return scalarNode(n, x, sc, f, has);
+        return scalarNode(n, x, sc, f, has, input);
       default:
-        return scalarNode(n, x, sc, f, has);
+        return scalarNode(n, x, sc, f, has, input);
     }
   }
   const projectUid = editor().project?.uid ?? '';

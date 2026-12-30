@@ -9,6 +9,7 @@ import {
   objectSignal,
   positive,
   smooth,
+  vecPoint,
   unit,
   type Bounds3,
   type DynamicsContext,
@@ -441,7 +442,7 @@ function points(v: Volume, { x }: DynamicsContext) {
   return geometry(paths);
 }
 export function volumeNode(ctx: DynamicsContext): Signals {
-  const { n, x, input, color, warn } = ctx;
+  const { n, x, input, color, warn, wired } = ctx;
   switch (n.kind) {
     case 'volumeSphere':
     case 'volumeBox':
@@ -489,9 +490,11 @@ export function volumeNode(ctx: DynamicsContext): Signals {
       };
     }
     case 'sampleVolume': {
-      const u = x('x'),
-        b = x('y'),
-        c = x('z'),
+      const pv = wired('position') ? vecPoint(input.position) : undefined,
+        raw = input.position as { type?: string; z?: number } | undefined,
+        u = pv ? pv.x : x('x'),
+        b = pv ? pv.y : x('y'),
+        c = pv && raw?.type === 'vec3' ? raw.z ?? 0 : x('z'),
         dx = v.width / (v.size - 1),
         dy = v.height / (v.size - 1),
         dz = v.depth / (v.size - 1);

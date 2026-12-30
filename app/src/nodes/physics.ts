@@ -6,6 +6,7 @@ import {
   noise3,
   objectSignal,
   positive,
+  vecPoint,
   unit,
   type Collider,
   type DynamicsContext,
@@ -549,8 +550,9 @@ export function physicsNode(ctx: DynamicsContext): Signals {
     const force: Force = { type: 'force', fields: [...fields, field] };
     return field.kind === 'collider' ? { force, geometry: collisionShape(field) } : { force };
   }
-  const px = x('x'),
-    py = x('y'),
+  const pv = ctx.wired('position') ? vecPoint(input.position) : undefined;
+  const px = pv ? pv.x : x('x'),
+    py = pv ? pv.y : x('y'),
     strength = x('strength');
   switch (n.kind) {
     case 'wind': {

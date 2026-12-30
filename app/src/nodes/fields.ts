@@ -10,6 +10,9 @@ export interface DynamicsContext {
   x: NumericInput;
   color: (key: string) => string;
   read: (key: string, frame?: number) => number;
+  /** True when a port is wired (or holds an assigned literal) — distinguishes
+   * a real Vector signal from the evaluator's zero default. */
+  wired: (key: string) => boolean;
   warn: (reason: string) => Signals;
   time: number;
   frame: number;
@@ -21,6 +24,16 @@ export interface DynamicsContext {
   colliders: Collider[];
   onCloth: (surface: ClothSurface) => void;
 }
+/** Read a vec2/vec3 signal as an XY point, for nodes that accept a whole
+ * Position vector beside their legacy X/Y pair. Undefined otherwise. */
+export const vecPoint = (v: unknown): { x: number; y: number } | undefined => {
+  if (typeof v === 'object' && v !== null) {
+    const o = v as { type?: string; x?: unknown; y?: unknown };
+    if ((o.type === 'vec2' || o.type === 'vec3') && typeof o.x === 'number' && typeof o.y === 'number')
+      return { x: o.x, y: o.y };
+  }
+  return undefined;
+};
 export interface Collider {
   kind: 'collider';
   shape: string;

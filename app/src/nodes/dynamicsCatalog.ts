@@ -112,7 +112,7 @@ export const physicsNodes = {
     'Simulate',
     'Sample Force',
     'Read net force, direction and contact at a moving point. Connect the numbers to Set Property.',
-    [force, time, x, y, n('vx', 'Velocity X'), n('vy', 'Velocity Y')],
+    [force, time, s('position', 'Position', 'vec2'), x, y, n('vx', 'Velocity X'), n('vy', 'Velocity Y')],
     [
       s('ax', 'Force X'),
       s('ay', 'Force Y'),
@@ -134,6 +134,7 @@ export const physicsNodes = {
       sourceLayer,
       collider,
       time,
+      s('position', 'Position', 'vec2'),
       x,
       n('y', 'Start Y', -140),
       n('vx', 'Velocity X', 95),
@@ -394,7 +395,7 @@ export const fluidNodes = {
     'Simulate',
     'Sample Fluid',
     'Sample density and velocity at local X/Y. Use these values to drive layer channels.',
-    [fluid, x, y],
+    [fluid, s('position', 'Position', 'vec2'), x, y],
     [densityOut, vx, vy, speed, angleOut, s('velocity', 'Velocity', 'vec2')],
     [],
     'Target'
@@ -633,7 +634,7 @@ export const volumeNodes = {
     'Simulate',
     'Sample Volume',
     'Trilinear density and gradient at a local X/Y/Z position. Use the numbers to animate a member.',
-    [volume, x, y, z],
+    [volume, s('position', 'Position', 'vec3'), x, y, z],
     [
       densityOut,
       s('dx', 'Gradient X'),

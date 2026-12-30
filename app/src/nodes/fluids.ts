@@ -8,6 +8,7 @@ import {
   rasterImage,
   smooth,
   unit,
+  vecPoint,
   type Collider,
   type DynamicsContext,
   type Fluid,
@@ -293,7 +294,8 @@ export function fluidNode(ctx: DynamicsContext): Signals {
         mode: String(n.values.mode),
       });
     case 'flowSample': {
-      const p = flowAt(f, x('x'), x('y'));
+      const pv = ctx.wired('position') ? vecPoint(ctx.input.position) : undefined;
+      const p = flowAt(f, pv ? pv.x : x('x'), pv ? pv.y : x('y'));
       return {
         ...p,
         speed: Math.hypot(p.vx, p.vy),

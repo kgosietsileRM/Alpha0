@@ -27,7 +27,11 @@ import {
 /** Evaluate an affine map on paths and on the sampled input, using actual
  * basis vectors for the image so the pivot and shear agree on both sockets. */
 export function affine(q: Flow): Signals {
-  const { t, x, xy, paths, images, delta, str } = q;
+  const { t, x, xy, paths, images, str } = q;
+  // A wired Pan vector replaces the Move X/Y offset for the Hand tool, in
+  // both the moved geometry and the reported Pan X/Y signals.
+  const pv = t === 'hand' ? q.vec2('position') : undefined;
+  const delta: Point = pv ? [pv.x, pv.y] : q.delta;
   const pivot = xy('pivotX', 'pivotY'),
     rotation = radians(x('rotation')),
     mul = x('scale', 100) / 100;
