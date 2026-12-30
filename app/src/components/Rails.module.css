@@ -127,56 +127,27 @@
 }
 
 .rail[data-rail='left'] {
-  container: tool-rail / size;
   overflow: hidden auto;
   overscroll-behavior: contain;
 }
 
-/* A change of layer swaps only the secondary actions. The four drawing
-   buttons should stay under the same pointer throughout that change. */
+/* Drawing tools keep their natural button size and spacing at every
+   rail height. When the timeline leaves too little vertical room,
+   .tools scrolls instead of compressing the icons; useRailScrollbar
+   widens the rail by the scrollbar thickness while it scrolls. */
 .tools:has([data-ink-group]) {
-  container: drawing-rail / size;
-  --slot: clamp(26px, (100cqh - 8px)/12, var(--tap));
-  gap: 0;
+  gap: 3px;
 }
 .tools:has([data-ink-group]) i {
-  margin: 1.5px auto;
-}
-.tools:has([data-ink-group]) :is([data-v='select'], [data-v='hand'], [data-ink-group]) {
-  flex: none;
-  width: min(var(--tap), var(--slot));
-}
-@container drawing-rail (min-height: 430px) {
-  .tools > :global(.btn) {
-    margin-block: 1px;
-  }
-  .tools:has([data-ink-group]) i {
-    margin: 3px auto;
-  }
-}
-
-@container drawing-rail (max-height: 195px) {
-  .tools:has([data-ink-group]) :global(.btn) {
-    --slot: clamp(24px, (100cqh - 4px)/6, 32px);
-  }
-}
-/* On a shallow landscape screen, scroll the whole rail instead of letting
-   the fixed library buttons squeeze the groups into a two-button viewport. */
-@container tool-rail (max-height: 240px) {
-  .tools:has([data-ink-group]) {
-    container: none;
-    flex: none;
-    overflow: visible;
-    --slot: clamp(24px, (100cqh - 4px)/6, 32px);
-  }
+  margin: 3px auto;
 }
 .tools:has([data-ink-group]) [data-art-group] {
   flex: none;
   height: auto;
 }
 .tools:has([data-ink-group]) :global(.btn) {
-  flex-shrink: 0;
-  width: min(var(--tap), var(--slot));
+  flex: none;
+  width: var(--tap);
   flex-basis: auto;
 }
 .tools:has([data-ink-group]) :global(.btn)[data-v='tools'] {
