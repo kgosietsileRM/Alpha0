@@ -486,7 +486,7 @@ describe('points and table reader nodes', () => {
             { name: 'A', v: [20, 36] },
             { name: 'B', v: [49, 24] },
           ],
-        },
+        } as never,
       }),
       cell = node('tableCell', { row: 2, series: 1 });
     wire(bars, 'table', cell, 'table');
