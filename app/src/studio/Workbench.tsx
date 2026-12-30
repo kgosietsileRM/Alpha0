@@ -249,21 +249,31 @@ function Selection() {
     </div>
   );
 }
-export function NodeDock({ id, children }: { id: 'members' | 'sockets'; children: ReactNode }) {
+export function NodeDock({
+  id,
+  children,
+  tools,
+  open = true,
+}: {
+  id: 'members' | 'sockets';
+  children?: ReactNode;
+  tools?: ReactNode;
+  /** Panel visibility: a closed panel still leaves its full-height rail
+   * (grip + quick tools) standing at the graph edge. */
+  open?: boolean;
+}) {
   const st = usePanes();
   const active = layout(st).pos[id];
   const mobile = useEditor((st) => st.ui.mobile);
   const target = document.getElementById('pane-' + id);
   useLayoutEffect(() => {
-    if (!target || active === 'graph' || mobile) return;
+    if (!target || active === 'graph' || mobile || !open) return;
     putPanes((t) => ({ mounted: [...t.mounted.filter((n) => n !== id), id] }));
     if (!layout().closed.includes(id)) reveal(id);
     return () => putPanes((t) => ({ mounted: t.mounted.filter((n) => n !== id) }));
-  }, [id, target, active, mobile]);
-  if (mobile) return children;
-  if (active !== 'graph' && target) return createPortal(children, target);
-  return (
-    <>
+  }, [id, target, active, mobile, open]);
+  const rail = (
+    <div className={s.nodeRail} data-node-rail={id}>
       <button
         type="button"
         data-node-dock={id}
@@ -274,6 +284,15 @@ export function NodeDock({ id, children }: { id: 'members' | 'sockets'; children
       >
         <Icon name="GripVertical" size={13} />
       </button>
+      {tools}
+    </div>
+  );
+  if (mobile) return children;
+  if (!open) return rail;
+  if (active !== 'graph' && target) return createPortal(children, target);
+  return (
+    <>
+      {rail}
       {children}
     </>
   );

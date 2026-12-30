@@ -1035,6 +1035,92 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       246
     );
   }
+  const railTools = (
+    <>
+      <button type="button" {...tip('Add node')} onClick={(e) => addMenu(e.currentTarget)}>
+        <Icon name="Plus" size={15} />
+      </button>
+      <button
+        type="button"
+        {...tip('Frame selection|Shift F')}
+        disabled={!selected.length}
+        onClick={() => focus(selected)}
+      >
+        <Icon name="Scan" size={15} />
+      </button>
+      <button type="button" {...tip('Fit all nodes')} onClick={() => fitAll()}>
+        <Icon name="Maximize" size={15} />
+      </button>
+      <i />
+      <button type="button" {...tip('Zoom in|Ctrl +')} onClick={() => zoom(1)}>
+        <Icon name="ZoomIn" size={15} />
+      </button>
+      <button type="button" {...tip('Zoom out|Ctrl −')} onClick={() => zoom(-1)}>
+        <Icon name="ZoomOut" size={15} />
+      </button>
+      <button type="button" {...tip('Zoom 100%')} onClick={() => zoom(0)}>
+        <Icon name="Crosshair" size={15} />
+      </button>
+      <i />
+      <button
+        type="button"
+        {...tip('Group in frame|Ctrl J')}
+        onClick={(e) => board.groups(e.currentTarget)}
+      >
+        <Icon name="Group" size={15} />
+      </button>
+      <button
+        type="button"
+        {...tip('Custom nodes|Ctrl G')}
+        onClick={(e) => custom.menu(e.currentTarget)}
+      >
+        <Icon name="Component" size={15} />
+      </button>
+      <button
+        type="button"
+        {...tip('Graph markers|Shift M')}
+        onClick={(e) => board.markers(e.currentTarget)}
+      >
+        <Icon name="BookmarkPlus" size={15} />
+      </button>
+      <button
+        type="button"
+        {...tip('Annotations|Shift N')}
+        onClick={(e) => board.annotations(e.currentTarget)}
+      >
+        <Icon name="StickyNote" size={15} />
+      </button>
+      <button
+        type="button"
+        {...tip('Node Wrangler|Shift W')}
+        onClick={(e) => wrangle.menu(e.currentTarget)}
+      >
+        <Icon name="WandSparkles" size={15} />
+      </button>
+      {lens === 'Material' && (
+        <button type="button" {...tip('Material Studio')} onClick={() => openStudio()}>
+          <Icon name="SwatchBook" size={15} />
+        </button>
+      )}
+      <i />
+      <button
+        type="button"
+        aria-pressed={panel}
+        {...tip('Members panel')}
+        onClick={() => setPanel(!panel)}
+      >
+        <Icon name="BookOpenText" size={15} />
+      </button>
+      <button
+        type="button"
+        aria-pressed={properties}
+        {...tip('Inspector panel')}
+        onClick={() => setProperties(!properties)}
+      >
+        <Icon name="SlidersHorizontal" size={15} />
+      </button>
+    </>
+  );
   const tools = (
     <NetworkToolbar
       lens={lens}
@@ -1951,8 +2037,8 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       )}
       <Trail dir={dir} properties={groupProperties} />
       <div id="node-editor" className={s.workspace} data-owner={id} data-mode={lens}>
-        {panel && (
-          <NodeDock id="members">
+        <NodeDock id="members" tools={railTools} open={panel}>
+          {panel && (
             <MemberPanel
               group={root}
               sc={sc}
@@ -1964,8 +2050,8 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
               onClose={() => setPanel(false)}
               addRef={(l: Layer) => add('ref', undefined, l.id)}
             />
-          </NodeDock>
-        )}
+          )}
+        </NodeDock>
         {panel && <div className={s.shade} onClick={() => setPanel(false)} />}
         {!scope &&
           root.pluginDependency &&
@@ -2428,10 +2514,14 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                 </div>,
                 document.getElementById('app') ?? document.body
               )
-            : properties && (
+            : (
                 <>
-                  <div className={inspector.shade} onClick={() => setProperties(false)} />
-                  <NodeDock id="sockets">{inspectorUI}</NodeDock>
+                  {properties && (
+                    <div className={inspector.shade} onClick={() => setProperties(false)} />
+                  )}
+                  <NodeDock id="sockets" tools={railTools} open={properties}>
+                    {properties && inspectorUI}
+                  </NodeDock>
                 </>
               )}
         {picked && surface && (
