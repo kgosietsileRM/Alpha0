@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixture } from './nodeFixture';
 import { spliceForNode, frameAt } from '@/nodes/network';
-import { portAt, cardHeight, cardWidth, WIDTH } from '@/nodes/layout';
+import { portAt, cablePoints, cardHeight, cardWidth, WIDTH } from '@/nodes/layout';
 import type { PageMap } from '@/nodes/appearance';
 
 const pages = new Map() as PageMap;
@@ -150,5 +150,23 @@ describe('reroute dot geometry', () => {
     const centre = { x: r.x + cardWidth(r) / 2, y: r.y + cardHeight(r, pages) / 2 };
     expect(portAt(r, { id: r.id, port: 'in', side: 'in' }, pages)).toEqual({ ...centre, parked: false });
     expect(portAt(r, { id: r.id, port: 'out', side: 'out' }, pages)).toEqual({ ...centre, parked: false });
+  });
+});
+
+describe('reroute cable direction', () => {
+  it('leaves a free (reroute) end toward its target, even below or behind', () => {
+    const [, c1] = cablePoints({ x: 0, y: 0 }, { x: 0, y: 200 }, true, false);
+    expect(c1.x).toBe(0);
+    expect(c1.y).toBeGreaterThan(0);
+    expect(c1.y).toBeLessThanOrEqual(130);
+    const [, , c2] = cablePoints({ x: 0, y: 0 }, { x: -200, y: 100 }, false, true);
+    expect(c2.x).toBeGreaterThan(-200);
+    expect(c2.y).toBeLessThan(100);
+  });
+
+  it('keeps horizontal handles for ordinary card sockets', () => {
+    const [a, c1, c2, b] = cablePoints({ x: 0, y: 0 }, { x: 300, y: 120 });
+    expect(c1.y).toBe(a.y);
+    expect(c2.y).toBe(b.y);
   });
 });

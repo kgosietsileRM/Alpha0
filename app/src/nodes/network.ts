@@ -1,7 +1,7 @@
 import { uid } from '@/model/math';
 import { isBoundary, specFor, subcategoryFor, type NodeKind } from './catalog';
 import { connect, compatible, createNode, removeNodes, validateGraph, MAX_NODES } from './graph';
-import { cardHeight, cardWidth, portAt, relayWidth, WIDTH, placeNode, type Socket, type XY } from './layout';
+import { cablePoints, cardHeight, cardWidth, portAt, relayWidth, WIDTH, placeNode, type Socket, type XY } from './layout';
 import { mainRank } from './schema';
 import type { PageMap } from './appearance';
 import type { FrameGroup, GraphMode, NodeGraph, GraphNode, NodeSpec, PortType, Wire } from './types';
@@ -462,15 +462,13 @@ export function spliceForNode(args: {
     if (!A || !B) return Infinity;
     const a = portAt(A, { id: A.id, port: wire.output, side: 'out' } satisfies Socket, pages),
       b = portAt(B, { id: B.id, port: wire.input, side: 'in' } satisfies Socket, pages);
-    const d = Math.min(230, Math.max(32, Math.abs(b.x - a.x) * 0.5 + (a.x > b.x ? 60 : 0)));
-    const c1 = { x: a.x + d, y: a.y },
-      c2 = { x: b.x - d, y: b.y };
+    const [p0, c1, c2, p1] = cablePoints(a, b, A.kind === 'relay', B.kind === 'relay');
     let best = Infinity;
     for (let i = 0; i <= 10; i++) {
       const u = i / 10,
         v = 1 - u,
-        x = v ** 3 * a.x + 3 * v * v * u * c1.x + 3 * v * u * u * c2.x + u ** 3 * b.x,
-        y = v ** 3 * a.y + 3 * v * v * u * c1.y + 3 * v * u * u * c2.y + u ** 3 * b.y;
+        x = v ** 3 * p0.x + 3 * v * v * u * c1.x + 3 * v * u * u * c2.x + u ** 3 * p1.x,
+        y = v ** 3 * p0.y + 3 * v * v * u * c1.y + 3 * v * u * u * c2.y + u ** 3 * p1.y;
       best = Math.min(best, Math.hypot(px - x, py - y));
     }
     return best;

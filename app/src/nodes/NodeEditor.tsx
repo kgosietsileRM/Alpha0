@@ -2384,10 +2384,10 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                 const inlet = end
                   ? { x: end.x, y: end.y + end.height / 2, parked: false }
                   : portAt(b, input, pages);
-                const d = cable(
-                  start ? { x: start.x + start.width, y: start.y + start.height / 2 } : portAt(a, out, pages),
-                  inlet
-                );
+                const fromP = start
+                  ? { x: start.x + start.width, y: start.y + start.height / 2 }
+                  : portAt(a, out, pages);
+                const d = cable(fromP, inlet, !start && a.kind === 'relay', !end && b.kind === 'relay');
                 const color = portColors[resolvedPortType(g, a.id, out.port, 'out')];
                 return (
                   <g
@@ -2428,7 +2428,11 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
               })}
               {origin && drag && (
                 <path
-                  d={drag.socket.side === 'out' ? cable(origin, drag.end) : cable(drag.end, origin)}
+                  d={
+                    drag.socket.side === 'out'
+                      ? cable(origin, drag.end, byId.get(drag.socket.id)?.kind === 'relay')
+                      : cable(drag.end, origin, false, byId.get(drag.socket.id)?.kind === 'relay')
+                  }
                   stroke={drag.type ? portColors[drag.type] : '#bdc5d7'}
                   strokeWidth={2.8}
                   strokeDasharray="5 3"

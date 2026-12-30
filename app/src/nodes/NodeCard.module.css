@@ -1123,7 +1123,7 @@ button.sectionDivider {
   position: absolute;
   left: 50%;
   bottom: calc(100% - 5px);
-  transform: translateX(-50%) translateY(-100%);
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 3px;
@@ -1140,14 +1140,23 @@ button.sectionDivider {
   touch-action: none;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.12s;
+  transition: opacity 0.12s ease 0.18s;
   z-index: 7;
 }
 .relayDot:hover .relayGrip,
 .relayDot:focus-within .relayGrip {
   opacity: 1;
   pointer-events: auto;
+  transition-delay: 0s;
 }
 .relayGrip:hover {
   color: var(--hot);
+}
+.relayGrip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 8px;
 }
