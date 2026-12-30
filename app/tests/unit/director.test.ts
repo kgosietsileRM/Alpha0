@@ -197,9 +197,9 @@ describe('scene-local angles and editable paths', () => {
       }
     }
   });
-  it('opens the showcase plaza with three saved views that reproduce their frames', () => {
+  it('opens the showcase spirit clash with three saved views that reproduce their frames', () => {
     const p = buildShowcase();
-    const sc = Object.values(p.scenes).find((x) => x.name.startsWith('04'))!;
+    const sc = Object.values(p.scenes).find((x) => x.name.startsWith('03'))!;
     expect(sc.views?.length).toBe(3);
     expect(cutList(sc)?.length).toBe(1);
     for (const view of sc.views!) {

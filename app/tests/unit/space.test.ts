@@ -95,7 +95,7 @@ describe('spatial scene sampling and cameras', () => {
       before = copy(s);
     expect(spaceItems(s, 48)).toEqual([]);
     expect(s).toEqual(before);
-    const plaza = Object.values(p.scenes).find((x) => x.name.startsWith('04'))!;
+    const plaza = Object.values(p.scenes).find((x) => x.name.startsWith('03'))!;
     expect(plaza.layers.some((l) => l.type === 'camera')).toBe(true);
     validateDoc(p);
   });
@@ -430,7 +430,7 @@ describe('spatial editing and compositing boundaries', () => {
   it('restores a parked depth curve after converting a legacy layer, spacing it twice and moving the clip', () => {
     const p = buildShowcase(),
       s = p.scenes.main,
-      art = s.layers[1];
+      art = s.layers.find((l) => l.type === 'comp')!;
     insertKey(art, 'z', 4, 16, 'Linear');
     insertKey(art, 'z', 34, 34, 'Linear');
     installSpace(art, s, { role: 'Card', keepSize: true }, { z: 238 });

@@ -197,8 +197,8 @@ register({
   },
   showcase: () =>
     confirmDialog(
-      'Open the Aurora showcase',
-      'This replaces your open project with Aurora — a short film built from five editable scenes: titles, frame-by-frame drawing, a rigged koi, a 3D plaza and a live node graph.',
+      'Open the Emberfall showcase',
+      'This replaces your open project with Emberfall — a short duel film built from five editable scenes: a dusk standoff, a first exchange, a 3D spirit clash, a storm of blows and the final strike, with bone-rigged fighters, live node graphs and synthesized impact sounds.',
       'Open showcase',
       () => {
         void confirmProjectTransition(saveProject).then((proceed) => {
@@ -221,7 +221,7 @@ register({
           'This is a browser prototype. Canvas 2D compositing, audio-driven mouth cues, two-bone IK and pin deformations are simplified. Video codec availability depends on your browser. Use PNG sequences for frame-accurate output.'
         )}
         {help(
-          'Built with React, Zustand and TypeScript. Aurora, the built-in showcase film, pairs original artwork with synthesized tones. Fonts: Inter and IBM Plex Mono. Icons: Lucide.'
+          'Built with React, Zustand and TypeScript. Emberfall, the built-in showcase film, pairs original artwork with synthesized tones. Fonts: Inter and IBM Plex Mono. Icons: Lucide.'
         )}
       </>,
       { nocancel: true, ok: 'Close', icon: 'Info' }

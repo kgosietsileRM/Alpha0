@@ -5,75 +5,111 @@ import { copy } from '@/model/math';
 import { compileGraph, evaluateGraph } from '@/nodes/evaluate';
 import { validateGraph, type GraphLayer } from '@/nodes/graph';
 import { clearNodeCache } from '@/nodes/runtime';
+import { solve } from '@/puppet/kinematics';
 import { buildShowcase } from '@/showcase/showcase';
 
 const project = buildShowcase();
 const byName = (name: string) => Object.values(project.scenes).find((s) => s.name === name)!;
+const rigOf = (sc: ReturnType<typeof byName>, name: string) =>
+  sc.layers.find((l) => l.name === name && l.skeleton)!;
 
-describe('Aurora showcase project', () => {
+describe('Emberfall showcase project', () => {
   it('is a valid project file with the Finale as root', () => {
     expect(project.root).toBe('main');
     expect(project.scenes.main.name).toBe('Finale');
     expect(() => validateDoc(copy(project))).not.toThrow();
   });
-  it('has five acts plus the rigged koi source, all reachable as compositions', () => {
+  it('has five acts reachable as compositions in a 34-second film', () => {
     const names = Object.values(project.scenes).map((s) => s.name);
-    for (const n of ['01 · Dawn Title', '02 · Fox Run', '03 · Koi Pond', '04 · Orbit Plaza · 3D', '05 · Node Playground', 'Koi · Source'])
+    for (const n of ['01 · Dusk Standoff', '02 · First Exchange', '03 · Spirit Clash · 3D', '04 · Storm of Blows', '05 · Final Light'])
       expect(names).toContain(n);
-    const finale = project.scenes.main;
-    const comps = finale.layers.filter((l) => l.type === 'comp');
+    const comps = project.scenes.main.layers.filter((l) => l.type === 'comp').sort((x, y) => x.in - y.in);
     expect(comps).toHaveLength(5);
     for (const c of comps) expect(project.scenes[c.child!]).toBeDefined();
     expect(comps[0].in).toBe(0);
-    expect(comps[4].out).toBe(624);
+    expect(comps[4].out).toBe(816);
+    expect(project.scenes.main.n).toBe(816);
   });
-  it('animates the fox across its scene with cycling drawings', () => {
-    const fox = byName('02 · Fox Run');
-    const l = fox.layers.find((x) => x.name === 'Fox')!;
-    expect(l.cels!.length).toBeGreaterThan(40);
-    expect(val(l, 'x', 0, fox)).toBeLessThan(val(l, 'x', 143, fox) );
-    const ribbon = fox.layers.find((x) => x.name === 'Ribbon')!;
-    expect(ribbon.parent).toBe(l.id);
-    expect(ribbon.props.rot.link).toMatchObject({ id: l.id, k: 'rot', delay: 6 });
+  it('rigs both fighters with bones, cutout parts and named poses', () => {
+    const sc = byName('02 · First Exchange');
+    for (const name of ['Hero Rig', 'Rival Rig']) {
+      const rig = rigOf(sc, name);
+      expect(rig.skeleton!.bones.length).toBe(10);
+      expect(rig.skeleton!.parts!.length).toBeGreaterThanOrEqual(12);
+      expect(rig.skeleton!.poses!.map((p) => p.name)).toEqual(['guard', 'punchF', 'hit']);
+      for (const b of rig.skeleton!.bones) {
+        const keys = rig.props[`j2_${b.id}_turn`]?.keys ?? [];
+        expect(keys.length).toBeGreaterThan(3);
+      }
+    }
+    const rival = rigOf(sc, 'Rival Rig');
+    expect(rival.skeleton!.parts!.length).toBeGreaterThan(0);
+    const staff = sc.layers.find((l) => l.name === 'Rival · Forearm F')!;
+    expect(staff.fx.some((f) => f.id === 'staffGlow')).toBe(true);
   });
-  it('rigs the koi with bones, cutout parts, poses and instance controls', () => {
-    const source = byName('Koi · Source');
-    const rig = source.layers.find((l) => l.skeleton)!;
-    expect(rig.skeleton!.bones.map((b) => b.name)).toEqual(['Body', 'Tail']);
-    expect(rig.skeleton!.loop).toBeDefined();
-    expect(rig.skeleton!.poses?.map((p) => p.name)).toEqual(['Glide', 'Sway']);
-    expect(source.character!.controls.map((c) => c.kind)).toEqual(['Slider', 'Variants', 'Switch', 'Slider']);
-    const pond = byName('03 · Koi Pond');
-    const instances = pond.layers.filter((l) => l.type === 'comp' && l.child === source.id);
-    expect(instances).toHaveLength(2);
+  it('solves the hero punch onto its authored hand target', () => {
+    const sc = byName('02 · First Exchange');
+    const hero = rigOf(sc, 'Hero Rig');
+    const f = 10;
+    const posed = solve(hero.skeleton!, (k) => val(hero, k, f, sc));
+    const elbow = hero.skeleton!.bones.find((b) => b.name === 'Elbow F')!;
+    const fore = posed.find((p) => p.bone.id === elbow.id)!;
+    // Beat f10: punchF hand offset [132,-116] (solve works in rig space).
+    expect(Math.hypot(fore.b[0] - 132, fore.b[1] + 116)).toBeLessThan(8);
+    const knee = hero.skeleton!.bones.find((b) => b.name === 'Knee F')!;
+    const shin = posed.find((p) => p.bone.id === knee.id)!;
+    expect(Math.hypot(shin.b[0] - 46, shin.b[1] - 158)).toBeLessThan(8);
   });
-  it('drives the star with a valid node graph that evaluates cleanly over time', () => {
-    const sc = byName('05 · Node Playground');
-    const group = sc.layers.find((l) => l.nodeGraph)!;
-    expect(() => validateGraph(group.nodeGraph!)).not.toThrow();
-    expect(group.nodeGraph!.frames).toHaveLength(2);
-    const star = sc.layers.find((l) => l.name.startsWith('Star'))!;
-    const at = (f: number) => evaluateGraph(compileGraph(sc, group as GraphLayer), f, { read: () => 1, peak: () => 0 });
-    const a0 = at(0),
-      a72 = at(72);
-    expect(a0.issues.size).toBe(0);
+  it('moves through the acts on keyed roots and bone turns', () => {
+    const sc = byName('02 · First Exchange');
+    const hero = rigOf(sc, 'Hero Rig');
+    expect(val(hero, 'x', 0, sc)).toBeLessThan(val(hero, 'x', 102, sc));
+    const sc5 = byName('05 · Final Light');
+    const hero5 = rigOf(sc5, 'Hero Rig');
+    const torso = hero5.skeleton!.bones.find((b) => b.name === 'Pelvis')!;
+    expect(val(hero5, `j2_${torso.id}_turn`, 84, sc5)).not.toBeCloseTo(val(hero5, `j2_${torso.id}_turn`, 0, sc5), 1);
+  });
+  it('drives speed lines and the aura with valid node graphs', () => {
+    const sc2 = byName('02 · First Exchange');
+    const fxRig = sc2.layers.find((l) => l.name === 'FX Rig')!;
+    expect(fxRig.nodeGraph).toBeDefined();
+    expect(() => validateGraph(fxRig.nodeGraph!)).not.toThrow();
+    const sc5 = byName('05 · Final Light');
+    const aura = sc5.layers.find((l) => l.name === 'Aura pulse')!;
+    expect(aura.nodeGraph).toBeDefined();
+    expect(() => validateGraph(aura.nodeGraph!)).not.toThrow();
+    const at = (f: number) =>
+      evaluateGraph(compileGraph(sc5, aura as GraphLayer), f, { read: () => 1, peak: () => 0 });
+    expect(at(20).issues.size).toBe(0);
+    expect(at(20).drivers.some((d) => d.key === 'sx')).toBe(true);
+    const ring = sc5.layers.find((l) => l.name === 'Aura ring 1')!;
     clearNodeCache();
-    expect(val(star, 'x', 0, sc)).not.toBe(val(star, 'x', 72, sc));
-    expect(val(star, 'sx', 10, sc)).not.toBe(val(star, 'sx', 18, sc));
-    expect(a72.drivers.some((d) => d.layer === star.id && d.key === 'x')).toBe(true);
+    expect(val(ring, 'sx', 24, sc5)).not.toBe(val(ring, 'sx', 58, sc5));
   });
-  it('stages the 3D plaza with a moving camera, lights and saved views', () => {
-    const sc = byName('04 · Orbit Plaza · 3D');
+  it('stages the 3D spirit clash with an orbiting camera and saved views', () => {
+    const sc = byName('03 · Spirit Clash · 3D');
     const cam = sc.layers.find((l) => l.type === 'camera')!;
-    expect(cam.space?.role).toBe('Camera');
-    expect(cam.props.x.keys.length).toBeGreaterThan(1);
-    expect(sc.layers.some((l) => l.type === 'environment')).toBe(true);
-    expect(sc.layers.filter((l) => l.type === 'light')).toHaveLength(2);
-    expect(sc.views?.map((v) => v.name)).toEqual(['Opening wide', 'Orbit pass', 'Pullback']);
+    expect(cam).toBeDefined();
+    expect((cam.props.x?.keys?.length ?? 0)).toBeGreaterThan(8);
+    expect(sc.views?.map((v) => v.name)).toEqual(['Wide orbit', 'Clash close', 'Pullback']);
+    expect(sc.layers.some((l) => l.type === 'light')).toBe(true);
+    expect(sc.layers.filter((l) => l.name.includes('spirit')).length).toBe(2);
   });
-  it('keeps materials, story and synthesized tones in the project', () => {
-    expect(project.materials?.map((m) => m.name)).toEqual(['Aurora copper', 'Aurora neon']);
+  it('keeps materials, story, synthesized hits and afterimages', () => {
+    expect(project.materials?.map((m) => m.name)).toEqual(['Emberfall copper', 'Emberfall neon']);
+    const a1 = byName('01 · Dusk Standoff');
+    const sun = a1.layers.find((l) => l.name === 'Sun')!;
+    expect(sun.surface?.id).toBe(project.materials![0].id);
     expect(project.story?.shots).toHaveLength(5);
-    expect(project.media.filter((m) => m.tone)).toHaveLength(3);
+    for (const shot of project.story!.shots) expect(project.scenes[shot.sceneId]).toBeDefined();
+    const tones = project.media!.filter((m) => m.type === 'audio');
+    expect(tones.length).toBeGreaterThanOrEqual(6);
+    const hits = project.scenes.main.layers.filter((l) => l.type === 'audio' && l.name.startsWith('Hit'));
+    expect(hits.length).toBeGreaterThanOrEqual(10);
+    const a4 = byName('04 · Storm of Blows');
+    const ghost = a4.layers.find((l) => l.name.startsWith('Hero echo 1 · Torso'))!;
+    expect(ghost).toBeDefined();
+    expect(val(ghost, 'opacity', 79, a4)).toBeGreaterThan(20);
+    expect(val(ghost, 'opacity', 110, a4)).toBe(0);
   });
 });

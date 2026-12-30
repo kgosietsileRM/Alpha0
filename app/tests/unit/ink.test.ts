@@ -525,14 +525,15 @@ describe('Project compatibility and animation safety', () => {
     expect(g.paths[1].points.length).toBeGreaterThan(6);
     expect(d.strokes[0].art!.paths).toEqual([]);
   });
-  it('builds the showcase fox scene out of standard, valid editable artwork and keyframes', () => {
+  it('builds the showcase shrine scene out of standard, valid editable artwork and keyframes', () => {
     const p = buildShowcase(),
-      sc = Object.values(p.scenes).find((x) => x.name === '02 · Fox Run')!;
+      sc = Object.values(p.scenes).find((x) => x.name === '01 · Dusk Standoff')!;
     expect(() => validateDoc(copy(p))).not.toThrow();
-    const fox = sc.layers.find((l) => l.name === 'Fox')!;
-    expect(fox.props.x.keys.length).toBeGreaterThan(1);
-    expect(fox.cels!.length).toBeGreaterThan(40);
-    expect(fox.drawings![1].strokes[0].art).toBeDefined();
+    const torii = sc.layers.find((l) => l.name === 'Torii')!;
+    expect(torii.drawings![1].strokes[0].art).toBeDefined();
+    const hero = sc.layers.find((l) => l.name === 'Hero Rig')!;
+    expect(hero.props.x.keys.length).toBeGreaterThan(1);
+    expect(hero.skeleton!.parts!.length).toBeGreaterThanOrEqual(12);
   });
   it('rejects unsafe recipes, invalid anchors, invalid colors and unknown brush tips', () => {
     const { d, p } = project();

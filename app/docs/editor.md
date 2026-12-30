@@ -4,9 +4,9 @@
 
 [Graph modes](#shared-graph-modes) · [Groups and markers](#select-and-organize-nodes) · [Custom nodes](#linked-custom-nodes) · [Group slots](#group-input-and-group-output) · [Wrangler](#node-wrangler) · [Fields](#per-element-fields) · [3D materials](#3d-material-studio)
 
-[Live parameter editing](#edit-during-playback) · [Settings and layout](#settings-and-panel-layouts) · [Tools and profiles](#personalize-the-workspace) · [Material Studio](#material-studio) · [Aurora](#explore-aurora) · [Paint and deformation](#materials-and-light) · [Mixer inserts](#channel-inserts-and-processor-editors) · [Material nodes](#material-nodes) · [Cloth and tears](#cloth-mesh-pins-and-artwork) · [Export](#media-saving-and-export)
+[Live parameter editing](#edit-during-playback) · [Settings and layout](#settings-and-panel-layouts) · [Tools and profiles](#personalize-the-workspace) · [Material Studio](#material-studio) · [Emberfall](#explore-emberfall) · [Paint and deformation](#materials-and-light) · [Mixer inserts](#channel-inserts-and-processor-editors) · [Material nodes](#material-nodes) · [Cloth and tears](#cloth-mesh-pins-and-artwork) · [Export](#media-saving-and-export)
 
-**Example:** _Aurora_, the built-in showcase film, opens on first run: a 26-second, 624-frame finale assembled from five live acts — a dawn title over a neon sun, a hand-drawn fox run, a procedurally rigged pond with two linked koi, a 3D orbit plaza and a node playground, with synthesized tone audio throughout. Press **Space** to play it. Choose **File → New project** to start empty, or reopen the film any time with **File → Open showcase project…**.
+**Example:** _Emberfall_, the built-in showcase film, opens on first run: a 34-second, 816-frame finale assembled from five live acts — a dusk standoff at a ruined shrine, a first exchange of dashes and staff clashes, a spirit duel in 3D, a storm of blows with afterimages, and a single final strike of light. Two bone-rigged fighters (2-bone IK, named poses), two live node graphs and synthesized impact sounds throughout. Press **Space** to play it. Choose **File → New project** to start empty, or reopen the film any time with **File → Open showcase project…**.
 
 ## Try an edit
 
@@ -22,7 +22,7 @@
 
 Press **Space** and leave the timeline running. You can adjust the picture and the mix in the same pass. The **Live edit** label in the monitor marks a temporary change. It never appears in the rendered scene.
 
-1. **Hear a change.** In _Aurora_, select the finale's **Music → Audio**. Pull the level down, then move Pan from left to right. You hear the change while you drag. Type `-12` in the level field and press **Esc** to return to the previous level. The playhead keeps moving.
+1. **Hear a change.** In _Emberfall_, select the finale's **Score · Quiet orbit** audio layer in the timeline. Pull the level down, then move Pan from left to right. You hear the change while you drag. Type `-12` in the level field and press **Esc** to return to the previous level. The playhead keeps moving.
 2. **Tune a sound node.** In **Nodes** add a **Tone Generator** and **Audio Output**. Start at a low monitor volume. Connect their audio sockets, then change **Hertz** from `220` to `330`. You can also change gain, pan, waveform or a processor in the branch. If the sound does not change, check the output connection, routing, mute, solo and bypass. A wired input takes its value from the upstream node.
 3. **Watch a change.** Place a video, then open **Edit → Effects → Picture → Color grade**. Drag **Exposure** or type a value. The monitor updates before you release or press Enter. If you link the stack to a graph, **Connect Image Output** to put that branch on screen. You can edit the same unwired exposure from the connected node.
 
@@ -58,7 +58,7 @@ Click **Kinetic** to open the first menu. Move the mouse over **Layer → New la
 
 ### Inspector controls
 
-Select **Rider** in _Aurora_. Use the icons on the right rail to switch sections and the small arrows inside the Inspector to open more controls. Sections depend on the layer. A diamond keys a number at the current frame. To animate a change, add a key, move forward, then enter the new value. **Ctrl/Cmd Z** undoes an edit.
+Select **Hero Rig** in _Emberfall_. Use the icons on the right rail to switch sections and the small arrows inside the Inspector to open more controls. Sections depend on the layer. A diamond keys a number at the current frame. To animate a change, add a key, move forward, then enter the new value. **Ctrl/Cmd Z** undoes an edit.
 
 #### Place and rig artwork
 
@@ -356,17 +356,17 @@ Start at 128 or 256 px while building complex live stacks. Large masks, many lay
 
 **Routing matters.** Opening a card or an imported model with its own finish directly in the graph initially leaves **Material Output → Original** active. Change it to **Apply to object** to show the new shader, or switch back to restore the source. A new draft started in the 3D studio is prepared for application; nothing is attached until you commit. The graph changes the object's finish within its original scene, preserving transforms, rig, camera and shadows. A card keeps the bounds and transparency of its artwork even with a new base map. A model’s individual slot overrides can still affect its final appearance.
 
-### Explore Aurora
+### Explore Emberfall
 
 Choose **File → Open showcase project…** to load the built-in film. The current scene is replaced in a single undoable step, so it is easy to come back. The finale composes five editable acts end to end; jump between them with the scene name above the viewer.
 
 | Act | Try this |
 | --- | --- |
-| **01 · Dawn Title** | Press **Space**. Scrub to frame 72 to see the title card. Select the **Ring** and inspect its Copper finish, then the **Sun** with its Neon finish and Glow. Move **Sun · sweep** to see the relief change. Press **7 → Mixer** and open the EQ on **Music**. |
-| **02 · Fox Run** | Hide **Ribbon**, scrub the run, then select a scarf drawing and step its exposure. The **Ribbon** follows the scarf with a six-frame linked delay. |
-| **03 · Koi Pond** | Compare frames 0, 72 and 143. In **6 → Nodes**, select **Cloth**. Increase **Tear strength** or change the tension. In **Bone rig**, drag **Tail · Turn** or the **Mouth · Open** slider; the two linked koi follow. |
-| **04 · Orbit Plaza · 3D** | Press **Shift D** for Director and recall **Opening wide**, **Orbit pass** or **Pullback**. The saved views reproduce their frames exactly. |
-| **05 · Node Playground** | In **6 → Nodes**, select **Node Rig**, drag the **Star** around and scrub: its scale pulses and the colour keeps cycling. **Time · Remap** loops a 48-frame base over the act. |
+| **01 · Dusk Standoff** | Press **Space**. The fighters cross the shrine and guard up as the wind rises. Select the **Sun** and inspect its Emberfall copper finish; watch the bone-rigged **Banner** wave and the leaves drift. Press **7 → Mixer** and open the EQ on **Score · Quiet orbit**. |
+| **02 · First Exchange** | Scrub to a clash for sparks, shake and speed lines. In **6 → Nodes**, select **FX Rig**: a **Noise** node drives the **Speed drift** group's X. In **Bone rig**, drag **Elbow F · Turn** on the **Hero Rig**; the named poses (**Guard**, **Punch F**, **Hit**) pose the whole fighter. |
+| **03 · Spirit Clash · 3D** | Press **Shift D** for Director and recall **Wide orbit**, **Clash close** or **Pullback**. The saved views reproduce their frames exactly; the camera orbits the gate ring between clashes. |
+| **04 · Storm of Blows** | The aerial combo leaves **Hero echo** afterimages a few frames late. At frame 100 the banner tears: the last segment whips free and scraps fall. |
+| **05 · Final Light** | The **Aura pulse** graph scales the **Aura rings** while the hero charges. Scrub to the final strike (frame 88) for the flash — the finale grade's saturation dies and recovers around it. |
 
 ### Assign, share or separate a material
 
@@ -605,7 +605,7 @@ The saved project contains the selected model files, not pointers to your comput
 
 **Press 7** or click the clapperboard at the top of the timeline. **Cut, Effects, Mixer, Record and Sync** use the same playhead, layers and undo stack as the other views. Choose **Animate** or press **1** to return to the main timeline. On small screens tap the icons beside the active panel name or use **Layout** to switch panels. **Clip** takes you to the Inspector. On a landscape phone, the active panel and picture sit side by side.
 
-**Try it without any files.** In _Aurora_, press **7 → Sync → Detect beats**. Leave **Music** as the source, pick **Rider** as the target, select _Opacity_ and **Bass**, then choose **Live response**. Press **Space**. Tap **T** in time to the music. Stop and try **Bake keys**. Press **4** to inspect the new curve, or **Ctrl/Cmd Z** to undo the bake. Back in **7**, open the **Audio** tab of the asset panel, search `whoosh`, preview the synthesized tone, then use **Place** to put it at a cut. Turn down **Music** in **Mixer**.
+**Try it without any files.** In _Emberfall_, press **7 → Sync → Detect beats**. Leave **Score · Quiet orbit** as the source, pick **Hero Rig** as the target, select _Opacity_ and **Bass**, then choose **Live response**. Press **Space**. Tap **T** in time to the music. Stop and try **Bake keys**. Press **4** to inspect the new curve, or **Ctrl/Cmd Z** to undo the bake. Back in **7**, open the **Audio** tab of the asset panel, search `whoosh`, preview the synthesized tone, then use **Place** to put it at a cut. Turn down **Score · Quiet orbit** in **Mixer**.
 
 ### Arrange the Edit workspace
 
@@ -624,14 +624,14 @@ The viewer stays above the main work area. In **Cut**, the left panel switches b
 2. **Wipe** compares the input and the final scene. Drag the divider, use its arrow keys, or double-click it to center. **A / B** fits both frames side by side. Use the layers button beside the modes to compare the selected stage instead of the input. This is a picture comparison, not an audio bypass.
 3. Check **Alpha** on a key, or **R**, **G**, **B** and **Luma** to inspect a channel. The histogram samples the viewer. Use the wheel to zoom around the pointer, drag to pan, and double-click to fit. Composition guides, checkerboard, comparison modes and channel isolation **never change the exported image**. Switch to **Final → RGB** for a normal preview.
 
-### Edit Aurora
+### Edit Emberfall
 
 Open the showcase with **File → Open showcase project…**, then press **7** and **Space**. The finale plays all five acts at 24 fps; each act is an editable scene.
 
-- **Change the cut.** In the finale, select **02 · Fox Run** and move its start: the acts crossfade over 24 frames, so overlaps soften or tighten. Restore **120** when done.
-- **Hear the layers.** In **Mixer**, solo **Music** to hear the pad tone, then **Whoosh** for the sweep. Mute one crossfade to compare. Restore the channel when done.
-- **Change what moves.** Select **Star** in **05 · Node Playground**. Its scale follows a **Noise** node; increase **Amp** or press **6** to edit the graph. To stop the pulse, uncheck **Bypass** on the Noise card instead.
-- **Restyle a title.** Move to **01 · Dawn Title** and select **Title**. In **Effects → Picture**, adjust the color grade. Try **Wipe** and **A / B**, then switch between **Stack** and **Nodes** to explore the linked grade. To edit the words separately, press **1** and expand **Title**.
+- **Change the cut.** In the finale, select **02 · First Exchange** and move its start: the acts crossfade over 24 frames, so overlaps soften or tighten. Restore **144** when done.
+- **Hear the layers.** In **Mixer**, solo **Score · Quiet orbit** to hear the pad tone, then a **Hit** layer for the impact. Mute one crossfade to compare. Restore the channel when done.
+- **Change what moves.** Select **Aura rings** in **05 · Final Light**. Their scale follows a **Noise** node in the **Aura pulse** graph; increase the multiplier or press **6** to edit the graph. To stop the pulse, uncheck **Bypass** on the Noise card instead.
+- **Restyle a title.** In the finale, scrub to the end title at frame 778 and select **End title**. In **Effects → Picture**, adjust the glow. Try **Wipe** and **A / B**, then switch between **Stack** and **Nodes** to explore the linked grade. To edit the words separately, select the **End title** text layer.
 
 Use **Ctrl/Cmd S** to save your version and **Ctrl/Cmd M** to render. The originals stay in the app whenever you need a fresh copy.
 
@@ -682,7 +682,7 @@ Select a clip in Cut, then **FX** or **Effects**. Choose **Picture** or **Audio*
 
 ### Effect editors and presets
 
-**Try a picture:** Select _Rider_ in Aurora. Open **Inspector → Effects → +**. Search for **Outline** or select it under Illustration. **Enter** applies the first search result. You can also search by family or a project preset’s name. Adjust **Width** inline, then open **Effect editor → White sticker**. Choose **Wipe** and pull the divider to compare. Use **Mix & options** in the Inspector for blend modes and animation diamonds. There are 34 ordinary layer effects. The 15 below are also available in **Edit → Effects → Picture** and as **Video FX** nodes.
+**Try a picture:** Select _Hero Rig_ in Emberfall. Open **Inspector → Effects → +**. Search for **Outline** or select it under Illustration. **Enter** applies the first search result. You can also search by family or a project preset’s name. Adjust **Width** inline, then open **Effect editor → White sticker**. Choose **Wipe** and pull the divider to compare. Use **Mix & options** in the Inspector for blend modes and animation diamonds. There are 34 ordinary layer effects. The 15 below are also available in **Edit → Effects → Picture** and as **Video FX** nodes.
 
 **Try a sound:** Select _Night drive_, open **Audio** and choose **Add audio effect → Chorus**. Click the sliders on its row, choose **Silk doubles** and use **Play timeline**. Move a knob while listening. The timeline and effect window share the same transport. To process a group, use **Edit → Mixer → Channel → Inserts** instead. The 13 processors below also work in **Edit → Effects → Audio** and as **Audio FX** nodes.
 
@@ -750,7 +750,7 @@ The seven icons above the layer list switch between **1** Timeline, **2** Compos
 1. In Timeline, click **+ Layer → Add Node Graph Layer**. A mint-colored group appears at the selected stack position. You can also press **6** and use the empty view's create button.
 2. Drag one or more **layer labels** onto the group row or its clip. Images, video, sound, drawings, text, cameras, compositions, groups and other layer types are all valid members. Moving a group brings its descendants. As with any group operation, changing stack order can change compositing.
 3. Click **Open graph**, double-click the group row, or select a member and press **6**. The preview stays above the timeline; **Tab** maximizes or restores the timeline. The member list on the left has a graph selector, **Add** for existing or new layers, and a remove-from-group button that keeps the layer in the scene. On small screens open the list with the panel button beside the seven view icons.
-4. The first member fills the starter **Layer Ref → Math → Set Property** graph. Choose any descendant and a property on Layer Ref. The blue link identifies the layer; the light gray links carry its original value through Math. **Add** with B = 0 initially passes it through. Drag the B label, or enter a number and press Enter. Try `120` on Rider's X Position at frame `48` in _Aurora_. Scrub the bottom playhead or press Space: the offset follows the rider's existing keys.
+4. The first member fills the starter **Layer Ref → Math → Set Property** graph. Choose any descendant and a property on Layer Ref. The blue link identifies the layer; the light gray links carry its original value through Math. **Add** with B = 0 initially passes it through. Drag the B label, or enter a number and press Enter. Try `120` as the base value driving **Speed drift** X at frame `48` in _Emberfall_ (**02 · First Exchange**). Scrub the bottom playhead or press Space: the offset follows the rider's existing keys.
 5. Click the linked **Value** socket on Set Property to stop driving that channel. Use **Live** to bypass all outputs temporarily. These actions do not remove the source keys. A mint node icon beside a timeline property opens the graph; a mint Inspector number is read-only while it is driven. Edit the original animation in the curve editor or bypass the graph to change the source. Trim the graph bar in Timeline to limit live outputs to a frame interval. This leaves original member clips visible outside that interval. Use the razor on individual clips, not the populated group.
 
 ### Edit the graph
@@ -1035,7 +1035,7 @@ For a first simulation, press **6**, create a graph layer and choose **Presets �
 5. Pins are saved as fractions of the undeformed bounding box, not screen pixels or grid indices. The panel shows local X, Y. Resizing the cut or changing mesh density retains them. If reshaping leaves one outside the cut, it is marked **Outside** and inactive. Drag it back in or remove it. **Top corners**, **Top edge**, **Left edge** and **Free** preserve custom positions for later; select **Custom** to reactivate them. Custom with no pins is unanchored.
 6. Set **Mesh columns** and **Mesh rows** (2–32), **Solver iterations** (1–10), **Stiffness** and **Shear**. Higher density adds detail and higher iteration counts reduce stretching, at a cost in playback speed. The counts show actual vertices and faces. Simple rectangular cuts use a regular grid. Custom pins and irregular cuts use triangles constrained to the edges, cutouts and pins. Use closed, non-intersecting contours and at most 1,280 vertices. Reduce the grid or resample a very dense input.
 7. Connect **Image → Image Output** to bend connected artwork. **Texture image** takes priority over **Layer artwork** as the texture. **Fit to mesh** maps the source bounds to the cut; **In place** samples the artwork where the cut lies. Without artwork, Image uses the deformed outline. Use **Replace sources** to avoid a second, flat copy. **Mesh** and **Outline** remain editable geometry. The **X** and **Y** probe follows the outline vertex nearest the bottom-right corner of the original cut and can drive a numeric track for baking.
-8. **Under tension** defaults to **Stretch**, including in older files. Choose **Tear** to let overloaded seams break. **Tear strength · % strain** is the relative stretch needed to release a seam. Lower values split earlier; higher values hold longer. Anchor part of the fabric and increase gravity or wind if nothing separates. Rewind to test a new threshold. Faces and their original texture coordinates remain intact as neighboring corners separate. For a ready-made comparison, see [Aurora → Koi Pond](#explore-aurora).
+8. **Under tension** defaults to **Stretch**, including in older files. Choose **Tear** to let overloaded seams break. **Tear strength · % strain** is the relative stretch needed to release a seam. Lower values split earlier; higher values hold longer. Anchor part of the fabric and increase gravity or wind if nothing separates. Rewind to test a new threshold. Faces and their original texture coordinates remain intact as neighboring corners separate. For a ready-made comparison, see the tearing banner in [Emberfall → Storm of Blows](#explore-emberfall).
 
 For a hole, feed the inner and outer closed paths into **Join Geometry**. Connect the result to **Geometry Properties**, choose **Even-odd** as the fill rule, then connect the Geometry output to Cloth. Pins and triangles both respect the hole. These are 2D cuts, not a 3D garment or a self-collision solver.
 

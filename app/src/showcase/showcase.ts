@@ -1,13 +1,12 @@
 import { makeLayer, makeScene, newProject } from '@/model/factory';
 import { uid } from '@/model/math';
-import { insertKey, prop, putCel } from '@/model/tracks';
-import type { Layer, Point, Project, Scene, Stroke } from '@/model/types';
+import { insertKey, prop } from '@/model/tracks';
+import type { Bone2, Layer, Point, Project, Scene, Stroke } from '@/model/types';
 import { installSpace, layerEntry, type Spatial } from '@/space/data';
 import { frameOf, namedAngle } from '@/space/angles';
 import { stagePose } from '@/space/pose';
 import { rawValue } from '@/model/interpolate';
 import { appendBone, channel as boneChannel, createRig, labelBone } from '@/flat/rig';
-import { syncInstance } from '@/flat/assets';
 import { registerPart } from '@/puppet/author';
 import { surface as makeMaterial } from '@/surface/model';
 import { bindMaterial } from '@/surface/uv';
@@ -15,16 +14,18 @@ import { factory } from '@/studio/settings';
 import { createNode } from '@/nodes/graph';
 import type { GraphNode, NodeGraph, Wire } from '@/nodes/types';
 
-/** Aurora — the one shipped showcase. Five short acts, each a normal editable
- * scene (titles, frame-by-frame drawing, a bone-rigged character with linked
- * instances, a lit 3D plaza and a live node graph), nested as compositions in
- * the Finale root scene with crossfades, a grade and synthesized sound.
- * Everything is procedural layer data: no media files, no baked renders. */
-export const SHOWCASE_NAME = 'Aurora · Alpha0 Showcase';
+/** Emberfall — the shipped showcase film. One continuous duel at a ruined
+ * shrine at dusk, cut from five editable acts nested in the Finale root:
+ * a standoff, a first exchange, a 3D spirit clash, a storm of blows with a
+ * staff and afterimages, and a final strike into the end title. The
+ * fighters are procedural bone rigs solved from authored joint targets;
+ * impacts spawn sparks, camera shake and synthesized hits. No media files. */
+export const SHOWCASE_NAME = 'Emberfall · Alpha0 Showcase';
 
 const W = 1920,
   H = 1080,
-  ACT = 144;
+  GY = 884,
+  STAND_Y = 726;
 
 const key = (l: Layer, k: string, at: [number, number][], e = 'Ease In Out') => {
   for (const [f, v] of at) insertKey(l, k, f, v, e);
@@ -54,25 +55,11 @@ function ellipsePts(cx: number, cy: number, rx: number, ry: number, turn = 0, st
     return [cx + x * Math.cos(a) - y * Math.sin(a), cy + x * Math.sin(a) + y * Math.cos(a)];
   });
 }
-/** Tapered quad between two joints, for limbs and other two-bone shapes. */
-function capsule(a: Point, b: Point, w1: number, w2: number): Point[] {
-  const dx = b[0] - a[0],
-    dy = b[1] - a[1],
-    len = Math.hypot(dx, dy) || 1,
-    nx = (-dy / len) * 0.5,
-    ny = (dx / len) * 0.5;
-  return [
-    [a[0] + nx * w1, a[1] + ny * w1],
-    [b[0] + nx * w2, b[1] + ny * w2],
-    [b[0] - nx * w2, b[1] - ny * w2],
-    [a[0] - nx * w1, a[1] - ny * w1],
-  ];
-}
 function shape(sc: Scene, name: string, kind: string, fill: string, x: number, y: number, w: number, h: number) {
   const l = makeLayer('shape', name, '', sc, fill);
   l.shape = kind;
   l.fill = fill;
-  set(l, { x, y, width: w, height: h });
+  set(l, { x, y, width: w, h: h });
   return l;
 }
 function textL(sc: Scene, name: string, body: string, x: number, y: number, size: number, fill: string) {
@@ -84,15 +71,6 @@ function textL(sc: Scene, name: string, body: string, x: number, y: number, size
   set(l, { x, y, size });
   return l;
 }
-function skyBands(sc: Scene, colors: [string, string, string, string]) {
-  const heights = [302, 262, 252, 286];
-  let top = -2;
-  colors.forEach((c, i) => {
-    const h = heights[i];
-    add(sc, shape(sc, 'Sky ' + (i + 1), 'Rectangle', c, sc.w / 2, top + h / 2, sc.w + 8, h + 4));
-    top += h;
-  });
-}
 function marks(sc: Scene, list: [number, string, string][]) {
   sc.markers = list.map(([f, name, color], i) => ({ id: 'm' + i + '-' + f, f, name, color }));
 }
@@ -101,856 +79,815 @@ function fx(l: Layer, id: string, type: string, v: number, color?: string) {
   prop(l, id).v = v;
   return l;
 }
+const rnd = (seed: number) => {
+  let s = seed >>> 0 || 1;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+};
 
-// ---------------------------------------------------------------- Act 1 · Dawn
-function actDawn(): Scene {
-  const sc = makeScene('01 · Dawn Title', W, H, 24, ACT);
-  const cam = add(sc, makeLayer('camera', 'Camera 01', '', sc, '#838eee'));
-  key(cam, 'zoom', [
-    [0, 100],
-    [72, 110],
-    [143, 104],
-  ]);
-  key(cam, 'y', [
-    [0, 556],
-    [143, 532],
-  ]);
-  // Title letters rise and settle, staggered.
-  'AURORA'.split('').forEach((ch, i) => {
-    const l = textL(sc, 'Letter ' + ch, ch, 960 + (i - 2.5) * 242, 540, 215, '#fff3d6');
-    set(l, { size: 215 });
-    key(l, 'y', [
-      [i * 6, 868],
-      [i * 6 + 34, 540],
-    ]);
-    key(l, 'opacity', [
-      [i * 6, 0],
-      [i * 6 + 20, 100],
-    ]);
-    key(l, 'rot', [
-      [i * 6, -7],
-      [i * 6 + 34, 0],
-    ]);
-    add(sc, l);
-  });
-  const sub = textL(sc, 'Subtitle', 'A N I M A T I O N   S T U D I O', 960, 714, 36, '#ffd9a0');
-  key(sub, 'opacity', [
-    [30, 0],
-    [70, 100],
-    [130, 100],
-    [143, 55],
-  ]);
-  key(sub, 'x', [
-    [30, 896],
-    [143, 960],
-  ]);
-  add(sc, sub);
-  // Birds cross the sky on cycling drawings.
-  const birds = add(sc, makeLayer('vector', 'Birds', '', sc, '#2a2140'));
-  birds.drawings = {};
-  for (let d = 1; d <= 4; d++) {
-    const flap = d % 2 ? -16 : 14;
-    const spots: Point[] = [
-      [-350, 40],
-      [-150, -44],
-      [60, 26],
-      [310, -30],
-    ];
-    birds.drawings[d] = {
-      strokes: spots.map(([x, y]) => line('#2a2140', 11, [x - 40, y - flap * 0.4], [x, y + flap], [x + 40, y - flap * 0.4])),
-      variant: d,
-    };
+// ------------------------------------------------------------------ shrine bg
+interface Shrine {
+  shake: Layer;
+  far: Layer;
+  mid: Layer;
+  sun: Layer;
+  banner: { rig: Layer; bones: Bone2[]; segs: Layer[]; wave: (a: number, b: number, c: number) => void };
+  leaves: Layer[];
+}
+function groupIn(sc: Scene, name: string, parent?: Layer, color = '#888888') {
+  const g = makeLayer('group', name, '', sc, color);
+  g.open = true;
+  if (parent) {
+    g.parent = parent.id;
+    g.folder = parent.id;
   }
-  birds.cels = [];
-  for (let f = 0; f < ACT; f += 6) putCel(birds, f, ((f / 6) % 4) + 1);
-  set(birds, { y: 300 });
-  key(
-    birds,
-    'x',
-    [
-      [0, -280],
-      [143, 2180],
-    ],
-    'Linear'
-  );
-  key(birds, 'y', [
-    [0, 302],
-    [36, 258],
-    [72, 314],
-    [108, 266],
-    [143, 298],
-  ]);
-  // Sun with a soft halo, rising behind the ridges.
-  const halo = shape(sc, 'Sun halo', 'Ellipse', '#ffb35c', 960, 470, 660, 660);
-  halo.blend = 'Screen';
-  set(halo, { opacity: 30 });
-  key(halo, 'y', [
-    [0, 706],
-    [143, 470],
-  ]);
-  add(sc, halo);
-  const sun = shape(sc, 'Sun', 'Ellipse', '#ffd76e', 960, 470, 400, 400);
-  fx(sun, 'dawnGlow', 'glow', 55, '#ffbe6e');
-  key(sun, 'dawnGlow', [
-    [0, 52],
-    [143, 82],
-  ]);
-  key(sun, 'y', [
-    [0, 706],
-    [143, 470],
-  ]);
+  add(sc, g);
+  return g;
+}
+function inkInto(sc: Scene, name: string, strokes: Stroke[], parent: Layer, color: string) {
+  const l = makeLayer('vector', name, '', sc, color);
+  l.folder = parent.id;
+  l.parent = parent.id;
+  l.inkPath = true;
+  set(l, { x: 0, y: 0 });
+  l.drawings![1].strokes = strokes;
+  add(sc, l);
+  return l;
+}
+
+function makeShrine(sc: Scene, opts: { banner?: boolean; sunY?: number } = {}): Shrine {
+  const shake = groupIn(sc, 'Camera shake', undefined, '#ffd76e');
+  const far = groupIn(sc, 'BG · Far');
+  const mid = groupIn(sc, 'BG · Mid');
+  // Sky bands (deep indigo to ember horizon).
+  const bandCols = ['#11162b', '#1b1e3c', '#352344', '#6e3a34'];
+  const heights = [330, 270, 240, 262];
+  let top = -2;
+  bandCols.forEach((c, i) => {
+    const h = heights[i];
+    const b = shape(sc, 'Sky ' + (i + 1), 'Rectangle', c, W / 2, top + h / 2, W + 8, h + 4);
+    b.folder = far.id;
+    b.parent = far.id;
+    add(sc, b);
+    top += h;
+  });
+  // Low sun disc behind the torii.
+  const sun = shape(sc, 'Sun', 'Ellipse', '#ffb35c', 960, opts.sunY ?? 700, 340, 340);
+  fx(sun, 'sunGlow', 'glow', 40, '#ff9a4d');
+  sun.folder = far.id;
+  sun.parent = far.id;
   add(sc, sun);
-  // Parallax ridges.
-  const farPts: Point[] = [
-    [-1250, 150],
-    [-980, -46],
-    [-760, 58],
-    [-520, -92],
-    [-300, 18],
-    [-90, -62],
-    [140, 28],
-    [360, -82],
-    [580, 8],
-    [820, -52],
-    [1050, 38],
-    [1250, -22],
-    [1250, 230],
-    [-1250, 230],
-  ];
-  const far = add(sc, makeLayer('vector', 'Far ridges', '', sc, '#5b3a6e'));
-  set(far, { y: 646 });
-  far.drawings![1].strokes = [poly('#5b3a6e', farPts)];
-  key(
+  // Far ridge.
+  inkInto(
+    sc,
+    'Far ridge',
+    [
+      poly('#252040', [
+        [-60, 884], [-60, 720], [180, 668], [380, 706], [560, 652], [760, 712], [960, 664],
+        [1180, 714], [1380, 658], [1580, 708], [1760, 672], [1980, 718], [1980, 884],
+      ]),
+    ],
     far,
-    'x',
-    [
-      [0, 1020],
-      [143, 900],
-    ],
-    'Linear'
+    '#252040'
   );
-  const nearPts: Point[] = [
-    [-1250, 70],
-    [-700, -32],
-    [-200, 52],
-    [300, -22],
-    [800, 42],
-    [1250, -12],
-    [1250, 210],
-    [-1250, 210],
-  ];
-  const near = add(sc, makeLayer('vector', 'Near hills', '', sc, '#33224a'));
-  set(near, { y: 806 });
-  near.drawings![1].strokes = [poly('#33224a', nearPts)];
-  key(
-    near,
-    'x',
+  // Torii gate silhouette, centred on the sun.
+  inkInto(
+    sc,
+    'Torii',
     [
-      [0, 1080],
-      [143, 840],
+      poly('#141726', [[706, 884], [732, 884], [738, 520], [712, 520]]),
+      poly('#141726', [[1188, 884], [1214, 884], [1208, 520], [1182, 520]]),
+      poly('#101322', [[648, 470], [1272, 470], [1258, 506], [662, 506]]),
+      poly('#141726', [[700, 556], [1220, 556], [1220, 582], [700, 582]]),
+      poly('#0d1019', [[748, 582], [772, 582], [772, 640], [748, 640]]),
+      poly('#0d1019', [[1148, 582], [1172, 582], [1172, 640], [1148, 640]]),
     ],
-    'Linear'
+    mid,
+    '#141726'
   );
-  const mist = shape(sc, 'Mist', 'Rectangle', '#ffcf9e', 960, 908, 2200, 150);
-  mist.blend = 'Screen';
-  set(mist, { opacity: 24 });
-  add(sc, mist);
-  // Early stars fade as the sun climbs.
-  [
-    [240, 170, 16],
-    [520, 90, 12],
-    [1420, 130, 18],
-    [1680, 240, 13],
-    [760, 200, 10],
-    [1180, 80, 11],
-  ].forEach(([x, y, s], i) => {
-    const st = shape(sc, 'Star ' + (i + 1), 'Ellipse', '#fff6d9', x, y, s, s);
-    key(st, 'opacity', i % 2 ? [[0, 88], [80, 30], [143, 62]] : [[0, 45], [66, 100], [143, 38]]);
-    add(sc, st);
-  });
-  skyBands(sc, ['#1b1440', '#4a2a72', '#c74b6d', '#ff9e5e']);
-  marks(sc, [
-    [0, 'Sunrise', '#ffd76e'],
-    [64, 'Title lock', '#ff9e5e'],
-    [124, 'Crossfade', '#c74b6d'],
-  ]);
-  sc.notes = { 0: { action: 'Sunrise' }, 64: { action: 'Title lock' } };
-  sc.guides = [{ id: 'dawn-centre', axis: 'y', position: 540 }];
-  return sc;
-}
+  // Broken stone pillars, mid ground.
+  inkInto(
+    sc,
+    'Ruins',
+    [
+      poly('#1a1d2c', [[150, 884], [196, 884], [190, 640], [170, 600], [152, 640]]),
+      poly('#1a1d2c', [[1720, 884], [1768, 884], [1760, 676], [1740, 650], [1724, 686]]),
+      poly('#23263a', [[108, 884], [150, 884], [146, 800], [112, 800]]),
+      poly('#23263a', [[1780, 884], [1830, 884], [1822, 812], [1786, 812]]),
+    ],
+    mid,
+    '#1a1d2c'
+  );
+  // Ground plane with cracks and stones.
+  inkInto(
+    sc,
+    'Ground',
+    [
+      poly('#0d0f18', [[-40, 884], [1960, 884], [1960, 1120], [-40, 1120]]),
+      line('#05070c', 5, [300, 884], [420, 916], [520, 906], [640, 940]),
+      line('#05070c', 4, [1240, 890], [1360, 918], [1500, 910]),
+      line('#1c1f2e', 3, [760, 900], [900, 928], [1040, 918]),
+      poly('#161926', ellipsePts(420, 930, 90, 26, 0, 14)),
+      poly('#12141f', ellipsePts(1500, 944, 120, 30, 0, 14)),
+      poly('#181b29', ellipsePts(960, 952, 150, 24, 0, 14)),
+    ],
+    mid,
+    '#0d0f18'
+  );
+  // Foreground tufts at the corners (in front of the fighters later).
+  const fg = groupIn(sc, 'BG · Foreground');
+  const tuft = (x: number, s: number) =>
+    line('#070912', 7 * s, [x, 1080], [x - 18 * s, 1010 - 26 * s], [x + 26 * s, 990 - 40 * s], [x + 44 * s, 1080]);
+  inkInto(sc, 'Grass · L', [tuft(60, 1.2), tuft(190, 0.9), tuft(310, 1.05)], fg, '#070912');
+  inkInto(sc, 'Grass · R', [tuft(1620, 1.1), tuft(1750, 1.3), tuft(1860, 0.95)], fg, '#070912');
+  void fg;
 
-// ---------------------------------------------------------------- Act 2 · Fox
-function foxStrokes(p: number): Stroke[] {
-  const s = Math.sin,
-    c = Math.cos,
-    t = 2 * Math.PI * p,
-    oy = 9 * s(t);
-  const body: Point[] = [
-    [172, -44],
-    [92, -78],
-    [-80, -74],
-    [-186, -38],
-    [-216, 6],
-    [-162, 48],
-    [-40, 72],
-    [112, 68],
-    [176, 24],
-  ].map(([x, y]) => [x, y + oy]);
-  const saddle = poly('#d95f2a', [
-    [150, -52 + oy],
-    [70, -76 + oy],
-    [-110, -68 + oy],
-    [-180, -34 + oy],
-    [-60, -38 + oy],
-    [90, -40 + oy],
-  ]);
-  const belly = poly('#ffe8c9', [
-    [-150, 34 + oy],
-    [-30, 62 + oy],
-    [110, 56 + oy],
-    [150, 22 + oy],
-    [40, 40 + oy],
-    [-90, 44 + oy],
-  ]);
-  const head: Point[] = [
-    [118, -92 + oy],
-    [184, -118 + oy],
-    [238, -94 + oy],
-    [286, -52 + oy],
-    [302, -36 + oy],
-    [252, -16 + oy],
-    [192, -24 + oy],
-    [140, -46 + oy],
-  ];
-  const ear = (pts: Point[], col: string) => poly(col, pts.map(([x, y]) => [x, y + oy] as Point));
-  const cheek = poly('#ffe8c9', [
-    [176, -38 + oy],
-    [250, -22 + oy],
-    [216, 2 + oy],
-    [168, -8 + oy],
-  ]);
-  const nose = poly('#40241c', [
-    [284, -48 + oy],
-    [304, -34 + oy],
-    [280, -20 + oy],
-  ]);
-  const eye = poly('#40241c', ellipsePts(216, -72 + oy, 9, 6, -18, 10));
-  const tailWave = 26 * s(t + 0.7);
-  const tail = poly('#f2813f', [
-    [-198, -18 + oy],
-    [-300, -34 + tailWave],
-    [-386, 8 + tailWave * 1.5],
-    [-332, 58 + tailWave],
-    [-238, 42 + oy],
-    [-202, 22 + oy],
-  ]);
-  const tailTip = poly('#ffe8c9', [
-    [-386, 8 + tailWave * 1.5],
-    [-336, -16 + tailWave * 1.2],
-    [-292, -6 + tailWave],
-    [-332, 58 + tailWave],
-  ]);
-  const leg = (hip: Point, phase: number, col: string) => {
-    const knee: Point = [hip[0] + 58 * s(t + phase), hip[1] + 68 + 14 * c(t + phase)],
-      foot: Point = [knee[0] + 66 * s(t + phase + 1.1), hip[1] + 132 + 20 * s(t + phase + 1.9)];
-    return [poly(col, capsule(hip, knee, 27, 19)), poly(col, capsule(knee, foot, 18, 11))];
-  };
-  const front: Point = [128, 34 + oy],
-    hind: Point = [-142, 32 + oy];
-  return [
-    ...leg([front[0] - 16, front[1] + 6], 0.5, '#c65a28'),
-    ...leg([hind[0] - 16, hind[1] + 6], Math.PI + 0.5, '#c65a28'),
-    tail,
-    tailTip,
-    poly('#f2813f', body),
-    saddle,
-    belly,
-    ...leg(front, 0, '#f2813f'),
-    ...leg(hind, Math.PI, '#f2813f'),
-    ear(
-      [
-        [148, -104],
-        [164, -176],
-        [202, -112],
-      ],
-      '#f2813f'
-    ),
-    ear(
-      [
-        [204, -116],
-        [236, -168],
-        [256, -102],
-      ],
-      '#e8742f'
-    ),
-    ear(
-      [
-        [164, -176],
-        [178, -146],
-        [158, -140],
-      ],
-      '#40241c'
-    ),
-    poly('#f2813f', head),
-    cheek,
-    nose,
-    eye,
-  ];
-}
-function ribbonStrokes(p: number): Stroke[] {
-  const w = Math.sin(2 * Math.PI * p) * 22;
-  return [
-    poly('#2fd4c4', [
-      [0, -16],
-      [-118, -34 + w * 0.4],
-      [-232, -8 + w],
-      [-214, 28 + w],
-      [-108, 22 + w * 0.5],
-      [-4, 18],
-    ]),
-    poly('#ffe8c9', [
-      [-196, -14 + w * 0.8],
-      [-232, -8 + w],
-      [-214, 28 + w],
-      [-182, 16 + w * 0.8],
-    ]),
-  ];
-}
-function actFox(): Scene {
-  const sc = makeScene('02 · Fox Run', W, H, 24, ACT);
-  const cam = add(sc, makeLayer('camera', 'Camera 01', '', sc, '#838eee'));
-  key(cam, 'x', [
-    [0, 640],
-    [72, 820],
-    [143, 920],
-  ]);
-  key(cam, 'zoom', [
-    [0, 102],
-    [143, 112],
-  ]);
-  // Foreground grass whip-pans past.
-  const grassPts: Point[] = [];
-  for (let x = -1500; x <= 1500; x += 100) grassPts.push([x, (x / 100) % 2 === 0 ? -118 : -34]);
-  grassPts.push([1500, 140], [-1500, 140]);
-  const grass = makeLayer('vector', 'Foreground grass', '', sc, '#1f2b1e');
-  set(grass, { y: 1008 });
-  grass.drawings![1].strokes = [poly('#1f2b1e', grassPts)];
-  key(
-    grass,
-    'x',
-    [
-      [0, 1440],
-      [143, 480],
-    ],
-    'Linear'
-  );
-  add(sc, grass);
-  // Fox: twelve drawings on twos, gallop cycle, decelerating run.
-  const fox = makeLayer('drawing', 'Fox', '', sc, '#f2813f');
-  fox.drawings = {};
-  for (let d = 1; d <= 12; d++) fox.drawings[d] = { strokes: foxStrokes((d - 1) / 12), variant: d };
-  fox.cels = [];
-  for (let f = 0; f < ACT; f += 2) putCel(fox, f, ((f / 2) % 12) + 1);
-  key(fox, 'x', [
-    [0, 470],
-    [48, 760],
-    [96, 915],
-    [143, 962],
-  ]);
-  const bob: [number, number][] = [];
-  for (let f = 0; f <= 120; f += 6) bob.push([f, 618 + ((f / 6) % 2 ? -24 : 8)]);
-  bob.push([132, 630], [143, 640]);
-  key(fox, 'y', bob);
-  const pitch: [number, number][] = [];
-  for (let f = 0; f <= 120; f += 12) pitch.push([f, (f / 12) % 2 ? 3 : -3.5]);
-  pitch.push([143, 0]);
-  key(fox, 'rot', pitch);
-  set(fox, { y: 618 });
-  // Ribbon parented to the fox; its turn is linked to the fox with a delay.
-  const ribbon = makeLayer('drawing', 'Ribbon', '', sc, '#2fd4c4');
-  ribbon.parent = fox.id;
-  set(ribbon, { x: 196, y: -34 });
-  ribbon.drawings = {};
-  for (let d = 1; d <= 4; d++) ribbon.drawings[d] = { strokes: ribbonStrokes((d - 1) / 4), variant: d };
-  ribbon.cels = [];
-  for (let f = 0; f < ACT; f += 6) putCel(ribbon, f, ((f / 6) % 4) + 1);
-  prop(ribbon, 'rot').link = { id: fox.id, k: 'rot', delay: 6, mul: 1, offset: 0 };
-  add(sc, ribbon);
-  add(sc, fox);
-  // Dust puffs at the gallop beats.
-  [
-    [640, 806, 12],
-    [830, 822, 44],
-    [930, 812, 78],
-    [1010, 826, 106],
-  ].forEach(([x, y, f0], i) => {
-    const puff = shape(sc, 'Dust ' + (i + 1), 'Ellipse', '#e8b98a', x, y, 58, 30);
-    set(puff, { opacity: 0 });
-    key(puff, 'opacity', [
-      [f0, 0],
-      [f0 + 5, 52],
-      [f0 + 14, 0],
-    ]);
-    add(sc, puff);
-  });
-  // Speed-line bursts.
-  const lines = makeLayer('vector', 'Speed lines', '', sc, '#fff3d0');
-  lines.blend = 'Screen';
-  set(lines, { x: 1080, y: 420, opacity: 85 });
-  lines.drawings = {};
-  for (let d = 1; d <= 3; d++) {
-    const strokes: Stroke[] = [];
-    for (let i = 0; i < 7; i++) {
-      const y = -190 + i * 62 + ((i * 37 + d * 19) % 24),
-        len = 220 + ((i * 53 + d * 71) % 320),
-        x = -420 + ((i * 97 + d * 43) % 520);
-      strokes.push(poly(i % 3 ? '#fff3d0' : '#ffb166', [[x, y], [x + len, y - 6], [x + len, y + 5], [x, y + 8]], 0.85));
-    }
-    lines.drawings[d] = { strokes, variant: d };
-  }
-  lines.cels = [];
-  for (const [a, b, d] of [
-    [13, 56, 1],
-    [63, 98, 2],
-    [105, 130, 3],
-  ] as [number, number, number][]) {
-    for (let f = a, i = 0; f < b; f += 9, i++) putCel(lines, f, (i % 3) + 1 === d ? d : ((i + d) % 3) + 1);
-    if (b !== 130) putCel(lines, b, 0);
-  }
-  add(sc, lines);
-  // Parallax meadow and hills.
-  const meadowPts: Point[] = Array.from({ length: 13 }, (_, i): Point => [
-    -1500 + i * 250,
-    i % 2 ? -18 : 22,
-  ]);
-  meadowPts.push([1500, 170], [-1500, 170]);
-  const meadow = makeLayer('vector', 'Meadow', '', sc, '#6e4468');
-  set(meadow, { y: 792 });
-  meadow.drawings![1].strokes = [poly('#6e4468', meadowPts)];
-  key(
-    meadow,
-    'x',
-    [
-      [0, 1500],
-      [143, 420],
-    ],
-    'Linear'
-  );
-  add(sc, meadow);
-  const hillPts: Point[] = [
-    [-1500, 120],
-    [-1150, -30],
-    [-820, 60],
-    [-480, -70],
-    [-140, 30],
-    [220, -50],
-    [560, 40],
-    [900, -40],
-    [1230, 30],
-    [1500, -10],
-    [1500, 200],
-    [-1500, 200],
-  ];
-  const hills = makeLayer('vector', 'Far hills', '', sc, '#452a52');
-  set(hills, { y: 612 });
-  hills.drawings![1].strokes = [poly('#452a52', hillPts)];
-  key(
-    hills,
-    'x',
-    [
-      [0, 1400],
-      [143, 520],
-    ],
-    'Linear'
-  );
-  add(sc, hills);
-  const sun = shape(sc, 'Sun', 'Ellipse', '#ffcf87', 330, 300, 230, 230);
-  fx(sun, 'foxGlow', 'glow', 42, '#ffbe6e');
-  add(sc, sun);
-  skyBands(sc, ['#12324a', '#2a5a6e', '#e88ca0', '#ffc46b']);
-  marks(sc, [
-    [0, 'Gallop', '#ffb35c'],
-    [84, 'Leap', '#ff8a8a'],
-    [120, 'Crossfade', '#e88ca0'],
-  ]);
-  sc.notes = { 0: { action: 'Gallop cycle' }, 84: { action: 'Final leap' } };
-  return sc;
-}
-
-// ------------------------------------------------------- Act 3 · Koi rig/pond
-function koiSource(): Scene {
-  const sc = makeScene('Koi · Source', 640, 400, 24, ACT);
-  const rig = makeLayer('group', 'Koi Rig', '', sc, '#ff8a3d');
+  // Banner pole (left) with a three-segment streaming flag on its own rig.
+  const bannerPole = shape(sc, 'Banner pole', 'Rectangle', '#101322', 308, 704, 14, 360);
+  bannerPole.folder = mid.id;
+  bannerPole.parent = mid.id;
+  add(sc, bannerPole);
+  const arm = shape(sc, 'Banner arm', 'Rectangle', '#101322', 430, 536, 260, 10);
+  arm.folder = mid.id;
+  arm.parent = mid.id;
+  add(sc, arm);
+  const rig = makeLayer('group', 'Banner rig', '', sc, '#c74b6d');
   rig.open = true;
-  set(rig, { x: 320, y: 202 });
+  rig.folder = mid.id;
+  rig.parent = mid.id;
+  set(rig, { x: 330, y: 548 });
   createRig(rig);
-  const body = appendBone(rig, [-150, 0], [35, 0])!;
-  body.name = 'Body';
-  labelBone(rig, body);
-  const tail = appendBone(rig, [35, 0], [175, 0], body.id)!;
-  tail.name = 'Tail';
-  labelBone(rig, tail);
-  rig.skeleton!.loop = { start: 0, end: 143, cycles: 1, pause: 0 };
-  rig.skeleton!.poses = [
-    { id: uid(), name: 'Glide', values: { [boneChannel(tail)]: 0, [boneChannel(body)]: 0 } },
-    { id: uid(), name: 'Sway', values: { [boneChannel(tail)]: 30, [boneChannel(body)]: -9 } },
-  ];
-  // Swim cycle on the bone channels.
-  for (let f = 0; f <= 144; f += 8) {
-    insertKey(rig, boneChannel(tail), Math.min(f, 143), Math.round(26 * Math.sin((2 * Math.PI * f) / 36) * 10) / 10, 'Linear');
-    insertKey(rig, boneChannel(body), Math.min(f, 143), Math.round(8 * Math.sin((2 * Math.PI * f) / 36 + 0.9) * 10) / 10, 'Linear');
-  }
-  key(rig, 'x', [
-    [0, 302],
-    [72, 344],
-    [143, 316],
-  ]);
   add(sc, rig);
-  const ink = (name: string, strokes: Stroke[], boneId: string) => {
-    const l = makeLayer('vector', name, '', sc, '#ff8a3d');
-    l.folder = rig.id;
-    l.parent = rig.id;
-    l.socket2 = boneId;
-    l.inkPath = true;
-    set(l, { x: 0, y: 0 });
-    l.drawings![1].strokes = strokes;
-    registerPart(rig, l, boneId, 'Cutout');
+  const b1 = appendBone(rig, [0, 0], [118, 0])!;
+  b1.name = 'Cloth 1';
+  labelBone(rig, b1);
+  const b2 = appendBone(rig, [118, 0], [228, 0], b1.id)!;
+  b2.name = 'Cloth 2';
+  labelBone(rig, b2);
+  const b3 = appendBone(rig, [228, 0], [322, 0], b2.id)!;
+  b3.name = 'Cloth 3';
+  labelBone(rig, b3);
+  const segCols = ['#8c2f3e', '#a83a48', '#7e2a38'];
+  const segStrokes = (bone: Bone2, i: number) => {
+    const x0 = i === 0 ? 0 : i === 1 ? 118 : 228,
+      x1 = i === 2 ? 322 : x0 + 118;
+    const strokes = [
+      poly(segCols[i], [[x0, -6], [x1, -2], [x1 - 4, 62], [x0 + 6, 58]]),
+      line('#2b0d12', 4, [x0 + 4, 58], [x1 - 4, 62]),
+    ];
+    void bone;
+    return strokes;
+  };
+  const segs = [b1, b2, b3].map((bone, i) => {
+    const l = inkInto(sc, 'Banner ' + (i + 1), segStrokes(bone, i), rig, segCols[i]);
+    l.socket2 = bone.id;
+    registerPart(rig, l, bone.id, 'Cutout');
+    return l;
+  });
+  // Circle emblem on the middle segment.
+  segs[1].drawings![1].strokes.push(poly('#ffd76e', ellipsePts(172, 26, 17, 17, 0, 18), 0.95));
+  const wave = (f0: number, f1: number, amp: number) => {
+    for (let f = f0; f <= f1; f += 6) {
+      const t = f / 24;
+      insertKey(rig, boneChannel(b1), f, Math.round(amp * Math.sin(t * 3.1) * 10) / 10, 'Linear');
+      insertKey(rig, boneChannel(b2), f, Math.round(amp * 1.5 * Math.sin(t * 3.1 - 0.9) * 10) / 10, 'Linear');
+      insertKey(rig, boneChannel(b3), f, Math.round(amp * 1.8 * Math.sin(t * 3.1 - 1.8) * 10) / 10, 'Linear');
+    }
+  };
+  wave(0, (sc.n ?? 144) - 1, 9);
+  // Wind-blown leaves (small quads drifting on authored keys in each act).
+  const leaves: Layer[] = [];
+  const lr = rnd(1234);
+  for (let i = 0; i < 10; i++) {
+    const l = inkInto(
+      sc,
+      'Leaf ' + (i + 1),
+      [poly(i % 3 ? '#7a4a2c' : '#a86a34', [[-9, 0], [2, -6], [10, 1], [0, 6]])],
+      shake,
+      '#7a4a2c'
+    );
+    leaves.push(l);
+    const y0 = 420 + lr() * 380,
+      x0 = -60 + lr() * 200,
+      sp = 26 + lr() * 30,
+      ph = lr() * 6.28;
+    const n = sc.n ?? 144;
+    for (let f = 0; f < n; f += 12) {
+      insertKey(l, 'x', f, Math.round(x0 + sp * (f / 24) * 4.2 + Math.sin(f / 9 + ph) * 16), 'Linear');
+      insertKey(l, 'y', f, Math.round(y0 + Math.sin(f / 14 + ph) * 22 + f * 0.12), 'Linear');
+      insertKey(l, 'rot', f, Math.round(((f * 3 + ph * 40) % 360) - 180), 'Linear');
+    }
+  }
+  return { shake, far, mid, sun, banner: { rig, bones: [b1, b2, b3], segs, wave }, leaves };
+}
+
+// ------------------------------------------------------------------- fighters
+const TORSO = 96,
+  UPPER = 68,
+  FORE = 62,
+  THIGH = 84,
+  SHIN = 80;
+interface PoseOff {
+  lean: number;
+  head: number;
+  handF: Point;
+  handB: Point;
+  footF: Point;
+  footB: Point;
+}
+const POSES: Record<string, PoseOff> = {
+  stand: { lean: 2, head: -84, handF: [44, -104], handB: [26, -78], footF: [36, 160], footB: [-32, 160] },
+  staffRest: { lean: 4, head: -80, handF: [38, -152], handB: [22, -72], footF: [36, 160], footB: [-32, 160] },
+  guard: { lean: 10, head: -76, handF: [60, -94], handB: [18, -66], footF: [42, 158], footB: [-40, 154] },
+  walk1: { lean: 6, head: -80, handF: [52, -100], handB: [18, -72], footF: [74, 150], footB: [-10, 162] },
+  walk2: { lean: 6, head: -80, handF: [30, -86], handB: [44, -96], footF: [-6, 162], footB: [-70, 148] },
+  run1: { lean: 20, head: -70, handF: [66, -92], handB: [-6, -70], footF: [96, 132], footB: [-30, 150] },
+  run2: { lean: 20, head: -70, handF: [6, -76], handB: [52, -100], footF: [-24, 164], footB: [-92, 120] },
+  punchF: { lean: 16, head: -72, handF: [132, -116], handB: [26, -70], footF: [46, 158], footB: [-44, 152] },
+  punchB: { lean: 14, head: -74, handF: [30, -80], handB: [96, -100], footF: [40, 158], footB: [-38, 154] },
+  blockHi: { lean: 8, head: -78, handF: [66, -148], handB: [22, -112], footF: [38, 158], footB: [-36, 156] },
+  blockMid: { lean: 10, head: -76, handF: [86, -96], handB: [14, -74], footF: [40, 156], footB: [-38, 154] },
+  kickF: { lean: -8, head: -82, handF: [18, -124], handB: [-44, -88], footF: [134, -108], footB: [-26, 160] },
+  kickB: { lean: -4, head: -80, handF: [-30, -92], handB: [30, -118], footF: [36, 158], footB: [112, -92] },
+  dodge: { lean: -16, head: -66, handF: [10, -52], handB: [-40, -44], footF: [30, 150], footB: [-52, 144] },
+  crouch: { lean: 22, head: -68, handF: [58, -64], handB: [6, -44], footF: [56, 120], footB: [-52, 124] },
+  hit: { lean: -18, head: -38, handF: [76, -52], handB: [-56, -36], footF: [30, 156], footB: [-46, 150] },
+  leap: { lean: 12, head: -74, handF: [92, -158], handB: [-44, -118], footF: [52, 84], footB: [-36, 112] },
+  airKick: { lean: 6, head: -76, handF: [40, -140], handB: [-52, -96], footF: [164, -48], footB: [-30, 66] },
+  palmUp: { lean: 14, head: -72, handF: [118, -168], handB: [20, -60], footF: [48, 150], footB: [-30, 128] },
+  staffHi: { lean: 8, head: -78, handF: [72, -162], handB: [30, -96], footF: [40, 158], footB: [-38, 154] },
+  staffStrike: { lean: 18, head: -70, handF: [142, -66], handB: [20, -84], footF: [52, 156], footB: [-40, 152] },
+  spin1: { lean: 6, head: -76, handF: [92, -158], handB: [-30, -110], footF: [42, 158], footB: [-38, 154] },
+  spin2: { lean: 10, head: -74, handF: [134, -24], handB: [10, -90], footF: [46, 156], footB: [-42, 152] },
+  spin3: { lean: 14, head: -72, handF: [64, 108], handB: [30, -80], footF: [48, 154], footB: [-40, 150] },
+  power: { lean: 14, head: -70, handF: [34, 22], handB: [-30, 30], footF: [58, 160], footB: [-54, 160] },
+  fall: { lean: -26, head: -30, handF: [64, -26], handB: [-74, -8], footF: [76, 128], footB: [-64, 118] },
+  bow: { lean: 24, head: -40, handF: [38, 26], handB: [8, 40], footF: [28, 160], footB: [-28, 160] },
+};
+interface Beat {
+  f: number;
+  x: number;
+  y?: number;
+  p: string;
+}
+interface Fighter {
+  rig: Layer;
+  bones: Record<string, Bone2>;
+  parts: Layer[];
+  facing: 1 | -1;
+  world: Record<number, { handF: Point; handB: Point; footF: Point; footB: Point }>;
+}
+interface FighterStyle {
+  body: string;
+  limb: string;
+  rim: string;
+  sash: string;
+  hair: string;
+  staff?: boolean;
+  ghost?: boolean;
+}
+const D2R = Math.PI / 180;
+const rot = (p: Point, deg: number): Point => {
+  const t = deg * D2R,
+    c = Math.cos(t),
+    s = Math.sin(t);
+  return [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
+};
+const addP = (a: Point, b: Point): Point => [a[0] + b[0], a[1] + b[1]];
+const subP = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1]];
+const ang180 = (p: Point) => (Math.atan2(p[1], p[0]) / D2R + 540) % 360 - 180;
+
+function solve2(S: Point, T: Point, l1: number, l2: number, pole: Point, near?: Point): Point {
+  const d = Math.hypot(T[0] - S[0], T[1] - S[1]);
+  const cl = Math.min(Math.max(d, Math.abs(l1 - l2) + 1), l1 + l2 - 1);
+  const ux = (T[0] - S[0]) / (d || 1),
+    uy = (T[1] - S[1]) / (d || 1);
+  const a = (l1 * l1 - l2 * l2 + cl * cl) / (2 * cl);
+  const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  const mx = S[0] + ux * a,
+    my = S[1] + uy * a;
+  const c1: Point = [mx - uy * h, my + ux * h],
+    c2: Point = [mx + uy * h, my - ux * h];
+  if (near) {
+    const d1 = (c1[0] - near[0]) ** 2 + (c1[1] - near[1]) ** 2;
+    const d2 = (c2[0] - near[0]) ** 2 + (c2[1] - near[1]) ** 2;
+    return d1 <= d2 ? c1 : c2;
+  }
+  const s1 = (c1[0] - mx) * pole[0] + (c1[1] - my) * pole[1];
+  const s2 = (c2[0] - mx) * pole[0] + (c2[1] - my) * pole[1];
+  return s1 >= s2 ? c1 : c2;
+}
+
+function makeFighter(sc: Scene, host: Layer, name: string, style: FighterStyle, facing: 1 | -1): Fighter {
+  const rig = makeLayer('group', name + ' Rig', '', sc, style.body);
+  rig.open = true;
+  rig.folder = host.id;
+  rig.parent = host.id;
+  createRig(rig);
+  add(sc, rig);
+  const bone = (label: string, a: Point, b: Point, parent?: Bone2) => {
+    const bn = appendBone(rig, a, b, parent?.id)!;
+    bn.name = label;
+    labelBone(rig, bn);
+    return bn;
+  };
+  const pelvis = bone('Pelvis', [0, 0], [0, -TORSO]);
+  const head = bone('Head', [0, -TORSO], [0, -TORSO - 52], pelvis);
+  const shF = bone('Shoulder F', [25, -86], [25, -86 + UPPER], pelvis);
+  const elF = bone('Elbow F', [25, -86 + UPPER], [25, -86 + UPPER + FORE], shF);
+  const shB = bone('Shoulder B', [-25, -86], [-25, -86 + UPPER], pelvis);
+  const elB = bone('Elbow B', [-25, -86 + UPPER], [-25, -86 + UPPER + FORE], shB);
+  const hipF = bone('Hip F', [14, -4], [14, -4 + THIGH], pelvis);
+  const kneeF = bone('Knee F', [14, -4 + THIGH], [14, -4 + THIGH + SHIN], hipF);
+  const hipB = bone('Hip B', [-14, -4], [-14, -4 + THIGH], pelvis);
+  const kneeB = bone('Knee B', [-14, -4 + THIGH], [-14, -4 + THIGH + SHIN], hipB);
+  const bones: Record<string, Bone2> = {
+    Pelvis: pelvis, Head: head, 'Shoulder F': shF, 'Elbow F': elF, 'Shoulder B': shB,
+    'Elbow B': elB, 'Hip F': hipF, 'Knee F': kneeF, 'Hip B': hipB, 'Knee B': kneeB,
+  };
+  const part = (label: string, bn: Bone2, strokes: Stroke[]) => {
+    const l = inkInto(sc, name + ' · ' + label, strokes, rig, style.body);
+    l.socket2 = bn.id;
+    registerPart(rig, l, bn.id, 'Cutout');
     return l;
   };
-  const bodyPts: Point[] = [
-    [-172, -10],
-    [-152, -54],
-    [-90, -76],
-    [10, -70],
-    [72, -36],
-    [98, 0],
-    [72, 36],
-    [10, 70],
-    [-90, 76],
-    [-152, 54],
+  const rim = (strokes: Stroke[], grow: number, dx = -3, dy = 2) => {
+    const all = strokes.flatMap((s) => s.art?.paths.flatMap((p) => p.knots.map((k) => k.p)) ?? s.pts);
+    const cx = all.reduce((a, q) => a + q[0], 0) / (all.length || 1),
+      cy = all.reduce((a, q) => a + q[1], 0) / (all.length || 1);
+    return strokes.map((s) => {
+      if (s.art)
+        return {
+          ...s,
+          art: {
+            ...s.art,
+            fill: style.rim,
+            paths: s.art.paths.map((p) => ({
+              ...p,
+              knots: p.knots.map((k) => ({ p: [cx + (k.p[0] - cx) * 1.09 + dx, cy + (k.p[1] - cy) * 1.09 + dy] as Point })),
+            })),
+          },
+        } as Stroke;
+      return { ...s, color: style.rim, w: (s.w ?? 4) + grow, pts: s.pts.map(([x, y]) => [x + dx, y + dy] as Point) };
+    });
+  };
+  const parts: Layer[] = [];
+  // Back limbs first (added later = painted behind torso).
+  const limb = (label: string, bn: Bone2, w1: number, joint: boolean) => {
+    const a = bn.a,
+      b = bn.b;
+    const main = [line(style.limb, w1, a, b)];
+    if (joint) main.push(poly(style.limb, ellipsePts(a[0], a[1], w1 * 0.55, w1 * 0.55, 0, 12)));
+    parts.push(part(label, bn, [...rim(main, 6), ...main]));
+  };
+  limb('Thigh B', hipB, 23, true);
+  limb('Shin B', kneeB, 17, false);
+  limb('Upper arm B', shB, 18, true);
+  limb('Forearm B', elB, 14, false);
+  // Torso: tapered trunk + shoulder bar + sash.
+  const torsoStrokes = [
+    poly(style.body, [[-21, 8], [-27, -88], [-14, -100], [16, -100], [27, -88], [21, 8]]),
+    line(style.body, 19, [-25, -86], [25, -86]),
+    line(style.sash, 10, [-24, -34], [24, -44]),
+    poly(style.sash, [[16, -40], [52, -16], [44, -2], [18, -24]]),
   ];
-  const fins = ink(
-    'Tail fin',
-    [
-      poly('#ffab63', [[30, 0], [118, -60], [186, -42], [206, 0], [186, 44], [118, 60]], 0.82),
-      poly('#ffd9a8', [[60, -6], [130, -34], [168, -10], [120, 6]], 0.7),
-    ],
-    tail.id
-  );
-  const bodyL = ink(
-    'Body',
-    [
-      poly('#ff8a3d', bodyPts),
-      poly('#fff1dd', ellipsePts(-58, -18, 56, 30, -8)),
-      poly('#fff1dd', ellipsePts(34, 26, 30, 18, 12)),
-      poly('#e8742f', [[-120, -58], [-20, -66], [40, -44], [-60, -36]]),
-      line('#c65a28', 7, [-150, -30], [-190, -44], [-214, -40]),
-      line('#c65a28', 7, [-150, -2], [-188, 6], [-210, 2]),
-    ],
-    body.id
-  );
-  add(sc, bodyL);
-  add(sc, fins);
-  const fin = ink('Pectoral fin', [poly('#ffab63', [[-70, 44], [-34, 92], [6, 76], [-24, 40]], 0.9)], body.id);
-  add(sc, fin);
-  const head = ink(
-    'Head detail',
-    [
-      poly('#40241c', ellipsePts(-126, -26, 10, 8, 0, 12)),
-      poly('#fff1dd', ellipsePts(-130, -30, 4, 3, 0, 8)),
-    ],
-    body.id
-  );
-  add(sc, head);
-  // Expression layers: three eye drawings the Mood control swaps between.
-  const eyeHappy = ink('Eyes · Happy', [line('#40241c', 8, [-142, -14], [-128, -28], [-112, -14])], body.id);
-  const eyeCurious = ink(
-    'Eyes · Curious',
-    [
-      poly('#40241c', ellipsePts(-128, -28, 9, 11, 0, 12)),
-      poly('#fff1dd', ellipsePts(-131, -32, 3, 4, 0, 8)),
-    ],
-    body.id
-  );
-  const eyeSleepy = ink('Eyes · Sleepy', [line('#40241c', 8, [-142, -22], [-112, -22])], body.id);
-  eyeCurious.hidden = eyeSleepy.hidden = true;
-  add(sc, eyeHappy);
-  add(sc, eyeCurious);
-  add(sc, eyeSleepy);
-  const sparkles = ink(
-    'Tail sparkles',
-    [
-      line('#ffd76e', 6, [96, -84], [120, -60], [96, -84], [72, -60], [96, -84]),
-      line('#ffd76e', 5, [160, 62], [178, 80], [160, 62], [142, 80], [160, 62]),
-      line('#fff3d0', 4, [40, 84], [54, 96], [40, 84], [26, 96], [40, 84]),
-    ],
-    tail.id
-  );
-  add(sc, sparkles);
-  // Character controls: instances override these without touching the source.
-  const slider = (name: string, k: string, v: number, min: number, max: number) => ({
-    key: 'a2_' + uid(),
-    name,
-    kind: 'Slider' as const,
-    min,
-    max,
-    initial: v,
-    animate: true,
-    states: [],
-    target: { id: rig.id, channel: k },
+  parts.push(part('Torso', pelvis, [...rim(torsoStrokes, 7), ...torsoStrokes]));
+  // Head with hair sweep, bandana tails and a lit eye.
+  const headStrokes = [
+    poly(style.hair, ellipsePts(0, -168, 29, 30, 0, 20)),
+    poly(style.body, ellipsePts(4, -160, 24, 24, 0, 20)),
+    poly(style.hair, [[-24, -176], [2, -202], [28, -184], [14, -164], [-12, -166]]),
+    poly(style.sash, [[-20, -178], [-52, -158], [-46, -146], [-18, -160]]),
+    poly(style.sash, [[-16, -170], [-44, -140], [-34, -132], [-12, -156]]),
+    poly(style.rim, ellipsePts(15, -164, 4.5, 4.5, 0, 8)),
+  ];
+  parts.push(part('Head', head, [...rim(headStrokes, 6), ...headStrokes]));
+  // Front limbs.
+  limb('Thigh F', hipF, 23, true);
+  limb('Shin F', kneeF, 17, false);
+  // Shoe tips pointing forward on both shins.
+  for (const [bn, lbl] of [[kneeF, 'Shoe F'], [kneeB, 'Shoe B']] as [Bone2, string][]) {
+    const b = bn.b;
+    parts.push(part(lbl, bn, [poly('#0b0e18', [[b[0] - 4, b[1] - 8], [b[0] + 26, b[1] + 2], [b[0] + 2, b[1] + 10]])]));
+  }
+  limb('Upper arm F', shF, 18, true);
+  const foreF = [line(style.limb, 14, elF.a, elF.b), poly(style.limb, ellipsePts(elF.b[0], elF.b[1], 12, 12, 0, 12))];
+  if (style.staff) {
+    foreF.push(line('#5a3a22', 9, [elF.b[0], elF.b[1] - 168], [elF.b[0], elF.b[1] + 128]));
+    foreF.push(poly(style.rim, ellipsePts(elF.b[0], elF.b[1] - 168, 9, 9, 0, 10)));
+    foreF.push(poly('#3d2817', ellipsePts(elF.b[0], elF.b[1] + 128, 7, 7, 0, 10)));
+  }
+  const foreFL = part('Forearm F', elF, [...rim(foreF, 6), ...foreF]);
+  if (style.staff) fx(foreFL, 'staffGlow', 'glow', 26, style.rim);
+  parts.push(foreFL);
+  // Fists on both forearms.
+  for (const bn of [elF, elB]) {
+    parts.push(part(bn === elF ? 'Fist F' : 'Fist B', bn, [poly('#33241c', ellipsePts(bn.b[0], bn.b[1], 12, 12, 0, 12))]));
+  }
+  if (style.ghost) for (const p of parts) set(p, { opacity: 0 });
+  // Named poses for the Pose panel (turn values solved at a neutral stance).
+  rig.skeleton!.poses = (['guard', 'punchF', 'hit'] as const).map((pn) => {
+    const solved = solvePose({ pelvis: [0, 0], off: POSES[pn], facing: 1 });
+    return {
+      id: uid(),
+      name: pn,
+      values: Object.fromEntries(
+        Object.entries(BONE_KEY).map(([kk, boneName]) => [boneChannel(bones[boneName]), Math.round((solved.turns.get(kk) ?? 0) * 10) / 10])
+      ),
+    };
   });
-  sc.character = {
-    controls: [
-      slider('Swim', boneChannel(tail), 0, -38, 38),
+  return { rig, bones, parts, facing, world: {} };
+}
+
+const turnOf = (absDeg: number, restDeg: number, ancestorSum: number) => {
+  let t = (absDeg - restDeg - ancestorSum + 540) % 360 - 180;
+  return t;
+};
+interface Solved {
+  turns: Map<string, number>;
+  world: Fighter['world'][number];
+  mids: { elF: Point; elB: Point; knF: Point; knB: Point };
+}
+function solvePose(args: {
+  pelvis: Point;
+  off: PoseOff;
+  facing: 1 | -1;
+  prev?: { elF: Point; elB: Point; knF: Point; knB: Point };
+}): Solved {
+  const { pelvis, off, facing } = args;
+  const T = (p: Point): Point => [pelvis[0] + p[0] * facing, pelvis[1] + p[1]];
+  const turnPelvis = facing * off.lean;
+  const shF = addP(pelvis, rot([25, -86], turnPelvis));
+  const shB = addP(pelvis, rot([-25, -86], turnPelvis));
+  const hipFp = addP(pelvis, rot([14, -4], turnPelvis));
+  const hipBp = addP(pelvis, rot([-14, -4], turnPelvis));
+  const handF = T(off.handF),
+    handB = T(off.handB),
+    footF = T(off.footF),
+    footB = T(off.footB);
+  const armPole: Point = [-facing * 0.65, 0.75];
+  const legPole: Point = [facing * 0.9, 0.3];
+  const nearP = (q?: Point): Point | undefined =>
+    q ? [args.pelvis[0] + q[0], args.pelvis[1] + q[1]] : undefined;
+  const elFp = solve2(shF, handF, UPPER, FORE, armPole, nearP(args.prev?.elF));
+  const elBp = solve2(shB, handB, UPPER, FORE, armPole, nearP(args.prev?.elB));
+  const knFp = solve2(hipFp, footF, THIGH, SHIN, legPole, nearP(args.prev?.knF));
+  const knBp = solve2(hipBp, footB, THIGH, SHIN, legPole, nearP(args.prev?.knB));
+  const turns = new Map<string, number>();
+  const set2 = (up: string, fo: string, S: Point, E: Point, Tg: Point) => {
+    const tUp = turnOf(ang180(subP(E, S)), 90, turnPelvis);
+    const tFo = turnOf(ang180(subP(Tg, E)), 90, turnPelvis + tUp);
+    turns.set(up, tUp);
+    turns.set(fo, tFo);
+  };
+  set2('sf', 'ef', shF, elFp, handF);
+  set2('sb', 'eb', shB, elBp, handB);
+  set2('hf', 'kf', hipFp, knFp, footF);
+  set2('hb', 'kb', hipBp, knBp, footB);
+  turns.set('pelvis', turnPelvis);
+  turns.set('head', turnOf(off.head, -90, turnPelvis));
+  const rel = (q: Point): Point => [q[0] - args.pelvis[0], q[1] - args.pelvis[1]];
+  return {
+    turns,
+    world: { handF, handB, footF, footB },
+    mids: { elF: rel(elFp), elB: rel(elBp), knF: rel(knFp), knB: rel(knBp) },
+  };
+}
+
+const BONE_KEY: Record<string, keyof Fighter['bones']> = {
+  pelvis: 'Pelvis', head: 'Head', sf: 'Shoulder F', ef: 'Elbow F', sb: 'Shoulder B',
+  eb: 'Elbow B', hf: 'Hip F', kf: 'Knee F', hb: 'Hip B', kb: 'Knee B',
+};
+function keyFighter(fig: Fighter, beats: Beat[], frameShift = 0) {
+  const prev = new Map<string, number>();
+  let prevMids: Solved['mids'] | undefined;
+  for (const beat of beats) {
+    const f = beat.f + frameShift;
+    const pelvis: Point = [beat.x, beat.y ?? STAND_Y];
+    const solved = solvePose({ pelvis, off: POSES[beat.p], facing: fig.facing, prev: prevMids });
+    prevMids = solved.mids;
+    fig.world[f] = solved.world;
+    insertKey(fig.rig, 'x', f, pelvis[0]);
+    insertKey(fig.rig, 'y', f, pelvis[1]);
+    for (const [k, boneName] of Object.entries(BONE_KEY)) {
+      const bn = fig.bones[boneName];
+      let v = solved.turns.get(k) ?? 0;
+      const p = prev.get(bn.id);
+      if (p !== undefined) {
+        while (v - p > 180) v -= 360;
+        while (v - p < -180) v += 360;
+      }
+      prev.set(bn.id, v);
+      insertKey(fig.rig, boneChannel(bn), f, Math.round(v * 10) / 10);
+    }
+  }
+}
+
+interface Impact {
+  f: number;
+  by: 'hero' | 'rival';
+  kind: 'punch' | 'kick' | 'staff' | 'clash';
+  mag: number; // 1 normal, 2 heavy
+}
+const globalImpacts: { f: number; kind: Impact['kind']; mag: number }[] = [];
+
+function sparks(sc: Scene, host: Layer, at: Point, color: string, f: number, mag: number, seed: number) {
+  const r = rnd(seed);
+  const star = shape(sc, 'Impact', 'Star', '#fff3d6', at[0], at[1], 90 * mag, 90 * mag);
+  star.folder = host.id;
+  star.parent = host.id;
+  fx(star, 'sparkGlow', 'glow', 60 * mag, color);
+  key(star, 'sx', [[f, 24], [f + 2, 150 * mag], [f + 7, 205 * mag]]);
+  key(star, 'sy', [[f, 24], [f + 2, 150 * mag], [f + 7, 205 * mag]]);
+  key(star, 'rot', [[f, Math.round(r() * 90)], [f + 8, Math.round(40 + r() * 60)]]);
+  key(star, 'opacity', [[f, 100], [f + 8, 0]]);
+  add(sc, star);
+  const flash = shape(sc, 'Hit flash', 'Ellipse', '#ffffff', at[0], at[1], 150 * mag, 150 * mag);
+  flash.blend = 'Screen';
+  flash.folder = host.id;
+  flash.parent = host.id;
+  key(flash, 'opacity', [[f, 95], [f + 3, 55], [f + 6, 0]]);
+  key(flash, 'sx', [[f, 60], [f + 5, 190]]);
+  key(flash, 'sy', [[f, 60], [f + 5, 190]]);
+  add(sc, flash);
+  // Debris shards.
+  for (let i = 0; i < 5; i++) {
+    const sh = inkInto(sc, 'Shard', [poly(i % 2 ? color : '#ffd9a0', [[-7, 0], [0, -4], [8, 0], [0, 5]])], host, color);
+    const a = r() * Math.PI * 2,
+      d = (60 + r() * 130) * mag;
+    set(sh, { x: at[0], y: at[1] });
+    key(sh, 'x', [[f, at[0]], [f + 4, at[0] + Math.cos(a) * d * 0.7], [f + 10, at[0] + Math.cos(a) * d]]);
+    key(sh, 'y', [[f, at[1]], [f + 4, at[1] + Math.sin(a) * d * 0.7 - 24], [f + 10, at[1] + Math.sin(a) * d + 30]]);
+    key(sh, 'rot', [[f, 0], [f + 10, Math.round(r() * 260 - 130)]], 'Linear');
+    key(sh, 'opacity', [[f, 100], [f + 10, 0]]);
+  }
+}
+
+function cameraKeys(
+  sc: Scene,
+  layers: { shake: Layer; mid: Layer; far: Layer },
+  beats: { f: number; mid: number }[],
+  impacts: Impact[]
+) {
+  const shakeX = new Map<number, number>(),
+    shakeY = new Map<number, number>();
+  const put = (m: Map<number, number>, f: number, v: number) => m.set(f, (m.get(f) ?? 0) + v);
+  for (const b of beats) put(shakeX, b.f, -(b.mid - 960) * 0.3);
+  const r = rnd(777);
+  for (const im of impacts) {
+    const m = im.mag * (im.kind === 'clash' ? 16 : 9);
+    put(shakeX, im.f + 1, (r() - 0.5) * 2 * m);
+    put(shakeY, im.f + 1, (r() - 0.5) * m);
+    put(shakeX, im.f + 3, -(r() - 0.5) * 2 * m * 0.7);
+    put(shakeY, im.f + 3, (r() - 0.5) * m * 0.7);
+    put(shakeX, im.f + 6, (r() - 0.5) * m * 0.4);
+  }
+  const sorted = (m: Map<number, number>) => [...m.entries()].sort((a, b) => a[0] - b[0]) as [number, number][];
+  const sx = sorted(shakeX),
+    sy = sorted(shakeY);
+  key(layers.shake, 'x', sx.length ? sx : [[0, 0]], 'Linear');
+  key(layers.shake, 'y', sy.length ? sy : [[0, 0]], 'Linear');
+  key(layers.mid, 'x', sx.map(([f, v]) => [f, Math.round(v * 0.35)] as [number, number]), 'Linear');
+  key(layers.far, 'x', sx.map(([f, v]) => [f, Math.round(v * 0.12)] as [number, number]), 'Linear');
+  void sc;
+}
+
+function speedLines(sc: Scene, host: Layer, runs: [number, number][]) {
+  const lines: Layer[] = [];
+  const r = rnd(4242);
+  for (let i = 0; i < 7; i++) {
+    const y = 430 + i * 52 + r() * 20;
+    const l = shape(sc, 'Speed line ' + (i + 1), 'Rectangle', '#cfe6ff', 780 + r() * 360, y, 620 + r() * 500, 4);
+    l.blend = 'Screen';
+    l.folder = host.id;
+    l.parent = host.id;
+    set(l, { opacity: 0 });
+    add(sc, l);
+    lines.push(l);
+  }
+  for (const [a, b] of runs) {
+    for (const l of lines) {
+      key(l, 'opacity', [[a, 0], [a + 3, 62], [b - 3, 62], [b, 0]], 'Linear');
+      const x0 = (prop(l, 'x') as { v: number }).v;
+      key(l, 'x', [[a, x0 - 260], [b, x0 + 260]], 'Linear');
+    }
+  }
+  return lines;
+}
+
+const HERO_STYLE: FighterStyle = { body: '#26314e', limb: '#1c2438', rim: '#ffab5e', sash: '#ff7847', hair: '#0d1220' };
+const RIVAL_STYLE: FighterStyle = { body: '#3d1824', limb: '#2c1119', rim: '#8eeaff', sash: '#ff5a4d', hair: '#120810', staff: true };
+
+function fightScene(name: string, n: number): Scene {
+  const sc = makeScene(name, W, H, 24, n);
+  return sc;
+}
+function addFighters(sc: Scene, shrine: Shrine) {
+  const hero = makeFighter(sc, shrine.shake, 'Hero', HERO_STYLE, 1);
+  const rival = makeFighter(sc, shrine.shake, 'Rival', RIVAL_STYLE, -1);
+  return { hero, rival };
+}
+function midpoints(h: Beat[], r: Beat[]) {
+  const map = new Map<number, number>();
+  const series = (list: Beat[]) => {
+    for (const b of list) map.set(b.f, (map.get(b.f) ?? 0) + b.x);
+  };
+  series(h);
+  series(r);
+  return [...map.entries()].map(([f, s]) => ({ f, mid: s / 2 })).sort((a, b) => a.f - b.f);
+}
+function resolveImpacts(
+  sc: Scene,
+  host: Layer,
+  hero: Fighter,
+  rival: Fighter,
+  impacts: Impact[],
+  actStart: number,
+  seed: number
+) {
+  impacts.forEach((im, i) => {
+    const atk = im.by === 'hero' ? hero : rival;
+    const limbPos =
+      im.kind === 'kick' ? atk.world[im.f]?.footF ?? atk.world[im.f]?.footB : atk.world[im.f]?.handF;
+    if (!limbPos) return;
+    const color = im.by === 'hero' ? '#ffab5e' : '#8eeaff';
+    sparks(sc, host, limbPos, color, im.f, im.mag, seed + i * 131);
+    globalImpacts.push({ f: actStart + im.f, kind: im.kind, mag: im.mag });
+  });
+}
+
+// ------------------------------------------------------------------ Act 1
+function actStandoff(): Scene {
+  const sc = fightScene('01 · Dusk Standoff', 168);
+  const shrine = makeShrine(sc);
+  const { hero, rival } = addFighters(sc, shrine);
+  const hBeats: Beat[] = [
+    { f: 0, x: 300, p: 'stand' },
+    { f: 16, x: 402, y: 722, p: 'walk2' },
+    { f: 32, x: 502, y: 730, p: 'walk1' },
+    { f: 48, x: 598, y: 722, p: 'walk2' },
+    { f: 64, x: 656, p: 'stand' },
+    { f: 88, x: 660, y: 728, p: 'stand' },
+    { f: 104, x: 662, y: 727, p: 'dodge' },
+    { f: 126, x: 660, y: 728, p: 'stand' },
+    { f: 144, x: 662, p: 'guard' },
+    { f: 167, x: 662, y: 728, p: 'guard' },
+  ];
+  const rBeats: Beat[] = [
+    { f: 0, x: 1620, p: 'staffRest' },
+    { f: 16, x: 1518, y: 722, p: 'walk2' },
+    { f: 32, x: 1418, y: 730, p: 'walk1' },
+    { f: 48, x: 1322, y: 722, p: 'walk2' },
+    { f: 64, x: 1264, p: 'staffRest' },
+    { f: 88, x: 1260, y: 728, p: 'staffRest' },
+    { f: 104, x: 1258, y: 727, p: 'staffRest', },
+    { f: 126, x: 1260, y: 728, p: 'staffHi' },
+    { f: 144, x: 1262, p: 'staffHi' },
+    { f: 167, x: 1262, y: 728, p: 'staffHi' },
+  ];
+  keyFighter(hero, hBeats);
+  keyFighter(rival, rBeats);
+  cameraKeys(sc, shrine, midpoints(hBeats, rBeats), []);
+  // A slow settle drift on the shake group independent of the follow keys.
+  marks(sc, [
+    [0, 'Wide', '#ffb35c'],
+    [96, 'Wind gust', '#8eeaff'],
+    [144, 'Face-off', '#ff5a4d'],
+  ]);
+  sc.notes = { 0: { action: 'Establish the shrine at dusk' }, 96: { action: 'Wind gust — banner snaps' }, 144: { action: 'Guard up' } };
+  return sc;
+}
+
+// ------------------------------------------------------------------ Act 2
+function actExchange(): Scene {
+  const sc = fightScene('02 · First Exchange', 192);
+  const shrine = makeShrine(sc);
+  const { hero, rival } = addFighters(sc, shrine);
+  const hBeats: Beat[] = [
+    { f: 0, x: 700, p: 'guard' },
+    { f: 6, x: 762, y: 720, p: 'run1' },
+    { f: 10, x: 802, p: 'punchF' },
+    { f: 16, x: 790, p: 'guard' },
+    { f: 24, x: 832, y: 720, p: 'run2' },
+    { f: 28, x: 852, y: 712, p: 'kickF' },
+    { f: 36, x: 820, p: 'guard' },
+    { f: 44, x: 782, y: 722, p: 'dodge' },
+    { f: 52, x: 812, p: 'punchB' },
+    { f: 62, x: 792, y: 758, p: 'crouch' },
+    { f: 70, x: 852, y: 648, p: 'leap' },
+    { f: 76, x: 902, y: 622, p: 'airKick' },
+    { f: 84, x: 882, p: 'guard' },
+    { f: 96, x: 940, y: 720, p: 'run1' },
+    { f: 102, x: 972, p: 'punchF' },
+    { f: 112, x: 950, p: 'guard' },
+    { f: 124, x: 950, p: 'blockMid' },
+    { f: 136, x: 932, y: 758, p: 'crouch' },
+    { f: 146, x: 940, p: 'blockHi' },
+    { f: 152, x: 962, p: 'punchF' },
+    { f: 164, x: 942, p: 'guard' },
+    { f: 191, x: 942, y: 728, p: 'guard' },
+  ];
+  const rBeats: Beat[] = [
+    { f: 0, x: 1220, p: 'staffHi' },
+    { f: 8, x: 1210, p: 'blockHi' },
+    { f: 16, x: 1200, p: 'guard' },
+    { f: 26, x: 1252, y: 722, p: 'dodge' },
+    { f: 36, x: 1222, p: 'guard' },
+    { f: 42, x: 1182, p: 'punchF' },
+    { f: 52, x: 1242, y: 720, p: 'hit' },
+    { f: 62, x: 1222, p: 'guard' },
+    { f: 76, x: 1202, p: 'blockMid' },
+    { f: 86, x: 1212, p: 'staffHi' },
+    { f: 100, x: 1192, p: 'blockHi' },
+    { f: 112, x: 1242, y: 720, p: 'hit' },
+    { f: 124, x: 1222, p: 'spin1' },
+    { f: 134, x: 1226, p: 'spin2' },
+    { f: 144, x: 1220, p: 'staffStrike' },
+    { f: 152, x: 1252, y: 720, p: 'hit' },
+    { f: 166, x: 1242, p: 'guard' },
+    { f: 191, x: 1244, y: 728, p: 'staffHi' },
+  ];
+  keyFighter(hero, hBeats);
+  keyFighter(rival, rBeats);
+  const impacts: Impact[] = [
+    { f: 10, by: 'hero', kind: 'punch', mag: 1 },
+    { f: 28, by: 'hero', kind: 'kick', mag: 1 },
+    { f: 52, by: 'hero', kind: 'punch', mag: 1 },
+    { f: 76, by: 'hero', kind: 'kick', mag: 1 },
+    { f: 102, by: 'hero', kind: 'punch', mag: 2 },
+    { f: 146, by: 'rival', kind: 'staff', mag: 1 },
+    { f: 152, by: 'hero', kind: 'punch', mag: 1 },
+  ];
+  resolveImpacts(sc, shrine.shake, hero, rival, impacts, 144, 5000);
+  cameraKeys(sc, shrine, midpoints(hBeats, rBeats), impacts);
+  const fxRig = groupIn(sc, 'FX Rig', shrine.shake, '#41f2d5');
+  const drift = groupIn(sc, 'Speed drift', fxRig, '#41f2d5');
+  speedLines(sc, drift, [
+    [3, 14],
+    [21, 32],
+    [66, 82],
+    [93, 106],
+  ]);
+  // Graph: time→noise drift keeps the speed lines shimmering sideways.
+  const nodes: GraphNode[] = [],
+    links: Wire[] = [];
+  const N = (kind: Parameters<typeof createNode>[0], x: number, y: number, values: GraphNode['values'] = {}) => {
+    const n = createNode(kind, x, y);
+    Object.assign(n.values, values);
+    nodes.push(n);
+    return n;
+  };
+  const link = (from: GraphNode, output: string, to: GraphNode, input: string) =>
+    links.push({ from: from.id, output, to: to.id, input });
+  const t = N('time', 60, 80);
+  const nz = N('noise', 300, 80, { frequency: 0.9, amplitude: 1, seed: 3 });
+  const mMul = N('math', 540, 80, { op: 'Multiply', b: 26 });
+  const mAdd = N('math', 760, 80, { op: 'Add', a: 0 });
+  // One Set per speed line (a Set on the group would drive only its first
+  // leaf). Length shimmer rides the graph; the positional sweep stays keyed.
+  const setXs = sc.layers
+    .filter((l) => l.folder === drift.id)
+    .map((l, i) =>
+      N('set', 980, 80 + i * 64, { layer: l.id, key: 'sx', mode: 'Replace', influence: 100 })
+    );
+  const vBase = N('value', 540, 220, { number: 0 });
+  link(t, 'time', nz, 'time');
+  link(nz, 'value', mMul, 'a');
+  link(mMul, 'value', mAdd, 'a');
+  link(vBase, 'value', mAdd, 'b');
+  for (const sn of setXs) link(mAdd, 'value', sn, 'value');
+  const graph: NodeGraph = {
+    version: 1,
+    nodes,
+    links,
+    frames: [{ id: 'ember-speed', title: 'Speed shimmer', color: '#ffb35c', members: [t.id, nz.id, mMul.id, mAdd.id, ...setXs.map((n) => n.id)] }],
+    notes: [
       {
-        key: 'a2_' + uid(),
-        name: 'Mood',
-        kind: 'Variants' as const,
-        min: 0,
-        max: 2,
-        initial: 0,
-        animate: true,
-        states: [
-          { label: 'Happy', ids: [eyeHappy.id] },
-          { label: 'Curious', ids: [eyeCurious.id] },
-          { label: 'Sleepy', ids: [eyeSleepy.id] },
-        ],
+        id: uid(),
+        x: 60,
+        y: 360,
+        text: 'Noise shimmers each speed line\u2019s length while keyed sweeps carry it across frame. Impact bursts and camera follow are keyed on the timeline.',
+        color: '#ffd166',
+        width: 360,
       },
-      {
-        key: 'a2_' + uid(),
-        name: 'Sparkle',
-        kind: 'Switch' as const,
-        min: 0,
-        max: 1,
-        initial: 1,
-        animate: true,
-        states: [
-          { label: 'Off', ids: [] },
-          { label: 'On', ids: [sparkles.id] },
-        ],
-      },
-      slider('Drift', boneChannel(body), 0, -14, 14),
     ],
   };
-  // Pond dressing behind the fish.
-  const lotus = add(sc, makeLayer('vector', 'Lotus', '', sc, '#ff9ec7'));
-  set(lotus, { x: 150, y: 332 });
-  lotus.drawings![1].strokes = [
-    poly('#ff9ec7', ellipsePts(-24, -6, 20, 34, -32)),
-    poly('#ffb7d9', ellipsePts(0, -14, 22, 38, 0)),
-    poly('#ff9ec7', ellipsePts(26, -6, 20, 34, 32)),
-    poly('#ffd76e', ellipsePts(0, -4, 9, 12, 0, 12)),
-  ];
-  const pad1 = add(sc, makeLayer('vector', 'Lily pad', '', sc, '#2e9e6b'));
-  set(pad1, { x: 500, y: 318 });
-  pad1.drawings![1].strokes = [poly('#2e9e6b', ellipsePts(0, 0, 86, 30))];
-  const pad2 = add(sc, makeLayer('vector', 'Lily pad far', '', sc, '#1d7a52'));
-  set(pad2, { x: 448, y: 96 });
-  pad2.drawings![1].strokes = [poly('#1d7a52', ellipsePts(0, 0, 58, 21))];
-  ([['#0d4a63', 70], ['#12708c', 208], ['#1b93ad', 352]] as [string, number][]).forEach(([c, y], i) => {
-    const band = shape(sc, 'Water ' + (i + 1), 'Rectangle', c, 320, y, 648, 146);
-    add(sc, band);
-  });
-  sc.libraryOnly = true;
-  return sc;
-}
-
-function actPond(source: Scene, mediaId: string): Scene {
-  const sc = makeScene('03 · Koi Pond', W, H, 24, ACT);
-  const cam = add(sc, makeLayer('camera', 'Camera 01', '', sc, '#838eee'));
-  key(cam, 'zoom', [
-    [0, 100],
-    [143, 106],
-  ]);
-  // Light rays from the surface.
-  const rays = makeLayer('vector', 'Light rays', '', sc, '#9fe8ff');
-  rays.blend = 'Screen';
-  set(rays, { x: 960, y: 400, opacity: 42 });
-  rays.drawings![1].strokes = [
-    poly('#9fe8ff', [[-700, -420], [-480, -420], [-220, 420], [-460, 420]], 0.5),
-    poly('#9fe8ff', [[-80, -420], [140, -420], [420, 420], [240, 420]], 0.42),
-    poly('#9fe8ff', [[620, -420], [800, -420], [1040, 420], [900, 420]], 0.5),
-  ];
-  key(
-    rays,
-    'x',
-    [
-      [0, 900],
-      [143, 1030],
-    ],
-    'Linear'
-  );
-  add(sc, rays);
-  // Rising bubbles with expression drift.
-  for (let i = 0; i < 6; i++) {
-    const s = 12 + i * 4,
-      x = 320 + i * 260 + (i % 2) * 90;
-    const b = shape(sc, 'Bubble ' + (i + 1), 'Ellipse', '#cfeeff', x, 900, s * 2, s * 2);
-    b.blend = 'Screen';
-    set(b, { opacity: 52 });
-    prop(b, 'x').expr = 'value + sin(time * 1.4 + ' + (i * 1.1).toFixed(1) + ') * 14';
-    key(
-      b,
-      'y',
-      [
-        [i * 9, 1120],
-        [143, 130],
-      ],
-      'Linear'
-    );
-    add(sc, b);
-  }
-  // Two linked instances of the same rigged source, animated independently.
-  const [swim, mood, sparkle, drift] = source.character!.controls.map((c) => c.key);
-  const lead = makeLayer('comp', 'Koi · Lead', mediaId, sc, '#ff9e57');
-  lead.child = source.id;
-  lead.src = mediaId;
-  lead.cycle = 'Loop';
-  lead.unlink = true;
-  set(lead, { x: 740, y: 500, sx: 152, sy: 152 });
-  syncInstance(lead, source);
-  key(
-    lead,
-    swim,
-    [
-      [0, -32],
-      [24, -8],
-      [48, -36],
-      [72, -12],
-      [96, -30],
-      [120, -10],
-      [143, -26],
-    ],
-    'Linear'
-  );
-  key(
-    lead,
-    mood,
-    [
-      [0, 0],
-      [40, 1],
-      [104, 2],
-      [128, 0],
-    ],
-    'Hold'
-  );
-  key(lead, drift, [
-    [0, -6],
-    [72, 7],
-    [143, -4],
-  ]);
-  key(lead, 'y', [
-    [0, 512],
-    [36, 468],
-    [72, 520],
-    [108, 475],
-    [143, 505],
-  ]);
-  key(lead, 'rot', [
-    [0, -4],
-    [72, 3],
-    [143, -3],
-  ]);
-  prop(lead, sparkle).v = 1;
-  add(sc, lead);
-  const echo = makeLayer('comp', 'Koi · Echo', mediaId, sc, '#57c8ff');
-  echo.child = source.id;
-  echo.src = mediaId;
-  echo.cycle = 'Loop';
-  echo.unlink = true;
-  set(echo, { x: 1330, y: 680, sx: -122, sy: 122 });
-  syncInstance(echo, source);
-  key(
-    echo,
-    swim,
-    [
-      [0, 18],
-      [30, 34],
-      [60, 6],
-      [90, 30],
-      [120, 10],
-      [143, 22],
-    ],
-    'Linear'
-  );
-  key(
-    echo,
-    mood,
-    [
-      [0, 1],
-      [56, 0],
-      [112, 2],
-      [143, 1],
-    ],
-    'Hold'
-  );
-  key(
-    echo,
-    sparkle,
-    [
-      [0, 1],
-      [48, 0],
-      [96, 1],
-      [143, 1],
-    ],
-    'Hold'
-  );
-  key(echo, drift, [
-    [0, 8],
-    [72, -7],
-    [143, 5],
-  ]);
-  key(echo, 'y', [
-    [0, 692],
-    [48, 648],
-    [96, 696],
-    [143, 660],
-  ]);
-  key(echo, 'rot', [
-    [0, 3],
-    [143, -4],
-  ]);
-  add(sc, echo);
-  // Reeds swaying at the edges.
-  const reeds = makeLayer('vector', 'Reeds', '', sc, '#0d5c46');
-  set(reeds, { x: 960, y: 760 });
-  const blades: Stroke[] = [];
-  for (let i = 0; i < 9; i++) {
-    const lx = i < 5 ? -880 + i * 46 : 700 + (i - 5) * 52,
-      top = -520 + ((i * 67) % 130);
-    blades.push(poly(i % 2 ? '#0d5c46' : '#11755c', [[lx, 320], [lx + 14, top], [lx + 30, 320]]));
-    if (i % 3 === 1) blades.push(poly('#8a5a33', [[lx + 4, top + 60], [lx + 9, top + 130], [lx + 22, top + 130], [lx + 25, top + 60]]));
-  }
-  reeds.drawings![1].strokes = blades;
-  key(reeds, 'rot', [
-    [0, -1.4],
-    [72, 1.7],
-    [143, -1.1],
-  ]);
-  add(sc, reeds);
-  // Foreground lily pads.
-  const padA = shape(sc, 'Lily pad', 'Ellipse', '#177a5b', 300, 946, 340, 80);
-  add(sc, padA);
-  const padB = shape(sc, 'Lily pad', 'Ellipse', '#0f6449', 1620, 992, 420, 96);
-  add(sc, padB);
-  const bloom = shape(sc, 'Lotus bloom', 'Ellipse', '#ffb7d9', 300, 912, 74, 52);
-  add(sc, bloom);
-  skyBands(sc, ['#062f42', '#0a4a63', '#10748f', '#2aa7b8']);
+  fxRig.nodeGraph = graph;
   marks(sc, [
-    [0, 'Drift', '#57c8ff'],
-    [72, 'Sway', '#2fd4c4'],
-    [120, 'Crossfade', '#ff9ec7'],
+    [0, 'Dash in', '#ffb35c'],
+    [76, 'Flying kick', '#8eeaff'],
+    [102, 'Heavy blow', '#ff5a4d'],
+    [146, 'Staff clash', '#ffd76e'],
   ]);
-  sc.notes = { 0: { action: 'Koi drift' }, 72: { action: 'Tail sway' } };
+  sc.notes = { 0: { action: 'Hero closes the distance' }, 76: { action: 'Flying kick' }, 146: { action: 'Staff meets guard' } };
   return sc;
 }
 
-// ------------------------------------------------------------ Act 4 · 3D plaza
-function actPlaza(): Scene {
-  const sc = makeScene('04 · Orbit Plaza · 3D', W, H, 24, ACT);
+// ------------------------------------------------------------------ Act 3 · 3D
+function actSpirit(): Scene {
+  const sc = makeScene('03 · Spirit Clash · 3D', W, H, 24, 144);
   const unit = H,
     origin = W / 2;
-  sc.space = { mode: 'Cinematic', shadows: true, shadowSize: 512 };
+  sc.space = { mode: 'Cinematic', shadows: true, shadowSize: 1024 };
   const add3 = (type: Layer['type'], name: string, space: Spatial, v: Record<string, number>, color?: string) => {
     const l = installSpace(makeLayer(type, name, '', sc), sc, space, v, color);
     sc.layers.push(l);
@@ -982,171 +919,351 @@ function actPlaza(): Scene {
     }
     return l;
   };
-  add3('environment', 'Dusk', { role: 'World', sky: 'Sunset', ground: '#f7a57f' }, { ambient3: 0.8, exposure3: 0.95, reflect3: 0.8, bloom3: 52, fog3: 12, vignette3: 24 }, '#101930');
+  add3('environment', 'Night shrine', { role: 'World', sky: 'Night', ground: '#0a0c16' }, { ambient3: 0.5, exposure3: 1.05, reflect3: 0.7, bloom3: 80, fog3: 16, vignette3: 30 }, '#05070f');
   const cam = add3(
     'camera',
     'Camera 01',
     { role: 'Camera', projection: 'Perspective', targetMode: 'Target' },
-    { x: origin - 0.52 * unit, y: 0.3 * unit, z: -1.75 * unit, lens: 38, ty3: 0.46 * unit, focus: 1.6 * unit, dof: 5 }
+    { x: origin - 1.55 * unit, y: 0.52 * unit, z: 0, lens: 40, ty3: 0.46 * unit, focus: 1.7 * unit, dof: 6 }
   );
-  key(
-    cam,
-    'x',
-    [
-      [0, origin - 0.52 * unit],
-      [72, origin + 0.05 * unit],
-      [143, origin + 0.55 * unit],
-    ]
-  );
-  key(cam, 'lens', [
-    [0, 38],
-    [143, 47],
-  ]);
-  key(cam, 'focus', [
-    [0, 1.6 * unit],
-    [143, 1.95 * unit],
-  ]);
-  const beacon = block('Sphere', 'Beacon', 0, 0.4, 0, 0.27, 0.27, 0.27, '#ff925f', { metal: 65, rough: 24, glow: 130 });
-  key(beacon, 'y', [
-    [0, 0.4 * unit],
-    [36, 0.345 * unit],
-    [72, 0.415 * unit],
-    [108, 0.35 * unit],
-    [143, 0.405 * unit],
-  ]);
-  const rig = add3('null', 'Orbit rig', { role: 'Control' }, { x: origin, y: 0.4 * unit, z: 0 }, '#57c5d8');
-  key(
-    rig,
-    'rot',
-    [
-      [0, 0],
-      [143, 260],
-    ],
-    'Linear'
-  );
-  block('Box', 'Satellite', 0.62, 0, 0, 0.34, 0.2, 0.24, '#284b64', { metal: 60, rough: 30, ry: -18 }, rig);
-  block('Sphere', 'Satellite light', -0.5, 0.1, 0, 0.09, 0.09, 0.09, '#8eeaff', { glow: 95 }, rig);
-  const ringA = block('Torus', 'Orbit ring A', 0, 0.4, 0, 0.7, 0.7, 0.16, '#ffa55d', { glow: 110, metal: 70, rough: 24, rx: 55, ry: 30 });
-  key(ringA, 'rot', [
-    [0, -24],
-    [143, 52],
-  ]);
-  const ringB = block('Torus', 'Orbit ring B', 0, 0.4, 0.18, 0.5, 0.5, 0.12, '#8eeaff', { glow: 80, metal: 60, rough: 28, rx: 70, ry: -20 });
-  key(ringB, 'rot', [
-    [0, 30],
-    [143, -40],
-  ]);
-  block('Cylinder', 'Dais 1', 0, 0.755, 0, 0.44, 0.05, 0.44, '#172534', { metal: 50, rough: 32 });
-  block('Cylinder', 'Dais 2', 0, 0.705, 0, 0.35, 0.05, 0.35, '#ff925f', { metal: 55, rough: 28, glow: 42 });
-  block('Cylinder', 'Dais 3', 0, 0.655, 0, 0.27, 0.05, 0.27, '#172534', { metal: 50, rough: 32 });
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 7 - 0.5) * 1.9,
-      px = Math.sin(a) * 2.4,
-      pz = Math.cos(a) * 2.1 - 0.5,
-      ph = 0.55 + 0.4 * Math.abs(Math.sin(i * 1.7));
-    block('Box', 'Pillar ' + (i + 1), px, 0.79 - ph / 2, pz, 0.2, ph, 0.2, i % 2 ? '#487a97' : '#284b64', { ry: -a * 24, metal: 26, rough: 30 });
-    block('Box', 'Pillar light', px, 0.775 - ph, pz, 0.21, 0.03, 0.21, i % 2 ? '#8eeaff' : '#ff925f', { ry: -a * 24, glow: 175 });
+  // Orbit the duel: camera circles the beacon, snapping tighter at clashes.
+  const camX: [number, number][] = [],
+    camZ: [number, number][] = [];
+  const lensMap = new Map<number, number>([[0, 40]]);
+  for (let f = 0; f <= 143; f += 12) {
+    const a = (f / 144) * Math.PI * 1.5 - Math.PI / 2;
+    camX.push([f, origin + Math.sin(a) * 1.55 * unit]);
+    camZ.push([f, Math.cos(a) * 1.55 * unit]);
+    lensMap.set(f, 40 + (f % 48 === 0 ? 6 : 0));
   }
-  block('Cylinder', 'Sun disc', -0.85, 0.2, 1.5, 0.6, 0.03, 0.6, '#ffe2a3', { rx: 90, glow: 140 });
-  block('Floor', 'Plaza floor', 0, 0.805, 0, 7, 0.05, 5, '#203c51', { metal: 56, rough: 28 });
-  add3('light', 'Key · warm', { role: 'Light', light: 'Directional', targetMode: 'Target' }, { x: origin - 0.9 * unit, y: -0.5 * unit, z: -0.45 * unit, power3: 2.4 }, '#fff1dc');
-  add3('light', 'Rim · cool', { role: 'Light', light: 'Point', cast: false }, { x: origin + 0.4 * unit, y: 0.25 * unit, z: 0.3 * unit, power3: 0.7, range3: 1.2 * unit }, '#69baff');
-  // Saved views for Director, captured from the camera itself.
+  for (const cf of [36, 72, 108]) {
+    lensMap.set(cf - 3, 40);
+    lensMap.set(cf, 58);
+    lensMap.set(cf + 5, 42);
+  }
+  const camLens = [...lensMap.entries()].sort((x, y) => x[0] - y[0]) as [number, number][];
+  key(cam, 'x', camX);
+  key(cam, 'z', camZ);
+  key(cam, 'lens', camLens);
+  key(cam, 'focus', [
+    [0, 1.7 * unit],
+    [143, 1.9 * unit],
+  ]);
+  // The beacon: a torii ring floating over the dais.
+  const beacon = block('Torus', 'Gate ring', 0, 0.42, 0, 0.62, 0.62, 0.1, '#ffb35c', { glow: 130, metal: 70, rough: 22, rx: 78 });
+  key(beacon, 'y', [
+    [0, 0.42 * unit],
+    [48, 0.38 * unit],
+    [96, 0.44 * unit],
+    [143, 0.4 * unit],
+  ]);
+  block('Cylinder', 'Dais', 0, 0.78, 0, 1.15, 0.06, 1.15, '#141926', { metal: 55, rough: 26 });
+  block('Cylinder', 'Floor', 0, 0.815, 0, 6.5, 0.04, 6.5, '#0d1019', { metal: 60, rough: 24, reflect: 0.7 });
+  // Two spirits spiral around the gate.
+  const rig = add3('null', 'Spirit orbit', { role: 'Control' }, { x: origin, y: 0.42 * unit, z: 0 }, '#ffb35c');
+  key(rig, 'rot', [
+    [0, 0],
+    [143, 540],
+  ], 'Linear');
+  const heroOrb = block('Sphere', 'Hero spirit', 0.66, 0, 0, 0.17, 0.17, 0.17, '#ffd76e', { glow: 190, metal: 20, rough: 15 }, rig);
+  const rivalOrb = block('Sphere', 'Rival spirit', -0.66, 0, 0, 0.17, 0.17, 0.17, '#ff5a4d', { glow: 190, metal: 20, rough: 15 }, rig);
+  const pulseKeys = (base: number, frames: number[]): [number, number][] => {
+    const m = new Map<number, number>([[0, base]]);
+    for (const cf of frames) {
+      m.set(cf - 3, base);
+      m.set(cf, base * 1.7);
+      m.set(cf + 4, base);
+    }
+    m.set(143, base);
+    return [...m.entries()].sort((x, y) => x[0] - y[0]) as [number, number][];
+  };
+  const base = 0.17 * unit;
+  const pk = pulseKeys(base, [36, 72, 108]);
+  const pk2 = pk;
+  // Clash flashes at the gate centre.
+  const sparkSizes: [number, number][] = [
+    [0, 1], [33, 1], [36, base * 2.6], [42, 1], [69, 1], [72, base * 3.1], [78, 1], [105, 1], [108, base * 2.6], [114, 1], [143, 1],
+  ];
+  for (const k of ['wide3', 'high3', 'deep3']) {
+    key(heroOrb, k, pk);
+    key(rivalOrb, k, pk2);
+  }
+  const core = block('Sphere', 'Clash core', 0, 0.42, 0, 0.05, 0.05, 0.05, '#ffffff', { glow: 220 });
+  for (const k of ['wide3', 'high3', 'deep3']) key(core, k, sparkSizes);
+  // Orbiting shard rings.
+  const ringA = block('Torus', 'Ember ring', 0, 0.42, 0, 0.95, 0.95, 0.05, '#ff9a4d', { glow: 90, metal: 65, rough: 25, rx: 62, ry: 20 });
+  key(ringA, 'rot', [[0, -18], [143, 64]]);
+  const ringB = block('Torus', 'Frost ring', 0, 0.42, 0.1, 0.8, 0.8, 0.05, '#8eeaff', { glow: 80, metal: 65, rough: 25, rx: 74, ry: -24 });
+  key(ringB, 'rot', [[0, 26], [143, -52]]);
+  // Broken pillars in a ring.
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.3,
+      px = Math.sin(a) * 2.6,
+      pz = Math.cos(a) * 2.3 - 0.4,
+      ph = 0.5 + 0.45 * Math.abs(Math.sin(i * 2.3));
+    block('Box', 'Pillar ' + (i + 1), px, 0.8 - ph / 2, pz, 0.22, ph, 0.22, '#1c2233', { ry: -a * 20, metal: 30, rough: 32 });
+  }
+  block('Cylinder', 'Moon disc', -1.1, 0.95, 2.2, 0.5, 0.03, 0.5, '#dfe9ff', { rx: 88, glow: 120 });
+  add3('light', 'Key · ember', { role: 'Light', light: 'Directional', targetMode: 'Target' }, { x: origin - 0.9 * unit, y: -0.5 * unit, z: -0.4 * unit, power3: 2.2 }, '#ffb35c');
+  add3('light', 'Rim · frost', { role: 'Light', light: 'Point', cast: false }, { x: origin + 0.5 * unit, y: 0.3 * unit, z: 0.35 * unit, power3: 0.8, range3: 1.4 * unit }, '#8eeaff');
   sc.views = [
-    [0, 'Opening wide'],
-    [72, 'Orbit pass'],
+    [0, 'Wide orbit'],
+    [72, 'Clash close'],
     [143, 'Pullback'],
   ].map(([f, name]) => {
     const list = [cam].map((src) => layerEntry(src, sc, f as number, (k) => rawValue(src.props[k], f as number)));
+    void beacon;
     return namedAngle(frameOf(sc, stagePose(sc, list, f as number)), name as string, f as number);
   });
   marks(sc, [
-    [0, 'Push in', '#ffd76e'],
-    [72, 'Orbit pass', '#8eeaff'],
-    [118, 'Pullback', '#ffa55d'],
+    [0, 'Orbit in', '#ffd76e'],
+    [36, 'Clash', '#ffffff'],
+    [72, 'Clash', '#ffffff'],
+    [108, 'Clash', '#ffffff'],
+    [143, 'Pullback', '#8eeaff'],
   ]);
-  sc.notes = { 0: { action: 'Push in' }, 72: { action: 'Orbit pass' } };
+  sc.notes = { 0: { action: 'Camera orbits the spirit duel' }, 36: { action: 'First clash at the gate' }, 108: { action: 'Final clash, pull back' } };
+  globalImpacts.push({ f: 312 + 36, kind: 'clash', mag: 2 }, { f: 312 + 72, kind: 'clash', mag: 2 }, { f: 312 + 108, kind: 'clash', mag: 1 });
   return sc;
 }
 
-// ------------------------------------------------------------ Act 5 · Node graph
-function actNodes(copperId: string, neonId: string): Scene {
-  const sc = makeScene('05 · Node Playground', W, H, 24, ACT);
-  const title = textL(sc, 'Title', 'NODE PLAYGROUND', 430, 122, 46, '#9fe8ff');
-  key(title, 'opacity', [
-    [0, 0],
-    [20, 100],
-  ]);
-  add(sc, title);
-  const sub = textL(sc, 'Subtitle', 'time → noise → math → set property', 430, 172, 26, '#7fd8ff');
-  sub.bold = false;
-  key(sub, 'opacity', [
-    [8, 0],
-    [30, 95],
-  ]);
-  add(sc, sub);
-  // Orbit dots pulsing around the centre.
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + 0.4;
-    const d = shape(sc, 'Orbit dot ' + (i + 1), 'Ellipse', '#8eeaff', 960 + Math.cos(a) * 340, 540 + Math.sin(a) * 250, 18, 18);
-    key(d, 'opacity', i % 2 ? [[0, 90], [72, 32], [143, 85]] : [[0, 34], [72, 96], [143, 38]]);
-    add(sc, d);
+// ------------------------------------------------------------------ Act 4
+function actStorm(): Scene {
+  const sc = fightScene('04 · Storm of Blows', 192);
+  const shrine = makeShrine(sc);
+  // Afterimage ghosts of the hero for the aerial combo (built first so
+  // they paint behind the real fighters).
+  const ghostStyle1: FighterStyle = { ...HERO_STYLE, body: '#ffab5e', limb: '#ffab5e', rim: '#ffd76e', sash: '#ffd76e', hair: '#ffab5e', ghost: true };
+  const ghostStyle2: FighterStyle = { ...ghostStyle1, body: '#ffd9a0', limb: '#ffd9a0' };
+  const ghost1 = makeFighter(sc, shrine.shake, 'Hero echo 1', ghostStyle1, 1);
+  const ghost2 = makeFighter(sc, shrine.shake, 'Hero echo 2', ghostStyle2, 1);
+  const { hero, rival } = addFighters(sc, shrine);
+  const hBeats: Beat[] = [
+    { f: 0, x: 720, p: 'guard' },
+    { f: 10, x: 732, y: 758, p: 'crouch' },
+    { f: 18, x: 726, p: 'blockMid' },
+    { f: 26, x: 700, y: 720, p: 'hit' },
+    { f: 34, x: 762, y: 758, p: 'crouch' },
+    { f: 44, x: 812, p: 'punchF' },
+    { f: 54, x: 800, p: 'guard' },
+    { f: 62, x: 842, y: 650, p: 'leap' },
+    { f: 70, x: 902, y: 618, p: 'airKick' },
+    { f: 78, x: 952, y: 626, p: 'airKick' },
+    { f: 86, x: 992, y: 662, p: 'punchF' },
+    { f: 94, x: 952, y: 758, p: 'crouch' },
+    { f: 102, x: 942, p: 'guard' },
+    { f: 112, x: 982, y: 682, p: 'leap' },
+    { f: 124, x: 1032, y: 642, p: 'airKick' },
+    { f: 134, x: 1002, p: 'guard' },
+    { f: 150, x: 1032, y: 622, p: 'leap' },
+    { f: 158, x: 1052, y: 630, p: 'airKick' },
+    { f: 166, x: 982, p: 'guard' },
+    { f: 191, x: 982, y: 728, p: 'guard' },
+  ];
+  const rBeats: Beat[] = [
+    { f: 0, x: 1200, p: 'staffHi' },
+    { f: 12, x: 1192, p: 'staffStrike' },
+    { f: 18, x: 1204, p: 'staffStrike' },
+    { f: 26, x: 1218, p: 'staffHi' },
+    { f: 36, x: 1210, p: 'staffStrike' },
+    { f: 44, x: 1244, y: 720, p: 'hit' },
+    { f: 54, x: 1222, p: 'staffHi' },
+    { f: 70, x: 1202, p: 'blockMid' },
+    { f: 78, x: 1262, y: 720, p: 'hit' },
+    { f: 86, x: 1292, y: 716, p: 'hit' },
+    { f: 96, x: 1242, p: 'spin1' },
+    { f: 106, x: 1248, p: 'staffStrike' },
+    { f: 118, x: 1240, p: 'staffHi' },
+    { f: 124, x: 1282, y: 720, p: 'hit' },
+    { f: 138, x: 1242, p: 'guard' },
+    { f: 150, x: 1132, y: 632, p: 'leap' },
+    { f: 158, x: 1108, y: 638, p: 'airKick' },
+    { f: 166, x: 1202, p: 'staffHi' },
+    { f: 191, x: 1204, y: 728, p: 'staffHi' },
+  ];
+  keyFighter(hero, hBeats);
+  keyFighter(rival, rBeats);
+  // Ghosts replay the aerial slice a few frames late.
+  const slice = hBeats.filter((b) => b.f >= 62 && b.f <= 94);
+  keyFighter(ghost1, slice, 5);
+  keyFighter(ghost2, slice, 10);
+  for (const [g, shift] of [[ghost1, 5], [ghost2, 10]] as [Fighter, number][]) {
+    for (const p of g.parts)
+      key(p, 'opacity', [
+        [60 + shift, 0],
+        [74 + shift, 46],
+        [96 + shift, 0],
+      ]);
   }
-  const moon = shape(sc, 'Moon (expression)', 'Ellipse', '#e8f4ff', 360, 320, 150, 150);
-  fx(moon, 'moonGlow', 'glow', 22, '#bfe3ff');
-  prop(moon, 'y').expr = 'value + sin(time * 1.7) * 34';
-  prop(moon, 'x').expr = 'value + cos(time * 0.9) * 22';
-  add(sc, moon);
-  // The graph group and its driven members.
-  const groupL = makeLayer('group', 'Node Rig', '', sc, '#41f2d5');
-  groupL.open = true;
-  add(sc, groupL);
-  const member = (l: Layer) => {
-    l.folder = groupL.id;
-    add(sc, l);
-    return l;
-  };
-  const star = shape(sc, 'Star (driven)', 'Star', '#ffd166', 960, 540, 300, 300);
-  fx(star, 'starGlow', 'glow', 34, '#ffb347');
-  member(star);
-  const echo = shape(sc, 'Echo (linked)', 'Ellipse', '#41f2d5', 960, 540, 210, 210);
-  echo.blend = 'Screen';
-  set(echo, { opacity: 38 });
-  prop(echo, 'x').link = { id: star.id, k: 'x', delay: 9, mul: 1, offset: 0 };
-  prop(echo, 'y').link = { id: star.id, k: 'y', delay: 9, mul: 1, offset: 0 };
-  member(echo);
-  const comet = shape(sc, 'Comet (driven)', 'Ellipse', '#ff8a5c', 960, 540, 84, 84);
-  fx(comet, 'cometGlow', 'glow', 40, '#ff9a62');
-  member(comet);
-  const panelFrame = shape(sc, 'Panel frame', 'Rectangle', '#12233d', 1445, 775, 660, 400);
-  member(panelFrame);
-  const panel = shape(sc, 'Panel · Aurora copper', 'Rectangle', '#ffffff', 1445, 775, 620, 360);
-  bindMaterial(panel, copperId, sc, 0);
-  panel.surface!.n = 16;
-  member(panel);
-  const panel2 = shape(sc, 'Panel glow', 'Rectangle', '#27ddb2', 1445, 775, 620, 360);
-  panel2.blend = 'Screen';
-  set(panel2, { opacity: 14 });
-  member(panel2);
-  void neonId;
-  const caption = textL(sc, 'Panel caption', 'COPPER · PROCEDURAL MATERIAL', 1470, 618, 22, '#ffd9a0');
-  add(sc, caption);
-  // Floor grid and backdrop.
-  const grid = makeLayer('vector', 'Floor grid', '', sc, '#1d2b4a');
-  set(grid, { x: 960, y: 920 });
-  const gridStrokes: Stroke[] = [];
-  for (let i = 0; i < 6; i++) gridStrokes.push(line('#22355c', 3, [-1040, -160 + i * 64], [1040, -160 + i * 64]));
-  for (let i = -4; i <= 4; i++) gridStrokes.push(line('#1b2c4e', 3, [i * 120, 160], [i * 300, -160]));
-  grid.drawings![1].strokes = gridStrokes;
-  add(sc, grid);
-  const aura = shape(sc, 'Aura', 'Ellipse', '#1b3a5c', 960, 540, 920, 920);
-  aura.blend = 'Screen';
-  set(aura, { opacity: 50 });
-  add(sc, aura);
-  const bg = makeLayer('solid', 'Backdrop', '', sc, '#0d1226');
-  bg.fill = '#0d1226';
-  add(sc, bg);
-  // The graph itself.
+  const impacts: Impact[] = [
+    { f: 18, by: 'rival', kind: 'staff', mag: 1 },
+    { f: 44, by: 'hero', kind: 'punch', mag: 1 },
+    { f: 70, by: 'hero', kind: 'kick', mag: 1 },
+    { f: 78, by: 'hero', kind: 'kick', mag: 1 },
+    { f: 86, by: 'hero', kind: 'punch', mag: 1 },
+    { f: 124, by: 'hero', kind: 'kick', mag: 2 },
+    { f: 158, by: 'hero', kind: 'clash', mag: 2 },
+  ];
+  resolveImpacts(sc, shrine.shake, hero, rival, impacts, 432, 9000);
+  cameraKeys(sc, shrine, midpoints(hBeats, rBeats), impacts);
+  speedLines(sc, shrine.shake, [
+    [58, 96],
+    [108, 130],
+    [146, 162],
+  ]);
+  // Banner gust at f100: wave harder, tear the last segment, drop scraps.
+  shrine.banner.wave(96, 150, 26);
+  const seg3 = shrine.banner.segs[2];
+  key(seg3, 'opacity', [
+    [99, 100],
+    [101, 0],
+  ]);
+  const r2 = rnd(99);
+  for (let i = 0; i < 3; i++) {
+    const scrap = inkInto(
+      sc,
+      'Banner scrap ' + (i + 1),
+      [poly('#8c2f3e', [[-16, 0], [18, 4], [10, 22], [-12, 18]])],
+      shrine.shake,
+      '#8c2f3e'
+    );
+    const x0 = 560 + i * 40,
+      y0 = 590 + i * 14;
+    set(scrap, { x: x0, y: y0 });
+    key(scrap, 'opacity', [[98, 0], [100, 100], [150, 100]]);
+    key(scrap, 'x', [[100, x0], [126, x0 + 90 + r2() * 80], [152, x0 + 150 + r2() * 60]], 'Linear');
+    key(scrap, 'y', [[100, y0], [126, y0 + 60], [152, GY + 6]], 'Linear');
+    key(scrap, 'rot', [[100, 0], [152, Math.round(160 + r2() * 120)]], 'Linear');
+  }
+  marks(sc, [
+    [0, 'Staff storm', '#ff5a4d'],
+    [62, 'Leap', '#ffb35c'],
+    [150, 'Mid-air clash', '#ffffff'],
+  ]);
+  sc.notes = { 0: { action: 'Staff barrage' }, 62: { action: 'Hero takes the fight airborne' }, 150: { action: 'Mid-air clash — both fighters meet' } };
+  return sc;
+}
+
+// ------------------------------------------------------------------ Act 5
+function actFinal(): Scene {
+  const sc = fightScene('05 · Final Light', 216);
+  const shrine = makeShrine(sc);
+  const sun = shrine.sun;
+  key(sun, 'y', [
+    [120, 700],
+    [215, 664],
+  ]);
+  // Aura rings around the hero (manual build-up scale over a graph pulse),
+  // built before the fighters so the halo paints behind him.
+  const auraOuter = groupIn(sc, 'Aura build', shrine.shake, '#ffb35c');
+  const auraInner = groupIn(sc, 'Aura pulse', auraOuter, '#ff9a4d');
+  const ringsHost = groupIn(sc, 'Aura rings', auraInner, '#ff9a4d');
+  const rings: Layer[] = [];
+  for (let i = 0; i < 3; i++) {
+    const ring = inkInto(
+      sc,
+      'Aura ring ' + (i + 1),
+      [line(i === 1 ? '#ffd76e' : '#ff9a4d', 7 - i, ...ellipsePts(0, 0, 130 + i * 46, 190 + i * 52, 0, 30), ellipsePts(0, 0, 130 + i * 46, 190 + i * 52, 0, 1)[0])],
+      ringsHost,
+      '#ff9a4d'
+    );
+    ring.blend = 'Screen';
+    set(ring, { opacity: 66 - i * 16 });
+    rings.push(ring);
+  }
+  set(auraOuter, { x: 800, y: 700 });
+  set(auraOuter, { sx: 30, sy: 30, opacity: 0 });
+  key(auraOuter, 'sx', [[0, 30], [26, 60], [58, 100], [84, 100], [96, 0]]);
+  key(auraOuter, 'sy', [[0, 30], [26, 60], [58, 100], [84, 100], [96, 0]]);
+  key(auraOuter, 'opacity', [[0, 0], [20, 100], [84, 100], [96, 0]]);
+  key(auraOuter, 'x', [[0, 800], [58, 800], [84, 880], [96, 880]]);
+  key(auraOuter, 'rot', [[0, 0], [96, 26]], 'Linear');
+  const { hero, rival } = addFighters(sc, shrine);
+  const heroTorso = hero.parts.find((p) => p.name === 'Hero · Torso')!;
+  fx(heroTorso, 'heroAura', 'glow', 0, '#ff9a4d');
+  key(heroTorso, 'heroAura', [
+    [0, 0],
+    [44, 34],
+    [72, 68],
+    [86, 96],
+    [98, 0],
+  ]);
+  const hBeats: Beat[] = [
+    { f: 0, x: 762, p: 'guard' },
+    { f: 12, x: 786, y: 734, p: 'power' },
+    { f: 36, x: 792, y: 738, p: 'power' },
+    { f: 58, x: 798, y: 736, p: 'power' },
+    { f: 66, x: 802, y: 732, p: 'guard' },
+    { f: 78, x: 806, y: 760, p: 'crouch' },
+    { f: 84, x: 852, y: 692, p: 'palmUp' },
+    { f: 88, x: 884, y: 680, p: 'palmUp' },
+    { f: 96, x: 902, p: 'guard' },
+    { f: 112, x: 904, p: 'stand' },
+    { f: 140, x: 904, y: 728, p: 'stand' },
+    { f: 168, x: 904, y: 727, p: 'bow' },
+    { f: 215, x: 904, y: 728, p: 'bow' },
+  ];
+  const rBeats: Beat[] = [
+    { f: 0, x: 1180, p: 'staffHi' },
+    { f: 20, x: 1176, y: 730, p: 'staffHi' },
+    { f: 38, x: 1180, p: 'staffHi' },
+    { f: 54, x: 1174, y: 730, p: 'staffHi' },
+    { f: 60, x: 1102, y: 720, p: 'run1' },
+    { f: 66, x: 1038, y: 722, p: 'run2' },
+    { f: 72, x: 992, p: 'staffStrike' },
+    { f: 84, x: 982, y: 712, p: 'hit' },
+    { f: 88, x: 996, y: 700, p: 'hit' },
+    { f: 96, x: 1032, y: 742, p: 'hit' },
+    { f: 108, x: 1086, y: 794, p: 'fall' },
+    { f: 128, x: 1096, y: 798, p: 'fall' },
+    { f: 215, x: 1096, y: 799, p: 'fall' },
+  ];
+  keyFighter(hero, hBeats);
+  keyFighter(rival, rBeats);
+  // Levitation debris that bursts outward at the final blow.
+  const r3 = rnd(31337);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + r3() * 0.5;
+    const d0 = 150 + r3() * 130;
+    const x0 = 800 + Math.cos(a) * d0,
+      y0 = 700 + Math.sin(a) * d0 * 0.8;
+    const rock = inkInto(sc, 'Debris ' + (i + 1), [poly('#23263a', [[-10, -6], [6, -10], [12, 4], [-4, 10]])], shrine.shake, '#23263a');
+    set(rock, { x: x0, y: y0 + 120 });
+    key(rock, 'y', [[0, y0 + 120], [70, y0 + 10], [86, y0 - 6]]);
+    key(rock, 'opacity', [[0, 0], [14, 100]]);
+    const dx = Math.cos(a) * (240 + r3() * 260),
+      dy = Math.sin(a) * (200 + r3() * 200);
+    key(rock, 'x', [[88, x0 + Math.cos(a) * 40], [104, x0 + dx * 0.7], [132, x0 + dx], [170, x0 + dx * 1.05]]);
+    key(rock, 'y', [[88, y0 - 10], [104, y0 + dy * 0.5 - 60], [132, y0 + dy + 40], [170, GY + 4]]);
+    key(rock, 'rot', [[86, 0], [170, Math.round(r3() * 240 - 120)]], 'Linear');
+  }
+  // Shockwave + white flash at f88.
+  const shock = inkInto(
+    sc,
+    'Shockwave',
+    [line('#ffffff', 10, ...ellipsePts(0, 0, 120, 120, 0, 36), ellipsePts(0, 0, 120, 120, 0, 1)[0])],
+    shrine.shake,
+    '#ffffff'
+  );
+  const hero88 = hero.world[88]?.handF ?? [1000, 560];
+  set(shock, { x: hero88[0], y: hero88[1], opacity: 0 });
+  key(shock, 'sx', [[86, 10], [88, 40], [104, 720]]);
+  key(shock, 'sy', [[86, 10], [88, 40], [104, 720]]);
+  key(shock, 'opacity', [[86, 0], [88, 95], [104, 0]], 'Linear');
+  const flash = shape(sc, 'Final flash', 'Rectangle', '#ffffff', 960, 540, 1920, 1080);
+  flash.folder = shrine.shake.id;
+  flash.parent = shrine.shake.id;
+  set(flash, { opacity: 0 });
+  key(flash, 'opacity', [[86, 0], [88, 100], [90, 72], [95, 0]], 'Linear');
+  add(sc, flash);
+  const impacts: Impact[] = [{ f: 88, by: 'hero', kind: 'clash', mag: 3 }];
+  resolveImpacts(sc, shrine.shake, hero, rival, impacts, 600, 20000);
+  cameraKeys(sc, shrine, midpoints(hBeats, rBeats), impacts);
+  speedLines(sc, shrine.shake, [
+    [56, 76],
+    [80, 92],
+  ]);
+  // Graph: noise pulse on the aura's inner group.
   const nodes: GraphNode[] = [],
     links: Wire[] = [];
   const N = (kind: Parameters<typeof createNode>[0], x: number, y: number, values: GraphNode['values'] = {}) => {
@@ -1158,160 +1275,88 @@ function actNodes(copperId: string, neonId: string): Scene {
   const link = (from: GraphNode, output: string, to: GraphNode, input: string) =>
     links.push({ from: from.id, output, to: to.id, input });
   const t = N('time', 60, 80);
-  const nz = N('noise', 320, 80, { frequency: 0.35, amplitude: 1, seed: 7 });
-  const rl = N('relay', 560, 80);
-  rl.pipe = 'value';
-  const mMul = N('math', 760, 80, { op: 'Multiply', b: 380 });
-  const vX = N('value', 760, 230, { number: 960 });
-  const mAddX = N('math', 980, 120, { op: 'Add' });
-  const setX = N('set', 1220, 120, { layer: star.id, key: 'x', mode: 'Replace', influence: 100 });
-  const mCX = N('math', 760, 0, { op: 'Multiply', b: 540 });
-  const mAddCX = N('math', 980, 30, { op: 'Add' });
-  const setCX = N('set', 1220, 30, { layer: comet.id, key: 'x', mode: 'Replace', influence: 100 });
-  const mTM = N('math', 320, 340, { op: 'Multiply', b: 1.7 });
-  const mSin = N('math', 560, 340, { op: 'Sine' });
-  const mAmpY = N('math', 760, 340, { op: 'Multiply', b: 150 });
-  const vY = N('value', 760, 470, { number: 525 });
-  const mAddY = N('math', 980, 370, { op: 'Add' });
-  const setY = N('set', 1220, 370, { layer: star.id, key: 'y', mode: 'Replace', influence: 100 });
-  const mCY = N('math', 760, 240, { op: 'Multiply', b: 210 });
-  const mAddCY = N('math', 980, 250, { op: 'Add' });
-  const setCY = N('set', 1220, 250, { layer: comet.id, key: 'y', mode: 'Replace', influence: 100 });
-  const beat = N('beat', 60, 540, { bpm: 96 });
-  const mPh = N('math', 320, 540, { op: 'Multiply', b: 0.45 });
-  const vS = N('value', 320, 670, { number: 86 });
-  const mAddS = N('math', 560, 580, { op: 'Add' });
-  const setSX = N('set', 1220, 540, { layer: star.id, key: 'sx', mode: 'Replace', influence: 100 });
-  const setSY = N('set', 1220, 670, { layer: star.id, key: 'sy', mode: 'Replace', influence: 100 });
-  const vPanel = N('value', 60, 800, { number: 0 });
-  vPanel.keys = {
-    number: [
-      { f: 0, v: 0, e: 'Linear' },
-      { f: 24, v: 100, e: 'Linear' },
-      { f: 110, v: 100, e: 'Linear' },
-      { f: 143, v: 35, e: 'Linear' },
-    ],
-  };
-  const setPanel = N('set', 320, 800, { layer: panelFrame.id, key: 'opacity', mode: 'Replace', influence: 100 });
-  const gc = N('getColor', 560, 800, { layer: star.id, target: 'fill' });
-  const sp = N('split', 760, 800);
-  const vG = N('value', 760, 940, { number: 235 });
-  const cb = N('combine', 980, 840);
-  const setC = N('setColor', 1220, 840, { layer: comet.id, target: 'fill' });
-  const cc = N('constColor', 60, 940, { color: '#41f2d5' });
-  const setFrame = N('setColor', 320, 940, { layer: panelFrame.id, target: 'fill' });
-  const viewer = N('viewer', 980, 470);
+  const nz = N('noise', 300, 80, { frequency: 1.4, amplitude: 1, seed: 5 });
+  const mMul = N('math', 540, 80, { op: 'Multiply', b: 16 });
+  const mAdd = N('math', 760, 80, { op: 'Add' });
+  const v100 = N('value', 540, 220, { number: 100 });
+  // One Set per ring per axis: a Set on the group would drive only its first leaf.
+  const ringSets: GraphNode[] = [];
+  rings.forEach((ring, i) => {
+    ringSets.push(
+      N('set', 980, 80 + i * 140, { layer: ring.id, key: 'sx', mode: 'Replace', influence: 100 }),
+      N('set', 980, 150 + i * 140, { layer: ring.id, key: 'sy', mode: 'Replace', influence: 100 })
+    );
+  });
   link(t, 'time', nz, 'time');
-  link(nz, 'value', rl, 'in');
-  link(rl, 'out', mMul, 'a');
-  link(rl, 'out', mCX, 'a');
-  link(mMul, 'value', mAddX, 'b');
-  link(vX, 'value', mAddX, 'a');
-  link(mAddX, 'value', setX, 'value');
-  link(mCX, 'value', mAddCX, 'b');
-  link(vX, 'value', mAddCX, 'a');
-  link(mAddCX, 'value', setCX, 'value');
-  link(t, 'time', mTM, 'a');
-  link(mTM, 'value', mSin, 'a');
-  link(mSin, 'value', mAmpY, 'a');
-  link(mSin, 'value', mCY, 'a');
-  link(mAmpY, 'value', mAddY, 'b');
-  link(vY, 'value', mAddY, 'a');
-  link(mAddY, 'value', setY, 'value');
-  link(mCY, 'value', mAddCY, 'b');
-  link(vY, 'value', mAddCY, 'a');
-  link(mAddCY, 'value', setCY, 'value');
-  link(t, 'time', beat, 'time');
-  link(beat, 'phase', mPh, 'a');
-  link(mPh, 'value', mAddS, 'b');
-  link(vS, 'value', mAddS, 'a');
-  link(mAddS, 'value', setSX, 'value');
-  link(mAddS, 'value', setSY, 'value');
-  link(vPanel, 'value', setPanel, 'value');
-  link(gc, 'color', sp, 'color');
-  link(sp, 'r', cb, 'r');
-  link(vG, 'value', cb, 'g');
-  link(sp, 'b', cb, 'b');
-  link(cb, 'color', setC, 'color');
-  link(cc, 'color', setFrame, 'color');
-  link(mMul, 'value', viewer, 'value');
+  link(nz, 'value', mMul, 'a');
+  link(v100, 'value', mAdd, 'b');
+  link(mMul, 'value', mAdd, 'a');
+  for (const sn of ringSets) link(mAdd, 'value', sn, 'value');
   const graph: NodeGraph = {
     version: 1,
     nodes,
     links,
-    frames: [
-      {
-        id: 'aurora-motion',
-        title: 'Motion chain',
-        color: '#41f2d5',
-        members: [t.id, nz.id, rl.id, mMul.id, mAddX.id, setX.id, setY.id],
-      },
-      {
-        id: 'aurora-color',
-        title: 'Color chain',
-        color: '#ffd166',
-        members: [gc.id, sp.id, cb.id, setC.id],
-      },
-    ],
+    frames: [{ id: 'ember-aura', title: 'Aura pulse', color: '#ff9a4d', members: [t.id, nz.id, mMul.id, mAdd.id, ...ringSets.map((n) => n.id)] }],
     notes: [
       {
         id: uid(),
-        x: 80,
-        y: 1040,
-        text: 'Star = noise × 380 + 960, sine × 150 + 525. The teal dot is a reroute: cables bend any way. The comet fans out from the same chain and borrows the star’s red/blue with a new green.',
-        color: '#ffd166',
+        x: 60,
+        y: 340,
+        text: 'Noise breathing drives the inner aura ring scale (100 ± 16) while the outer group is keyed up frame by frame and vanishes at the strike.',
+        color: '#ffb35c',
         width: 380,
       },
     ],
-    guides: [{ id: uid(), x: 660, y: 0, title: 'Multiply out', color: '#41f2d5', axis: 'X' }],
   };
-  groupL.nodeGraph = graph;
+  auraInner.nodeGraph = graph;
   marks(sc, [
-    [0, 'Signal flow', '#41f2d5'],
-    [72, 'Pulse', '#ffd166'],
-    [120, 'Fade', '#ff8a5c'],
+    [0, 'Power gathers', '#ffb35c'],
+    [72, 'Rival charges', '#ff5a4d'],
+    [88, 'Final blow', '#ffffff'],
+    [140, 'Aftermath', '#8eeaff'],
   ]);
-  sc.notes = { 0: { action: 'Signal flow' }, 72: { action: 'Beat pulse' } };
+  sc.notes = { 0: { action: 'Hero gathers the light' }, 72: { action: 'Rival commits to the overhead strike' }, 88: { action: 'Final blow' }, 140: { action: 'Dust settles, sun rises' } };
   return sc;
 }
 
 // ------------------------------------------------------------------- Finale
 export function buildShowcase(): Project {
+  globalImpacts.length = 0;
   const project = newProject();
   project.name = SHOWCASE_NAME;
   const root = project.scenes.main;
   root.name = 'Finale';
   root.w = W;
   root.h = H;
-  root.n = 624;
-  root.work = [0, 624];
+  root.n = 816;
+  root.work = [0, 816];
   root.start = 0;
-  // Materials live in the project and are bound to ordinary shape layers.
   const copper = makeMaterial('Copper', factory);
-  copper.name = 'Aurora copper';
+  copper.name = 'Emberfall copper';
   const neon = makeMaterial('Neon', factory);
-  neon.name = 'Aurora neon';
+  neon.name = 'Emberfall neon';
   project.materials = [copper, neon];
-  // Synthesized sound designs (no audio files needed).
-  const pad = { id: 'aurora-pad', name: 'Quiet orbit (synth)', type: 'audio' as const, tone: { preset: 17, pitch: 0.75, seconds: 16 } };
-  const whoosh = { id: 'aurora-whoosh', name: 'Quick pass (synth)', type: 'audio' as const, tone: { preset: 12, pitch: 1, seconds: 1.4 } };
-  const chime = { id: 'aurora-chime', name: 'Afterglow (synth)', type: 'audio' as const, tone: { preset: 8, pitch: 1, seconds: 2.4 } };
-  const dawn = actDawn();
-  // The Neon material gives the dawn sun a glowing tiled skin.
-  const sunL = dawn.layers.find((l) => l.name === 'Sun')!;
-  bindMaterial(sunL, neon.id, dawn, 0);
-  const fox = actFox();
-  const source = koiSource();
-  const koiMedia = { id: 'koi-rig', name: 'Koi Rig', type: 'comp' as const, scene: source.id, w: source.w, h: source.h };
-  const pond = actPond(source, koiMedia.id);
-  const plaza = actPlaza();
-  const nodes = actNodes(copper.id, neon.id);
+  const pad = { id: 'ember-pad', name: 'Quiet orbit (synth)', type: 'audio' as const, tone: { preset: 16, pitch: 0.6, seconds: 16 } };
+  const whoosh = { id: 'ember-whoosh', name: 'Quick pass (synth)', type: 'audio' as const, tone: { preset: 12, pitch: 1.1, seconds: 0.55 } };
+  const fabric = { id: 'ember-fabric', name: 'Fabric rush (synth)', type: 'audio' as const, tone: { preset: 13, pitch: 1, seconds: 0.8 } };
+  const clang = { id: 'ember-clang', name: 'Tin roof (synth)', type: 'audio' as const, tone: { preset: 2, pitch: 1.25, seconds: 0.45 } };
+  const boom = { id: 'ember-boom', name: 'Low impact (synth)', type: 'audio' as const, tone: { preset: 1, pitch: 0.7, seconds: 2.2 } };
+  const chime = { id: 'ember-chime', name: 'Afterglow (synth)', type: 'audio' as const, tone: { preset: 8, pitch: 0.9, seconds: 2.6 } };
+  const a1 = actStandoff();
+  const a2 = actExchange();
+  const a3 = actSpirit();
+  const a4 = actStorm();
+  const a5 = actFinal();
+  // Copper skin on the standoff sun.
+  const sunL = a1.layers.find((l) => l.name === 'Sun')!;
+  bindMaterial(sunL, copper.id, a1, 0);
+  sunL.surface!.n = 16;
   const acts = [
-    { sc: dawn, start: 0 },
-    { sc: fox, start: 120 },
-    { sc: pond, start: 240 },
-    { sc: plaza, start: 360 },
-    { sc: nodes, start: 480 },
+    { sc: a1, start: 0 },
+    { sc: a2, start: 144 },
+    { sc: a3, start: 312 },
+    { sc: a4, start: 432 },
+    { sc: a5, start: 600 },
   ];
   const actMedia = acts.map(({ sc }) => ({
     id: 'media-' + sc.id,
@@ -1321,80 +1366,55 @@ export function buildShowcase(): Project {
     w: sc.w,
     h: sc.h,
   }));
-  project.media = [pad, whoosh, chime, koiMedia, ...actMedia];
+  project.media = [pad, whoosh, fabric, clang, boom, chime, ...actMedia];
   for (const { sc } of acts) project.scenes[sc.id] = sc;
-  project.scenes[source.id] = source;
-  project.favorites = [koiMedia.id, pad.id];
-  project.presets = { 'Aurora bounce': [0.25, 1.35, 0.35, 1] };
-  project.effectPresets = [{ id: 'aurora-glow', name: 'Aurora glow', type: 'glow', t: { v: 42, keys: [] } }];
+  project.favorites = [boom.id, pad.id];
+  project.presets = { 'Emberfall bounce': [0.25, 1.35, 0.35, 1] };
+  project.effectPresets = [{ id: 'ember-glow', name: 'Ember glow', type: 'glow', t: { v: 42, keys: [] } }];
   project.stylePresets = [
     {
-      id: 'aurora-palette',
-      name: 'Aurora',
-      colors: ['#ff9e5e', '#ff8a3d', '#ffd76e', '#2fd4c4', '#8eeaff', '#c74b6d'],
+      id: 'ember-palette',
+      name: 'Emberfall',
+      colors: ['#ffb35c', '#ff7847', '#ffd76e', '#26314e', '#3d1824', '#8eeaff'],
       source: 'project' as const,
     },
   ];
   project.story = {
     script:
-      'AURORA is Alpha0 in miniature: a sunrise title, a galloping fox, a rigged koi pond, a lit 3D orbit plaza and a living node graph — cut together into one short film.',
+      'EMBERFALL is a duel at a ruined shrine, cut as a black-grade anime fight edit: a dusk standoff, a first exchange, a clash of spirits in 3D, a storm of staff blows and a single final strike of light.',
     notes:
-      'The Finale scene only nests the five acts as compositions. Open any act from the scene list (or Assets), edit it, and the film updates. Sound is synthesized from tone designs on the audio layers.',
-    shots: acts.map(({ sc }, i) => ({
-      id: 'shot-' + (i + 1),
-      title: sc.name,
-      description: 'Act ' + (i + 1) + ' of the showcase film.',
-      sceneId: sc.id,
-    })),
+      'The Finale scene only nests the five acts as compositions. Open any act to inspect its bone rigs, graphs and keyframes; the sound is synthesized tone designs placed on the Finale timeline at every impact.',
+    shots: [
+      { id: 'shot-1', title: '01 · Dusk Standoff', description: 'Two fighters cross the ruined shrine and guard up as the wind rises.', sceneId: a1.id },
+      { id: 'shot-2', title: '02 · First Exchange', description: 'Dashes, flying kicks and the first staff clash — sparks, shake and speed lines.', sceneId: a2.id },
+      { id: 'shot-3', title: '03 · Spirit Clash · 3D', description: 'Their spirits spiral around the gate ring in a fog-lit 3D arena.', sceneId: a3.id },
+      { id: 'shot-4', title: '04 · Storm of Blows', description: 'Staff barrage, aerial combo with afterimages, and a mid-air clash.', sceneId: a4.id },
+      { id: 'shot-5', title: '05 · Final Light', description: 'The hero gathers the light and ends it with one strike; dawn.',
+        sceneId: a5.id },
+    ],
   };
-  // Finale grade (front-most adjustment layer).
+  const black = makeLayer('solid', 'Black', '', root, '#05060a');
+  black.fill = '#05060a';
+  add(root, black);
+  // Grade: ember glow, saturation that dies at the final flash, deep vignette.
   const grade = makeLayer('adjust', 'Final grade', '', root);
-  fx(grade, 'finaleGlow', 'glow', 16, '#ffb35c');
-  fx(grade, 'finaleSat', 'saturation', 112);
-  fx(grade, 'finaleVig', 'vignette', 52);
-  key(grade, 'finaleGlow', [
-    [0, 16],
-    [596, 16],
-    [616, 44],
-    [623, 30],
-  ]);
+  fx(grade, 'finaleGlow', 'glow', 14, '#ff9a4d');
+  fx(grade, 'finaleSat', 'saturation', 108);
+  fx(grade, 'finaleVig', 'vignette', 54);
   key(grade, 'finaleSat', [
-    [0, 112],
-    [623, 124],
+    [0, 108],
+    [686, 108],
+    [690, 42],
+    [700, 112],
+    [815, 118],
   ]);
-  add(root, grade);
-  // End card.
-  const endBig = textL(root, 'End title', 'AURORA', 960, 300, 150, '#fff3d6');
-  key(endBig, 'opacity', [
-    [596, 0],
-    [612, 100],
-    [623, 100],
+  key(grade, 'finaleVig', [
+    [0, 54],
+    [780, 72],
   ]);
-  key(endBig, 'y', [
-    [596, 344],
-    [620, 300],
-  ]);
-  add(root, endBig);
-  const endMid = textL(root, 'End line', 'Made with Alpha0', 960, 470, 92, '#fff3d6');
-  key(endMid, 'opacity', [
-    [600, 0],
-    [618, 100],
-  ]);
-  key(endMid, 'y', [
-    [600, 518],
-    [621, 470],
-  ]);
-  add(root, endMid);
-  const endSmall = textL(root, 'End credits', 'One project · every tool — timeline, rigs, 3D, materials and nodes', 960, 562, 34, '#ffd9a0');
-  endSmall.bold = false;
-  key(endSmall, 'opacity', [
-    [606, 0],
-    [622, 100],
-  ]);
-  add(root, endSmall);
   // Act compositions with crossfades and a slow push-in.
   acts.forEach(({ sc, start }, i) => {
-    const end = Math.min(start + ACT, 624);
+    const end = Math.min(start + sc.n, 816);
     const l = makeLayer('comp', sc.name, actMedia[i].id, root, '#838eee');
     l.child = sc.id;
     l.src = actMedia[i].id;
@@ -1413,99 +1433,133 @@ export function buildShowcase(): Project {
             [start + 24, 100],
           ];
     if (i < acts.length - 1) op.push([end - 24, 100], [end, 0]);
-    else op.push(
-      [606, 100],
-      [623, 45]
-    );
+    else op.push([786, 100], [808, 52]);
     key(l, 'opacity', op);
     key(l, 'sx', [
       [start, 104],
-      [Math.min(end, 623), 100],
+      [Math.min(end, 815), 100],
     ]);
     key(l, 'sy', [
       [start, 104],
-      [Math.min(end, 623), 100],
+      [Math.min(end, 815), 100],
     ]);
     add(root, l);
   });
-  // Sound: pad bed, a whoosh at every cut, a chime into the end card.
+  // End title over a neon bar.
+  const bar = shape(root, 'Title bar', 'Rectangle', '#101322', 960, 452, 980, 26);
+  bindMaterial(bar, neon.id, root, 0);
+  bar.surface!.n = 16;
+  key(bar, 'opacity', [
+    [778, 0],
+    [796, 100],
+  ]);
+  key(bar, 'sx', [
+    [778, 20],
+    [798, 100],
+  ]);
+  add(root, bar);
+  const endBig = textL(root, 'End title', 'EMBERFALL', 960, 548, 168, '#ffe9c4');
+  fx(endBig, 'titleGlow', 'glow', 34, '#ff9a4d');
+  key(endBig, 'opacity', [
+    [778, 0],
+    [796, 100],
+    [815, 100],
+  ]);
+  key(endBig, 'y', [
+    [778, 584],
+    [800, 548],
+  ]);
+  add(root, endBig);
+  const endMid = textL(root, 'End line', 'A duel in five acts — made with Alpha0', 960, 650, 44, '#ffd9a0');
+  endMid.bold = false;
+  key(endMid, 'opacity', [
+    [788, 0],
+    [806, 100],
+  ]);
+  add(root, endMid);
+  const endSmall = textL(root, 'End credits', 'Bone rigs · IK choreography · node graphs · 3D · materials · synthesized sound', 960, 706, 30, '#b8c4dd');
+  endSmall.bold = false;
+  key(endSmall, 'opacity', [
+    [798, 0],
+    [814, 100],
+  ]);
+  add(root, endSmall);
+  // Sound: pad bed, a design per impact, boom and chime at the end.
   const padL = makeLayer('audio', 'Score · Quiet orbit', pad.id, root, '#55d5a0');
   padL.in = 0;
-  padL.out = 624;
+  padL.out = 816;
   padL.cycle = 'Loop';
-  key(
-    padL,
-    'level',
-    [
-      [0, 0],
-      [36, 30],
-      [588, 30],
-      [623, 6],
-    ],
-    'Linear'
-  );
-  key(
-    padL,
-    'pan',
-    [
-      [0, -16],
-      [623, 16],
-    ],
-    'Linear'
-  );
+  key(padL, 'level', [
+    [0, 0],
+    [48, 26],
+    [680, 26],
+    [700, 34],
+    [815, 8],
+  ], 'Linear');
   add(root, padL);
-  acts.slice(1).forEach(({ start }, i) => {
-    const l = makeLayer('audio', 'Whoosh · cut ' + (i + 1), whoosh.id, root, '#55d5a0');
-    l.in = Math.max(0, start - 6);
-    l.out = Math.min(start + 26, 624);
-    key(
-      l,
-      'level',
-      [
-        [l.in, 4],
-        [start + 2, 62],
-        [l.out - 2, 4],
-      ],
-      'Linear'
-    );
+  const byKind = (kind: Impact['kind']) =>
+    kind === 'staff' ? clang : kind === 'kick' ? fabric : kind === 'clash' ? boom : whoosh;
+  const sorted = [...globalImpacts].sort((a, b) => a.f - b.f);
+  sorted.forEach((im, i) => {
+    const m = byKind(im.kind);
+    const l = makeLayer('audio', 'Hit · ' + m.name.replace(' (synth)', '') + ' ' + (i + 1), m.id, root, '#55d5a0');
+    const dur = im.kind === 'clash' ? 90 : im.kind === 'kick' ? 34 : im.kind === 'staff' ? 20 : 26;
+    l.in = im.f;
+    l.out = Math.min(im.f + dur, 816);
+    key(l, 'level', [
+      [im.f, 6],
+      [im.f + 2, im.mag >= 3 ? 88 : im.mag === 2 ? 72 : 56],
+      [l.out - 2, 4],
+    ], 'Linear');
     add(root, l);
+    if (im.kind === 'clash' && im.mag >= 2 && im.f < 680) {
+      const w = makeLayer('audio', 'Whoosh · clash ' + (i + 1), whoosh.id, root, '#55d5a0');
+      w.in = Math.max(0, im.f - 8);
+      w.out = Math.min(im.f + 30, 816);
+      key(w, 'level', [
+        [w.in, 4],
+        [im.f, 64],
+        [w.out - 2, 4],
+      ], 'Linear');
+      add(root, w);
+    }
   });
-  const chimeL = makeLayer('audio', 'Chime · end card', chime.id, root, '#ffd76e');
-  chimeL.in = 596;
-  chimeL.out = 624;
-  key(
-    chimeL,
-    'level',
-    [
-      [596, 2],
-      [606, 52],
-      [623, 22],
-    ],
-    'Linear'
-  );
+  const chimeL = makeLayer('audio', 'Chime · end title', chime.id, root, '#ffd76e');
+  chimeL.in = 784;
+  chimeL.out = 816;
+  key(chimeL, 'level', [
+    [784, 2],
+    [798, 46],
+    [815, 20],
+  ], 'Linear');
   add(root, chimeL);
-  const black = makeLayer('solid', 'Black', '', root, '#07070f');
-  black.fill = '#07070f';
-  add(root, black);
+  add(root, grade);
   root.markers = [
-    [0, 'Sunrise', '#ffd76e'],
-    [120, 'Fox Run', '#ff8a3d'],
-    [240, 'Koi Pond', '#2fd4c4'],
-    [360, 'Orbit Plaza', '#8eeaff'],
-    [480, 'Node Playground', '#ffd166'],
-    [600, 'End card', '#fff3d6'],
+    [0, 'Standoff', '#ffb35c'],
+    [144, 'First Exchange', '#ff7847'],
+    [312, 'Spirit Clash', '#8eeaff'],
+    [432, 'Storm of Blows', '#ff5a4d'],
+    [600, 'Final Light', '#ffd76e'],
+    [688, 'Final blow', '#ffffff'],
+    [782, 'End title', '#ffe9c4'],
   ].map(([f, name, color]) => ({ id: 'cut-' + f, f: f as number, name: name as string, color: color as string }));
   root.notes = {
-    0: { action: 'Sunrise' },
-    120: { action: 'Cut — Fox Run' },
-    240: { action: 'Cut — Koi Pond' },
-    360: { action: 'Cut — Orbit Plaza' },
-    480: { action: 'Cut — Node Playground' },
-    600: { action: 'End card' },
+    0: { action: 'Dusk Standoff' },
+    144: { action: 'First Exchange' },
+    312: { action: 'Spirit Clash · 3D' },
+    432: { action: 'Storm of Blows' },
+    600: { action: 'Final Light' },
+    688: { action: 'Final blow' },
+    782: { action: 'End title' },
   };
   root.guides = [
     { id: 'finale-v', axis: 'x', position: 960 },
     { id: 'finale-h', axis: 'y', position: 540 },
   ];
+  // Builders push layers back-to-front (background first), but the stack
+  // paints index 0 last (front). Reverse every scene so the authored
+  // order — sky behind, fighters mid, sparks/title/grade in front — is
+  // the painted order.
+  for (const sc of new Set(Object.values(project.scenes))) sc.layers.reverse();
   return project;
 }

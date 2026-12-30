@@ -1,7 +1,7 @@
 import { reachPose, type BendSide } from '@/flat/reach';
 import { describe, it, expect } from 'vitest';
 import { withDescendants } from '@/nodes/graph';
-import { newProject, makeScene, makeLayer } from '@/model/factory';
+import { newProject, makeLayer } from '@/model/factory';
 import { copy } from '@/model/math';
 import { insertKey, prop } from '@/model/tracks';
 import { rawValue, val } from '@/model/interpolate';
@@ -43,7 +43,6 @@ import {
   convertGroup,
   conversionProblem,
   updateControl,
-  syncInstance,
   controlValue,
   applyControls,
   validDefinitions,
@@ -507,22 +506,24 @@ describe('linked character assets', () => {
     ])
       expect(validDefinitions(controls)).toBe(false);
   });
-  it('exposes named bone channels and round-trips two independently animated showcase instances', () => {
-    const p = buildShowcase();
-    const source = Object.values(p.scenes).find((x) => x.name === 'Koi · Source')!;
-    const sc = Object.values(p.scenes).find((x) => x.name === '03 · Koi Pond')!;
+  it('exposes named bone channels and round-trips two independently animated instances', () => {
+    const show = buildShowcase();
+    const sc2 = Object.values(show.scenes).find((x) => x.name.startsWith('02'))!;
+    const hero = sc2.layers.find((l) => l.name === 'Hero Rig')!;
+    const elbow = hero.skeleton!.bones.find((b) => b.name === 'Elbow F')!;
+    expect(channelsFor(hero)).toContainEqual([`j2_${elbow.id}_turn`, 'Elbow F · Turn']);
+    const { p, source, i, j, t } = character();
     expect(linked(p, source)).toHaveLength(2);
-    expect(sc.n).toBe(144);
-    const { controls } = source.character!;
-    expect(controls.map((d) => d.kind)).toEqual(['Slider', 'Variants', 'Switch', 'Slider']);
-    const arm = source.layers.find((l) => l.skeleton)!;
-    expect(channelsFor(arm)).toContainEqual([controls[0].target!.channel, 'Tail · Turn']);
-    expect(source.layers.some((l) => l.socket2 && l.parent === arm.id)).toBe(true);
-    const clone = makeLayer('comp', 'Koi clone', '', makeScene());
-    syncInstance(clone, source);
-    expect(prop(clone, controls[0].key).keys).toHaveLength(0);
-    const lead = sc.layers.find((l) => l.name === 'Koi · Lead')!;
-    expect(prop(lead, controls[0].key).keys.length).toBeGreaterThan(1);
-    expect(() => validateDoc(JSON.parse(JSON.stringify(p)))).not.toThrow();
+    insertKey(i, t.key, 0, 10);
+    insertKey(i, t.key, 24, 40);
+    insertKey(j, t.key, 0, -20);
+    insertKey(j, t.key, 24, -5);
+    const round = JSON.parse(JSON.stringify(p));
+    expect(() => validateDoc(round)).not.toThrow();
+    const layers = Object.values(round.scenes).flatMap((s: any) => s.layers);
+    const ci = layers.find((l: any) => l.id === i.id)!;
+    const cj = layers.find((l: any) => l.id === j.id)!;
+    expect(prop(ci, t.key).keys.map((k: any) => k.v)).toEqual([10, 40]);
+    expect(prop(cj, t.key).keys.map((k: any) => k.v)).toEqual([-20, -5]);
   });
 });

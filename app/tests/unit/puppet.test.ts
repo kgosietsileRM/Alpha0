@@ -231,12 +231,13 @@ describe('2D skeleton authoring, planted poses and validation', () => {
     prop(t.scenes.main.layers[0], 'j2_not_here_turn').v = 0;
     expect(() => validateDoc(t)).toThrow();
   });
-  it('loads the showcase koi rig with ordinary tracks and a valid skeleton', () => {
+  it('loads the showcase fighter rig with ordinary tracks and a valid skeleton', () => {
     const p = buildShowcase();
-    const source = Object.values(p.scenes).find((x) => x.name === 'Koi · Source')!;
-    const l = source.layers.find((x) => x.skeleton)!;
+    const source = Object.values(p.scenes).find((x) => x.name.startsWith('02'))!;
+    const l = source.layers.find((x) => x.name === 'Hero Rig')!;
     expect(() => validateDoc(copy(p))).not.toThrow();
-    expect(l.skeleton!.loop).toBeDefined();
+    expect(l.skeleton!.bones).toHaveLength(10);
+    expect(l.skeleton!.parts!.length).toBeGreaterThanOrEqual(12);
     expect(Object.values(l.props).some((v) => v.keys.length > 1)).toBe(true);
   });
 });

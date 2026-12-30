@@ -7,7 +7,7 @@ import { useEditor } from '@/state/editor';
 import { buildShowcase } from '@/showcase/showcase';
 import { App } from './app/App';
 
-// First run opens the Aurora showcase film. Load it before the first render
+// First run opens the Emberfall showcase film. Load it before the first render
 // (as the old demo default was constructed) so no mounted screen reacts to
 // a replacement project during startup.
 try {
