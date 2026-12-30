@@ -419,6 +419,18 @@ describe('Brush profiles, silhouette operations and swept editing', () => {
     const marker = brushOutline(p, 20, 'Marker')[0];
     expect(Math.abs(marker[0][1])).toBeLessThan(10);
     expect(Math.abs(marker[Math.floor(marker.length / 4)][1])).toBeCloseTo(10);
+    const filbert = brushOutline(p, 20, 'Filbert')[0];
+    expect(Math.abs(filbert[0][1])).toBeLessThan(6);
+    expect(Math.abs(filbert[Math.floor(filbert.length / 4)][1])).toBeCloseTo(10);
+    const flat = brushOutline(p, 20, 'Flat')[0];
+    expect(Math.abs(flat[Math.floor(flat.length / 4)][1])).toBeCloseTo(8.5, 1);
+    expect(flat).not.toEqual(brushOutline(p, 20, 'Chisel')[0]);
+    const charcoal = brushOutline(p, 20, 'Charcoal')[0];
+    expect(charcoal).not.toEqual(brushOutline(p, 20, 'Grain')[0]);
+    expect(charcoal.some((point) => Math.abs(point[1]) < 5)).toBe(true);
+    const sponge = brushOutline(p, 20, 'Sponge');
+    expect(sponge.length).toBeGreaterThan(1);
+    expect(sponge.every((ring) => ring.length === 10)).toBe(true);
   });
   it('unions overlapping shapes just once, ignores separate strokes, and cuts real holes', () => {
     const a = [box(30, 20)],

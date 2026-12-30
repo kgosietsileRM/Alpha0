@@ -9,7 +9,8 @@ import { isBox, pathsFor, radiusKinds } from './figures';
 import { setSmooth } from './curves';
 import { tools } from './tools';
 import type { Form } from './types';
-import { adjust, ColorField, FormControls, Glyph, NumberBox, Preset, ToggleBox } from './Controls';
+import { adjust, ColorField, FormControls, Glyph, NumberBox, ToggleBox } from './Controls';
+import { BrushPicker } from '@/components/Pickers';
 import s from './Ink.module.css';
 
 export function ObjectEditor({ l, id, ink }: { l: DrawingLayer; id: number; ink: Stroke }) {
@@ -237,9 +238,9 @@ export function ObjectEditor({ l, id, ink }: { l: DrawingLayer; id: number; ink:
                 onSet={(v) => edit((st) => (st.w = v))}
               />
               {(!f || open) && (
-                <Preset
+                <BrushPicker
                   value={art.profile || 'Round'}
-                  onSet={(tip) => edit((st) => (st.art!.profile = tip))}
+                  onChange={(tip) => edit((st) => (st.art!.profile = tip))}
                 />
               )}
             </>

@@ -215,6 +215,10 @@ export const brushTips = [
   'Dry Brush',
   'Grain',
   'Marker',
+  'Filbert',
+  'Flat',
+  'Charcoal',
+  'Sponge',
 ] as const;
 export type Tip = (typeof brushTips)[number];
 export const initial = {

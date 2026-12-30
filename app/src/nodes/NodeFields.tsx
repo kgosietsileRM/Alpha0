@@ -12,6 +12,8 @@ import { graphEdit } from '@/commands/nodes';
 import { Icon, tip } from '@/components/controls';
 import { LiveColor, LiveNumber, LiveRange, useParameter } from '@/components/LiveFields';
 import { Checkbox, Select, TextArea, TextInput } from '@/components/FormControls';
+import { BrushPicker, FontPicker } from '@/components/Pickers';
+import type { Tip } from '@/ink/tools';
 import { L, setValue } from '@/state/access';
 import { val } from '@/model/interpolate';
 import { routed } from '@/reel/guard';
@@ -1217,7 +1219,32 @@ export function nodeFields(props: FieldProps) {
         </div>
       );
     }
-    if ((p.type === 'enum' || p.type === 'menu') && p.options?.length)
+    if ((p.type === 'enum' || p.type === 'menu') && p.options?.length) {
+      const picked = String(values[p.id] ?? p.initial ?? p.options[0]);
+      if (p.id === 'font' || p.id === 'profile')
+        return (
+          <>
+            <span>{p.title}</span>
+            {p.id === 'font' ? (
+              <FontPicker
+                className={s.fieldSelect}
+                ariaLabel={`${spec.title} · ${p.title}`}
+                value={picked}
+                disabled={group.lock}
+                options={p.options}
+                onChange={(x) => change(p.id, x)}
+              />
+            ) : (
+              <BrushPicker
+                className={s.fieldSelect}
+                ariaLabel={`${spec.title} · ${p.title}`}
+                value={picked as Tip}
+                disabled={group.lock}
+                onChange={(x) => change(p.id, x)}
+              />
+            )}
+          </>
+        );
       return (
         <>
           <span>{p.title}</span>
@@ -1225,13 +1252,14 @@ export function nodeFields(props: FieldProps) {
             className={`${s.fieldSelect} ${s.indexChoice}`}
             dataSetting={p.id}
             disabled={group.lock}
-            value={String(values[p.id] ?? p.initial ?? p.options[0])}
+            value={picked}
             ariaLabel={`${spec.title} · ${p.title}`}
             onChange={(x) => change(p.id, x)}
             options={p.options.map((o) => ({ value: o, label: o }))}
           />
         </>
       );
+    }
     if (p.type === 'collection' && !connected(p.id)) {
       const ids = String(values[p.id] ?? p.initial ?? '').split(',').filter(Boolean);
       const picked = members.filter((m) => ids.includes(m.id));

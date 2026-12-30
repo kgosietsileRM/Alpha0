@@ -49,9 +49,11 @@ export function brushRing(p: Point, el: SVGPathElement, e: PointerEvent) {
         ? [dx * Math.cos(ang) - (dy * Math.sin(ang)) / 3.2, dx * Math.sin(ang) + (dy * Math.cos(ang)) / 3.2]
         : nib === 'Square'
           ? [Math.sign(dx) * r * pressure, Math.sign(dy) * r * pressure]
-          : nib === 'Diamond' && manhattan > 0
-            ? [(dx * r * pressure) / manhattan, (dy * r * pressure) / manhattan]
-            : [dx, dy];
+          : nib === 'Oval'
+            ? [dx * 1.6, dy]
+            : nib === 'Diamond' && manhattan > 0
+              ? [(dx * r * pressure) / manhattan, (dy * r * pressure) / manhattan]
+              : [dx, dy];
     const q = plus(center, off);
     const [x, y] = scale(f ? f.to(q) : q, z);
     d += (j ? 'L' : 'M') + x.toFixed(2) + ' ' + y.toFixed(2);

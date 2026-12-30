@@ -267,6 +267,9 @@ describe('Pixel paint and repairs', () => {
     const diamond = render({ points: [[40, 18]] }, { nib: 'Diamond' });
     expect(alpha(diamond, 40, 23)).toBeGreaterThan(200);
     expect(alpha(diamond, 44, 22)).toBe(0);
+    const oval = render({ points: [[40, 18]] }, { nib: 'Oval' });
+    expect(alpha(oval, 46, 18)).toBeGreaterThan(200);
+    expect(alpha(oval, 40, 25)).toBe(0);
     const mirrored = render({ opacity: 0.6, copies: [[...points].reverse()] });
     expect(alpha(mirrored, 27, 18)).toBe(153);
   });

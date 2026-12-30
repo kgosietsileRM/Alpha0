@@ -1,0 +1,18 @@
+.brushPreview {
+  display: block;
+  flex: none;
+  width: 42px;
+  height: 18px;
+  color: var(--accent-light);
+}
+.tipPreview {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--accent-light);
+}
+/* Wider than the base select menu so preview + name + hint fit. */
+.pickerMenu.pickerMenu {
+  max-width: 360px;
+}

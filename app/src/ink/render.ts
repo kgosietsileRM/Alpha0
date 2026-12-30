@@ -108,7 +108,11 @@ export function brushOutline(path: Path, width: number, tip: Tip, widths?: { t: 
               ? 0.1 + 0.9 * Math.pow(Math.sin(Math.PI * t), 0.8)
               : !path.closed && tip === 'Marker'
                 ? 0.72 + 0.28 * Math.min(1, Math.min(t, 1 - t) / 0.035)
-                : 1;
+                : !path.closed && tip === 'Filbert'
+                  ? 0.45 + 0.55 * Math.pow(Math.sin(Math.PI * t), 0.35)
+                  : !path.closed && tip === 'Charcoal'
+                    ? 0.55 + 0.45 * Math.pow(Math.sin(Math.PI * t), 0.5)
+                    : 1;
         const w = width * (profile?.[j] ?? 1) * (offset + 0.5 * sign * n * pressure);
         if (tip === 'Calligraphy') {
           const direction: Point = [0.64, -0.77];
@@ -118,6 +122,17 @@ export function brushOutline(path: Path, width: number, tip: Tip, widths?: { t: 
         if (tip === 'Grain') {
           const cell = Math.floor(lengths[j] / Math.max(2, width / 5));
           return plus(p, scale(d, w * (0.78 + 0.34 * hash(cell, sign > 0 ? 1 : 7))));
+        }
+        if (tip === 'Flat') {
+          const direction: Point = [0.64, -0.77];
+          const face = direction[0] * d[0] + direction[1] * d[1];
+          return plus(p, scale(d, w * (0.35 + 0.65 * Math.abs(face))));
+        }
+        if (tip === 'Charcoal') {
+          const cell = Math.floor(lengths[j] / Math.max(3, width / 3));
+          const notch = hash(cell, sign > 0 ? 3 : 11) < 0.1;
+          const rough = 0.8 + 0.38 * hash(cell, sign > 0 ? 5 : 13);
+          return plus(p, scale(d, w * (notch ? 0.42 : rough)));
         }
         if (tip === 'Chisel') {
           const direction: Point = [0.64, -0.77];
@@ -144,6 +159,31 @@ export function brushOutline(path: Path, width: number, tip: Tip, widths?: { t: 
     }
     return [...sides[0], ...sides[1].reverse()];
   };
+  if (tip === 'Sponge') {
+    const outlines: Point[][] = [];
+    const step = Math.max(4, width * 0.55);
+    let acc = step;
+    pts.forEach((p, j) => {
+      acc += j ? dist(pts[j - 1], p) : 0;
+      if (acc < step) return;
+      acc = 0;
+      const r = (width / 2) * (profile?.[j] ?? 1) * (0.72 + 0.38 * hash(j, 3));
+      const normal = normals[j];
+      const tangent: Point = [normal[1], -normal[0]];
+      const squash = 0.72 + 0.36 * hash(j, 5);
+      const turn = hash(j, 7) * Math.PI;
+      outlines.push(
+        Array.from({ length: 10 }, (_, k): Point => {
+          const a = (k / 10) * Math.PI * 2 + turn;
+          return [
+            p[0] + (tangent[0] * Math.cos(a) + normal[0] * Math.sin(a) * squash) * r,
+            p[1] + (tangent[1] * Math.cos(a) + normal[1] * Math.sin(a) * squash) * r,
+          ];
+        })
+      );
+    });
+    return outlines.length ? outlines : [stroke(0.2, 0)];
+  }
   if (tip === 'Dry Brush') {
     const strands = [
       { o: -0.42, w: 0.055 },

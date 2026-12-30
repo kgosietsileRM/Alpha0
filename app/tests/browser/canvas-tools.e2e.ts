@@ -65,7 +65,7 @@ test('Canvas header: changes from either panel, drag, keyboard, reset and preset
   await pickOption(q(p, 'Brush profile'), 'Bristle');
   await setting(p).click();
   await expect(palette(p, 'Brush size')).toHaveValue('27');
-  await expect(palette(p, 'Bristle brush')).toHaveAttribute('aria-pressed', 'true');
+  expect(await comboValue(palette(p, 'Brush style'))).toBe('Bristle');
   await changeNumber(palette(p, 'Brush size'), 29);
   await expect(diameter).toHaveValue('29');
   await drag(p, field(p, 'pen').locator('[data-tip]'), 12, 0);

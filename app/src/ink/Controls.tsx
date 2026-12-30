@@ -1,12 +1,12 @@
 import { LiveColor, LiveNumber, LiveRange } from '@/components/LiveFields';
 import { Checkbox } from '@/components/FormControls';
+import { BrushPicker } from '@/components/Pickers';
 import { useContext, createContext } from 'react';
 import { clamp, rnd } from '@/model/math';
 import { patchUI, readUI, useEditor } from '@/state/editor';
-import { Icon, cx, tip } from '@/components/controls';
+import { Icon, cx } from '@/components/controls';
 import { measures, options, type Setting } from './figures';
 import {
-  brushTips,
   editTools,
   initial,
   isBrush,
@@ -17,7 +17,6 @@ import {
   type Figure,
   type InkTool,
   type Preferences,
-  type Tip,
 } from './tools';
 import type { Form } from './types';
 import s from './Ink.module.css';
@@ -154,39 +153,6 @@ export function ColorField({
     </div>
   );
 }
-export function Preset({ value, onSet }: { value: Tip; onSet: (k: Tip) => void }) {
-  return (
-    <div className={s.presets} aria-label="Brush tip" role="group">
-      {brushTips.map((k, i) => (
-        <button
-          type="button"
-          key={k}
-          {...tip(k + ' brush')}
-          aria-pressed={value === k}
-          onClick={() => onSet(k)}
-        >
-          <svg width="41" height="18" viewBox="0 0 41 18" fill="currentColor" aria-hidden="true">
-            <path
-              d={
-                [
-                  'M4 11Q17 1 36 5Q41 8 36 12Q21 8 7 16Q1 16 4 11',
-                  'M1 15Q18 -4 40 10C20 5 18 17 1 15',
-                  'M3 16 10 5Q25 0 39 7L32 14Q17 7 3 16',
-                  'M4 12Q17 1 38 5L38 7Q20 3 4 13 M2 16Q17 3 38 8V10Q18 6 2 17 M9 15Q17 9 34 11V13Q17 11 9 16',
-                  'M2 14C10 4 24 2 39 3C25 7 13 11 6 17C3 19 1 17 2 14Z',
-                  'M2 11H17L18 12L17 13H3Z M8 7H27L28 8L27 9H9Z M14 15H39L38 16L39 17H15Z M24 5H38L39 6L38 7H25Z M4 16H15L16 17L15 18H5Z',
-                  'M3 11L9 7L16 11L23 6L31 10L38 7L39 12L32 17L24 13L16 18L8 14L3 16Z',
-                  'M7 5H34L39 9V13L34 17H7L2 13V9Z',
-                ][i]
-              }
-            />
-          </svg>
-          {k}
-        </button>
-      ))}
-    </div>
-  );
-}
 export function FormControls({
   type,
   data,
@@ -246,7 +212,7 @@ export function ToolOptions({ tool: t }: { tool: InkTool }) {
           ))}
         </div>
       )}
-      {t === 'paintbrush' && <Preset value={opts.profile} onSet={(profile) => adjust({ profile })} />}
+      {t === 'paintbrush' && <BrushPicker value={opts.profile} onChange={(profile) => adjust({ profile })} />}
       {isFigure(t) && <FormControls type={t} data={opts} edit={adjust} />}
       {isSweep(t) && (
         <NumberBox

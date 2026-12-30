@@ -24,7 +24,17 @@ import s from './FormControls.module.css';
    FormData exactly as before. Text fields remain real inputs for typing,
    fully restyled through these components. */
 
-export type SelectOption = { value: string; label: string; disabled?: boolean };
+export type SelectOption = {
+  value: string;
+  label: string;
+  disabled?: boolean;
+  /** Leading preview (brush stroke, nib shape) shown in button and menu. */
+  icon?: ReactNode;
+  /** Trailing muted description shown in the menu only. */
+  hint?: ReactNode;
+  /** Per-option label style (font pickers set their own face/size). */
+  style?: CSSProperties;
+};
 export const toOptions = (list: (string | (string | number)[])[]): SelectOption[] =>
   list.map((item) => {
     const [value, label] = Array.isArray(item) ? item : [item, item];
@@ -54,6 +64,7 @@ export function Select({
   className,
   dataSetting,
   dataTip,
+  menuClassName,
   ...rest
 }: {
   name?: string;
@@ -68,6 +79,7 @@ export function Select({
   className?: string;
   dataSetting?: string;
   dataTip?: string;
+  menuClassName?: string;
   [key: string]: unknown;
 }) {
   const [inner, setInner] = useState(defaultValue);
@@ -165,14 +177,17 @@ export function Select({
         }}
         onKeyDown={onKeys}
       >
-        <span className={s.selectLabel}>{chosen?.label ?? placeholder ?? value ?? '—'}</span>
+        {chosen?.icon}
+        <span className={s.selectLabel} style={chosen?.style}>
+          {chosen?.label ?? placeholder ?? value ?? '—'}
+        </span>
         <Icon name={open ? 'ChevronUp' : 'ChevronDown'} size={14} />
       </button>
       {open &&
         createPortal(
           <div
             ref={menuRef}
-            className={s.selectMenu}
+            className={`${s.selectMenu} ${menuClassName || ''}`}
             data-select-menu=""
             role="listbox"
             aria-label={ariaLabel}
@@ -203,7 +218,11 @@ export function Select({
               onMouseEnter={() => setActive(i)}
               onClick={() => pick(o)}
             >
-              <span className={s.selectLabel}>{o.label}</span>
+              {o.icon}
+              <span className={s.selectLabel} style={o.style}>
+                {o.label}
+              </span>
+              {o.hint && <span className={s.selectHint}>{o.hint}</span>}
               {o.value === value && <Icon name="Check" size={13} />}
             </button>
           ))}

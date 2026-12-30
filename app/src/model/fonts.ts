@@ -20,6 +20,16 @@ export const textFonts = [
   'Impact',
   'Comic Sans MS',
   'Brush Script MT',
+  'Segoe UI',
+  'Tahoma',
+  'Calibri',
+  'Helvetica Neue',
+  'Garamond',
+  'Futura',
+  'Century Gothic',
+  'Consolas',
+  'Menlo',
+  'Segoe Print',
 ] as const;
 export type TextFont = (typeof textFonts)[number];
 
@@ -40,6 +50,16 @@ const stacks: Record<string, string> = {
   Impact: 'Impact, "Arial Black", sans-serif',
   'Comic Sans MS': '"Comic Sans MS", "Comic Neue", cursive',
   'Brush Script MT': '"Brush Script MT", cursive',
+  'Segoe UI': '"Segoe UI", Arial, sans-serif',
+  Tahoma: 'Tahoma, Geneva, sans-serif',
+  Calibri: 'Calibri, Carlito, sans-serif',
+  'Helvetica Neue': '"Helvetica Neue", Helvetica, Arial, sans-serif',
+  Garamond: 'Garamond, "Times New Roman", serif',
+  Futura: 'Futura, "Century Gothic", sans-serif',
+  'Century Gothic': '"Century Gothic", Futura, sans-serif',
+  Consolas: 'Consolas, "Lucida Console", monospace',
+  Menlo: 'Menlo, Monaco, monospace',
+  'Segoe Print': '"Segoe Print", "Bradley Hand", cursive',
 };
 
 /** Full CSS font stack for a stored font value, tolerant of legacy
@@ -51,4 +71,13 @@ export function fontStack(font?: string | null): string {
   const key = lower === 'serif' ? 'serif' : lower === 'mono' ? 'Mono' : stacks[name] ? name : null;
   if (key) return stacks[key];
   return `"${name.replace(/["\\]/g, '')}", sans-serif`;
+}
+
+/** Coarse family kind, used as a hint in the font picker. */
+export function fontKind(font?: string | null): string {
+  const generic = fontStack(font).split(',').pop()?.trim();
+  if (generic === 'monospace') return 'Mono';
+  if (generic === 'cursive') return 'Hand';
+  if (generic === 'serif') return 'Serif';
+  return 'Sans';
 }
