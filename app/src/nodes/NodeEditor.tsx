@@ -1456,7 +1456,12 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     );
   }
   function startMove(e: PointerEvent, n: GraphNode, frame?: string[]) {
-    if (e.button !== 0 || (e.target instanceof Element && e.target.closest('button')) || group.lock) return;
+    if (
+      e.button !== 0 ||
+      (e.target instanceof Element && e.target.closest('button:not([data-relay-grip])')) ||
+      group.lock
+    )
+      return;
     e.stopPropagation();
     e.preventDefault();
     canvas.current?.focus({ preventScroll: true });

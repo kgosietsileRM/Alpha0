@@ -716,6 +716,7 @@ export function RelayDot({ n, group, selected, dim, active, pages, onMove, onSoc
     >
       <button
         type="button"
+        data-relay-grip=""
         className={s.relayGrip}
         aria-label={`Move ${spec.title}`}
         onPointerDown={(e) => onMove(e, n)}

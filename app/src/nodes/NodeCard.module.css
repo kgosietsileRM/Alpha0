@@ -1107,7 +1107,9 @@ button.sectionDivider {
   width: 22px;
   height: 22px;
   transform: translate(-50%, -50%);
-  z-index: 6;
+  /* Above the wires, below the cards (z-index 2): a reroute never paints
+     over a node it happens to overlap. */
+  z-index: 1;
 }
 .relaySocket {
   position: relative;
