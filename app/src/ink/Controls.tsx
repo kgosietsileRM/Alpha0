@@ -150,9 +150,7 @@ export function ColorField({
   return (
     <div className={s.color}>
       <span>{label}</span>
-      <div>
-        <LiveColor className="swatch" aria-label={label} value={color} set={(hex) => onSet(hex)} />
-      </div>
+      <LiveColor className="swatch" aria-label={label} value={color} set={(hex) => onSet(hex)} />
     </div>
   );
 }

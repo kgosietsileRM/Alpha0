@@ -956,7 +956,7 @@ export function ColorField({
         onClick={() => (open ? close() : setOpen(true))}
       >
         <span className={s.colorSwatch} style={{ ...checkerboard, backgroundColor: safe }} />
-        <span>{safe.toUpperCase()}</span>
+        <span className={s.selectLabel}>{safe.toUpperCase()}</span>
         <Icon name="ChevronDown" size={13} />
       </button>
       {open &&

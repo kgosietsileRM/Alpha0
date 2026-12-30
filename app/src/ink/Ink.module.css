@@ -314,7 +314,6 @@
 .field,
 .toggle,
 .color,
-.color > div,
 .field > div,
 .pair {
   display: flex;
@@ -345,7 +344,6 @@
   width: 14px;
   margin: 0;
 }
-.color > div,
 .field > div {
   background: #272930;
   border: 1px solid #383a43;
@@ -356,8 +354,7 @@
   min-width: 0;
   width: 46%;
 }
-.field > div:focus-within,
-.color > div:focus-within {
+.field > div:focus-within {
   border-color: var(--accent);
 }
 .field > div > input[type='number'] {
@@ -378,19 +375,6 @@
 }
 .color span {
   white-space: nowrap;
-}
-.color > div span {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  text-transform: uppercase;
-  color: #e4e5ed;
-}
-.color > div input[type='color'] {
-  height: 17px;
-  width: 17px;
-  padding: 0;
-  border-radius: 4px;
-  flex-shrink: 0;
 }
 .tight {
   height: 23px;

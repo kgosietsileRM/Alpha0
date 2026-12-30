@@ -21,6 +21,7 @@
 .tools,
 .right {
   overflow: hidden auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: #52545c transparent;
@@ -48,7 +49,7 @@
   margin: 3px auto;
 }
 .rail :global(.btn) {
-  width: min(var(--tap), calc(100% - 5px));
+  width: var(--tap);
   height: auto;
   aspect-ratio: 1;
   min-height: 0;
@@ -125,6 +126,7 @@
 .rail[data-rail='left'] {
   container: tool-rail / size;
   overflow: hidden auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
 
@@ -140,7 +142,7 @@
 }
 .tools:has([data-ink-group]) :is([data-v='select'], [data-v='hand'], [data-ink-group]) {
   flex: none;
-  width: min(var(--tap), calc(100% - 5px), var(--slot));
+  width: min(var(--tap), var(--slot));
 }
 @container drawing-rail (min-height: 430px) {
   .tools > :global(.btn) {
@@ -172,7 +174,7 @@
 }
 .tools:has([data-ink-group]) :global(.btn) {
   flex-shrink: 0;
-  width: min(var(--tap), calc(100% - 5px), var(--slot));
+  width: min(var(--tap), var(--slot));
   flex-basis: auto;
 }
 .tools:has([data-ink-group]) :global(.btn)[data-v='tools'] {
