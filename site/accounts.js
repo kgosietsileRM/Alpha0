@@ -68,7 +68,21 @@
     }
   };
 
+  /* Storage health: private modes and sandboxed frames can block writes.
+     Never pretend otherwise — say it plainly. */
+  const storageWorks = (() => {
+    try {
+      window.localStorage.setItem('__a0probe', '1');
+      window.localStorage.removeItem('__a0probe');
+      return true;
+    } catch { return false; }
+  })();
+
   /* Security audit trail: a small ring buffer of what happened on this device. */
+  const wipe = (table) => {
+    try { localStorage.removeItem(`alpha0.db.${table}`); } catch { /* fine */ }
+  };
+
   const audit = (kind, detail = '') => {
     const list = store.read(AUDIT, []);
     list.unshift({ kind, detail, at: new Date().toISOString() });
@@ -98,6 +112,7 @@
 
   let expiryAnnounced = false;
   const current = () => {
+    if (remoteUser) return remoteUser;
     const active = session();
     if (!active) return null;
     const user = users()[active.uid] ?? null;
@@ -118,13 +133,68 @@
 
   /* Personal tables are namespaced per account: saved.<uid>, installs.<uid>. */
   const table = (name) => {
-    const me = current();
+    const me = remoteUser ?? current();
     return me ? `${name}.${me.id}` : name;
   };
+
+  const menuEl = () => document.querySelector('[data-account-menu]');
+  const closeMenu = () => {
+    const wrap = document.querySelector('.account-menu-wrap');
+    if (!wrap) return;
+    wrap.classList.remove('is-open');
+    const menu = wrap.querySelector('[data-account-menu]');
+    const chip = wrap.querySelector('[data-account-chip]');
+    if (menu) menu.hidden = true;
+    if (chip) chip.setAttribute('aria-expanded', 'false');
+  };
+
+  /* One-time menu wiring: click toggles, outside click and Escape close,
+     an auth change repaints the contents. */
+  document.addEventListener('click', (event) => {
+    const wrap = document.querySelector('.account-menu-wrap');
+    if (!wrap) return;
+    const chip = wrap.querySelector('[data-account-chip]');
+    const menu = wrap.querySelector('[data-account-menu]');
+    if (!chip || !menu) return;
+    if (chip.contains(event.target)) {
+      const opening = menu.hidden;
+      menu.hidden = !opening;
+      wrap.classList.toggle('is-open', opening);
+      chip.setAttribute('aria-expanded', String(opening));
+      if (opening) menu.querySelector('.menu-item')?.focus();
+    } else if (!menu.contains(event.target)) {
+      closeMenu();
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      closeMenu();
+      return;
+    }
+    const menu = document.querySelector('[data-account-menu]');
+    if (!menu || menu.hidden) return;
+    const items = [...menu.querySelectorAll('.menu-item')];
+    if (!items.length) return;
+    const index = items.indexOf(document.activeElement);
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const next = event.key === 'ArrowDown'
+        ? items[(index + 1 + items.length) % items.length]
+        : items[(index - 1 + items.length) % items.length];
+      next.focus();
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      items[0].focus();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      items[items.length - 1].focus();
+    }
+  });
 
   const paintChip = () => {
     const node = document.querySelector('[data-account-chip]');
     if (!node) return;
+    const menu = menuEl();
     const me = current();
     node.replaceChildren();
     node.title = me ? `${me.name} · @${me.handle}` : 'Account';
@@ -150,18 +220,201 @@
       svg.append(use);
       disc.append(svg);
     }
-    node.append(disc);
-    if (!me) {
-      const label = document.createElement('span');
-      label.className = 'account-label';
-      label.textContent = 'Sign in';
-      node.append(label);
+    const label = document.createElement('span');
+    label.className = 'account-label';
+    label.textContent = me ? me.name : 'Sign in';
+    node.append(disc, label);
+
+    /* Dropdown menu: profile management one click away on every page. */
+    if (menu) {
+      menu.replaceChildren();
+      const meNow = current();
+      if (meNow) {
+        const head = document.createElement('div');
+        head.className = 'menu-head';
+        const name = document.createElement('strong');
+        name.textContent = meNow.name;
+        const handle = document.createElement('small');
+        handle.textContent = `@${meNow.handle} · ${meNow.tier}`;
+        head.append(name, handle);
+        const settings = document.createElement('a');
+        settings.className = 'menu-item';
+        settings.setAttribute('role', 'menuitem');
+        settings.href = 'auth.html';
+        settings.textContent = 'Account settings';
+        const signout = document.createElement('button');
+        signout.type = 'button';
+        signout.className = 'menu-item menu-signout';
+        signout.setAttribute('role', 'menuitem');
+        signout.textContent = 'Sign out';
+        signout.addEventListener('click', () => {
+          closeMenu();
+          void signOut();
+        });
+        menu.append(head, settings, signout);
+      } else {
+        const head = document.createElement('div');
+        head.className = 'menu-head';
+        head.append(Object.assign(document.createElement('strong'), { textContent: 'Browsing as a guest' }));
+        const signin = document.createElement('a');
+        signin.className = 'menu-item';
+        signin.setAttribute('role', 'menuitem');
+        signin.href = 'auth.html';
+        signin.textContent = 'Sign in or create an account';
+        menu.append(head, signin);
+      }
+      node.setAttribute('aria-expanded', 'false');
+    }
+  };
+
+  /* Toasts: quiet confirmations at the bottom edge. Errors stay inline on
+     their form; this is for the "it worked" moments. */
+  const toast = (message, kind = 'ok') => {
+    let holder = document.querySelector('[data-toasts]');
+    if (!holder) {
+      holder = document.createElement('div');
+      holder.className = 'toasts';
+      holder.setAttribute('data-toasts', '');
+      holder.setAttribute('aria-live', 'polite');
+      document.body.append(holder);
+    }
+    const node = document.createElement('div');
+    node.className = `toast is-${kind}`;
+    node.textContent = message;
+    holder.append(node);
+    requestAnimationFrame(() => node.classList.add('is-in'));
+    setTimeout(() => {
+      node.classList.remove('is-in');
+      setTimeout(() => node.remove(), 300);
+    }, 3400);
+  };
+
+  const copyText = async (value) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast('Copied to the clipboard.', 'ok');
+      return true;
+    } catch {
+      toast('Copy failed — select the code and copy by hand.', 'error');
+      return false;
     }
   };
 
   const notify = () => {
     paintChip();
     document.dispatchEvent(new CustomEvent('alpha0:auth', { detail: current() }));
+  };
+
+  /* ---------------- remote server mode ----------------
+     When the Alpha0 server answers /api/health, accounts, replies, votes
+     and the library live in its SQLite database behind HttpOnly session
+     cookies. localStorage stays as a paint mirror so every renderer keeps
+     working unchanged. Without a server everything stays device-local. */
+  let MODE = 'local';
+  let remoteUser = null;
+  const api = async (path, options = {}) => {
+    const response = await fetch(path, {
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      credentials: 'same-origin',
+      ...options,
+    });
+    const body = await response.json().catch(() => ({}));
+    /* A 401 while we believed we were signed in means the session died on
+       the server (revoked, expired, password change elsewhere). Mirror that
+       state — but never on the profile-password endpoint, whose 401 simply
+       means "wrong current password". */
+    if (
+      response.status === 401 &&
+      remoteUser &&
+      path !== '/api/profile/password' &&
+      path !== '/api/recovery' &&
+      path !== '/api/account' &&
+      path !== '/api/profile/email' &&
+      !path.startsWith('/api/auth/signin') &&
+      !path.startsWith('/api/auth/signup')
+    ) {
+      remoteUser = null;
+      notify();
+    }
+    return { status: response.status, ok: response.ok, body };
+  };
+  const remote = {
+    savePkg: (slug, on) => void api(`/api/library/saved/${encodeURIComponent(slug)}`, { method: on ? 'PUT' : 'DELETE' }).catch(() => {}),
+    installPkg: (slug, on) => void api(`/api/library/installs/${encodeURIComponent(slug)}`, { method: on ? 'PUT' : 'DELETE' }).catch(() => {}),
+    toggleVote: (slug, post) => void api(`/api/threads/${encodeURIComponent(slug)}/votes`, { method: 'POST', body: JSON.stringify({ post }) }).catch(() => {}),
+    postReply: (slug, reply) => void api(`/api/threads/${encodeURIComponent(slug)}/replies`, { method: 'POST', body: JSON.stringify(reply) }).catch(() => {}),
+    fetchReplies: (slug) => api(`/api/threads/${encodeURIComponent(slug)}/replies`).then((out) => (out.ok && out.body.replies) || []).catch(() => []),
+    fetchVoteCounts: (slug) => api(`/api/threads/${encodeURIComponent(slug)}/votes`).then((out) => (out.ok && out.body) || { counts: {}, mine: {} }).catch(() => ({ counts: {}, mine: {} })),
+    changePassword: (currentPassword, nextPassword) =>
+      api('/api/profile/password', { method: 'POST', body: JSON.stringify({ currentPassword, nextPassword }) }),
+    recover: (email, code, nextPassword) =>
+      api('/api/auth/recover', { method: 'POST', body: JSON.stringify({ email, code, nextPassword }) }),
+    regenerateRecovery: (password) =>
+      api('/api/recovery', { method: 'POST', body: JSON.stringify({ password }) }),
+    revokeSession: (sid) =>
+      api('/api/sessions/revoke', { method: 'POST', body: JSON.stringify({ sid }) }),
+    changeEmail: (email, password) =>
+      api('/api/profile/email', { method: 'POST', body: JSON.stringify({ email, password }) }),
+    exportData: async () => {
+      const response = await fetch('/api/export', { headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new Error('export failed');
+      return response.blob();
+    },
+    deleteAccount: (password) =>
+      api('/api/account', { method: 'DELETE', body: JSON.stringify({ password }) }),
+    revokeOthers: () => api('/api/sessions/revoke-others', { method: 'POST' }),
+    sessions: () => api('/api/sessions').then((out) => (out.ok && out.body.sessions) || []).catch(() => []),
+    fetchAudit: () => api('/api/audit').then((out) => (out.ok && out.body.audit) || []).catch(() => []),
+    syncLibrary: async () => {
+      if (MODE !== 'server' || !remoteUser) return;
+      const out = await api('/api/library').catch(() => null);
+      if (!out || !out.ok) return;
+      const savedKey = `saved.${remoteUser.id}`;
+      const installsKey = `installs.${remoteUser.id}`;
+      const savedMap = {};
+      for (const row of out.body.saved ?? []) savedMap[row.slug] = row.at;
+      const installMap = {};
+      for (const row of out.body.installs ?? []) installMap[row.slug] = row.at;
+      store.write(savedKey, savedMap);
+      store.write(installsKey, installMap);
+    },
+  };
+  /* Re-validate the session when the tab regains focus so a revoked or
+     expired server session is reflected without a reload. */
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || MODE !== 'server') return;
+    void api('/api/auth/session').then((out) => {
+      if (!out.ok || !out.body.user) {
+        if (remoteUser) {
+          remoteUser = null;
+          notify();
+        }
+      } else if (out.body.user.id !== remoteUser?.id) {
+        remoteUser = out.body.user;
+        void remote.syncLibrary();
+        notify();
+      }
+    });
+  });
+
+  const bootstrapRemote = async () => {
+    try {
+      const control = new AbortController();
+      const timer = setTimeout(() => control.abort(), 2500);
+      const health = await fetch('/api/health', { signal: control.signal, headers: { Accept: 'application/json' } }).catch(() => null);
+      clearTimeout(timer);
+      if (!health || !health.ok) return;
+      MODE = 'server';
+      const session = await api('/api/auth/session');
+      if (session.ok && session.body.user) {
+        remoteUser = session.body.user;
+        await remote.syncLibrary();
+      }
+      document.dispatchEvent(new CustomEvent('alpha0:mode', { detail: MODE }));
+      notify();
+    } catch {
+      /* Stay in local mode. */
+    }
   };
 
   const migratePersonal = (uid) => {
@@ -174,6 +427,14 @@
   };
 
   const signUp = async ({ name, email, password }) => {
+    if (MODE === 'server') {
+      const out = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ name, email, password }) });
+      if (!out.ok) return { ok: false, error: out.body.error ?? 'Could not create the account.' };
+      remoteUser = out.body.user;
+      await remote.syncLibrary();
+      notify();
+      return { ok: true, user: remoteUser, recoveryCode: out.body.recoveryCode };
+    }
     const cleanName = String(name ?? '').trim();
     const cleanEmail = String(email ?? '').trim().toLowerCase();
     if (cleanName.length < 2) return { ok: false, error: 'Tell us your name — two characters at least.' };
@@ -214,6 +475,14 @@
   };
 
   const signIn = async ({ email, password }) => {
+    if (MODE === 'server') {
+      const out = await api('/api/auth/signin', { method: 'POST', body: JSON.stringify({ email, password }) });
+      if (!out.ok) return { ok: false, error: out.body.error ?? 'Could not sign in.' };
+      remoteUser = out.body.user;
+      await remote.syncLibrary();
+      notify();
+      return { ok: true, user: remoteUser };
+    }
     const cleanEmail = String(email ?? '').trim().toLowerCase();
     pruneFails(cleanEmail);
     const locked = lockoutFor(cleanEmail);
@@ -243,16 +512,29 @@
     return { ok: true, user };
   };
 
-  const signOut = () => {
+  const signOut = async () => {
+    if (MODE === 'server') {
+      await api('/api/auth/signout', { method: 'POST' }).catch(() => {});
+      remoteUser = null;
+      notify();
+      return;
+    }
     const me = current();
     if (me) audit('signed out', me.email);
     store.write(SESSION, null);
     notify();
   };
 
-  const update = (patch) => {
+  const update = async (patch) => {
     const me = current();
     if (!me) return { ok: false, error: 'Sign in first.' };
+    if (MODE === 'server') {
+      const out = await api('/api/profile', { method: 'PATCH', body: JSON.stringify(patch) });
+      if (!out.ok) return { ok: false, error: out.body.error ?? 'Could not save the profile.' };
+      remoteUser = out.body.user;
+      notify();
+      return { ok: true, user: remoteUser };
+    }
     const map = users();
     const next = { ...me };
     if (patch.name !== undefined) {
@@ -268,14 +550,25 @@
     return { ok: true, user: next };
   };
 
-  const remove = () => {
+  const remove = async (password) => {
     const me = current();
     if (!me) return;
+    if (MODE === 'server') {
+      const out = await remote.deleteAccount(password).catch(() => ({ ok: false, body: { error: 'Could not reach the server.' } }));
+      if (!out.ok) return out.body?.error ?? 'Deletion failed.';
+      remoteUser = null;
+      store.write(SESSION, null);
+      notify();
+      toast('Account deleted. Your forum replies stay, anonymized.', 'ok');
+      return true;
+    }
     const map = users();
     delete map[me.id];
     store.write(USERS, map);
     store.write(SESSION, null);
     notify();
+    toast('Profile deleted from this device.', 'ok');
+    return true;
   };
 
   /* ------------------------------------------------------------------ */
@@ -310,17 +603,76 @@
     });
 
   const initAuthPage = () => {
-    const panel = document.querySelector('[data-auth-panel]');
+    const panel = document.querySelector('[data-account-panel]') || document.querySelector('[data-auth-panel]');
     if (!panel) return;
 
     const signedOut = panel.querySelector('[data-auth-signed-out]');
     const signedIn = panel.querySelector('[data-auth-signed-in]');
 
+    /* Tab switching for the entry card and the account center. */
+    const wireTabs = (tabAttr, paneAttr) => {
+      const tabs = [...panel.querySelectorAll(`[data-${tabAttr}]`)];
+      const activate = (key) => {
+        for (const tab of tabs) {
+          const on = tab.dataset[tabAttr.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] === key;
+          tab.setAttribute('aria-selected', String(on));
+        }
+        for (const pane of panel.querySelectorAll(`[data-${paneAttr}]`)) {
+          pane.hidden = pane.dataset[paneAttr.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] !== key;
+        }
+      };
+      for (const tab of tabs) tab.addEventListener('click', () => activate(tab.dataset[tabAttr.replace(/-([a-z])/g, (_, c) => c.toUpperCase())]));
+      return activate;
+    };
+    wireTabs('auth-tab', 'auth-pane');
+    wireTabs('acct-tab', 'acct-pane');
+
+    /* Password visibility toggles. */
+    for (const [toggle, input] of [
+      ['data-pw-toggle', '[data-pw-input]'],
+      ['data-signin-toggle', '[data-signin-pw]'],
+      ['data-change-toggle', '[data-pw-new]'],
+    ]) {
+      const button = panel.querySelector(`[${toggle}]`);
+      const field = panel.querySelector(input);
+      if (!button || !field) continue;
+      button.addEventListener('click', () => {
+        const show = field.type === 'password';
+        field.type = show ? 'text' : 'password';
+        button.textContent = show ? 'Hide' : 'Show';
+        button.setAttribute('aria-label', `${show ? 'Hide' : 'Show'} password`);
+        field.focus();
+      });
+    }
+
+    /* Submit buttons show busy state while async work runs. */
+    const busy = (button, label, running) => {
+      if (!button) return;
+      button.disabled = running;
+      if (running) {
+        button.dataset.label = button.textContent;
+        button.textContent = label;
+      } else if (button.dataset.label) {
+        button.textContent = button.dataset.label;
+      }
+    };
+
+    /* Say it plainly when this browser refuses storage. */
+    const storageNote = panel.querySelector('[data-storage-note]');
+    if (!storageWorks) {
+      storageNote.hidden = false;
+      storageNote.textContent =
+        'This browser or preview refuses local storage, so device-local profile details cannot be kept here. Server accounts still work.';
+    }
+
     const paint = () => {
       const me = current();
       signedOut.hidden = Boolean(me);
       signedIn.hidden = !me;
-      if (!me) return;
+      if (!me) {
+        if (recoverPane && !recoverPane.hidden) showRecover(false);
+        return;
+      }
 
       const avatar = panel.querySelector('[data-profile-avatar]');
       avatar.replaceChildren();
@@ -440,20 +792,42 @@
       'session expired': 'Session expired after 30 idle days',
       'profile updated': 'Profile details changed',
       'profile deleted': 'Profile deleted',
+      'reply posted': 'Reply posted',
+      'package saved': 'Package saved',
+      'package installed': 'Package installed',
     };
     const paintSecurity = () => {
+      const serverMode = MODE === 'server';
       const sessionNote = panel.querySelector('[data-sec-session]');
       if (sessionNote) {
-        const me = current();
-        const active = session();
-        sessionNote.textContent = me && active
-          ? `Signed in. Auto signs out after 30 idle days — last confirmed ${new Date(active.at).toLocaleString()}.`
-          : 'Signed out. Sign-in auto-expires after 30 days of inactivity.';
+        if (serverMode) {
+          sessionNote.textContent = current()
+            ? 'Signed in on the Alpha0 server. Sessions lapse after 30 idle days and live in an HttpOnly cookie.'
+            : 'Signed out of the Alpha0 server. Sessions lapse after 30 idle days.';
+        } else {
+          const me = current();
+          const active = session();
+          sessionNote.textContent = me && active
+            ? `Signed in. Auto signs out after 30 idle days — last confirmed ${new Date(active.at).toLocaleString()}.`
+            : 'Signed out. Sign-in auto-expires after 30 days of inactivity.';
+        }
+      }
+      const passwordsNote = panel.querySelector('[data-sec-passwords]');
+      if (passwordsNote) {
+        passwordsNote.textContent = serverMode
+          ? 'Scrypt-hashed on the Alpha0 server with a per-user salt and compared in constant time. Never stored raw.'
+          : 'SHA-256 hashed in this browser. Never stored raw, never sent anywhere — there is no server to send to.';
+      }
+      const storageNote = panel.querySelector('[data-sec-storage]');
+      if (storageNote) {
+        storageNote.textContent = serverMode
+          ? 'Profiles live in the Alpha0 server database. This browser holds only the session cookie.'
+          : 'Profiles live under alpha0.db.* in this browser\'s localStorage. Clearing site data clears them.';
       }
       const lockNote = panel.querySelector('[data-sec-lock]');
       if (lockNote) {
         const email = String(panel.querySelector('[data-signin-form] input[type="email"]')?.value ?? '').trim().toLowerCase();
-        const minutes = email ? lockoutFor(email) : 0;
+        const minutes = serverMode || !email ? 0 : lockoutFor(email);
         lockNote.textContent = minutes
           ? `Locked for ${minutes} more minute${minutes === 1 ? '' : 's'} for that email.`
           : 'Five wrong attempts lock sign-in for five minutes. Attempts reset on success.';
@@ -461,7 +835,7 @@
       const list = panel.querySelector('[data-audit-list]');
       if (list) {
         list.replaceChildren();
-        const entries = store.read(AUDIT, []);
+        const entries = serverMode ? [] : store.read(AUDIT, []);
         if (!entries.length) {
           const empty = document.createElement('p');
           empty.className = 'empty-note';
@@ -487,7 +861,190 @@
     paintSecurity();
     document.addEventListener('alpha0:auth', paintSecurity);
     document.addEventListener('alpha0:audit', paintSecurity);
+    document.addEventListener('alpha0:mode', paintSecurity);
     document.querySelector('[data-signin-form]')?.addEventListener('input', paintSecurity);
+    /* Password change is a server capability; hide the form in local mode
+       and point at the truth instead. */
+    const passwordForm = panel.querySelector('[data-password-form]');
+    const serverNote = panel.querySelector('[data-server-note]');
+    const paintServerOnly = () => {
+      const isServer = MODE === 'server';
+      if (passwordForm) passwordForm.hidden = !isServer;
+      if (serverNote) {
+        serverNote.hidden = isServer;
+        serverNote.textContent = 'Password management opens with the Alpha0 server. Device-local profiles have no passwords to change.';
+      }
+      if (isServer) paintDevices();
+    };
+
+    /* Devices pane: live session list from the server. */
+    const deviceLabel = (ua) => {
+      const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+      const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS X/.test(ua) ? 'macOS' : /Linux|X11/.test(ua) ? 'Linux' : 'Unknown OS';
+      return `${browser} · ${os}`;
+    };
+    const paintDevices = () => {
+      if (MODE !== 'server' || !current()) return;
+      const list = panel.querySelector('[data-device-list]');
+      if (!list) return;
+      list.replaceChildren();
+      list.append(Object.assign(document.createElement('p'), { className: 'empty-note', textContent: 'Checking devices…' }));
+      void remote.sessions().then((sessions) => {
+        list.replaceChildren();
+        if (!sessions.length) {
+          list.append(Object.assign(document.createElement('p'), { className: 'empty-note', textContent: 'No active sessions found.' }));
+          return;
+        }
+        for (const row of sessions) {
+          const item = document.createElement('div');
+          item.className = 'device-row';
+          const icon = document.createElement('span');
+          icon.className = 'device-icon';
+          icon.textContent = row.current ? 'This device' : 'Device';
+          const meta = document.createElement('div');
+          meta.className = 'device-meta';
+          const strong = document.createElement('strong');
+          strong.textContent = deviceLabel(row.ua ?? '');
+          const small = document.createElement('small');
+          const seen = new Date(row.lastSeen);
+          const elapsed = Date.now() - seen.getTime();
+          const ago = elapsed < 90_000 ? 'active just now' : elapsed < 3_600_000 ? `active ${Math.max(1, Math.round(elapsed / 60_000))} min ago` : `active ${seen.toLocaleString()}`;
+          const days = Math.max(0, Math.round((row.expires - Date.now()) / 86_400_000));
+          small.textContent = `${ago} · signed in ${new Date(row.created).toLocaleDateString()}${row.ip ? ` · ${row.ip}` : ''} · expires in ${days} day${days === 1 ? '' : 's'}`;
+          meta.append(strong, small);
+          if (!row.current && row.sid) {
+            const revoke = document.createElement('button');
+            revoke.type = 'button';
+            revoke.className = 'btn btn-ghost btn-sm device-revoke';
+            revoke.textContent = 'Revoke';
+            revoke.addEventListener('click', async () => {
+              revoke.disabled = true;
+              const out = await remote.revokeSession(row.sid).catch(() => ({ ok: false, body: { error: 'Could not reach the server.' } }));
+              if (out.ok) {
+                toast('That device was signed out.', 'ok');
+                paintDevices();
+              } else {
+                revoke.disabled = false;
+                toast(out.body?.error ?? 'Could not revoke that device.', 'error');
+              }
+            });
+            item.append(revoke);
+          }
+          const badge = document.createElement('span');
+          badge.className = 'device-badge';
+          badge.textContent = row.current ? 'Current session' : 'Remote';
+          item.append(icon, meta, badge);
+          list.append(item);
+        }
+        const revoke = document.createElement('button');
+        revoke.type = 'button';
+        revoke.className = 'btn btn-outline';
+        revoke.textContent = 'Sign out every other device';
+        revoke.addEventListener('click', async () => {
+          const out = await remote.revokeOthers().catch(() => null);
+          revoke.textContent = out?.ok ? 'Revoked.' : 'Could not reach the server.';
+          setTimeout(() => { revoke.textContent = 'Sign out every other device'; }, 2400);
+          paintDevices();
+        });
+        list.append(revoke);
+      });
+    };
+    paintServerOnly();
+    document.addEventListener('alpha0:mode', paintServerOnly);
+    /* Re-list devices whenever auth state changes (recovery, sign-in,
+       sign-out) — the list is user-scoped, not just mode-scoped. */
+    document.addEventListener('alpha0:auth', paintServerOnly);
+    /* Entering the Devices tab re-fetches: sessions may have changed
+       seconds ago on another device. */
+    panel.addEventListener('click', (event) => {
+      if (event.target.closest?.('[data-acct-tab="devices"]')) paintDevices();
+    });
+
+    if (passwordForm) {
+      passwordForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const output = panel.querySelector('[data-pw-change-status]');
+        const submit = passwordForm.querySelector('[data-pw-submit]');
+        if (MODE !== 'server') return;
+        busy(submit, 'Updating…', true);
+        const out = await remote
+          .changePassword(
+            passwordForm.querySelector('[data-pw-current]').value,
+            passwordForm.querySelector('[data-pw-new]').value
+          )
+          .catch(() => ({ ok: false, body: { error: 'Could not reach the server.' } }));
+        busy(submit, '', false);
+        output.textContent = out.ok
+          ? 'Password updated. Other devices were signed out; this one stays in.'
+          : out.body.error ?? 'Could not change the password.';
+        output.classList.toggle('is-ok', out.ok);
+        output.classList.toggle('is-error', !out.ok);
+        if (out.ok) {
+          passwordForm.reset();
+          if (out.body?.recoveryCode) {
+            setRecoveryCode(out.body.recoveryCode);
+            toast('New recovery kit generated — the old code is dead.', 'ok');
+          }
+        }
+      });
+    }
+
+    const signoutAll = panel.querySelector('[data-signout-all]');
+    signoutAll?.addEventListener('click', async () => {
+      if (MODE !== 'server') return;
+      const out = await remote.revokeOthers().catch(() => null);
+      const output = panel.querySelector('[data-pw-change-status]');
+      if (output) {
+        output.textContent = out?.ok ? 'Other devices signed out.' : 'Could not reach the server.';
+        output.classList.toggle('is-ok', Boolean(out?.ok));
+      }
+    });
+
+    /* Server mode rewrites the honest-to-goodness notes everywhere. */
+    document.addEventListener('alpha0:mode', () => {
+      if (MODE !== 'server') return;
+      const note = panel.querySelector('[data-auth-note]');
+      if (note) note.textContent = 'Accounts live on the Alpha0 server: scrypt-hashed passwords, HttpOnly sessions, rate-limited sign-in.';
+      const replyNote = document.querySelector('[data-reply-note]');
+      if (replyNote) replyNote.textContent = 'Posted to the Alpha0 server and tied to your account.';
+      const modeFact = panel.querySelector('[data-mode-fact]');
+      if (modeFact) modeFact.textContent = 'Backed by the Alpha0 server · your profile follows you';
+      const secFact = panel.querySelector('[data-sec-fact]');
+      if (secFact) secFact.textContent = 'Scrypt-hashed passwords · sessions in HttpOnly cookies';
+    });
+
+    /* Server audit trail replaces the local ring once the mode settles.
+       Guests stay quiet: no audit request until someone actually signs in. */
+    const paintAudit = () => {
+      if (MODE !== 'server' || !current()) return;
+      const list = panel.querySelector('[data-audit-list]');
+      if (!list) return;
+      void remote.fetchAudit().then((entries) => {
+        list.replaceChildren();
+        if (!entries.length) {
+          const empty = document.createElement('p');
+          empty.className = 'empty-note';
+          empty.textContent = 'Nothing logged yet on the server.';
+          list.append(empty);
+          return;
+        }
+        for (const entry of entries.slice(0, 8)) {
+          const row = document.createElement('p');
+          row.className = 'audit-row';
+          const kind = document.createElement('b');
+          kind.textContent = KINDS[entry.kind] ?? entry.kind;
+          const meta = document.createElement('span');
+          const then = new Date(entry.at);
+          const elapsed = Date.now() - then.getTime();
+          const ago = elapsed < 90_000 ? 'just now' : elapsed < 3_600_000 ? `${Math.round(elapsed / 60_000)} min ago` : then.toLocaleString();
+          meta.textContent = `${ago}${entry.detail ? ` · ${entry.detail}` : ''}`;
+          row.append(kind, meta);
+          list.append(row);
+        }
+      });
+    };
+    document.addEventListener('alpha0:mode', paintAudit);
+    document.addEventListener('alpha0:auth', paintAudit);
 
     /* Password strength meter on the sign-up form. */
     const pwInput = panel.querySelector('[data-pw-input]');
@@ -515,47 +1072,269 @@
       paintSecurity();
     });
 
+    /* After server auth, prove the session cookie actually stuck —
+       embedded previews sometimes refuse cookies; say so instead of
+       leaving the user wondering. */
+    const verifyCookie = async () => {
+      if (MODE !== 'server' || !current()) return true;
+      const out = await api('/api/auth/session').catch(() => ({ body: { user: null } }));
+      if (out.body && out.body.user) return true;
+      const note = panel.querySelector('[data-storage-note]');
+      if (note) {
+        note.hidden = false;
+        note.textContent =
+          'The account was created, but this preview is blocking session cookies, so sign-in cannot stick here. Open the preview in its own browser tab (outside the frame) and sign in again — everything will work.';
+      }
+      return false;
+    };
+
     panel.querySelector('[data-signup-form]').addEventListener('submit', async (event) => {
       event.preventDefault();
       const form = event.currentTarget;
+      const submit = form.querySelector('[data-signup-submit]');
       const data = new FormData(form);
-      const result = await signUp({ name: data.get('name'), email: data.get('email'), password: data.get('password') });
       const output = panel.querySelector('[data-signup-status]');
-      output.textContent = result.ok ? 'Welcome in. This profile lives in this browser only.' : result.error;
+      output.classList.remove('is-ok', 'is-error');
+      busy(submit, 'Creating account…', true);
+      let result;
+      try {
+        result = await signUp({ name: data.get('name'), email: data.get('email'), password: data.get('password') });
+      } catch {
+        result = { ok: false, error: 'Could not reach the server. Check the connection and try again.' };
+      }
+      busy(submit, '', false);
+      output.textContent = result.ok
+        ? MODE === 'server'
+          ? 'Welcome in. This account lives on the Alpha0 server.'
+          : 'Welcome in. This profile lives in this browser only.'
+        : result.error;
       output.classList.toggle('is-ok', result.ok);
-      if (result.ok) form.reset();
+      output.classList.toggle('is-error', !result.ok);
+      if (result.ok) {
+        if (result.recoveryCode) setRecoveryCode(result.recoveryCode);
+        toast('Account created. Save your recovery kit.', 'ok');
+        form.reset();
+        meter.dataset.strength = '0';
+        note.textContent = 'Minimum 8 characters, with at least one number.';
+        await verifyCookie();
+      }
     });
 
     panel.querySelector('[data-signin-form]').addEventListener('submit', async (event) => {
       event.preventDefault();
       const form = event.currentTarget;
+      const submit = form.querySelector('[data-signin-submit]');
       const data = new FormData(form);
-      const result = await signIn({ email: data.get('email'), password: data.get('password') });
       const output = panel.querySelector('[data-signin-status]');
+      output.classList.remove('is-ok', 'is-error');
+      busy(submit, 'Signing in…', true);
+      let result;
+      try {
+        result = await signIn({ email: data.get('email'), password: data.get('password') });
+      } catch {
+        result = { ok: false, error: 'Could not reach the server. Check the connection and try again.' };
+      }
+      busy(submit, '', false);
       output.textContent = result.ok ? `Back online as ${result.user.name}.` : result.error;
       output.classList.toggle('is-ok', result.ok);
-      if (result.ok) form.reset();
+      output.classList.toggle('is-error', !result.ok);
+      if (result.ok) {
+        form.reset();
+        await verifyCookie();
+      }
     });
 
-    panel.querySelector('[data-profile-form]').addEventListener('submit', (event) => {
+    panel.querySelector('[data-profile-form]').addEventListener('submit', async (event) => {
       event.preventDefault();
       const form = event.currentTarget;
-      const result = update({
+      const result = await update({
         name: form.querySelector('[data-profile-name]').value,
         bio: form.querySelector('[data-profile-bio]').value,
       });
       const output = panel.querySelector('[data-profile-status]');
-      output.textContent = result.ok ? 'Saved. Still local, still yours.' : result.error;
+      output.textContent = result.ok
+        ? MODE === 'server'
+          ? 'Saved to the Alpha0 server.'
+          : 'Saved. Still local, still yours.'
+        : result.error;
       output.classList.toggle('is-ok', result.ok);
+      output.classList.toggle('is-error', !result.ok);
     });
 
+    panel.querySelector('[data-avatar-btn]').addEventListener('click', () => {
+      panel.querySelector('[data-avatar-input]').click();
+    });
     panel.querySelector('[data-avatar-input]').addEventListener('change', async (event) => {
       const file = event.currentTarget.files && event.currentTarget.files[0];
       if (!file) return;
       const dataUrl = await shrinkAvatar(file);
-      if (dataUrl) update({ avatar: dataUrl });
+      if (dataUrl) {
+        const result = await update({ avatar: dataUrl });
+        const output = panel.querySelector('[data-profile-status]');
+        if (output) {
+          output.textContent = result.ok ? 'Avatar updated.' : result.error;
+          output.classList.toggle('is-ok', result.ok);
+          output.classList.toggle('is-error', !result.ok);
+        }
+      }
     });
-    panel.querySelector('[data-avatar-clear]').addEventListener('click', () => update({ avatar: null }));
+    panel.querySelector('[data-avatar-clear]').addEventListener('click', async () => {
+      const result = await update({ avatar: null });
+      const output = panel.querySelector('[data-profile-status]');
+      if (output) {
+        output.textContent = result.ok ? 'Avatar removed.' : result.error;
+        output.classList.toggle('is-ok', result.ok);
+        output.classList.toggle('is-error', !result.ok);
+      }
+    });
+
+    /* Forgot password: recover pane swap + submit. */
+    const recoverPane = panel.querySelector('[data-auth-pane="recover"]');
+    const showRecover = (on) => {
+      if (!recoverPane) return;
+      const signupPane = panel.querySelector('[data-auth-pane="signup"]');
+      const signinPane = panel.querySelector('[data-auth-pane="signin"]');
+      if (on) {
+        recoverPane.hidden = false;
+        signupPane.hidden = true;
+        signinPane.hidden = true;
+        for (const tab of panel.querySelectorAll('[data-auth-tab]')) tab.setAttribute('aria-selected', 'false');
+        recoverPane.querySelector('input')?.focus();
+        return;
+      }
+      /* Returning from recovery: land on whichever entry tab was selected. */
+      recoverPane.hidden = true;
+      const selected = panel.querySelector('[data-auth-tab][aria-selected="true"]');
+      const key = selected?.dataset.authTab === 'signin' ? 'signin' : 'signup';
+      signupPane.hidden = key !== 'signup';
+      signinPane.hidden = key !== 'signin';
+    };
+    panel.querySelector('[data-recover-link]')?.addEventListener('click', () => showRecover(true));
+    panel.querySelector('[data-recover-back]')?.addEventListener('click', () => showRecover(false));
+    for (const [toggle, input] of [['data-recover-toggle', '[data-recover-pw]']]) {
+      const button = panel.querySelector(`[${toggle}]`);
+      const field = panel.querySelector(input);
+      if (!button || !field) continue;
+      button.addEventListener('click', () => {
+        const show = field.type === 'password';
+        field.type = show ? 'text' : 'password';
+        button.textContent = show ? 'Hide' : 'Show';
+        button.setAttribute('aria-label', `${show ? 'Hide' : 'Show'} password`);
+        field.focus();
+      });
+    }
+    panel.querySelector('[data-recover-form]')?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const submit = form.querySelector('[data-recover-submit]');
+      const output = panel.querySelector('[data-recover-status]');
+      output.classList.remove('is-ok', 'is-error');
+      busy(submit, 'Working…', true);
+      const out = MODE === 'server'
+        ? await remote.recover(form.querySelector('input[type="email"]').value.trim(), form.querySelector('input[name="code"]').value, form.querySelector('[data-recover-pw]').value).catch(() => ({ ok: false, body: { error: 'Could not reach the server.' } }))
+        : { ok: false, body: { error: 'Recovery kits live on the Alpha0 server. Device-local profiles have no passwords to recover.' } };
+      busy(submit, '', false);
+      if (!out.ok) {
+        output.textContent = out.body?.error ?? 'Recovery failed.';
+        output.classList.add('is-error');
+        return;
+      }
+      remoteUser = out.body.user;
+      await remote.syncLibrary().catch(() => {});
+      notify();
+      output.textContent = 'Password updated — you are signed back in.';
+      output.classList.add('is-ok');
+      toast('Password updated. Welcome back.', 'ok');
+      if (out.body?.recoveryCode) setRecoveryCode(out.body.recoveryCode);
+      form.reset();
+    });
+
+    /* Email change + data export (server capabilities). */
+    const paintEmail = () => {
+      const view = panel.querySelector('[data-email-view]');
+      const me = current();
+      if (view) view.textContent = MODE === 'server' && me ? me.email : 'a device-local profile';
+    };
+    document.addEventListener('alpha0:mode', paintEmail);
+    document.addEventListener('alpha0:auth', paintEmail);
+    paintEmail();
+    panel.querySelector('[data-email-form]')?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const submit = form.querySelector('[data-email-submit]');
+      const output = panel.querySelector('[data-email-status]');
+      output.classList.remove('is-ok', 'is-error');
+      busy(submit, 'Working…', true);
+      const out = MODE === 'server'
+        ? await remote.changeEmail(form.querySelector('[data-email-input]').value.trim(), form.querySelector('[data-email-pw]').value).catch(() => ({ ok: false, body: { error: 'Could not reach the server.' } }))
+        : { ok: false, body: { error: 'Device-local profiles have no server email to change.' } };
+      busy(submit, '', false);
+      if (!out.ok) {
+        output.textContent = out.body?.error ?? 'Email change failed.';
+        output.classList.add('is-error');
+        return;
+      }
+      remoteUser = out.body.user;
+      notify();
+      output.textContent = 'Email updated. Use it the next time you sign in.';
+      output.classList.add('is-ok');
+      toast('Email updated.', 'ok');
+      form.reset();
+    });
+    panel.querySelector('[data-export-btn]')?.addEventListener('click', async () => {
+      if (MODE !== 'server') {
+        toast('Device-local profiles have nothing on the server to export yet.', 'error');
+        return;
+      }
+      try {
+        const blob = await remote.exportData();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'alpha0-account-export.json';
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        toast('Export downloaded.', 'ok');
+      } catch {
+        toast('Export failed — check the connection and try again.', 'error');
+      }
+    });
+
+    /* Recovery kit: offer after signup, regenerate in Security, copy. */
+    const offer = panel.querySelector('[data-recovery-offer]');
+    const setRecoveryCode = (code) => {
+      if (!code) return;
+      for (const node of panel.querySelectorAll('[data-recovery-code], [data-recovery-code-view]')) node.textContent = code;
+      if (offer) offer.hidden = false;
+    };
+    panel.querySelector('[data-recovery-copy]')?.addEventListener('click', () => copyText(panel.querySelector('[data-recovery-code]')?.textContent ?? ''));
+    panel.querySelector('[data-recovery-copy2]')?.addEventListener('click', () => copyText(panel.querySelector('[data-recovery-code-view]')?.textContent ?? ''));
+    panel.querySelector('[data-recovery-done]')?.addEventListener('click', () => {
+      if (offer) offer.hidden = true;
+      toast('Good. Keep the kit somewhere safe.', 'ok');
+    });
+    panel.querySelector('[data-recovery-regen-form]')?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const submit = panel.querySelector('[data-recovery-regen]');
+      const output = panel.querySelector('[data-recovery-status]');
+      output.classList.remove('is-ok', 'is-error');
+      busy(submit, 'Working…', true);
+      const out = MODE === 'server'
+        ? await remote.regenerateRecovery(panel.querySelector('[data-recovery-pw]').value).catch(() => ({ ok: false, body: { error: 'Could not reach the server.' } }))
+        : { ok: false, body: { error: 'Recovery kits live on the Alpha0 server. Device-local profiles have no passwords to recover.' } };
+      busy(submit, '', false);
+      if (!out.ok) {
+        output.textContent = out.body?.error ?? 'Could not regenerate the kit.';
+        output.classList.add('is-error');
+        return;
+      }
+      setRecoveryCode(out.body.recoveryCode);
+      output.textContent = 'Fresh kit generated. The old code is dead — copy the new one now.';
+      output.classList.add('is-ok');
+      toast('New recovery kit generated.', 'ok');
+    });
 
     for (const swatch of panel.querySelectorAll('[data-color]')) {
       swatch.addEventListener('click', () => update({ color: swatch.dataset.color }));
@@ -563,7 +1342,20 @@
 
     panel.querySelector('[data-signout]').addEventListener('click', () => signOut());
     panel.querySelector('[data-delete-account]').addEventListener('click', () => {
-      if (window.confirm('Delete this local profile? Your replies stay; the profile goes.')) remove();
+      if (MODE === 'server') {
+        const password = panel.querySelector('[data-delete-password]')?.value ?? '';
+        if (!password) {
+          toast('Type your password to confirm account deletion.', 'error');
+          panel.querySelector('[data-delete-password]')?.focus();
+          return;
+        }
+        if (!window.confirm('Really delete the account? Sessions end, the library is erased, and forum replies become anonymous. This cannot be undone.')) return;
+        void remove(password).then((result) => {
+          if (result !== true) toast(String(result), 'error');
+        });
+        return;
+      }
+      if (window.confirm('Delete this local profile? Your replies stay; the profile goes.')) void remove();
     });
 
     document.addEventListener('alpha0:auth', paint);
@@ -573,6 +1365,21 @@
   paintChip();
   initAuthPage();
   document.addEventListener('alpha0:auth', paintChip);
+  void bootstrapRemote();
 
-  window.ALPHA0_ACCOUNTS = { current, table, signUp, signIn, signOut, update, remove, PALETTE, lockoutFor, audit, SESSION_TTL };
+  window.ALPHA0_ACCOUNTS = {
+    current,
+    table,
+    signUp,
+    signIn,
+    signOut,
+    update,
+    remove,
+    PALETTE,
+    lockoutFor,
+    audit,
+    SESSION_TTL,
+    mode: () => MODE,
+    remote,
+  };
 })();

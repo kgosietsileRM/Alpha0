@@ -283,6 +283,7 @@
       return;
     }
     store?.write(ptable('installs'), { ...store.read(ptable('installs'), {}), [pkg.slug]: Date.now() });
+    accounts?.remote?.installPkg(pkg.slug, true);
     syncInstall();
     if (status) status.classList.add('is-ok');
   });
@@ -299,7 +300,9 @@
       if (label) label.textContent = saved ? 'Saved' : 'Save';
     };
     save.addEventListener('click', () => {
+      const on = !store.has(ptable('saved'), pkg.slug);
       store?.toggle(ptable('saved'), pkg.slug);
+      accounts?.remote?.savePkg(pkg.slug, on);
       syncSave();
     });
     syncSave();

@@ -116,7 +116,12 @@
 
   const form = document.querySelector('[data-search-form]');
   form?.addEventListener('submit', (event) => event.preventDefault());
-  input.addEventListener('input', run);
+  /* Debounce typing: the index is small, but this keeps keystrokes cheap. */
+  let debounce = null;
+  input.addEventListener('input', () => {
+    clearTimeout(debounce);
+    debounce = setTimeout(run, 120);
+  });
 
   /* Keyboard: "/" or Ctrl/Cmd+K focuses the field; Escape clears; the
      arrow keys walk the result rows like a command palette. */

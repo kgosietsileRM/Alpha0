@@ -16,19 +16,19 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Alpha0" />
     <meta property="og:url" content="https://www.alpha0.studio/forum.html" />
-    <meta property="og:image" content="./assets/icon.png?v=20270102" />
+    <meta property="og:image" content="./assets/icon.png?v=20270107" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href="https://www.alpha0.studio/forum.html" />
-    <link rel="icon" href="./assets/favicon.svg?v=20270102" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="./assets/icon.png?v=20270102" />
+    <link rel="icon" href="./assets/favicon.svg?v=20270107" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./assets/icon.png?v=20270107" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20270102" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20270102" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20270107" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20270107" as="font" type="font/woff2" crossorigin />
     
     <script>document.documentElement.classList.add("js")</script>
-    <link rel="stylesheet" href="./styles.css?v=20270102" />
-    <link rel="stylesheet" href="./site.css?v=20270102" />
-    <link rel="stylesheet" href="./cinematic.css?v=20270102" />
+    <link rel="stylesheet" href="./styles.css?v=20270107" />
+    <link rel="stylesheet" href="./site.css?v=20270107" />
+    <link rel="stylesheet" href="./cinematic.css?v=20270107" />
   </head>
   <body id="top" class="cinematic" data-page="forum.html">
     <a class="skip" href="#main">Skip to content</a>
@@ -69,7 +69,7 @@
     <header class="site-header" data-header>
       <div class="wrap header-inner">
         <a class="brand" href="index.html" aria-label="Alpha0 home">
-          <img src="./assets/mark.svg?v=20270102" alt="" width="22" height="22" />
+          <img src="./assets/mark.svg?v=20270107" alt="" width="22" height="22" />
           <span>Alpha0</span>
           <em class="brand-stage" data-release-chip>Preview</em>
         </a>
@@ -88,10 +88,13 @@
           <a class="header-search" href="search.html" aria-label="Search Alpha0">
             <svg class="ico"><use href="#i-search" /></svg>
           </a>
-          <a class="account-chip" href="auth.html" data-account-chip aria-label="Account: sign in">
-            <span class="account-avatar"><svg class="ico"><use href="#i-user" /></svg></span>
-            <span class="account-label">Sign in</span>
-          </a>
+          <span class="account-menu-wrap">
+            <button class="account-chip" type="button" data-account-chip aria-haspopup="true" aria-expanded="false" aria-label="Account: sign in">
+              <span class="account-avatar"><svg class="ico"><use href="#i-user" /></svg></span>
+              <span class="account-label">Sign in</span>
+            </button>
+            <div class="account-menu" data-account-menu role="menu" hidden></div>
+          </span>
           <a class="btn btn-primary btn-sm" href="pricing.html#plans">
             <svg class="ico"><use href="#i-download" /></svg>
             Get Alpha0
@@ -145,7 +148,7 @@ Playback: 24 fps</code></pre>
               <input id="reply-name" type="text" name="name" placeholder="Your name" autocomplete="nickname" />
               <label class="sr-only" for="reply-body">Your reply</label>
               <textarea id="reply-body" name="body" rows="5" required placeholder="Share the fix, the steps, or the thing you tried that did not work…" data-reply-body></textarea>
-              <div class="reply-actions"><button class="btn btn-primary" type="submit">Post reply</button><span class="reply-note">Replies save to this browser's local database; posting opens with accounts.</span></div>
+              <div class="reply-actions"><button class="btn btn-primary" type="submit">Post reply</button><span class="reply-note" data-reply-note>Replies save to this browser's local database; posting opens with accounts.</span></div>
               <output class="form-status" data-reply-status aria-live="polite"></output>
             </form>
           </article>
@@ -174,7 +177,7 @@ Playback: 24 fps</code></pre>
 
       <section class="cta-band">
         <div class="wrap cta-inner">
-          <img src="./assets/mark.svg?v=20270102" alt="" width="44" height="44" />
+          <img src="./assets/mark.svg?v=20270107" alt="" width="44" height="44" />
           <div><h2>Ask the next question.</h2><p>Somebody here has hit the same wall.</p></div>
           <a class="btn btn-primary btn-lg" href="forum.html#latest">Back to the forum</a>
         </div>
@@ -185,7 +188,7 @@ Playback: 24 fps</code></pre>
       <div class="wrap footer-grid">
         <div class="footer-brand">
           <a class="brand" href="index.html" aria-label="Alpha0 home">
-            <img src="./assets/mark.svg?v=20270102" alt="" width="22" height="22" />
+            <img src="./assets/mark.svg?v=20270107" alt="" width="22" height="22" />
             <span>Alpha0</span>
           </a>
           <p class="footer-blurb">A local-first studio for animation, writing and everything between.</p>
@@ -232,11 +235,11 @@ Playback: 24 fps</code></pre>
       </div>
     </footer>
 
-    <script src="./site.config.js?v=20270102"></script>
-    <script src="./main.js?v=20270102" type="module"></script>
-    <script src="./store.js?v=20270102"></script>
-    <script src="./accounts.js?v=20270102"></script>
-    <script src="./forum-data.js?v=20270102"></script>
-    <script src="./forum.js?v=20270102"></script>
+    <script src="./site.config.js?v=20270107"></script>
+    <script src="./main.js?v=20270107" type="module"></script>
+    <script src="./store.js?v=20270107"></script>
+    <script src="./accounts.js?v=20270107"></script>
+    <script src="./forum-data.js?v=20270107"></script>
+    <script src="./forum.js?v=20270107"></script>
   </body>
 </html>

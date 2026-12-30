@@ -1,0 +1,21 @@
+[Unit]
+Description=Alpha0 site + accounts server
+After=network.target
+
+[Service]
+Type=simple
+User=alpha0
+WorkingDirectory=/opt/alpha0/server
+Environment=A0_PORT=8787
+Environment=A0_HOST=127.0.0.1
+# Environment=A0_TRUST_PROXY=1
+ExecStart=/usr/bin/node index.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/alpha0/server/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
