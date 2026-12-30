@@ -124,11 +124,8 @@ function pickLayer(pt: DOMPoint, skip?: Layer, drill = false) {
   const current = cur();
   // Rig binding may prefer the active item, but normal selection must test
   // artwork in stacking order instead of trapping clicks on its group.
-  if (skip && !drill && current && inBox(current) && !['city', 'road', 'lines'].includes(current.src))
-    return current;
-  const hit = s.layers.find(
-    (l) => !(l.src === 'lines' || (l.src === 'road' && pt.y < scene().h * 0.7)) && drawn(l) && inBox(l)
-  );
+  if (skip && !drill && current && inBox(current)) return current;
+  const hit = s.layers.find((l) => drawn(l) && inBox(l));
   return hit;
 }
 

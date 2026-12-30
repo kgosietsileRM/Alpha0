@@ -1,14 +1,15 @@
+import { buildShowcase } from '@/showcase/showcase';
 import { describe, expect, it } from 'vitest';
-import { newProject } from '@/model/factory';
+import { makeLayer, newProject } from '@/model/factory';
+import { insertKey } from '@/model/tracks';
 import { createEditorStore, selectCurrent, selectScene } from '@/state/editor';
 
 describe('editor store', () => {
-  it('starts on the original shot with the Rider selected', () => {
+  it('starts on a blank untitled project', () => {
     const state = createEditorStore().getState();
-    expect(state.project.name).toBe('Sunset Run');
+    expect(state.project.name).toBe('Untitled');
     expect(selectScene(state)).toMatchObject({ w: 1920, h: 816, n: 144, fps: 24, work: [0, 144] });
-    expect(selectScene(state).layers).toHaveLength(7);
-    expect(selectCurrent(state)).toMatchObject({ id: 'r', open: true, show: ['x', 'rot'] });
+    expect(selectScene(state).layers).toHaveLength(0);
     expect(state.ui.frame).toBe(48);
   });
   it('scrubs on the integer clock without copying the document or recording edits', () => {
@@ -30,7 +31,21 @@ describe('editor store', () => {
     expect(get().dirty).toBe(false);
   });
   it('synchronizes layer selection, grouped graph channels and the common playhead', () => {
-    const get = createEditorStore().getState;
+    const fixture = newProject(),
+      fsc = fixture.scenes.main;
+    const mk = (type: string, id: string, name: string) => {
+      const l = makeLayer(type as never, name, '', fsc);
+      l.id = id;
+      fsc.layers.push(l);
+      return l;
+    };
+    const rider = mk('image', 'r', 'Rider');
+    insertKey(rider, 'x', 0, 100);
+    insertKey(rider, 'y', 0, 100);
+    mk('drawing', 's', 'Scarf');
+    mk('video', 'v', 'Video');
+    mk('audio', 'a', 'Audio');
+    const get = createEditorStore(fixture).getState;
     const { selectLayer, setMode, setFrame } = get();
     setFrame(19);
     setMode('graph');
@@ -46,7 +61,14 @@ describe('editor store', () => {
     expect(selectCurrent(get())?.name).toBe('Rider');
   });
   it('publishes draft previews and commits a whole drag as one undoable edit', () => {
-    const get = createEditorStore().getState;
+    const fixture = newProject(),
+      fsc = fixture.scenes.main;
+    fsc.layers.push(makeLayer('image', 'Backdrop', '', fsc));
+    const riderL = makeLayer('image', 'Rider', '', fsc);
+    riderL.id = 'r';
+    fsc.layers.push(riderL);
+    const get = createEditorStore(fixture).getState;
+    get().selectLayer('r');
     const initial = get();
     const { beginEdit, commitEdit, workingProject, publishDraft, travel, setFrame } = initial;
     const rider = workingProject().scenes.main.layers[1];
@@ -76,7 +98,7 @@ describe('editor store', () => {
     beginEdit();
     workingProject().name = 'Not saved';
     cancelEdit();
-    expect(workingProject().name).toBe('Sunset Run');
+    expect(workingProject().name).toBe('Untitled');
     beginEdit();
     workingProject().name = 'Version A';
     commitEdit();
@@ -88,7 +110,14 @@ describe('editor store', () => {
     expect(get().project.name).toBe('Version B');
   });
   it('repairs stale keys, holds and work bounds when layers or duration change', () => {
-    const get = createEditorStore().getState;
+    const fixture = newProject(),
+      fsc = fixture.scenes.main;
+    for (const id of ['cam', 'r', 's']) {
+      const layer = makeLayer('image', id, '', fsc);
+      layer.id = id;
+      fsc.layers.push(layer);
+    }
+    const get = createEditorStore(fixture).getState;
     const { workingProject, beginEdit, commitEdit, patchUI } = get();
     patchUI({ keys: [{ l: 'r', p: 'x', f: 48 }], cels: [{ l: 's', f: 12 }] });
     beginEdit();
@@ -112,7 +141,7 @@ describe('editor store', () => {
     expect(first().undoStack).toHaveLength(100);
     expect(second().project.name).toBe('Untitled');
     patchUI({ shortcutMap: { Play: 'P' } });
-    replace(newProject(true), 'missing-scene', 48);
+    replace(buildShowcase(), 'missing-scene', 48);
     expect(first().undoStack).toHaveLength(0);
     expect(first().ui).toMatchObject({ scene: 'main', shortcutMap: { Play: 'P' } });
     expect(first().dirty).toBe(false);

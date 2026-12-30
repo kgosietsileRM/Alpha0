@@ -1,4 +1,4 @@
-import { garden } from '@/ink/garden';
+import { buildShowcase } from '@/showcase/showcase';
 import { describe, it, expect } from 'vitest';
 import { validateDoc } from '@/engine/io';
 import { hotList, keyName } from '@/commands/shortcuts';
@@ -143,7 +143,7 @@ describe('Drawing tool catalog and keyboard surface', () => {
     patchUI({ inkPicks: picks });
     expect(travel(true)).toBe(true);
     expect(state.getState().ui.inkPicks).toEqual(picks);
-    replace(newProject(true));
+    replace(buildShowcase());
     expect(state.getState().ui.inkPicks).toEqual(picks);
     expect(workingProject()).not.toHaveProperty('inkPicks');
     expect(state.getState().dirty).toBe(false);
@@ -525,14 +525,14 @@ describe('Project compatibility and animation safety', () => {
     expect(g.paths[1].points.length).toBeGreaterThan(6);
     expect(d.strokes[0].art!.paths).toEqual([]);
   });
-  it('builds the Orbit garden example out of standard, valid editable artwork and keyframes', () => {
-    const p = newProject(),
-      { sc, lead } = garden();
-    p.scenes[sc.id] = sc;
+  it('builds the showcase fox scene out of standard, valid editable artwork and keyframes', () => {
+    const p = buildShowcase(),
+      sc = Object.values(p.scenes).find((x) => x.name === '02 · Fox Run')!;
     expect(() => validateDoc(copy(p))).not.toThrow();
-    expect(sc.layers.every((l) => l.drawGroup || l.inkPath)).toBe(true);
-    expect(lead.props.rot.keys.length).toBeGreaterThan(1);
-    expect(lead.drawings![1].strokes[0].art!.live).toMatchObject({ type: 'star', tips: 4 });
+    const fox = sc.layers.find((l) => l.name === 'Fox')!;
+    expect(fox.props.x.keys.length).toBeGreaterThan(1);
+    expect(fox.cels!.length).toBeGreaterThan(40);
+    expect(fox.drawings![1].strokes[0].art).toBeDefined();
   });
   it('rejects unsafe recipes, invalid anchors, invalid colors and unknown brush tips', () => {
     const { d, p } = project();

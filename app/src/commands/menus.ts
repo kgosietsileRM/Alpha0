@@ -216,11 +216,7 @@ export function mainMenu(kind: string): MenuEntries {
         ...projectItems,
         '-',
         ['Export…', 'export', 'ArrowUpFromLine', 'Ctrl M'],
-        ['Rig examples', 'rig-examples', 'Bone', '›'],
-        ['Try Tideglass · Materials', 'tideglass', 'SwatchBook'],
-        ['Try Orbit garden · Drawing', 'orbit-garden', 'PenTool'],
-        ['Try Pocket pals · 2D characters', 'pocket-pals', 'ScanFace'],
-        ['Load demo scene…', 'demo', 'Clapperboard'],
+        ['Open showcase project…', 'showcase', 'Clapperboard'],
       ];
     case 'Edit':
       return [
@@ -293,10 +289,7 @@ export function mainMenu(kind: string): MenuEntries {
         ['Workspace layouts…', 'manager', 'LayoutTemplate'],
         ['Customize workspace…', 'personalize', 'Wrench'],
         ['Material Studio…', 'map-studio', 'SwatchBook'],
-        ['Rig examples', 'rig-examples', 'Bone', '›'],
-        ['Try Tideglass · Materials', 'tideglass', 'SwatchBook'],
-        ['Try Orbit garden · Drawing', 'orbit-garden', 'PenTool'],
-        ['Try Pocket pals · 2D', 'pocket-pals', 'ScanFace'],
+        ['Open showcase project…', 'showcase', 'Clapperboard'],
         ['Quick guide', 'guide', 'BookOpen'],
       ];
   }

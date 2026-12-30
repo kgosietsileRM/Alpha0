@@ -652,9 +652,9 @@ export function SpacePanel() {
               {empty && view === 'Perspective' && (
                 <div className={s.begin}>
                   <div>Start in 3D</div>
-                  <button {...cmd('space-new', 'demo')} className={s.tryFilm}>
+                  <button {...cmd('space-new')} className={s.tryFilm}>
                     <Icon name="Film" size={14} />
-                    Try Sky courier
+                    New 3D scene…
                   </button>
                   <button {...cmd('space-block', 'Box')}>
                     <Icon name="Box" size={14} />

@@ -128,9 +128,6 @@ function RigContent({ layer: l }: { layer: Layer }) {
         </LinkButton>
         <CustomChain />
         <Templates />
-        <LinkButton act="rig-examples" icon="Play">
-          Try rig examples
-        </LinkButton>
       </>
     );
   if (l.id !== rigLayer)

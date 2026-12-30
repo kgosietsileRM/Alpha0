@@ -520,9 +520,9 @@ export function HomeScreen() {
     run('guide');
   }
 
-  function openExample() {
+  function openShowcase() {
     useAlpha.getState().go('Artist');
-    run('demo');
+    run('showcase');
   }
 
   return (
@@ -563,9 +563,9 @@ export function HomeScreen() {
               <Icon name="BookOpen" size={16} />
               Explore the guide
             </button>
-            <button type="button" className={s.utilityLink} onClick={openExample}>
+            <button type="button" className={s.utilityLink} onClick={openShowcase}>
               <Icon name="Play" size={16} />
-              Open example project
+              Open showcase project
             </button>
             <button
               type="button"

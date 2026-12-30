@@ -50,7 +50,7 @@ import {
   channelsFor,
   linked,
 } from '@/flat/assets';
-import { makePals } from '@/flat/pals';
+import { buildShowcase } from '@/showcase/showcase';
 
 function drawing(f = 7) {
   const p = newProject(),
@@ -507,21 +507,21 @@ describe('linked character assets', () => {
     ])
       expect(validDefinitions(controls)).toBe(false);
   });
-  it('exposes named bone channels and round-trips two independently animated example instances', () => {
-    const p = newProject(true),
-      main = copy(p.scenes.main),
-      { sc, source, lead } = makePals(p);
-    expect(p.scenes.main).toEqual(main);
+  it('exposes named bone channels and round-trips two independently animated showcase instances', () => {
+    const p = buildShowcase();
+    const source = Object.values(p.scenes).find((x) => x.name === 'Koi · Source')!;
+    const sc = Object.values(p.scenes).find((x) => x.name === '03 · Koi Pond')!;
     expect(linked(p, source)).toHaveLength(2);
-    expect(sc.n).toBe(96);
+    expect(sc.n).toBe(144);
     const { controls } = source.character!;
-    expect(controls.map((d) => d.kind)).toEqual(['Variants', 'Slider', 'Variants', 'Switch', 'Slider']);
+    expect(controls.map((d) => d.kind)).toEqual(['Slider', 'Variants', 'Switch', 'Slider']);
     const arm = source.layers.find((l) => l.skeleton)!;
-    expect(channelsFor(arm)).toContainEqual([controls[1].target!.channel, 'Wrist · Turn']);
+    expect(channelsFor(arm)).toContainEqual([controls[0].target!.channel, 'Tail · Turn']);
     expect(source.layers.some((l) => l.socket2 && l.parent === arm.id)).toBe(true);
-    const clone = makeLayer('comp', 'Pico', '', makeScene());
+    const clone = makeLayer('comp', 'Koi clone', '', makeScene());
     syncInstance(clone, source);
     expect(prop(clone, controls[0].key).keys).toHaveLength(0);
+    const lead = sc.layers.find((l) => l.name === 'Koi · Lead')!;
     expect(prop(lead, controls[0].key).keys.length).toBeGreaterThan(1);
     expect(() => validateDoc(JSON.parse(JSON.stringify(p)))).not.toThrow();
   });

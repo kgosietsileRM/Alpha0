@@ -1,8 +1,4 @@
 import { memory } from '@/art/memory';
-import { addCompAsset, enterScene } from '@/commands/forms';
-import { mutate } from '@/state/history';
-import { setMode } from '@/timeline/viewport';
-import { garden } from './garden';
 import { lockedArt } from '@/flat/context';
 import { targets } from './targets';
 import { showPalette, hidePalette } from '@/draw/palette';
@@ -12,7 +8,7 @@ import { paintOverlay } from '@/engine/compositor';
 import { pause } from '@/engine/transport';
 import { leaveRig } from '@/flat/rigActions';
 import { cur, scene } from '@/state/access';
-import { workingProject, selectLayer, patchUI, readUI } from '@/state/editor';
+import { patchUI, readUI } from '@/state/editor';
 import { adjust } from './Controls';
 import { deletePoint, finishTrace, toggleClosed } from './edit';
 import { forget } from './guide';
@@ -20,28 +16,6 @@ import { store } from '@/engine/io';
 import { isInk, rememberTool } from './tools';
 
 register({
-  'orbit-garden': () => {
-    mutate(() => {
-      const { sc, lead } = garden();
-      workingProject().scenes[sc.id] = sc;
-      addCompAsset(sc);
-      enterScene(sc.id);
-      setMode('timeline');
-      selectLayer(lead.id);
-      patchUI({
-        lib: 'tools',
-        leftOpen: true,
-        rightOpen: true,
-        section: 'drawing',
-        assetQ: '',
-        uiMode: 'studio',
-        spaceOpen: false,
-        tool: 'select',
-        rigLayer: undefined,
-      });
-      closeDrawer();
-    }, 'Orbit garden · Edit the star in Drawing');
-  },
   'ink-tool': (v) => {
     if (!isInk(v)) return;
     const ui = readUI(),

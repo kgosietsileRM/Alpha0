@@ -6,8 +6,6 @@ import { createPatch } from '@/surface/Materials';
 import { materialInputs } from '@/surface/model';
 import { preferences } from '@/studio/Preferences';
 import { kit, menuFor, customize } from '@/studio/personal';
-import { brush } from '@/surface/tools';
-import { tideglass } from '@/surface/tideglass';
 import { showSurface, showManager } from '@/studio/Workbench';
 import {
   resetStudio,
@@ -48,7 +46,7 @@ import {
   bundle,
   exportSelectedAsset,
   exportLibraryAsset,
-  rememberDemoProject,
+  rememberShowcaseProject,
   safeName,
   renderProjectThumbnail,
   recovery,
@@ -197,14 +195,14 @@ register({
       230
     );
   },
-  demo: () =>
+  showcase: () =>
     confirmDialog(
-      'Load Sunset Run',
-      'This replaces your open project with the original example.',
-      'Load demo',
+      'Open the Aurora showcase',
+      'This replaces your open project with Aurora — a short film built from five editable scenes: titles, frame-by-frame drawing, a rigged koi, a 3D plaza and a live node graph.',
+      'Open showcase',
       () => {
         void confirmProjectTransition(saveProject).then((proceed) => {
-          if (proceed) rememberDemoProject();
+          if (proceed) rememberShowcaseProject();
         });
       }
     ),
@@ -223,7 +221,7 @@ register({
           'This is a browser prototype. Canvas 2D compositing, audio-driven mouth cues, two-bone IK and pin deformations are simplified. Video codec availability depends on your browser. Use PNG sequences for frame-accurate output.'
         )}
         {help(
-          'Built with React, Zustand and TypeScript. Sunset Run combines original artwork with a synthesized loop. Fonts: Inter and IBM Plex Mono. Icons: Lucide.'
+          'Built with React, Zustand and TypeScript. Aurora, the built-in showcase film, pairs original artwork with synthesized tones. Fonts: Inter and IBM Plex Mono. Icons: Lucide.'
         )}
       </>,
       { nocancel: true, ok: 'Close', icon: 'Info' }
@@ -430,33 +428,6 @@ register({
   manager: () => showManager(),
   materials: () => showSurface(),
   'map-studio': () => mapStudio(createPatch),
-  tideglass: () => {
-    if ((workingProject().materials?.length ?? 0) > 253)
-      return say('This example needs space for three more materials');
-    mutate(() => {
-      const { scenes, main, lead } = tideglass();
-      for (const sc of scenes) addCompAsset(sc);
-      enterScene(main.id, 0);
-      setMode('timeline');
-      selectLayer(lead.id);
-      patchUI({
-        lib: 'assets',
-        timelineOpen: true,
-        leftOpen: true,
-        rightOpen: true,
-        section: 'transform',
-        assetQ: '',
-        asset: '',
-        spaceOpen: false,
-        uiMode: 'studio',
-        tool: 'select',
-        rigLayer: undefined,
-      });
-      closeDrawer();
-    }, 'Tideglass · 4 scenes added. Press Space to play.');
-    brush({ tab: 'Maps', map: 'base', active: undefined, showLights: true });
-    if (!readUI().mobile) showSurface();
-  },
   'reset-layout': () => {
     resetStudio();
     resetPanels();

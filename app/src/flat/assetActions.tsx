@@ -1,12 +1,6 @@
-import { makeExample, bindPuppet } from '@/puppet/examples';
-import { pop } from '@/app/overlays';
-import { at } from '@/commands/menus';
 import { run } from '@/commands/registry';
 import { val } from '@/model/interpolate';
 import { registerArtwork } from '@/engine/compositor';
-import { makePals } from './pals';
-import { enterScene, addCompAsset } from '@/commands/forms';
-import { setMode } from '@/timeline/viewport';
 import { closeDrawer } from '@/app/workspace';
 import { modal, say } from '@/app/overlays';
 import { confirmDialog, field, help } from '@/components/Fields';
@@ -139,61 +133,6 @@ function controlDialog(source: Scene, key: string) {
   );
 }
 register({
-  'rig-examples': (_, el) =>
-    pop(at(el), [
-      '2D rig examples',
-      ['Rook · walk cycle', 'rig-example', 'PersonStanding', '', 'walk'],
-      ['Saffron · painted puppet', 'rig-example', 'Brush', '', 'fish'],
-      ['Relay · magnetic arm', 'rig-example', 'Magnet', '', 'arm'],
-    ]),
-  'rig-example': (name) => {
-    const { sc, l, b } = makeExample(name);
-    mutate(() => {
-      workingProject().scenes[sc.id] = sc;
-      addCompAsset(sc);
-      enterScene(sc.id);
-      setMode('timeline');
-      selectLayer(l.id);
-      if (name === 'fish') bindPuppet(sc, l, b);
-      patchUI({
-        section: 'bone2',
-        rightOpen: true,
-        uiMode: 'studio',
-        spaceOpen: false,
-        tool: 'select',
-        lib: 'assets',
-        assetQ: '',
-      });
-      closeDrawer();
-    }, sc.name);
-    if (scene().id === sc.id) {
-      run('rig-toggle', l.id);
-      run('rig-pick', b.id);
-      run('rig-tool', name === 'fish' ? 'weights' : 'reach');
-    }
-  },
-  'pocket-pals': () => {
-    mutate(() => {
-      const { sc, lead, asset } = makePals(workingProject());
-      addCompAsset(sc);
-      enterScene(sc.id);
-      setMode('timeline');
-      selectLayer(lead.id);
-      patchUI({
-        lib: 'assets',
-        leftOpen: true,
-        rightOpen: true,
-        section: 'character',
-        assetQ: '',
-        asset: asset.id,
-        uiMode: 'studio',
-        spaceOpen: false,
-        tool: 'select',
-        rigLayer: undefined,
-      });
-      closeDrawer();
-    }, 'Pocket pals · Two linked characters');
-  },
   'asset-create': (v) => {
     const sc = scene(),
       group = drawingOwner(sc, L(v) || cur());

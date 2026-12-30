@@ -1,3 +1,4 @@
+import { buildShowcase } from '@/showcase/showcase';
 import { afterEach, describe, expect, it } from 'vitest';
 import { shiftLayer } from '@/commands/edit';
 import {
@@ -89,12 +90,13 @@ afterEach(() => {
 
 describe('spatial scene sampling and cameras', () => {
   it('does not opt old projects into a 3D camera or synthesize data during playback', () => {
-    const p = newProject(true),
+    const p = buildShowcase(),
       s = p.scenes.main,
       before = copy(s);
     expect(spaceItems(s, 48)).toEqual([]);
     expect(s).toEqual(before);
-    expect(s.layers[0].type).toBe('camera');
+    const plaza = Object.values(p.scenes).find((x) => x.name.startsWith('04'))!;
+    expect(plaza.layers.some((l) => l.type === 'camera')).toBe(true);
     validateDoc(p);
   });
   it('matches project pixels on the film plane and keeps an offset card framed when pushed back', () => {
@@ -426,7 +428,7 @@ describe('3D nodes: recipes, signal types, sampling and bake', () => {
 
 describe('spatial editing and compositing boundaries', () => {
   it('restores a parked depth curve after converting a legacy layer, spacing it twice and moving the clip', () => {
-    const p = newProject(true),
+    const p = buildShowcase(),
       s = p.scenes.main,
       art = s.layers[1];
     insertKey(art, 'z', 4, 16, 'Linear');

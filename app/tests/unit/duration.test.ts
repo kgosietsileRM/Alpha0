@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { makeScene, newProject } from '@/model/factory';
+import { makeLayer, makeScene, newProject } from '@/model/factory';
+import { insertKey } from '@/model/tracks';
+import { buildShowcase } from '@/showcase/showcase';
 import { copy } from '@/model/math';
 import { validateDoc } from '@/engine/io';
 import { createEditorStore, editor } from '@/state/editor';
@@ -9,9 +11,14 @@ import { editFrame, growScene, includeTime, MAX_FRAMES, resizeScene, secondsAt }
 
 describe('scene length', () => {
   it('changes the viewing window, not the document timing, even across a project round trip', () => {
-    const p = newProject(true),
-      sc = p.scenes.main,
-      original = copy(sc);
+    const p = newProject(),
+      sc = p.scenes.main;
+    sc.layers.push(makeLayer('image', 'Backdrop', '', sc));
+    const keyed = makeLayer('image', 'Rider', '', sc);
+    sc.layers.push(keyed);
+    insertKey(keyed, 'x', 0, 100);
+    insertKey(keyed, 'x', 143, 200);
+    const original = copy(sc);
     expect(resizeScene(sc, 1)).toBe(true);
     expect(sc.work).toEqual([0, 1]);
     const file = JSON.parse(JSON.stringify(p));
@@ -21,7 +28,12 @@ describe('scene length', () => {
     expect(reopened).toEqual(original);
   });
   it('never infers growth from untouched items outside a manually shortened scene', () => {
-    const sc = newProject(true).scenes.main;
+    const sc = newProject().scenes.main;
+    sc.layers.push(makeLayer('image', 'Backdrop', '', sc));
+    const keyed = makeLayer('image', 'Rider', '', sc);
+    sc.layers.push(keyed);
+    insertKey(keyed, 'x', 0, 100);
+    insertKey(keyed, 'x', 143, 200);
     resizeScene(sc, 30);
     const before = copy(sc.layers);
     includeTime(sc, sc.layers[1], 42);
@@ -60,7 +72,14 @@ describe('scene length', () => {
       for (const n of [1, 24, 59, 999, 3580, 36000]) expect(Math.round(secondsAt(n, fps) * fps)).toBe(n);
   });
   it('clamps the playhead and releases hidden selections, not their underlying items', () => {
-    const st = createEditorStore().getState;
+    const fixture = newProject(),
+      fsc = fixture.scenes.main;
+    fsc.layers.push(makeLayer('image', 'Backdrop', '', fsc));
+    const rider = makeLayer('image', 'Rider', '', fsc);
+    fsc.layers.push(rider);
+    insertKey(rider, 'x', 0, 652);
+    insertKey(rider, 'x', 143, 652);
+    const st = createEditorStore(fixture).getState;
     st().patchUI({
       frame: 120,
       keys: [{ l: 'r', p: 'x', f: 98 }],
@@ -85,7 +104,11 @@ describe('scene length', () => {
     expect(st().ui.frame).toBe(47);
   });
   it('grows on a trim, stretch or move and never shrinks on a later trim', () => {
-    editor().replace(newProject(true));
+    const show = buildShowcase();
+    editor().replace(
+      show,
+      Object.values(show.scenes).find((x) => x.name.startsWith('01'))!.id
+    );
     const sc = scene(),
       l = sc.layers[1],
       other = copy(sc.layers[0]),

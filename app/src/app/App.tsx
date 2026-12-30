@@ -15,7 +15,7 @@ import { BenchDocks } from '@/studio/Workbench';
 import { Theme } from '@/studio/Preferences';
 import { Monitor } from '@/components/Monitor';
 import { OverlayHost } from '@/components/OverlayHost';
-import { importAssetFile, importFiles, openFileDetailed, openProjectPath, saveProject } from '@/engine/io';
+import { importAssetFile, importFiles, openFileDetailed, openProjectPath, rememberShowcaseProject, saveProject } from '@/engine/io';
 import { confirmProjectTransition } from '@/engine/projectGuard';
 import { editor } from '@/state/editor';
 import { play } from '@/engine/transport';
@@ -108,6 +108,14 @@ function isAppFullscreen(app: HTMLElement | null) {
 }
 
 export function App() {
+  // First run opens the Aurora showcase film; once the blank project has been
+  // touched (or replaced) this never fires again.
+  useEffect(() => {
+    const st = editor(),
+      p = st.project;
+    if (p.name === 'Untitled' && !p.scenes[p.root]?.layers.length && !st.dirty && !st.pending)
+      rememberShowcaseProject();
+  }, []);
   useEffect(() => {
     let disposed = false,
       allowClose = false,
