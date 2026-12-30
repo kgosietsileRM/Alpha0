@@ -85,14 +85,14 @@ export const vectorFx2Nodes = {
     'Vector FX',
     'Rotate Paths',
     'Rotate the whole geometry around a pivot point.',
-    [geoIn, ...sectioned([deg('angle', 'Angle °', 45), num('x', 'Pivot X'), num('y', 'Pivot Y')], 'Rotation')],
+    [geoIn, ...sectioned([deg('angle', 'Angle °', 45), socket('position', 'Pivot', 'vec2'), num('x', 'Pivot X'), num('y', 'Pivot Y')], 'Rotation')],
     [geo],
     [],
     'RotateCw'
   ),
   shearPaths: spec(
     'Vector FX',
-    'Shear',
+    'Shear Paths',
     'Skew the geometry: X shears along X by tan(angle)·Y, Y along Y by tan(angle)·X.',
     [geoIn, deg('angle', 'Angle °', 20)],
     [geo],
@@ -170,7 +170,7 @@ export const arrayGenNodes = {
     [
       geoIn,
       ...sectioned(
-        [int('count', 'Count', 12), num('growth', 'Growth px', 24), deg('angleStep', 'Angle step °', 137.5), num('x', 'Centre X'), num('y', 'Centre Y')],
+        [int('count', 'Count', 12), num('growth', 'Growth px', 24), deg('angleStep', 'Angle step °', 137.5), socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y')],
         'Spiral'
       ),
     ],
@@ -195,10 +195,10 @@ export const arrayGenNodes = {
   ),
   arcGeo: spec(
     'Create',
-    'Arc',
+    'Arc Path',
     'Open arc path from a centre, radius and angular sweep.',
     sectioned(
-      [num('x', 'Centre X'), num('y', 'Centre Y'), num('radius', 'Radius px', 80), deg('start', 'Start °'), deg('sweep', 'Sweep °', 180)],
+      [socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y'), num('radius', 'Radius px', 80), deg('start', 'Start °'), deg('sweep', 'Sweep °', 180)],
       'Arc'
     ),
     [geo],
@@ -209,7 +209,7 @@ export const arrayGenNodes = {
     'Create',
     'Ring',
     'Donut outline: outer and inner circles as two closed paths.',
-    sectioned([num('x', 'Centre X'), num('y', 'Centre Y'), num('inner', 'Inner radius px', 40), num('outer', 'Outer radius px', 80)], 'Ring'),
+    sectioned([socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y'), num('inner', 'Inner radius px', 40), num('outer', 'Outer radius px', 80)], 'Ring'),
     [geo],
     [],
     'Donut'
@@ -219,7 +219,7 @@ export const arrayGenNodes = {
     'Blob',
     'Organic closed blob from a seeded radius wobble, smoothed over neighbouring vertices.',
     sectioned(
-      [num('x', 'Centre X'), num('y', 'Centre Y'), num('radius', 'Radius px', 80), num('irregularity', 'Irregularity %', 35), num('seed', 'Seed', 4), int('points', 'Points', 24)],
+      [socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y'), num('radius', 'Radius px', 80), num('irregularity', 'Irregularity %', 35), num('seed', 'Seed', 4), int('points', 'Points', 24)],
       'Blob'
     ),
     [geo],
@@ -231,7 +231,7 @@ export const arrayGenNodes = {
     'Grid Lines',
     'Rectangular line grid spanning width × height with the given columns and rows.',
     sectioned(
-      [num('x', 'X'), num('y', 'Y'), num('width', 'Width px', 400), num('height', 'Height px', 300), int('cols', 'Columns', 8), int('rows', 'Rows', 6)],
+      [socket('position', 'Position', 'vec2'), num('x', 'X'), num('y', 'Y'), num('width', 'Width px', 400), num('height', 'Height px', 300), int('cols', 'Columns', 8), int('rows', 'Rows', 6)],
       'Grid'
     ),
     [geo],
@@ -243,7 +243,7 @@ export const arrayGenNodes = {
     'Sine Wave',
     'Sampled sine wave path from a length, amplitude and wavelength.',
     sectioned(
-      [num('length', 'Length px', 400), num('amplitude', 'Amplitude px', 40), num('wavelength', 'Wavelength px', 120), deg('phase', 'Phase °'), num('x', 'X'), num('y', 'Y')],
+      [num('length', 'Length px', 400), num('amplitude', 'Amplitude px', 40), num('wavelength', 'Wavelength px', 120), deg('phase', 'Phase °'), socket('position', 'Position', 'vec2'), num('x', 'X'), num('y', 'Y')],
       'Sine'
     ),
     [geo],
@@ -254,7 +254,7 @@ export const arrayGenNodes = {
     'Create',
     'Zigzag',
     'Sawtooth polyline path between positive and negative amplitude.',
-    sectioned([num('length', 'Length px', 400), num('amplitude', 'Amplitude px', 24), int('teeth', 'Teeth', 8), num('x', 'X'), num('y', 'Y')], 'Zigzag'),
+    sectioned([num('length', 'Length px', 400), num('amplitude', 'Amplitude px', 24), int('teeth', 'Teeth', 8), socket('position', 'Position', 'vec2'), num('x', 'X'), num('y', 'Y')], 'Zigzag'),
     [geo],
     [],
     'Activity'
@@ -283,9 +283,9 @@ export const arrayGenNodes = {
   ),
   roundedRectGeo: spec(
     'Create',
-    'Rounded Rectangle',
+    'Rounded Rectangle Path',
     'Rectangle outline with rounded corners.',
-    sectioned([num('x', 'X'), num('y', 'Y'), num('width', 'Width px', 240), num('height', 'Height px', 140), num('radius', 'Corner radius px', 24)], 'Rectangle'),
+    sectioned([socket('position', 'Position', 'vec2'), num('x', 'X'), num('y', 'Y'), num('width', 'Width px', 240), num('height', 'Height px', 140), num('radius', 'Corner radius px', 24)], 'Rectangle'),
     [geo],
     [],
     'Square'
@@ -295,7 +295,7 @@ export const arrayGenNodes = {
     'Concentric Rings',
     'Concentric ellipses stepping outward by the radius step.',
     sectioned(
-      [num('x', 'Centre X'), num('y', 'Centre Y'), int('count', 'Rings', 5), num('startRadius', 'Start radius px', 30), num('step', 'Step px', 26), num('squash', 'Squash %', 100)],
+      [socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y'), int('count', 'Rings', 5), num('startRadius', 'Start radius px', 30), num('step', 'Step px', 26), num('squash', 'Squash %', 100)],
       'Rings'
     ),
     [geo],
@@ -314,6 +314,7 @@ export const arrayGenNodes = {
         num('height', 'Height px', 300),
         num('wave', 'Wave px', 12),
         num('wavelength', 'Wavelength px', 160),
+        socket('position', 'Position', 'vec2'),
         num('x', 'X'),
         num('y', 'Y'),
       ],
@@ -327,7 +328,7 @@ export const arrayGenNodes = {
     'Create',
     'Lissajous',
     'Lissajous parametric curve from two frequency ratios.',
-    sectioned([num('a', 'Frequency A', 3), num('b', 'Frequency B', 2), num('size', 'Size px', 120), deg('phase', 'Phase °'), num('x', 'Centre X'), num('y', 'Centre Y')], 'Lissajous'),
+    sectioned([num('a', 'Frequency A', 3), num('b', 'Frequency B', 2), num('size', 'Size px', 120), deg('phase', 'Phase °'), socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y')], 'Lissajous'),
     [geo],
     [],
     'AudioWaveform'
@@ -336,7 +337,7 @@ export const arrayGenNodes = {
     'Create',
     'Rose',
     'Rose (rhodonea) curve with the given petal count.',
-    sectioned([num('petals', 'Petals', 3), num('radius', 'Radius px', 120), num('x', 'Centre X'), num('y', 'Centre Y')], 'Rose'),
+    sectioned([num('petals', 'Petals', 3), num('radius', 'Radius px', 120), socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y')], 'Rose'),
     [geo],
     [],
     'Flower2'
@@ -346,7 +347,7 @@ export const arrayGenNodes = {
     'Random Walk',
     'Seeded random walk polyline with a heading spread per step.',
     sectioned(
-      [int('steps', 'Steps', 120), num('stepLength', 'Step length px', 10), num('spread', 'Spread °', 70), num('seed', 'Seed', 1), num('x', 'Start X'), num('y', 'Start Y')],
+      [int('steps', 'Steps', 120), num('stepLength', 'Step length px', 10), num('spread', 'Spread °', 70), num('seed', 'Seed', 1), socket('position', 'Start', 'vec2'), num('x', 'Start X'), num('y', 'Start Y')],
       'Walk'
     ),
     [geo],
@@ -367,6 +368,7 @@ export const measureNodes = {
       socket('perimeter', 'Perimeter px', 'value'),
       socket('centroidX', 'Centroid X'),
       socket('centroidY', 'Centroid Y'),
+      socket('centroid', 'Centroid', 'vec2'),
     ],
     [],
     'Square'
@@ -383,6 +385,8 @@ export const measureNodes = {
       socket('height', 'Height px'),
       socket('centerX', 'Center X'),
       socket('centerY', 'Center Y'),
+      socket('min', 'Minimum', 'vec2'),
+      socket('center', 'Center', 'vec2'),
     ],
     [],
     'Maximize'
@@ -427,7 +431,7 @@ export const convert2Nodes = {
     'Color to Text',
     'Hex text of a color, plus its red, green and blue channels.',
     [color('color', 'Color', '#ff784b')],
-    [textOut, socket('r', 'Red'), socket('g', 'Green'), socket('b', 'Blue')],
+    [textOut, socket('color', 'Color', 'color'), socket('r', 'Red'), socket('g', 'Green'), socket('b', 'Blue')],
     [],
     'Palette'
   ),

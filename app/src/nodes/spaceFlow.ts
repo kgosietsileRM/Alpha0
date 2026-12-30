@@ -368,9 +368,12 @@ export function spaceFlow(ctx: Context): Signals {
       const depth = -p.z,
         focus = pose.shot.v.focus;
       p.applyMatrix4(pose.camera.projectionMatrix);
+      const sx = Number.isFinite(p.x) ? (p.x + 1) * 0.5 * sc.w : 0,
+        sy = Number.isFinite(p.y) ? (1 - p.y) * 0.5 * sc.h : 0;
       return {
-        x: Number.isFinite(p.x) ? (p.x + 1) * 0.5 * sc.w : 0,
-        y: Number.isFinite(p.y) ? (1 - p.y) * 0.5 * sc.h : 0,
+        x: sx,
+        y: sy,
+        position: { type: 'vec2' as const, x: sx, y: sy },
         depth,
         focus,
         delta: depth - focus,
@@ -722,12 +725,17 @@ export function spaceFlow(ctx: Context): Signals {
     }
     case 'measure3D': {
       const val = items[clamp(Math.round(x('index')), 0, items.length - 1)].v;
-      return Object.fromEntries(
-        [...pos, ...rot, 'sx', 'sy', 'sz', 'count'].map((k) => [
-          k,
-          k === 'count' ? items.length : (val[k] ?? 0),
-        ])
-      );
+      return {
+        ...Object.fromEntries(
+          [...pos, ...rot, 'sx', 'sy', 'sz', 'count'].map((k) => [
+            k,
+            k === 'count' ? items.length : (val[k] ?? 0),
+          ])
+        ),
+        position: { type: 'vec3' as const, x: val.x ?? 0, y: val.y ?? 0, z: val.z ?? 0 },
+        rotation: { type: 'vec3' as const, x: val.rx ?? 0, y: val.ry ?? 0, z: val.rot ?? 0 },
+        scale: { type: 'vec3' as const, x: val.sx ?? 0, y: val.sy ?? 0, z: val.sz ?? 0 },
+      };
     }
     case 'parent3D': {
       const parents = get('parent'),

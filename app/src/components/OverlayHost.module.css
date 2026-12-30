@@ -22,9 +22,9 @@
   pointer-events: none;
   max-width: 92vw;
   line-height: 1.4;
-  background: #101115;
-  border: 1px solid #414249;
-  color: #e4e5ed;
+  background: var(--bar);
+  border: 1px solid var(--stroke);
+  color: var(--white);
   padding: 6px 9px;
   border-radius: 6px;
   opacity: 0;
@@ -45,7 +45,7 @@
   transition:
     opacity 0.14s,
     transform 0.14s;
-  background: #2c2d33;
+  background: var(--raised);
   padding: 10px 16px;
   font-size: 12px;
 }
@@ -60,7 +60,7 @@
   z-index: 400;
   max-height: calc(100dvh - 12px);
   border-radius: 9px;
-  border: 1px solid #414349;
+  border: 1px solid var(--stroke);
   background: var(--raised);
   padding: 5px;
   overscroll-behavior: contain;
@@ -75,13 +75,13 @@
   text-align: left;
   font-size: 12px;
   font-weight: 465;
-  color: #e1e2ea;
+  color: var(--text);
   min-height: 30px;
 }
 .menu-row:not(:disabled):hover,
 .menu-row:focus-visible,
 .menu-row:global(.hilite) {
-  background: #383a42;
+  background: color-mix(in srgb, var(--white) 8%, transparent);
   outline: 0;
 }
 .menu-row:global(.chosen) > :global(.ic) {
@@ -89,7 +89,7 @@
 }
 .mi {
   width: 16px;
-  color: #afb1bd;
+  color: var(--dim);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -103,7 +103,7 @@
 }
 .menu-title {
   text-transform: uppercase;
-  color: #9699a7;
+  color: var(--dim);
   letter-spacing: 0.09em;
   font-size: 10px;
   font-weight: 600;
@@ -111,7 +111,7 @@
 }
 .menu-line {
   height: 1px;
-  background: #393a42;
+  background: var(--stroke);
   margin: 4px 2px;
 }
 .swatch-list {
@@ -135,7 +135,7 @@
   z-index: 203;
   align-items: center;
   justify-content: center;
-  background: #06070a9c;
+  background: color-mix(in srgb, var(--deep) 65%, transparent);
   backdrop-filter: blur(2.5px);
 }
 .dialog {
@@ -144,7 +144,7 @@
   flex-direction: column;
   background: var(--dock);
   border-radius: 12px;
-  border: 1px solid #3b3d45;
+  border: 1px solid var(--stroke);
   overflow: hidden;
   max-height: calc(100dvh - 24px);
   max-width: calc(100vw - 22px);
@@ -155,7 +155,7 @@
   align-items: center;
   gap: 10px;
   background: var(--raised);
-  border-bottom: 1px solid #383940;
+  border-bottom: 1px solid var(--stroke);
   flex: none;
 }
 .dialog h2 {
@@ -191,7 +191,7 @@
   flex: none;
   align-items: center;
   gap: 8px;
-  border-top: 1px solid #35363e;
+  border-top: 1px solid var(--stroke);
   background: var(--raised);
   padding: 13px 20px;
 }

@@ -19,9 +19,10 @@ export function drawingNode(
   input: Signals,
   width: number,
   height: number,
-  sample?: SampleColor
+  sample?: SampleColor,
+  wired?: (id: string) => boolean
 ): Signals {
-  const q = context(spec, node, input, width, height),
+  const q = context(spec, node, input, width, height, wired),
     t = q.t;
   if (isInk(t) && isFigure(t)) return figure(q, t);
   if (['pen', 'curvature', 'pencil', 'custom', 'paintbrush', 'blob', 'width'].includes(t))

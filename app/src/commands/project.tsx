@@ -1,4 +1,3 @@
-import { confirmProjectTransition } from '@/engine/projectGuard';
 import { chooseDestination, writeProjectDestination, destinationResultMessage } from '@/engine/saveFile';
 import { uses as graphDocuments } from '@/nodes/modules';
 import { mapStudio } from '@/surface/MapStudio';
@@ -6,8 +5,6 @@ import { createPatch } from '@/surface/Materials';
 import { materialInputs } from '@/surface/model';
 import { preferences } from '@/studio/Preferences';
 import { kit, menuFor, customize } from '@/studio/personal';
-import { brush } from '@/surface/tools';
-import { tideglass } from '@/surface/tideglass';
 import { showSurface, showManager } from '@/studio/Workbench';
 import {
   resetStudio,
@@ -38,7 +35,7 @@ import {
   uiOptions,
 } from '@/commands/forms';
 import { register, run } from '@/commands/registry';
-import { confirmDialog, field, help, inputDialog } from '@/components/Fields';
+import { field, help, inputDialog } from '@/components/Fields';
 import { openUserManager } from '@/components/UserManager';
 import { openLicense } from '@/components/LicenseManager';
 import { requireFeature } from '@/licensing/gate';
@@ -50,7 +47,6 @@ import {
   bundle,
   exportSelectedAsset,
   exportLibraryAsset,
-  rememberDemoProject,
   safeName,
   renderProjectThumbnail,
   recovery,
@@ -58,11 +54,11 @@ import {
   saveProject,
   openProject,
   saveWorkspace,
-  savedAt,
   setRelink,
   store,
 } from '@/engine/io';
 import { openNewProjectWizard } from '@/alpha/NewProjectWizard';
+import { savedTimeText } from '@/components/saveStatus';
 import { copy, last, uid } from '@/model/math';
 import { L, cur, media, scene } from '@/state/access';
 import { editor, patchUI, readUI, selectLayer, workingProject } from '@/state/editor';
@@ -178,34 +174,30 @@ register({
     if (!requireFeature('export')) return;
     exportDialog();
   },
-  'save-status': (_, el) =>
-    pop(
+  'save-status': (_, el) => {
+    const failed = readUI().saveFailed,
+      dirty = editor().dirty && !failed,
+      savedAt = editor().savedAt;
+    return pop(
       at(el),
       [
-        readUI().saveFailed
-          ? 'Browser storage restricted'
-          : editor().dirty
+        failed
+          ? 'Storage unavailable — in memory only'
+          : dirty
             ? 'Unsaved changes'
             : savedAt
-              ? 'Local copy · ' + new Date(savedAt).toLocaleTimeString()
-              : 'Local project',
+              ? 'Saved · ' + savedTimeText(savedAt)
+              : 'All changes saved',
+        ...(dirty && !failed
+          ? [readUI().autosave ? 'A recovery copy is kept automatically' : 'Auto-recovery is off']
+          : []),
         ['Save a project file', 'save', 'FileDown', 'Ctrl S'],
         ['Restore autosave…', 'restore', 'History'],
         ['Auto-recovery', 'toggle', 'HardDrive', '', 'autosave', readUI().autosave],
       ],
       230
-    ),
-  demo: () =>
-    confirmDialog(
-      'Load Sunset Run',
-      'This replaces your open project with the original example.',
-      'Load demo',
-      () => {
-        void confirmProjectTransition(saveProject).then((proceed) => {
-          if (proceed) rememberDemoProject();
-        });
-      }
-    ),
+    );
+  },
   palette: () => hotDialog(true),
   shortcuts: () => hotDialog(false),
   guide: () => showGuide(),
@@ -221,7 +213,7 @@ register({
           'This is a browser prototype. Canvas 2D compositing, audio-driven mouth cues, two-bone IK and pin deformations are simplified. Video codec availability depends on your browser. Use PNG sequences for frame-accurate output.'
         )}
         {help(
-          'Built with React, Zustand and TypeScript. Sunset Run combines original artwork with a synthesized loop. Fonts: Inter and IBM Plex Mono. Icons: Lucide.'
+          'Built with React, Zustand and TypeScript. Ships with no sample projects — what you make is yours. Fonts: Inter and IBM Plex Mono. Icons: Lucide.'
         )}
       </>,
       { nocancel: true, ok: 'Close', icon: 'Info' }
@@ -429,33 +421,6 @@ register({
   manager: () => showManager(),
   materials: () => showSurface(),
   'map-studio': () => mapStudio(createPatch),
-  tideglass: () => {
-    if ((workingProject().materials?.length ?? 0) > 253)
-      return say('This example needs space for three more materials');
-    mutate(() => {
-      const { scenes, main, lead } = tideglass();
-      for (const sc of scenes) addCompAsset(sc);
-      enterScene(main.id, 0);
-      setMode('timeline');
-      selectLayer(lead.id);
-      patchUI({
-        lib: 'assets',
-        timelineOpen: true,
-        leftOpen: true,
-        rightOpen: true,
-        section: 'transform',
-        assetQ: '',
-        asset: '',
-        spaceOpen: false,
-        uiMode: 'studio',
-        tool: 'select',
-        rigLayer: undefined,
-      });
-      closeDrawer();
-    }, 'Tideglass · 4 scenes added. Press Space to play.');
-    brush({ tab: 'Maps', map: 'base', active: undefined, showLights: true });
-    if (!readUI().mobile) showSurface();
-  },
   'reset-layout': () => {
     resetStudio();
     resetPanels();

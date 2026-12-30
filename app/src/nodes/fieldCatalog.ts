@@ -117,7 +117,7 @@ export const fieldNodes = {
   ),
   vectorField: spec(
     'Material',
-    'Vector Math',
+    'Vector Field Math',
     'Per-element vector math. Defaults to the current position. Separate XYZ and length / dot product.',
     [...axes, pin('bx', 'B X', 1), pin('by', 'B Y', 1), pin('bz', 'B Z', 1), pin('scale', 'Scale', 1)],
     [...axes, pin('length', 'Value')],
@@ -183,7 +183,7 @@ export const fieldNodes = {
   ),
   randomField: spec(
     'Material',
-    'Random Value',
+    'Random Field',
     'Stable random value for each index or integer ID. The seed and range accept ordinary animation.',
     [pin('index', 'ID'), num('min', 'Min'), num('max', 'Max', 1), num('seed', 'Seed', 42)],
     [result],
@@ -192,7 +192,7 @@ export const fieldNodes = {
   ),
   noiseField: spec(
     'Material',
-    'Noise Texture',
+    'Noise Field',
     'Fractal 3D noise at each XYZ position. Animate W or feed the Texture Coordinate and Mapping nodes.',
     [...axes, ...noise, num('w', 'W')],
     [result],
@@ -308,7 +308,13 @@ export const fieldNodes = {
     'Sample Index',
     'Read a field and point coordinates at one index as ordinary values. Use these for object properties, audio or materials.',
     [geo, value, num('index', 'Index')],
-    [socket('value', 'Value'), socket('x', 'X'), socket('y', 'Y'), socket('count', 'Count')],
+    [
+      socket('value', 'Value'),
+      socket('x', 'X'),
+      socket('y', 'Y'),
+      socket('count', 'Count'),
+      socket('position', 'Position', 'vec2'),
+    ],
     [option('mode', 'Mode', ['Clamp', 'Loop'])],
     'ScanEye'
   ),
@@ -347,6 +353,7 @@ export const fieldNodes = {
       socket('length', 'Length'),
       socket('x', 'Mid X'),
       socket('y', 'Mid Y'),
+      socket('midpoint', 'Midpoint', 'vec2'),
       socket('index', 'Index'),
       socket('count', 'Edges'),
     ],

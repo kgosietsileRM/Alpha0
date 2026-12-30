@@ -88,6 +88,19 @@
 .topbar .status:global(.btn) {
   color: var(--dim);
 }
+.topbar .status[data-state='dirty']:global(.btn) {
+  color: var(--text);
+}
+.topbar .status[data-state='failed']:global(.btn) {
+  color: var(--accent-light);
+}
+.saveBadge {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff6a4a;
+  flex: none;
+}
 .topbar .profile:global(.btn) {
   color: var(--accent-light);
   background: var(--accent-wash);

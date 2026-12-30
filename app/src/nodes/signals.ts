@@ -77,7 +77,8 @@ export function scalarNode(
   x: NumericInput,
   sc: Scene,
   f: number,
-  wired: (key: string) => boolean = () => false
+  wired: (key: string) => boolean = () => false,
+  input: Signals = {}
 ): Signals {
   const a = x('a'),
     b = x('b'),
@@ -278,10 +279,15 @@ export function scalarNode(
     }
     case 'orbit': {
       const turn = frequency * time + phase;
+      const pv = input.position as { type?: string; x?: number; y?: number } | undefined,
+        hasVec = wired('position') && !!pv && (pv.type === 'vec2' || pv.type === 'vec3'),
+        ox = (hasVec ? pv!.x ?? 0 : x('x')) + Math.cos(turn * TAU) * x('radius'),
+        oy = (hasVec ? pv!.y ?? 0 : x('y')) + Math.sin(turn * TAU) * x('radius');
       return {
-        x: x('x') + Math.cos(turn * TAU) * x('radius'),
-        y: x('y') + Math.sin(turn * TAU) * x('radius'),
+        x: ox,
+        y: oy,
         angle: turn * 360,
+        position: { type: 'vec2' as const, x: ox, y: oy },
       };
     }
     case 'pendulum': {
@@ -289,7 +295,14 @@ export function scalarNode(
         x('angle') *
         Math.exp(-Math.max(0, x('damping')) * t) *
         Math.cos(t * Math.sqrt(Math.abs(x('gravity')) / length));
-      return { x: length * Math.sin(radians(angle)), y: length * Math.cos(radians(angle)), angle };
+      const px2 = length * Math.sin(radians(angle)),
+        py2 = length * Math.cos(radians(angle));
+      return {
+        x: px2,
+        y: py2,
+        angle,
+        position: { type: 'vec2' as const, x: px2, y: py2 },
+      };
     }
     case 'angleMath': {
       const wrapped = (v: number) => ((v % 360) + 360) % 360;

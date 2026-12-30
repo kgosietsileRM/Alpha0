@@ -1,6 +1,6 @@
+import { newProject } from '@/model/factory';
 import { describe, expect, it } from 'vitest';
 import { copy } from '@/model/math';
-import { newProject } from '@/model/factory';
 import { blankGraph, createNode, validateGraph } from '@/nodes/graph';
 import { installSpace } from '@/space/data';
 import { histogram, normals, isolate, packScalar } from '@/surface/channels';
@@ -127,7 +127,7 @@ describe('Material Studio · library and preview', () => {
   });
 });
 function session() {
-  const p = newProject(true),
+  const p = newProject(),
     { sc, l, group, graph, node } = fixture('shape');
   installSpace(l, sc, { role: 'Block', shape: 'Sphere' });
   p.scenes[sc.id] = sc;

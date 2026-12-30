@@ -214,7 +214,6 @@ export function hotDialog(palette = false) {
       ]),
       ['Manage workspace layouts', '', 'manager', ''],
       ['Working view · Output gate', '', 'space-overlay', 'gate'],
-      ['Try Sky courier · 3D cut sequence', '', 'space-new', 'demo'],
       ['Saved views · Director', '', 'space-director', 'Saved views'],
       ['Camera path · Sequence', '', 'space-director', 'Sequence'],
       ['Record camera motion · Bake to keys', '', 'space-director', 'Record'],
@@ -316,9 +315,8 @@ export function showGuide() {
         <b> Open in Node Graph</b>.
       </p>
       <p>
-        Choose <b>Alpha0 → Try Tideglass · Materials</b>. It adds four scenes, leaving your existing layers
-        intact. Press Space for the sail animation. Open the scene navigator above the viewer to edit the
-        Block print, scrub Under strain for the tearing cloth, or see the print on a 3D card in Enamel.
+        Open <b>Material Studio</b> to edit maps and finish layers side by side; <b>Apply material</b> commits
+        the draft to the selected layer, and <b>Open in Node Graph</b> continues the same finish as nodes.
       </p>
       <p>
         Select a shape or drawing and open <b>Materials</b>. Choose a swatch, select a map and use{' '}
@@ -410,8 +408,7 @@ export function showGuide() {
         segments, choose Path Eraser. The pencil in the header adds a draw group.
       </p>
       <p>
-        Choose <b>Try Orbit garden</b> in the Alpha0 menu to open an editable vector example. Change the
-        star's point count, or expand Painted planet to reshape the stripes. Use <kbd>Shift M</kbd> to mute,{' '}
+        Step through a drawing's cels to check a cycle on twos. Use <kbd>Shift M</kbd> to mute,{' '}
         <kbd>=</kbd> to zoom the timeline in and <kbd>Alt −</kbd> to zoom out.
       </p>
       <h3>Vector and pixel tools</h3>
@@ -449,8 +446,7 @@ export function showGuide() {
       <p>
         Choose Make asset on a draw group. Add switches, variants and sliders to control its parts. Enable
         animation to key a property. Add copy uses the defaults; Duplicate keeps existing values and keys.
-        Edit source changes every linked copy. Search <b>Pocket pals</b> to try two animated characters, then
-        use the back arrow to return.
+        Edit source changes every linked copy.
       </p>
       <h3>Stage a 3D shot</h3>
       <p>
@@ -480,8 +476,7 @@ export function showGuide() {
       </p>
       <h3>Direct a sequence</h3>
       <p>
-        Search for Sky courier with <kbd>Ctrl K</kbd>. Create the scene, then press <kbd>Shift D</kbd> for
-        Director. Choose Alongside and Trim in. Compare the two frames, set the cut, then drag the Compare
+        Open a 3D scene and press <kbd>Shift D</kbd> for Director. Choose a saved view and Trim in. Compare the two frames, set the cut, then drag the Compare
         divider to see the change. Apply edits commits the whole session; Escape discards it.
       </p>
       <p>

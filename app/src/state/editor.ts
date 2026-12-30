@@ -23,6 +23,8 @@ export interface EditorState {
   direction: number;
   ready: boolean;
   dirty: boolean;
+  /** When the document was last persisted (project-file save or autosave). */
+  savedAt?: number;
   revision: number;
   /** A new document even when reopening the same saved file. Not history. */
   documentVersion: number;
@@ -114,7 +116,7 @@ function reconcile(project: Project, ui: EditorUI): EditorUI {
  * Components read snapshots only. A preview can publish without pushing history;
  * playback and selection never copy the project or its decoded media.
  */
-export function createEditorStore(initial: Project = newProject(true)) {
+export function createEditorStore(initial: Project = newProject()) {
   let draft = copy(initial);
   return create<EditorState>((set, get) => {
     function checkpoint(): Checkpoint {
@@ -196,6 +198,7 @@ export function createEditorStore(initial: Project = newProject(true)) {
       playing: false,
       direction: 1,
       dirty: false,
+      savedAt: undefined,
       revision: 0,
       documentVersion: 0,
       ready: false,
@@ -307,7 +310,6 @@ export function createEditorStore(initial: Project = newProject(true)) {
       replace(project, sceneID, frame = 0) {
         draft = copy(project);
         const scene = sceneID && draft.scenes[sceneID] ? sceneID : draft.root;
-        const demo = draft.name === 'Sunset Run' && draft.scenes[scene].layers.some((l) => l.id === 'r');
         const ui = reconcile(draft, {
           ...copy(defaults),
           shortcutMap: get().ui.shortcutMap,
@@ -317,7 +319,7 @@ export function createEditorStore(initial: Project = newProject(true)) {
           mobile: get().ui.mobile,
           scene,
           frame,
-          sel: demo ? ['r'] : [],
+          sel: [],
         });
         set({
           ui,
@@ -331,6 +333,7 @@ export function createEditorStore(initial: Project = newProject(true)) {
           clipboard: null,
           nodeClipboard: undefined,
           dirty: false,
+          savedAt: undefined,
           revision: get().revision + 1,
           documentVersion: get().documentVersion + 1,
         });

@@ -4,7 +4,9 @@ import { extent, resample, walk } from '@/art/geometry';
 import { flatten, plus, rotate, line } from '@/ink/curves';
 import type { Path } from '@/ink/types';
 import { pathLimit, geometry, pointLimit, radians, mapping } from '../geometry';
-import type { DrawingFrame, Geometry, GraphNode, Picture, Polyline, PathPaint, Signals } from '../types';
+import type { DrawingFrame, Geometry, GraphNode, Picture, Polyline, PathPaint, Signals, TableRow } from '../types';
+import { formatRows, parseRows } from '@/art/charts';
+import { formatStrokes, pointsOf } from './sketch';
 import { drawNumber, type DrawSpec } from './catalog';
 
 export type SampleColor = (picture: Picture, p: Point, size: number) => { color: string; alpha: number };
@@ -15,17 +17,57 @@ export function check<T>(value: T | null | undefined | false, reason: string): T
 }
 /** Copy scalars and immutable socket values, not the graph or editor. A lazy
  * pixel pass can outlive the evaluate call and still represent this frame. */
-export function context(spec: DrawSpec, node: GraphNode, input: Signals, width: number, height: number) {
+export function tableOf(v: unknown): TableRow[] {
+  if (typeof v === 'string') {
+    try {
+      return parseRows(v.replaceAll('|', '\n'));
+    } catch {
+      return [];
+    }
+  }
+  if (v && typeof v === 'object') {
+    const o = v as { type?: string; rows?: unknown };
+    if (o.type === 'table' && Array.isArray(o.rows)) return o.rows as TableRow[];
+  }
+  return [];
+}
+export function context(
+  spec: DrawSpec,
+  node: GraphNode,
+  input: Signals,
+  width: number,
+  height: number,
+  wired?: (id: string) => boolean
+) {
   const numbers: Record<string, number> = {},
     strings: Record<string, string> = {},
     images: Record<string, Picture> = {},
-    paths: Record<string, Geometry> = {};
+    paths: Record<string, Geometry> = {},
+    pointLists: Record<string, Point[][]> = {},
+    tables: Record<string, TableRow[]> = {},
+    vectors: Record<string, { x: number; y: number }> = {};
   for (const p of spec.controls) strings[p.id] = String(node.values[p.id] ?? p.initial);
   for (const p of spec.inputs) {
     const v = input[p.id] ?? node.values[p.id] ?? p.initial;
-    if (typeof v === 'object') {
+    if (p.type === 'points') {
+      const strokes = pointsOf(v);
+      pointLists[p.id] = strokes;
+      // Canonical text for string consumers; keep the raw literal when the
+      // structured parse found no stroke (e.g. '|' used as a pair separator).
+      strings[p.id] = strokes.some((s) => s.length >= 2)
+        ? formatStrokes(strokes)
+        : typeof v === 'string'
+          ? v.slice(0, 4096)
+          : formatStrokes(strokes);
+    } else if (p.type === 'table') {
+      const rows = tableOf(v);
+      tables[p.id] = rows;
+      strings[p.id] = rows.length ? formatRows(rows) : typeof v === 'string' ? v.slice(0, 4096) : '';
+    } else if (typeof v === 'object') {
       if (v.type === 'image') images[p.id] = v;
       if (v.type === 'geometry') paths[p.id] = v;
+      if ((v.type === 'vec2' || v.type === 'vec3') && (!wired || wired(p.id)))
+        vectors[p.id] = { x: v.x, y: v.y };
     } else if (p.type === 'color')
       strings[p.id] = /^#[0-9a-f]{6}$/i.test(String(v)) ? String(v) : String(p.initial || '#ffffff');
     else if (p.type === 'text') strings[p.id] = String(v ?? '').slice(0, 4096);
@@ -60,6 +102,9 @@ export function context(spec: DrawSpec, node: GraphNode, input: Signals, width: 
     opacity,
     paths,
     images,
+    vec2: (id: string) => vectors[id],
+    pointStrokes: (key = 'points') => pointLists[key] ?? [],
+    tableRows: (key = 'table') => tables[key] ?? [],
     source,
     photo,
     inputPath,

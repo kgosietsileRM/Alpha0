@@ -35,12 +35,6 @@ export function StudioWindow({ dialog }: { dialog: Dialog }) {
   useLayoutEffect(() => {
     const el = ref.current!;
     const original = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const unbind = [
-      ...document.querySelectorAll<HTMLElement>(
-        '#app,#tool-palette,[data-material-studio],[data-export-panel]'
-      ),
-    ].filter((node) => !node.inert);
-    for (const node of unbind) node.inert = true;
     const input = settings().autoFocus ? el.querySelector<HTMLInputElement>('[data-focus]') : null;
     if (input && input.getClientRects().length) {
       input.focus({ preventScroll: true });
@@ -50,7 +44,6 @@ export function StudioWindow({ dialog }: { dialog: Dialog }) {
     el.addEventListener('kinetic-confirm-dismiss', guard);
     return () => {
       el.removeEventListener('kinetic-confirm-dismiss', guard);
-      for (const node of unbind) node.inert = false;
       if (original?.isConnected) original.focus({ preventScroll: true });
     };
   }, []);

@@ -50,35 +50,40 @@ export const paintGeometry = spec(
   paintControls(),
   'PaintBucket'
 );
+/** Attach a card section to a Geometry Properties port so its long control
+ * list reads as grouped transforms instead of one flat column. */
+const sect = (section: string, port: ReturnType<typeof num>) => ({ ...port, section });
+
 export const geometryProperties = spec(
   'Create',
   'Geometry Properties',
   'Set appearance, dimensions, position, pivot, rotation, corners, trim and resampling. Connect Geometry Output in As is mode.',
   [
     ...paintPorts,
-    num('x', 'X px'),
-    num('y', 'Y px'),
-    num('sizeX', 'Width px'),
-    num('sizeY', 'Height px'),
-    num('scale', 'Scale %', 100),
-    num('scaleX', 'Scale X %', 100),
-    num('scaleY', 'Scale Y %', 100),
-    num('rotation', 'Rotation °'),
-    num('pivotX', 'Pivot X %', 50),
-    num('pivotY', 'Pivot Y %', 50),
-    num('round', 'Corner radius px'),
-    num('steps', 'Corner steps', 6),
-    num('start', 'Trim start %'),
-    num('end', 'Trim end %', 100),
-    num('offset', 'Trim offset %'),
+    sect('Position & Size', socket('centre', 'Centre', 'vec2')),
+    sect('Position & Size', num('x', 'X px')),
+    sect('Position & Size', num('y', 'Y px')),
+    sect('Position & Size', num('sizeX', 'Width px')),
+    sect('Position & Size', num('sizeY', 'Height px')),
+    sect('Scale', num('scale', 'Scale %', 100)),
+    sect('Scale', num('scaleX', 'Scale X %', 100)),
+    sect('Scale', num('scaleY', 'Scale Y %', 100)),
+    sect('Rotation & Pivot', num('rotation', 'Rotation °')),
+    sect('Rotation & Pivot', num('pivotX', 'Pivot X %', 50)),
+    sect('Rotation & Pivot', num('pivotY', 'Pivot Y %', 50)),
+    sect('Corners', num('round', 'Corner radius px')),
+    sect('Corners', num('steps', 'Corner steps', 6)),
+    sect('Trim', num('start', 'Trim start %')),
+    sect('Trim', num('end', 'Trim end %', 100)),
+    sect('Trim', num('offset', 'Trim offset %')),
     num('resample', 'Resample pts'),
   ],
   [shape],
   [
-    ...paintControls(),
-    option('position', 'Position', ['Offset', 'Place pivot']),
-    option('closure', 'Path', ['Keep', 'Open', 'Closed']),
-    option('direction', 'Direction', ['Forward', 'Reverse']),
+    ...paintControls().map((p) => ({ ...p, section: 'Paint' })),
+    { ...option('position', 'Position', ['Offset', 'Place pivot']), section: 'Path' },
+    { ...option('closure', 'Path', ['Keep', 'Open', 'Closed']), section: 'Path' },
+    { ...option('direction', 'Direction', ['Forward', 'Reverse']), section: 'Path' },
   ],
   'SlidersHorizontal'
 );

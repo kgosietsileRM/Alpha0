@@ -47,7 +47,6 @@ import { type Source } from '@/engine/types';
 import { FX, types } from '@/model/constants';
 import { effectBlends, fxControls } from '@/model/finishing';
 import type { Effect, Layer, PropertyTrack } from '@/model/types';
-import { newProject } from '@/model/factory';
 import { uid } from '@/model/math';
 import { type LayerType, type MediaItem, type Project, type ProjectFile } from '@/model/types';
 import { L, media, scene } from '@/state/access';
@@ -65,7 +64,7 @@ import { defaults, type EditorUI } from '@/state/view';
 
 /* Project transport, media handling, local recovery, and client-side renders. */
 export let db: IDBDatabase | null = null;
-export let savedAt: number | undefined;
+
 let autoTimer: number | undefined;
 export const EMBED_MB = 12;
 const local = new Map<string, string>();
@@ -590,7 +589,7 @@ export function scheduleSave() {
         if (prev) await store('backup', prev).catch(() => {});
       }
       await store('recovery', doc);
-      savedAt = doc.time;
+      useEditor.setState({ savedAt: doc.time });
       patchUI({ saveFailed: false });
     } catch {
       patchUI({ saveFailed: true });
@@ -640,31 +639,35 @@ export function restoreWorkspace() {
     .catch(() => say('No saved workspace in this browser'));
 }
 
-export async function recovery(load = false, earlier = false) {
+export async function recovery(load = false, earlier = false): Promise<boolean> {
   let data;
   try {
     if (!db) await storeReady();
     data = await store(earlier ? 'backup' : 'recovery');
-    savedAt = data?.time;
-    if (!load) return;
+    useEditor.setState({ savedAt: data?.time });
+    if (!load) return false;
   } catch {
     if (load) say('This viewer blocks local recovery. Save a project file.', 'Info');
-    return;
+    return false;
   }
   if (!data?.project) {
     say('No recovery copy yet', 'Info');
-    return;
+    return false;
   }
+  // The copy is the project already open (autosaved moments ago) — offering
+  // to restore it over itself would just block the start page.
+  if (data.project.uid && data.project.uid === useEditor.getState().project.uid) return false;
   confirmDialog(
     'Restore recovery copy',
     data.project.name + ' · ' + new Date(data.time).toLocaleString() + '. This replaces the current scene.',
     'Restore',
     () => {
       void confirmProjectTransition(saveProject).then(async (proceed) => {
-        if (proceed && (await loadProject(data))) useEditor.setState({ dirty: true });
+        if (proceed && (await loadProject(data))) useEditor.setState({ dirty: true, savedAt: data?.time });
       });
     }
   );
+  return true;
 }
 
 export function safeName(str: string) {
@@ -764,7 +767,7 @@ export async function saveProject(saveAs = false): Promise<boolean> {
       workingProject().uid === projectId && editor().revision === revision && !editor().pending;
     if (result === 'kept') {
       if (saveAs && unchanged) projectFile = undefined;
-      if (unchanged) useEditor.setState({ dirty: false });
+      if (unchanged) useEditor.setState({ dirty: false, savedAt: Date.now() });
       say(destinationResultMessage(target, result, 'Project saved'), 'FileDown');
       return unchanged;
     }
@@ -778,7 +781,7 @@ export async function saveProject(saveAs = false): Promise<boolean> {
       dirty: false,
       thumbnail: renderProjectThumbnail(),
     });
-    if (unchanged) useEditor.setState({ dirty: false });
+    if (unchanged) useEditor.setState({ dirty: false, savedAt: Date.now() });
     const linked = packaged.data.project.media.filter((m) => m.linked).length;
     say(
       `${destinationResultMessage(target, result, 'Project saved')}${linked ? ` · Keep ${linked} linked ${linked === 1 ? 'file' : 'files'} separately` : ''}`,
@@ -845,12 +848,6 @@ export function preserveCurrentRecent(): Promise<void> {
   } catch {
     return Promise.resolve();
   }
-}
-
-export function rememberDemoProject() {
-  preserveCurrentRecent();
-  replaceProject(newProject(true), 'main', 48);
-  rememberCurrentProject();
 }
 
 export async function openStoredRecent(id: string): Promise<boolean> {
@@ -1717,6 +1714,7 @@ async function loadProject(data: ProjectFile, remember = true): Promise<boolean>
     }
     cleanup();
     replaceProject(p, data.scene, data.frame);
+    useEditor.setState({ savedAt: data.time });
     if (p.media.some((m) => m.linked && !sources[m.id])) missingPrompt();
     if (remember) void rememberRecentProject(data, { dirty: true });
     say(

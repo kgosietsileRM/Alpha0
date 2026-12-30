@@ -91,8 +91,44 @@ wherever the node actually consumes the layer.
 
 Socket glyphs follow the signal family unless a port pins `Port.shape`:
 field = diamond, geometry = vertical rectangle, dynamic-input extras =
-square, fluid = triangle, volume = 2x2 grid, everything else circle
-(`socketShapeOf` in `schema.ts`). Custom-node definitions carry optional
+square, fluid = triangle, volume/points/table = 2x2 grid, everything else
+circle (`socketShapeOf` in `schema.ts`).
+
+Two structured list types ride on text storage forms: `points` carries
+point strokes (`{type:'points', strokes}`; literals are `x,y` lists with
+`|` stroke breaks) and `table` carries labelled numeric rows for charts
+(literals are CSV). `compatible()` lets text parse into either and either
+serialize back to text, and wraps a single `vec2` as a one-point list;
+geometry never flattens silently into points. Producers pair structured
+outputs with legacy scalar ones rather than replacing them (readers emit
+`position` vec2s, charts emit their animated `table`, Drawable Canvas emits
+`points` first), and Curve Graph's `field` output maps a sample's U through
+its curve via `fieldOf`, so one drawn curve serves math, path shaping,
+ramps and textures. Dedicated readers index both list types without
+converting through geometry or text: `pointFromStrokes` (1-based stroke,
+0-based index, clamp/loop) and `tableCell` (row/series + label). Exact
+duplicate constant aliases (`constString`, `constLayer`, `color`,
+`constObject` — twins of Text, Layer Ref, the Input Color and 3D Layer)
+carry `hidden: true` on their spec: they leave the Add Node library
+(`nodeKinds`) but stay in the catalog, so saved projects that use them
+keep evaluating unchanged. Whole-placement vector ports follow the same
+additive rule: Create generators, Vector FX centres and offsets, 3D
+placement nodes and camera/light aims gained wired `position`/`target`
+vec2/vec3 ports (plus a `centre` vec2 on Geometry Properties) that
+override their scalar X/Y/Z or Aim X/Y/Z fallbacks only when connected,
+so saved graphs render identically. The same wired-vector override now
+covers simulation centres (attractors, colliders, inflows, obstacles,
+vortex fields, soft-body rest rings, volume translation), image-FX
+centres (the processor Centre socket ahead of Center/Light X/Y, plus
+Layer Effect), the 2D rig tools' start/end/target/centre points and
+Gradient Texture / Surface Light placement — the evaluator wrap keeps
+axis keys (x/y) and centre keys (cx, centerX, lightX) on separate
+vector sources so a centre vector never moves a pivot. The Lasso, Polygon Lasso, Magnet
+and Crop Plane tools and Point From Strokes gained the generic sketch
+pad. Long port lists that predate sections are
+grouped on the card by the `sectionGroups` registry in `catalog.ts`
+(applied to inputs at catalog assembly; a few nodes such as Read
+Transform section their outputs spec-side instead). Custom-node definitions carry optional
 `color` (`#rrggbb` card-header/library tint), `subcategory` (Add Node
 grouping below the category), `width` (default card width, applied by
 `instance`) and `exported`; `face()` copies the presentation fields onto
@@ -100,8 +136,11 @@ placements and `bindTypes` validates their shapes. Exporting packs deep
 copies flagged `exported: true`, and the group editor locks metadata
 fields on exported definitions. Socket authoring metadata —
 `description`, `step`, `shape`, `defaultAttribute` — is validated by
-`bindSlots`; authored min/max (`range`) clamps in `fieldNumber` for
-slotted/component ports only, and a field port's `defaultAttribute`
+`bindSlots`; authored or inferred min/max (`range` — inference lives in
+`inferredRange` in `units.ts`: opacity 0–100, counts non-negative integers,
+plain percents 0–100 with wide/signed families exempted, pure sizes
+non-negative) clamps in `fieldNumber` and in the evaluator's input build
+for every port, and a field port's `defaultAttribute`
 synthesizes an attribute-reading field signal when unwired (threaded
 through custom-node expansion via the `defaultAttrs` map in `expand`).
 

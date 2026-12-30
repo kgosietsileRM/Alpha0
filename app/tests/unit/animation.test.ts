@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileExpr } from '@/model/expressions';
-import { makeLayer, makeScene, newProject } from '@/model/factory';
+import { makeLayer, makeScene } from '@/model/factory';
 import { easeAt, rawValue, val } from '@/model/interpolate';
 import {
   celEnd,
@@ -16,6 +16,18 @@ import {
 import type { PropertyTrack } from '@/model/types';
 import { celAt, clock, keyRefs } from '@/state/access';
 import { graphData } from '@/timeline/geometry';
+
+function riderScene() {
+  const sc = makeScene();
+  sc.layers.push(makeLayer('image', 'Backdrop', '', sc));
+  const rider = makeLayer('image', 'Rider', '', sc);
+  sc.layers.push(rider);
+  [0, 22, 48, 72, 98, 121, 143].forEach((f, i) => {
+    insertKey(rider, 'x', f, [652, 784, 930, 865, 1075, 916, 652][i]);
+    insertKey(rider, 'y', f, [454, 452, 454, 451, 451, 453, 454][i]);
+  });
+  return { sc, rider };
+}
 
 describe('animation channels', () => {
   it('inserts in order, reuses exact frames, and retains the final static value', () => {
@@ -55,15 +67,14 @@ describe('animation channels', () => {
     expect(easeAt({ e: 'Hold' }, 0.75)).toBe(0);
   });
   it('displays one timeline diamond for an XY pair until separated', () => {
-    const rider = newProject(true).scenes.main.layers[1];
+    const { rider } = riderScene();
     expect(groupChannels(rider, ['x', 'y', 'rot'])).toEqual(['x', 'rot']);
     expect(keyRefs(rider, 'x').find((o) => o.f === 48)?.ks).toEqual(['x', 'y']);
     rider.separate = true;
     expect(groupChannels(rider, ['x', 'y', 'rot'])).toEqual(['x', 'y', 'rot']);
   });
   it('uses the same values for graph sampling and the inspector, with an inverse for dragging', () => {
-    const sc = newProject(true).scenes.main,
-      l = sc.layers[1];
+    const { sc, rider: l } = riderScene();
     const graph = { channels: ['x', 'y'], handle: true, speed: false, normalized: true, grid: true };
     const plot = graphData(l, graph.channels, 320, graph, sc, 1296);
     const [f, sample] = plot.data[0].samples[144];
@@ -100,8 +111,7 @@ describe('numeric expressions', () => {
   it('uses precedence and whitelisted math, variables and functions', () => {
     const f = compileExpr('value + 3 * (4 + 1) + clamp(sin(pi / 2), 0, 1)');
     expect(f({ value: 20, pi: Math.PI })).toBe(36);
-    const sc = newProject(true).scenes.main;
-    const l = sc.layers[1];
+    const { sc, rider: l } = riderScene();
     l.props.x.expr = 'value + time * 2 + index';
     expect(val(l, 'x', 48, sc)).toBe(936);
   });

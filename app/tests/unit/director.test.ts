@@ -1,3 +1,4 @@
+import { fixtureProject } from './fixtures';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { makeLayer, makeScene, newProject } from '@/model/factory';
@@ -44,7 +45,6 @@ import {
 } from '@/space/editorial';
 import { linkIssue, linked, linkStage, stageAt } from '@/space/stageLink';
 import { depthAt, depthInfo, depthMove, planFocus, type FocusRequest } from '@/space/optics';
-import { starter } from '@/space/starter';
 
 afterEach(() => clearNodeCache());
 const shot = (x: number, ry = 0): Framing => ({
@@ -197,20 +197,15 @@ describe('scene-local angles and editable paths', () => {
       }
     }
   });
-  it('opens the three-shot miniature at wide, portrait and one-frame scene sizes', () => {
-    for (const [w, h, n] of [
-      [1920, 816, 144],
-      [720, 1280, 90],
-      [400, 330, 1],
-    ]) {
-      const sc = starter(makeScene('Parent', w, h, 24, n), 'Sky courier', 'Sky courier');
-      expect(cutList(sc)?.length).toBe(Math.min(3, n));
-      expect(sc.views?.length).toBe(Math.min(3, n));
-      for (const view of sc.views!) {
-        const a = resolvedPose(sc, view.frame),
-          b = resolvedPose(showView(sc, view, view.frame), view.frame);
-        sameFrame(a, b);
-      }
+  it('opens the fixture stage with three saved views that reproduce their frames', () => {
+    const p = fixtureProject();
+    const sc = Object.values(p.scenes).find((x) => x.name.startsWith('03'))!;
+    expect(sc.views?.length).toBe(3);
+    expect(cutList(sc)?.length).toBe(1);
+    for (const view of sc.views!) {
+      const a = resolvedPose(sc, view.frame),
+        b = resolvedPose(showView(sc, view, view.frame), view.frame);
+      sameFrame(a, b);
     }
   });
 });

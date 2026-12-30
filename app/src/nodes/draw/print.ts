@@ -1,4 +1,4 @@
-import { parseRows, plot, paintLegend } from '@/art/charts';
+import { formatRows, parseRows, plot, paintLegend } from '@/art/charts';
 import { paintType } from '@/art/letters';
 import type { Chart, Gradient, Layout, Pattern } from '@/art/types';
 import { faceAt } from '@/art/faces';
@@ -106,7 +106,11 @@ export function gradients(q: Flow): Signals {
 
 export function chartNode(q: Flow): Signals {
   const { x, str, start, t } = q;
-  const rows = parseRows(str('table').replaceAll('|', '\n'), t === 'scatter');
+  const structured = q.tableRows('table');
+  const rows = parseRows(
+    (structured.length ? formatRows(structured) : str('table')).replaceAll('|', '\n'),
+    t === 'scatter'
+  );
   const row = check(rows[x('row') - 1], `Choose a row from 1 to ${rows.length}`),
     j = x('column') - 1;
   check(j < row.v.length, `Choose a series from 1 to ${row.v.length}`);
@@ -141,7 +145,7 @@ export function chartNode(q: Flow): Signals {
     c.globalAlpha = 1;
     paintLegend(c, chart);
   });
-  return visual(paths, { rows: rows.length, value, image });
+  return visual(paths, { rows: rows.length, value, image, table: { type: 'table' as const, rows } });
 }
 
 export function letters(q: Flow): Signals {

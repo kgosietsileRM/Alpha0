@@ -264,7 +264,9 @@ describe('Network editing', () => {
     expect(insideBox([b], { x: 230, y: 82, width: cardWidth(b), height: cardHeight(b) }, true)).toEqual([
       b.id,
     ]);
-    expect(portAt(b, { id: b.id, side: 'out', port: 'out' }).x).toBe(230 + cardWidth(b));
+    // Reroute sockets sit at the dot centre, not the card edges.
+    expect(portAt(b, { id: b.id, side: 'out', port: 'out' }).x).toBe(230 + cardWidth(b) / 2);
+    expect(portAt(b, { id: b.id, side: 'in', port: 'in' }).x).toBe(230 + cardWidth(b) / 2);
   });
   it('moves a node annotation with its anchor and clones frames, without duplicating world markers', () => {
     const { node, graph: g } = fixture();

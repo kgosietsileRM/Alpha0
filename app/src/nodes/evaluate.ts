@@ -10,6 +10,17 @@ import { isProcessor, processors, fxKey, pass } from '@/reel/specs';
 import { rigFlow } from './rigFlow';
 import { drawingSpec, drawNumber } from './draw/catalog';
 import { drawingNode } from './draw/evaluate';
+import {
+  curveSamples,
+  formatStrokes,
+  normalizeCurve,
+  pointsOf,
+  sampleCurve,
+  strokesToGeometry,
+} from './draw/sketch';
+import { tableOf } from './draw/flow';
+import { formatRows } from '@/art/charts';
+import type { PathPaint } from './types';
 import { spaceFlow } from './spaceFlow';
 import { boneKey } from '@/space/data';
 import { assets } from '@/space/assets';
@@ -23,7 +34,7 @@ import { editGeometry } from './geometryProperties';
 import { closedContour, contourBounds, contourCollider, usable } from './contours';
 import { memberInputs, shapeOfBox, type MemberSpace } from './simulationInputs';
 import { fluidNodes, physicsNodes, volumeNodes } from './dynamicsCatalog';
-import { objectSignal, smooth, unit, type DynamicsContext } from './fields';
+import { objectSignal, smooth, unit, vecPoint, type DynamicsContext } from './fields';
 import { fluidNode } from './fluids';
 import { physicsNode } from './physics';
 import { volumeNode } from './volume';
@@ -436,6 +447,10 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
                 z: cfgNum(p.id + 'Z', axes[2] ?? 0),
               };
       }
+      if (typeof data === 'number' && p.range)
+        data = p.range[2]
+          ? Math.round(clamp(data, p.range[0], p.range[1]))
+          : clamp(data, p.range[0], p.range[1]);
       if (data !== undefined) input[p.id] = data;
     }
     const linkRef = asRef(input.layer);
@@ -518,16 +533,52 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     }
     let target = source ? String(config.key || linkRef?.channel || defaultChannel(source)) : '';
     const read = (k: string, at = f) => (source ? sampler.read(source, k, at, sc) : 0);
-    const x = (k: string, otherwise = 0) => bounded(num(input[k], otherwise));
+    const posVec = has('position') ? vecPoint(input.position) : undefined;
+    const centreVec = has('centre') ? vecPoint(input.centre) : undefined;
+    // Axis keys (x/y) take the Position vector; Geometry Properties reads its
+    // placement through x/y from its Centre vector instead (its 'position'
+    // id is a control). Centre-keyed scalars (cx/cy, Center X/Y, Light X/Y)
+    // take Centre first, then Position, so a centre vector never moves a
+    // node's separate pivot/origin pair.
+    const axisVec = posVec ?? (n.kind === 'geometryProperties' ? centreVec : undefined);
+    const centreKeyVec = centreVec ?? posVec;
+    const endVec = has('end') ? vecPoint(input.end) : undefined;
+    const posSig = has('position') ? input.position : undefined;
+    const position3 =
+      posSig && typeof posSig === 'object' && posSig.type === 'vec3' ? posSig : undefined;
+    const tgtSig = has('target') ? input.target : undefined;
+    const target3 =
+      tgtSig && typeof tgtSig === 'object' && tgtSig.type === 'vec3' ? tgtSig : undefined;
+    const x = (k: string, otherwise = 0) => {
+      if (k === 'x' && axisVec) return bounded(axisVec.x);
+      if (k === 'y' && axisVec) return bounded(axisVec.y);
+      if (
+        (k === 'cx' || k === 'centerX' || k === 'lightX') &&
+        centreKeyVec
+      )
+        return bounded(centreKeyVec.x);
+      if (
+        (k === 'cy' || k === 'centerY' || k === 'lightY') &&
+        centreKeyVec
+      )
+        return bounded(centreKeyVec.y);
+      if (k === 'endX' && endVec) return bounded(endVec.x);
+      if (k === 'endY' && endVec) return bounded(endVec.y);
+      if (k === 'z' && position3) return bounded(position3.z);
+      if (k === 'tx3' && target3) return bounded(target3.x);
+      if (k === 'ty3' && target3) return bounded(target3.y);
+      if (k === 'tz3' && target3) return bounded(target3.z);
+      return bounded(num(input[k], otherwise));
+    };
     const color = (k: string) => (/^#[\da-f]{6}$/i.test(String(input[k])) ? String(input[k]) : '#ffffff');
     const path = (k = 'geometry'): Geometry => {
       const g = input[k];
       return typeof g === 'object' && g.type === 'geometry' ? g : geometry();
     };
-    const vec2Of = (k: string) => {
-      const s = input[k];
-      if (typeof s === 'object' && s.type === 'vec2') return { x: s.x, y: s.y };
-      if (typeof s === 'object' && s.type === 'vec3') return { x: s.x, y: s.y };
+    const vec2Of = (k: string, fx?: string, fy?: string) => {
+      const s = has(k) ? vecPoint(input[k]) : undefined;
+      if (s) return s;
+      if (fx && fy) return { x: x(fx), y: x(fy) };
       return { x: cfgNum(k + 'X'), y: cfgNum(k + 'Y') };
     };
     const vec3Of = (k: string) => {
@@ -743,6 +794,14 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       const target = n.clipFx && byId.get(n.clipFx.layer);
       const clip = target?.reel?.rack?.find((t) => t.id === n.clipFx?.unit && t.kind === n.kind);
       const unit = pass(n.id, n.kind, (k) => {
+        if ((k === 'centerX' || k === 'lightX') && has('position')) {
+          const v = vecPoint(input.position);
+          if (v) return v.x;
+        }
+        if ((k === 'centerY' || k === 'lightY') && has('position')) {
+          const v = vecPoint(input.position);
+          if (v) return v.y;
+        }
         if (!has(k) && clip && target) {
           const key = fxKey(clip, k);
           const t = target.props[key];
@@ -814,7 +873,8 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           input,
           sc.w,
           sc.h,
-          sample ? (picture, p, size) => sample(picture, p, size, program.group, sc, f) : undefined
+          sample ? (picture, p, size) => sample(picture, p, size, program.group, sc, f) : undefined,
+          has
         );
       } catch (error) {
         return warn(error instanceof Error ? error.message : 'Check the drawing inputs');
@@ -897,6 +957,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         artwork: art,
         artBox,
         onCloth: (mesh) => out.cloth.set(n.id, mesh),
+        wired: has,
         n,
         x,
         input,
@@ -1159,7 +1220,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return { color: hex([x('r'), x('g'), x('b')]) };
       case 'split': {
         const [r, g, b] = rgb(color('color'));
-        return { r, g, b };
+        return { color: color('color'), r, g, b };
       }
       case 'bundleIn':
         return {
@@ -1205,34 +1266,37 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         };
       case 'layerPath': {
         const src = String(config.source);
-        return {
-          geometry: groupLeaves?.length
-            ? geometry(
-                groupLeaves.flatMap((l) => fromLayer(l, src, f, (k) => sampler.read(l, k, f, sc)).paths)
-              )
-            : fromLayer(source!, src, f, read),
-        };
+        const g = groupLeaves?.length
+          ? geometry(
+              groupLeaves.flatMap((l) => fromLayer(l, src, f, (k) => sampler.read(l, k, f, sc)).paths)
+            )
+          : fromLayer(source!, src, f, read);
+        return { geometry: g, points: { type: 'points' as const, strokes: g.paths.map((p) => p.points) } };
       }
       case 'array':
-      case 'transform':
+      case 'transform': {
+        const pv = n.kind === 'array' ? vec2Of('step', 'x', 'y') : vec2Of('position', 'x', 'y');
         return {
           geometry: transformGeometry(
             path(),
-            x('x'),
-            x('y'),
+            pv.x,
+            pv.y,
             x('rotation'),
             x('scale'),
             n.kind === 'array' ? x('count') : undefined
           ),
         };
+      }
       case 'join':
         return {
           geometry: geometry(
             spec.inputs.filter((p) => p.type === 'geometry').flatMap((p) => path(p.id).paths)
           ),
         };
-      case 'sample':
-        return samplePath(path(), x('factor'));
+      case 'sample': {
+        const s = samplePath(path(), x('factor'));
+        return { ...s, position: { type: 'vec2' as const, x: s.x, y: s.y } };
+      }
       case 'geometryProperties':
       case 'paint':
       case 'geometryOut': {
@@ -1586,7 +1650,14 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         // inputs join only when wired, so empty slots add no separators.
         const parts = texts
           .filter((p, i) => i < 2 || Object.hasOwn(input, p.id))
-          .map((p) => (typeof input[p.id] === 'string' ? input[p.id] : String(config[p.id] ?? '')));
+          .map((p) => {
+            const v = input[p.id];
+            if (typeof v === 'string') return v;
+            const pts = pointsOf(v);
+            if (pts.length) return formatStrokes(pts);
+            const rows = tableOf(v);
+            return rows.length ? formatRows(rows) : String(config[p.id] ?? '');
+          });
         return { text: parts.join(String(config.separator ?? '')) };
       }
       case 'listText': {
@@ -1711,6 +1782,8 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           x: spot?.at[0] ?? 0,
           y: spot?.at[1] ?? 0,
           angle: spot ? (spot.angle * 180) / Math.PI : 0,
+          position: { type: 'vec2' as const, x: spot?.at[0] ?? 0, y: spot?.at[1] ?? 0 },
+          points: { type: 'points' as const, strokes: path().paths.map((p) => p.points) },
         };
       }
       case 'rotatePaths':
@@ -1948,7 +2021,13 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         };
       case 'areaOf': {
         const m = geometryMeasure(path());
-        return { area: m.area, perimeter: m.perimeter, centroidX: m.centroid[0], centroidY: m.centroid[1] };
+        return {
+          area: m.area,
+          perimeter: m.perimeter,
+          centroidX: m.centroid[0],
+          centroidY: m.centroid[1],
+          centroid: { type: 'vec2' as const, x: m.centroid[0], y: m.centroid[1] },
+        };
       }
       case 'boundsOf': {
         const b = geoBounds(path());
@@ -1959,6 +2038,8 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
           height: b.height,
           centerX: b.x + b.width / 2,
           centerY: b.y + b.height / 2,
+          min: { type: 'vec2' as const, x: b.x, y: b.y },
+          center: { type: 'vec2' as const, x: b.x + b.width / 2, y: b.y + b.height / 2 },
         };
       }
       case 'textCase': {
@@ -2003,7 +2084,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       }
       case 'colorText': {
         const [r, g, b] = rgb(color('color'));
-        return { text: hex([r, g, b]), r, g, b };
+        return { text: hex([r, g, b]), color: hex([r, g, b]), r, g, b };
       }
       case 'textColor': {
         const txt = typeof input.text === 'string' ? input.text : String(config.text ?? '');
@@ -2145,13 +2226,102 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         flowState.set(flowKey(n.id), s);
         return s.last;
       }
+      case 'drawCanvas': {
+        const strokes = pointsOf(input.strokes).filter((s) => s.length >= 2);
+        if (!strokes.length) return warn('Draw on the sketch pad to create strokes');
+        const smoothing = clamp(x('smooth', 60) / 100, 0, 1) * 0.5;
+        const prepared = strokes.map((stroke) => {
+          const softened = stroke.map((pt, i, all) => {
+            const prev = all[Math.max(0, i - 1)]!,
+              next = all[Math.min(all.length - 1, i + 1)]!;
+            return [
+              pt[0] + ((prev[0] + next[0]) / 2 - pt[0]) * smoothing,
+              pt[1] + ((prev[1] + next[1]) / 2 - pt[1]) * smoothing,
+            ] as Point;
+          });
+          const stride = Math.max(1, Math.ceil(softened.length / 256));
+          return stride > 1
+            ? softened.filter((_, i) => i % stride === 0 || i === softened.length - 1)
+            : softened;
+        });
+        const paint: PathPaint = {
+          stroke: color('stroke'),
+          width: x('weight'),
+          opacity: x('opacity', 100) / 100,
+          join: 'miter',
+          cap: 'round',
+        };
+        return {
+          points: { type: 'points' as const, strokes: prepared },
+          geometry: geometry(
+            strokesToGeometry(
+              prepared,
+              x('width') || 320,
+              x('height') || 220,
+              flowOn(input.closed),
+              paint
+            )
+          ),
+        };
+      }
+      case 'curveGraph': {
+        const first = pointsOf(input.curve)[0] ?? [];
+        const curve = normalizeCurve(first.map(([cx, cy]) => ({ x: cx, y: cy })));
+        const inMin = x('inMin'),
+          inMax = x('inMax'),
+          outMin = x('outMin'),
+          outMax = x('outMax');
+        const span = inMax - inMin;
+        const t =
+          span !== 0 ? clamp((x('input') - inMin) / span, 0, 1) : clamp(x('input'), 0, 1);
+        const scaled = curveSamples(curve, 48).map(
+          ([u, v]): Point => [u * 320 - 160, (0.5 - v) * 220]
+        );
+        return {
+          value: outMin + sampleCurve(curve, t) * (outMax - outMin),
+          geometry: geometry([
+            { points: scaled, closed: false, paint: { stroke: '#ff8356', width: 3, opacity: 1 } },
+          ]),
+          points: { type: 'points', strokes: [scaled] },
+          field: fieldOf(
+            'curve',
+            (s) => outMin + sampleCurve(curve, clamp(s.u, 0, 1)) * (outMax - outMin)
+          ),
+        };
+      }
+      case 'pointFromStrokes': {
+        const strokes = pointsOf(input.strokes).filter((s) => s.length);
+        if (!strokes.length) return warn('Connect a points signal or draw strokes');
+        const stroke = strokes[clamp(Math.round(x('stroke', 1)) - 1, 0, strokes.length - 1)]!;
+        const k = Math.round(x('index'));
+        const pt =
+          stroke[
+            String(n.values.mode ?? config.mode ?? 'Clamp') === 'Loop'
+              ? ((k % stroke.length) + stroke.length) % stroke.length
+              : clamp(k, 0, stroke.length - 1)
+          ]!;
+        return {
+          position: { type: 'vec2' as const, x: pt[0], y: pt[1] },
+          x: pt[0],
+          y: pt[1],
+          count: stroke.length,
+        };
+      }
+      case 'tableCell': {
+        const rows = tableOf(input.table);
+        if (!rows.length) return warn('Connect a chart or table');
+        const row = rows[clamp(Math.round(x('row', 1)) - 1, 0, rows.length - 1)]!;
+        const width = Math.max(1, ...rows.map((r) => r.v.length));
+        const col = clamp(Math.round(x('series', 1)) - 1, 0, width - 1);
+        return { value: row.v[col] ?? 0, name: row.name };
+      }
       case 'file':
         return {};
       case 'data':
         if (!n.samples?.length) return warn('Load JSON or CSV samples');
-        return scalarNode(n, x, sc, f, has);
+        return scalarNode(n, x, sc, f, has, input);
       default:
-        return scalarNode(n, x, sc, f, has);
+        return scalarNode(n, x, sc, f, has, input);
     }
   }
   const projectUid = editor().project?.uid ?? '';
@@ -2165,6 +2335,54 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     if (ops.length > 32) limits.push(`Effect chain limit: ${ops.length} operations requested, 32 kept`);
     return ops.slice(0, 32);
   };
+  /** Empty payload for an output a starved node failed to produce, so the
+   * rest of the chain keeps evaluating with defaults. */
+  const emptyOutput = (
+    n: GraphNode,
+    p: ReturnType<typeof specFor>['outputs'][number]
+  ): Signals[string] | undefined => {
+    const cfgNum = (k: string, fallback = 0) => {
+      const v = n.values[k];
+      return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+    };
+    switch (p.type) {
+      case 'image':
+        return picture([]);
+      case 'geometry':
+        return geometry();
+      case 'audio':
+        return audio([]);
+      case 'text':
+        return '';
+      case 'color':
+        return '#ffffff';
+      case 'value':
+        return typeof p.initial === 'number' && Number.isFinite(p.initial) ? p.initial : 0;
+      case 'vec2': {
+        const axes = p.axes ?? [0, 0];
+        return {
+          type: 'vec2' as const,
+          x: cfgNum(p.id + 'X', axes[0] ?? 0),
+          y: cfgNum(p.id + 'Y', axes[1] ?? 0),
+        };
+      }
+      case 'vec3': {
+        const axes = p.axes ?? [0, 0, 0];
+        return {
+          type: 'vec3' as const,
+          x: cfgNum(p.id + 'X', axes[0] ?? 0),
+          y: cfgNum(p.id + 'Y', axes[1] ?? 0),
+          z: cfgNum(p.id + 'Z', axes[2] ?? 0),
+        };
+      }
+      default:
+        return undefined;
+    }
+  };
+  /** Nodes fed by a bypassed predecessor that had no similar payload to
+   * pass through (or by another starved node). They run on defaults and
+   * their upstream warnings are dropped instead of chaining downstream. */
+  const starvedIds = new Set<string>();
   for (const n of order) {
     limits = [];
     setGeometryLimitListener((l) =>
@@ -2177,11 +2395,34 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       limits.push(`${kind === 'image' ? 'Image' : 'Audio'} chain limit: ${requested} parts requested, 64 kept`);
     let values: ReturnType<typeof compute>;
     const started = program.timing ? performance.now() : 0;
+    const issueBefore = out.issues.get(n.id);
+    let starved = false;
+    const wiresIn = incoming.get(n.id);
+    if (wiresIn)
+      for (const w of wiresIn.values())
+        if (
+          starvedIds.has(w.from) ||
+          (byNode.get(w.from)?.muted && out.values.get(w.from)?.[w.output] === undefined)
+        ) {
+          starved = true;
+          break;
+        }
     try {
       values = compute(n);
     } finally {
       setGeometryLimitListener(undefined);
       partLimitListener = undefined;
+    }
+    if (starved) {
+      starvedIds.add(n.id);
+      if (out.issues.get(n.id) !== issueBefore)
+        issueBefore === undefined ? out.issues.delete(n.id) : out.issues.set(n.id, issueBefore);
+      const spec = program.specs.get(n.id) ?? specFor(n);
+      for (const p of spec.outputs)
+        if (values[p.id] === undefined) {
+          const empty = emptyOutput(n, p);
+          if (empty !== undefined) values[p.id] = empty;
+        }
     }
     if (limits.length) {
       const note = limits.join(' · '),

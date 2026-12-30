@@ -38,7 +38,7 @@ import {
   setPin,
 } from '@/puppet/weights';
 import { applyLocalMotion, localize, relink } from '@/puppet/instances';
-import { makeExample } from '@/puppet/examples';
+import { fixtureProject } from './fixtures';
 const exact = (a: Point, b: Point) => {
   expect(a[0]).toBeCloseTo(b[0], 5);
   expect(a[1]).toBeCloseTo(b[1], 5);
@@ -114,7 +114,10 @@ describe('2D skeleton authoring, planted poses and validation', () => {
     a.parent = b.id;
     expect(() => pose()).toThrow(/Circular/);
     expect(() => lineage(r, b.id)).toThrow();
-    const state = createEditorStore().getState;
+    const fixture = newProject(),
+      fsc = fixture.scenes.main;
+    fsc.layers.push(makeLayer('image', 'A', '', fsc), makeLayer('image', 'B', '', fsc));
+    const state = createEditorStore(fixture).getState;
     const before = state().project;
     state().beginEdit();
     state().workingProject().scenes.main.layers[1].skeleton = r;
@@ -228,15 +231,13 @@ describe('2D skeleton authoring, planted poses and validation', () => {
     prop(t.scenes.main.layers[0], 'j2_not_here_turn').v = 0;
     expect(() => validateDoc(t)).toThrow();
   });
-  it('loads the three examples with ordinary tracks and valid skeletons', () => {
-    for (const id of ['walk', 'arm', 'fish']) {
-      const { sc, l } = makeExample(id);
-      const p = newProject();
-      p.scenes[sc.id] = sc;
-      expect(() => validateDoc(p)).not.toThrow();
-      expect(l.skeleton!.loop).toBeDefined();
-      expect(Object.values(l.props).some((v) => v.keys.length > 1)).toBe(true);
-    }
+  it('loads the fixture rig with ordinary tracks and a valid skeleton', () => {
+    const p = fixtureProject();
+    const l = p.scenes.main.layers.find((x) => x.name === 'Rig · Hero')!;
+    expect(() => validateDoc(copy(p))).not.toThrow();
+    expect(l.skeleton!.bones).toHaveLength(3);
+    expect(l.skeleton!.parts!.length).toBeGreaterThanOrEqual(1);
+    expect(Object.values(l.props).some((v) => v.keys.length > 1)).toBe(true);
   });
 });
 describe('skin coverage, weight curves and topology', () => {

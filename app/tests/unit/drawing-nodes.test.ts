@@ -7,7 +7,7 @@ import { drawingNodes, drawingTools, drawingSpec, drawKind, type DrawTool } from
 import { drawingNode } from '@/nodes/draw/evaluate';
 import { handleModel } from '@/nodes/draw/handles';
 import { pictureOf, poly, wave } from '@/nodes/draw/flow';
-import { cardRows, cardHeight, portAt, HEADER, PAD, ROW } from '@/nodes/layout';
+import { cardRows, cardHeight, portAt, rowHeights, HEADER, PAD, ROW } from '@/nodes/layout';
 import { geometry, rectangle, pointLimit, pathLimit, transformGeometry } from '@/nodes/geometry';
 import { createNode, validateGraph, loadGraph } from '@/nodes/graph';
 import { compileGraph, evaluateGraph } from '@/nodes/evaluate';
@@ -60,7 +60,14 @@ describe('Drawing is an independent, procedural Add Node family', () => {
           const index = rows.findIndex((row) => row.part === 'input' && row.port.id === p.id);
           const position = portAt(n, { id: n.id, port: p.id, side: 'in' }, tabs);
           expect(position.parked).toBe(false);
-          expect(position.y).toBe(HEADER + PAD + ROW * (Math.max(0, index) + 0.5));
+          const heights = rowHeights(n, tabs);
+          const at = Math.max(0, index);
+          expect(position.y).toBe(
+            HEADER +
+              PAD +
+              heights.slice(0, at).reduce((a, b) => a + b, 0) +
+              (heights[at] ?? ROW) / 2
+          );
         }
         for (const p of spec.outputs)
           expect(portAt(n, { id: n.id, port: p.id, side: 'out' }, tabs).y).toBeLessThan(
@@ -100,7 +107,19 @@ describe('Drawing is an independent, procedural Add Node family', () => {
           expect(pts.length).toBeLessThanOrEqual(pointLimit);
         } else if (p.type === 'image') expect((v as Picture).parts.length, t).toBeGreaterThan(0);
         else if (p.type === 'value') expect(Number.isFinite(v), t).toBe(true);
-        else expect(typeof v, t).toBe('string');
+        else if (p.type === 'vec2' || p.type === 'vec3') {
+          const vec = v as { type: string; x: number; y: number };
+          expect(vec.type, t).toBe(p.type);
+          expect(Number.isFinite(vec.x) && Number.isFinite(vec.y), t).toBe(true);
+        } else if (p.type === 'table') {
+          const tbl = v as { type: string; rows: unknown[] };
+          expect(tbl.type, t).toBe('table');
+          expect(Array.isArray(tbl.rows), t).toBe(true);
+        } else if (p.type === 'points') {
+          const pts = v as { type: string; strokes: unknown[] };
+          expect(pts.type, t).toBe('points');
+          expect(Array.isArray(pts.strokes), t).toBe(true);
+        } else expect(typeof v, t).toBe('string');
       }
       expect(JSON.stringify({ shape, other, guide, image }), t).toBe(before);
     }

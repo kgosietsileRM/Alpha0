@@ -124,19 +124,14 @@ const starts = {
     'Orbit',
     'A moving camera and animated shapes in a sunset plaza. All the objects are editable.',
   ],
-  'Sky courier': [
-    'Film',
-    'A short film in three shots. Open Director (Shift D) to trim cuts, reuse the three saved views or record the tracking cameras as keys.',
-  ],
   'Signal arm': [
     'Bone',
     'A working two-link rig with an animated target, pole and tracked focus. Select Signal · Target to change its path.',
   ],
 };
 type Starter = keyof typeof starts;
-export function SceneSetup({ sc, name, demo }: { sc: Scene; name: string; demo?: boolean }) {
-  const [start, choose] = useState<Starter>(demo ? 'Sky courier' : 'Studio'),
-    [frame, scrub] = useState(0);
+export function SceneSetup({ sc, name }: { sc: Scene; name: string }) {
+  const [start, choose] = useState<Starter>('Studio');
   return (
     <>
       {field('Name', 'name', name, 'text', { focus: true, required: true, maxLength: 60 })}
@@ -150,7 +145,7 @@ export function SceneSetup({ sc, name, demo }: { sc: Scene; name: string; demo?:
       <ScenePreview
         sc={sc}
         prepare={() => starter(sc, 'Preview', start)}
-        frame={start === 'Sky courier' ? frame : 0}
+        frame={0}
         caption={start + '  ·  ' + sc.w + ' × ' + sc.h + '  ·  ' + sc.fps + ' fps'}
       />
       <div className={s.tabs}>
@@ -167,9 +162,6 @@ export function SceneSetup({ sc, name, demo }: { sc: Scene; name: string; demo?:
           </button>
         ))}
       </div>
-      {start === 'Sky courier' && (
-        <Slider label="Preview frame" value={frame} change={scrub} max={sc.n - 1} />
-      )}
       {help(starts[start][1])}
       {toggleField('Nest as a layer in the current composition', 'nest', true)}
       <Tip>

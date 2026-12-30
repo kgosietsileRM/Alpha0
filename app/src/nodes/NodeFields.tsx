@@ -50,19 +50,23 @@ function fieldNumber(n: GraphNode, key: string, v: number) {
   const dial = isStudio(n.kind) && tools[n.kind].params[key];
   if (dial) return clamp(dial[5] ? v : Math.round(v), dial[1], dial[2]);
   if (hasPaint(n)) return paintNumber(key, v);
-  if (specFor(n).inputs.find((q) => q.id === key)?.slot === 'integer') return clamp(Math.round(v), -1e7, 1e7);
   const param = drawingSpec(n.kind)?.inputs.find((p) => p.id === key);
   if (param) return param.type === 'boolean' ? +!!v : drawNumber(param, v);
-  // Authored slot ranges clamp on custom-node instances (regular ports keep
-  // their historical soft-hint behaviour).
-  const numbered = specFor(n).inputs.find((q) => q.id === key);
-  if (numbered?.range && (numbered.slot || n.component))
-    return clamp(v, numbered.range[0], numbered.range[1]);
   if (n.kind === 'cloth') {
     if (key === 'rows' || key === 'columns') return meshSide(v);
     if (key === 'iterations') return passes(v);
     if (key === 'shear' || key === 'stiffness') return clamp(v, key === 'shear' ? 0 : 0.01, 1);
   }
+  // Authored and inferred ranges clamp every port alike (opacity 0–100,
+  // counts non-negative integers…); integer slots round within theirs.
+  const numbered = specFor(n).inputs.find((q) => q.id === key);
+  if (numbered?.range)
+    return clamp(
+      numbered.range[2] || numbered.slot === 'integer' ? Math.round(v) : v,
+      numbered.range[0],
+      numbered.range[1]
+    );
+  if (numbered?.slot === 'integer') return clamp(Math.round(v), -1e7, 1e7);
   return clamp(v, -1e7, 1e7);
 }
 export function displayNumber(v: number) {
@@ -84,6 +88,11 @@ export function display(v: Signal | undefined) {
   if (v.type === 'vec3') return `(${displayNumber(v.x)}, ${displayNumber(v.y)}, ${displayNumber(v.z)})`;
   if (v.type === 'space') return v.items.length + ' in 3D';
   if (v.type === 'surface') return v.color;
+  if (v.type === 'points') {
+    const n = v.strokes.reduce((sum, s) => sum + s.length, 0);
+    return `${n} pt${n === 1 ? '' : 's'}`;
+  }
+  if (v.type === 'table') return `${v.rows.length} row${v.rows.length === 1 ? '' : 's'}`;
   if (v.type === 'bundle') return `${v.values.length} bundled`;
   if (v.type === 'closure') return 'Closure';
   if (!v.parts.length) return '—';
@@ -1118,7 +1127,10 @@ export function nodeFields(props: FieldProps) {
           </>
         );
     }
-    if (p.type === 'text' && (typeof p.initial === 'string' || p.slot === 'string'))
+    if (
+      (p.type === 'text' || p.type === 'points' || p.type === 'table') &&
+      (typeof p.initial === 'string' || p.slot === 'string')
+    )
       return (
         <div className={s.drawingText}>
           <span>{p.title}</span>

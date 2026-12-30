@@ -160,6 +160,8 @@ export type PortType =
   | 'volume'
   | 'vec2'
   | 'vec3'
+  | 'points'
+  | 'table'
   | 'enum'
   | 'menu'
   | 'collection'
@@ -230,6 +232,10 @@ export interface NodeSpec {
   inputs: Port[];
   outputs: Port[];
   controls: Control[];
+  /** Hidden specs leave the Add Node library (excluded from `nodeKinds`) but
+   * stay in the catalog, so saved projects using them keep evaluating. Used
+   * for exact-duplicate aliases kept only for project compatibility. */
+  hidden?: boolean;
 }
 
 /** Transient, frame-local values. Image and audio sockets carry render recipes rather
@@ -378,11 +384,29 @@ export interface ClosureSignal {
 }
 export interface Vec2Signal { type: 'vec2'; x: number; y: number }
 export interface Vec3Signal { type: 'vec3'; x: number; y: number; z: number }
+/** An ordered list of point sequences (strokes). A single curve or polygon
+ * is one stroke; a drawable canvas carries several. Stored literals in node
+ * values remain canonical "x,y x,y|…" strings (see draw/sketch.ts). */
+export interface PointsSignal {
+  type: 'points';
+  strokes: Point[][];
+}
+export interface TableRow {
+  name: string;
+  v: number[];
+}
+/** Labelled numeric rows (charts). Stored literals remain CSV text. */
+export interface TableSignal {
+  type: 'table';
+  rows: TableRow[];
+}
 export type Signal =
   | BundleSignal
   | ClosureSignal
   | Vec2Signal
   | Vec3Signal
+  | PointsSignal
+  | TableSignal
   | import('./element').ElementField
   | import('./rigFlow').RigSignal
   | Set3

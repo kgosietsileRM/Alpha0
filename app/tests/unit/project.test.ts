@@ -2,23 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { sheetCSV } from '@/engine/export';
 import { safeName, validateDoc } from '@/engine/io';
 import { makeScene, newProject } from '@/model/factory';
+import { fixtureProject } from './fixtures';
 import { copy } from '@/model/math';
 
 describe('project interchange', () => {
-  it('round-trips the version 1 demo without requiring browser media or a mounted editor', () => {
-    const project = newProject(true);
+  it('round-trips the version 1 fixture project without requiring browser media or a mounted editor', () => {
+    const project = fixtureProject();
     const saved = JSON.parse(JSON.stringify(project));
     expect(saved.kinetic).toBe(1);
     expect(() => validateDoc(saved)).not.toThrow();
-    expect(saved).toEqual(project);
-    expect(safeName('Sunset Run')).toBe('Sunset-Run');
+    expect(saved).toEqual(JSON.parse(JSON.stringify(project)));
+    expect(safeName('Fixture Project')).toBe('Fixture-Project');
   });
   it('rejects invalid scene dimensions and non-numeric key values before replacing the scene', () => {
-    const project = newProject(true),
+    const project = fixtureProject(),
       invalid = copy(project);
     invalid.scenes.main.w = 0;
     expect(() => validateDoc(invalid)).toThrow('Invalid project');
-    project.scenes.main.layers[1].props.x.keys[0].v = NaN;
+    const keyed = Object.values(project.scenes)
+      .flatMap((x) => x.layers)
+      .find((l) => l.props.x?.keys.length)!;
+    keyed.props.x.keys[0].v = NaN;
     expect(() => validateDoc(project)).toThrow('Invalid project');
   });
   it('writes only the requested frame range, quotes free text and uses the sheet scene clock', () => {

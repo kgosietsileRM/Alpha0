@@ -4,6 +4,7 @@ import { rnd } from '@/model/math';
 import type { GraphNode, Signals } from '../types';
 import { radians } from '../geometry';
 import { coordinates } from './flow';
+import { pointsOf } from './sketch';
 import { drawingSpec, drawNumber, rasterTools } from './catalog';
 import type { ArtTool } from '@/art/catalog';
 
@@ -89,7 +90,9 @@ export function handleModel(n: GraphNode, inputs: Signals, connected: (key: stri
   const local = (p: Point) => rotate(minus(p, center), -angle);
   if (hasPoints) {
     try {
-      const pts = coordinates(String(inputs.points));
+      const pts =
+        pointsOf(inputs?.points).find((s) => s.length >= 2) ??
+        coordinates(String(inputs?.points ?? ''));
       if (pts.length <= 24)
         pts.forEach((pt, i) =>
           grips.push({

@@ -105,10 +105,6 @@ export function layerFromMedia(m: MediaItem, f = 0, at?: string) {
     let scale = Math.min(1, sc.w / m.w, sc.h / m.h) * 100;
     prop(l, 'sx').v = prop(l, 'sy').v = rnd(scale);
   }
-  if (m.id === 'rider') {
-    prop(l, 'x').v = sc.w * 0.48;
-    prop(l, 'y').v = sc.h * 0.555;
-  }
   if (m.scene) {
     l.child = m.scene;
     const source = editor().workingProject().scenes[m.scene];

@@ -9,6 +9,7 @@ import {
   objectSignal,
   positive,
   smooth,
+  vecPoint,
   unit,
   type Bounds3,
   type DynamicsContext,
@@ -289,7 +290,13 @@ function fromGeometry(g: Geometry, { x, n }: DynamicsContext) {
   });
 }
 
-function transform(v: Volume, { x }: DynamicsContext) {
+function transform(v: Volume, ctx: DynamicsContext) {
+  const { x } = ctx;
+  const pv = ctx.wired('position') ? vecPoint(ctx.input.position) : undefined,
+    rawPos = ctx.input.position as { type?: string; z?: number } | undefined,
+    ox = pv ? pv.x : x('x'),
+    oy = pv ? pv.y : x('y'),
+    oz = pv && rawPos?.type === 'vec3' ? (rawPos.z ?? 0) : x('z');
   const a = radians(x('rx')),
     b = radians(x('ry')),
     c = radians(x('rz')),
@@ -314,7 +321,7 @@ function transform(v: Volume, { x }: DynamicsContext) {
   const dim = (i: number) =>
     (v.width * Math.abs(matrix[i]) + v.height * Math.abs(matrix[i + 1]) + v.depth * Math.abs(matrix[i + 2])) *
     Math.abs(scale);
-  const box = bounds(dim(0), dim(3), dim(6), v.x + x('x'), v.y + x('y'), v.z + x('z'));
+  const box = bounds(dim(0), dim(3), dim(6), v.x + ox, v.y + oy, v.z + oz);
   return field(
     box,
     v.size,
@@ -441,7 +448,7 @@ function points(v: Volume, { x }: DynamicsContext) {
   return geometry(paths);
 }
 export function volumeNode(ctx: DynamicsContext): Signals {
-  const { n, x, input, color, warn } = ctx;
+  const { n, x, input, color, warn, wired } = ctx;
   switch (n.kind) {
     case 'volumeSphere':
     case 'volumeBox':
@@ -489,17 +496,23 @@ export function volumeNode(ctx: DynamicsContext): Signals {
       };
     }
     case 'sampleVolume': {
-      const u = x('x'),
-        b = x('y'),
-        c = x('z'),
+      const pv = wired('position') ? vecPoint(input.position) : undefined,
+        raw = input.position as { type?: string; z?: number } | undefined,
+        u = pv ? pv.x : x('x'),
+        b = pv ? pv.y : x('y'),
+        c = pv && raw?.type === 'vec3' ? raw.z ?? 0 : x('z'),
         dx = v.width / (v.size - 1),
         dy = v.height / (v.size - 1),
         dz = v.depth / (v.size - 1);
+      const gx = (densityAt(v, u + dx, b, c) - densityAt(v, u - dx, b, c)) / (dx * 2),
+        gy = (densityAt(v, u, b + dy, c) - densityAt(v, u, b - dy, c)) / (dy * 2),
+        gz = (densityAt(v, u, b, c + dz) - densityAt(v, u, b, c - dz)) / (dz * 2);
       return {
         density: densityAt(v, u, b, c),
-        dx: (densityAt(v, u + dx, b, c) - densityAt(v, u - dx, b, c)) / (dx * 2),
-        dy: (densityAt(v, u, b + dy, c) - densityAt(v, u, b - dy, c)) / (dy * 2),
-        dz: (densityAt(v, u, b, c + dz) - densityAt(v, u, b, c - dz)) / (dz * 2),
+        dx: gx,
+        dy: gy,
+        dz: gz,
+        gradient: { type: 'vec3' as const, x: gx, y: gy, z: gz },
       };
     }
     case 'volumePoints':

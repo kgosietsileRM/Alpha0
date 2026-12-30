@@ -67,7 +67,16 @@ describe('FX catalog and storage', () => {
       expect(processors[k]).toBe(spec);
       expect(Object.keys(spec.programs).length).toBeGreaterThanOrEqual(2);
       const n = createNode(k);
-      expect(mediaNodes[k].inputs.map((p) => p.id)).toEqual([spec.type, ...Object.keys(params)]);
+      // Graph sockets mirror the rack params, plus one convenience socket:
+      // centre-bearing processors gain a vec2 Centre port ahead of their
+      // Center/Light X pair (the racks themselves stay scalar-only).
+      const paramIds = Object.keys(params);
+      const centreAt = paramIds.findIndex((id) => id === 'centerX' || id === 'lightX');
+      const expectedIds = [
+        spec.type,
+        ...(centreAt >= 0 ? [...paramIds.slice(0, centreAt), 'position', ...paramIds.slice(centreAt)] : paramIds),
+      ];
+      expect(mediaNodes[k].inputs.map((p) => p.id)).toEqual(expectedIds);
       expect(pass(n.id, k, (id) => n.values[id]).values).toEqual(defaultsFor(k));
       for (const v of Object.values(spec.programs)) {
         expect(testPass(k, v).values).toEqual({ ...defaultsFor(k), ...v });

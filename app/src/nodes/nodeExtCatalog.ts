@@ -233,7 +233,7 @@ export const convertNodes = {
   vec2Split: spec(
     'Math',
     'Separate XY',
-    'Vector XY as X and Y values.',
+    'Split a Vector XY into separate X and Y values for per-axis wiring. Length and Angle ° are included.',
     [vec2('value', 'Vector')],
     [socket('x', 'X'), socket('y', 'Y'), socket('length', 'Length'), socket('angle', 'Angle °')],
     [],
@@ -339,7 +339,7 @@ export const vectorFxNodes = {
     'Vector FX',
     'Twist',
     'Rotate points around a centre, falling off with distance. Radius 0 twists the whole stream.',
-    fxPorts([deg('angle', 'Angle °', 90), num('x', 'Centre X'), num('y', 'Centre Y'), num('radius', 'Radius', 220, 'px')]),
+    fxPorts([deg('angle', 'Angle °', 90), socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y'), num('radius', 'Radius', 220, 'px')]),
     fxOut,
     [],
     'RotateCw'
@@ -348,7 +348,7 @@ export const vectorFxNodes = {
     'Vector FX',
     'Bend',
     'Bend the stream progressively along its width around a centre.',
-    fxPorts([deg('angle', 'Bend °', 45), num('x', 'Centre X'), num('y', 'Centre Y', 200)]),
+    fxPorts([deg('angle', 'Bend °', 45), socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y', 200)]),
     fxOut,
     [],
     'Spline'
@@ -407,7 +407,7 @@ export const vectorFxNodes = {
     'Vector FX',
     'Scale Paths',
     'Scale each path about its own centroid and offset the result.',
-    fxPorts([num('scale', 'Scale %', 110, '%'), num('x', 'Offset X'), num('y', 'Offset Y')]),
+    fxPorts([num('scale', 'Scale %', 110, '%'), socket('position', 'Centre', 'vec2'), num('x', 'Offset X'), num('y', 'Offset Y')]),
     fxOut,
     [],
     'Scaling'
@@ -533,7 +533,7 @@ export const vectorFxNodes = {
     'Vector FX',
     'Drop Shadow',
     'A softened black copy offset behind the stream.',
-    fxPorts([num('x', 'Offset X', 10, 'px'), num('y', 'Offset Y', 12, 'px'), int('blur', 'Blur', 4), num('opacity', 'Opacity', 40, '%')]),
+    fxPorts([socket('position', 'Offset', 'vec2'), num('x', 'Offset X', 10, 'px'), num('y', 'Offset Y', 12, 'px'), int('blur', 'Blur', 4), num('opacity', 'Opacity', 40, '%')]),
     fxOut,
     [],
     'Layers3'
@@ -578,7 +578,7 @@ export const vectorFxNodes = {
     'Vector FX',
     'Gradient Scale',
     'Scale by a factor that grades from Start to End across the stream along a direction.',
-    fxPorts([deg('angle', 'Direction °'), num('from', 'Start scale %', 60, '%'), num('to', 'End scale %', 140, '%'), num('x', 'Centre X'), num('y', 'Centre Y')]),
+    fxPorts([deg('angle', 'Direction °'), num('from', 'Start scale %', 60, '%'), num('to', 'End scale %', 140, '%'), socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y')]),
     fxOut,
     [],
     'ArrowUpRight'
@@ -596,14 +596,14 @@ export const vectorFxNodes = {
     'Vector FX',
     'Echo Trail',
     'Trailing copies stepping away and fading behind the original.',
-    fxPorts([int('copies', 'Copies', 3), num('x', 'Offset X', 18, 'px'), num('y', 'Offset Y'), num('fade', 'Fade', 70, '%')]),
+    fxPorts([int('copies', 'Copies', 3), socket('position', 'Offset', 'vec2'), num('x', 'Offset X', 18, 'px'), num('y', 'Offset Y'), num('fade', 'Fade', 70, '%')]),
     fxOut,
     [],
     'Copy'
   ),
   bevelFx: spec(
     'Vector FX',
-    'Bevel',
+    'Bevel Paths',
     'Light and shade copies offset to either side for a chiselled edge.',
     fxPorts([num('depth', 'Depth', 2, 'px'), num('strength', 'Strength', 80, '%')]),
     fxOut,
@@ -614,7 +614,7 @@ export const vectorFxNodes = {
     'Vector FX',
     'Gradient Trail',
     'Copies stepping away while their colour grades from one stop to the other.',
-    fxPorts([int('copies', 'Copies', 5), num('x', 'Step X', 14, 'px'), num('y', 'Step Y', 6, 'px'), color('from', 'From', '#7aa2ff'), color('to', 'To', '#ff7aa2')]),
+    fxPorts([int('copies', 'Copies', 5), socket('position', 'Step', 'vec2'), num('x', 'Step X', 14, 'px'), num('y', 'Step Y', 6, 'px'), color('from', 'From', '#7aa2ff'), color('to', 'To', '#ff7aa2')]),
     fxOut,
     [],
     'Rainbow'
@@ -632,7 +632,7 @@ export const vectorFxNodes = {
     'Vector FX',
     'Zoom Burst',
     'Copies scaling up from a centre and fading behind the original.',
-    fxPorts([int('copies', 'Copies', 5), num('growth', 'Growth', 12, '%'), num('fade', 'Fade', 70, '%'), num('x', 'Centre X'), num('y', 'Centre Y')]),
+    fxPorts([int('copies', 'Copies', 5), num('growth', 'Growth', 12, '%'), num('fade', 'Fade', 70, '%'), socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y')]),
     fxOut,
     [],
     'Focus'
@@ -650,7 +650,7 @@ export const vectorFxNodes = {
     'Vector FX',
     'Bulge',
     'Radial magnification falloff around a centre; negative pinches inward.',
-    fxPorts([num('amount', 'Amount', 60, '%'), num('radius', 'Radius', 180, 'px'), num('x', 'Centre X'), num('y', 'Centre Y')]),
+    fxPorts([num('amount', 'Amount', 60, '%'), num('radius', 'Radius', 180, 'px'), socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y')]),
     fxOut,
     [],
     'Expand'
@@ -659,7 +659,7 @@ export const vectorFxNodes = {
     'Vector FX',
     'Ripple',
     'Concentric sine displacement radiating from a centre.',
-    fxPorts([num('amplitude', 'Amplitude', 8, 'px'), num('wavelength', 'Wavelength', 90, 'px'), deg('phase', 'Phase °'), num('x', 'Centre X'), num('y', 'Centre Y')]),
+    fxPorts([num('amplitude', 'Amplitude', 8, 'px'), num('wavelength', 'Wavelength', 90, 'px'), deg('phase', 'Phase °'), socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y')]),
     fxOut,
     [],
     'Waves'
@@ -686,7 +686,7 @@ export const vectorFxNodes = {
     'Vector FX',
     'Long Shadow',
     'A long extruded shadow reaching from the stream to the offset.',
-    fxPorts([num('x', 'Offset X', 60, 'px'), num('y', 'Offset Y', 30, 'px'), int('steps', 'Steps', 24), num('opacity', 'Opacity', 30, '%')]),
+    fxPorts([socket('position', 'Offset', 'vec2'), num('x', 'Offset X', 60, 'px'), num('y', 'Offset Y', 30, 'px'), int('steps', 'Steps', 24), num('opacity', 'Opacity', 30, '%')]),
     fxOut,
     [],
     'Copy'
@@ -844,7 +844,7 @@ export const vectorFxNodes = {
   closePaths: spec(
     'Vector FX',
     'Close Paths',
-    'Close every open path.',
+    'Join the first and last point of every open path with a straight closing segment, turning outlines into closed shapes.',
     fxPorts([]),
     fxOut,
     [],
@@ -920,7 +920,7 @@ export const vectorFxNodes = {
     'Vector FX',
     'Mirrored Ring',
     'Instances orbiting a centre, alternate stamps mirrored.',
-    fxPorts([int('count', 'Count', 8), num('radius', 'Radius', 120, 'px'), num('x', 'Centre X'), num('y', 'Centre Y')]),
+    fxPorts([int('count', 'Count', 8), num('radius', 'Radius', 120, 'px'), socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y')]),
     fxOut,
     [],
     'Columns2'
@@ -929,7 +929,7 @@ export const vectorFxNodes = {
     'Vector FX',
     'Instance Extrude',
     'Copies stepping away while shrinking toward the source centre: a tapered stack.',
-    fxPorts([int('copies', 'Copies', 5), num('x', 'Step X', 12, 'px'), num('y', 'Step Y', 12, 'px'), num('shrink', 'Shrink', 12, '%')]),
+    fxPorts([int('copies', 'Copies', 5), socket('position', 'Step', 'vec2'), num('x', 'Step X', 12, 'px'), num('y', 'Step Y', 12, 'px'), num('shrink', 'Shrink', 12, '%')]),
     fxOut,
     [],
     'Copy'
@@ -956,7 +956,7 @@ export const vectorFxNodes = {
     'Vector FX',
     'Clip to Box',
     'Clip every path to a rectangle; runs outside are cut away.',
-    fxPorts([num('x', 'X'), num('y', 'Y'), num('width', 'Width', 300, 'px'), num('height', 'Height', 200, 'px')]),
+    fxPorts([socket('position', 'Position', 'vec2'), num('x', 'X'), num('y', 'Y'), num('width', 'Width', 300, 'px'), num('height', 'Height', 200, 'px')]),
     fxOut,
     [],
     'Crop'
@@ -985,6 +985,7 @@ export const arrayNodes = {
           int('count', 'Count', 8),
           deg('span', 'Span °', 360),
           num('radius', 'Radius', 160, 'px'),
+          socket('position', 'Centre', 'vec2'),
           num('x', 'Centre X'),
           num('y', 'Centre Y'),
         ],
@@ -1060,7 +1061,14 @@ export const arrayNodes = {
     'Geometry Points',
     'Read the vertices of a geometry stream as XY positions with headings.',
     sectioned([geo], 'Source'),
-    [socket('count', 'Points'), socket('x', 'First X'), socket('y', 'First Y'), socket('angle', 'First heading °')],
+    [
+      socket('count', 'Points'),
+      socket('x', 'First X'),
+      socket('y', 'First Y'),
+      socket('angle', 'First heading °'),
+      socket('position', 'Position', 'vec2'),
+      socket('points', 'All points', 'points'),
+    ],
     [option('which', 'Read', ['First point', 'Last point', 'Middle point'])],
     'Waypoints'
   ),

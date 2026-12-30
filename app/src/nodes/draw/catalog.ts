@@ -128,7 +128,15 @@ const seed = int('seed', 'Seed', 37, 0, 1000000),
 const falloff = n('radius', 'Radius px', 236, 1, 8000),
   power = n('power', 'Strength %', 75, -250, 250);
 const closed = check('closed', 'Close path');
-const curvePoints = text('points', 'X,Y pairs', '-170,50 -83,-75 38,42 170,-48');
+/** Structured point-list socket; the stored literal stays "x,y" text. */
+const pointList = (title: string, initial: string): Port => ({
+  ...socket('points', title, 'points'),
+  initial,
+});
+const rowsPort = (initial: string): Port => ({ ...socket('table', 'Rows', 'table'), initial });
+const curvePoints = pointList('X,Y pairs', '-170,50 -83,-75 38,42 170,-48');
+/** Pen point list: empty keeps the classic single-cubic Bézier behaviour. */
+const penPoints = pointList('Point list', '');
 const shape = select('shape', 'Silhouette', silhouettes);
 const gradient = select('gradient', 'Gradient', gradients);
 const pattern = select('pattern', 'Pattern', patterns);
@@ -221,22 +229,26 @@ add('custom', 'Generate a fitted shape from the silhouette library.', {
   Paint: fill,
   Transform: position,
 });
-add('pen', 'Draw a cubic Bézier. Start, end and both handles are positions in graph pixels.', {
-  Quick: [...endpoints, closed],
-  Path: [
-    n('ax', 'Handle 1 X', -76),
-    n('ay', 'Handle 1 Y', -215),
-    n('bx', 'Handle 2 X', 65),
-    n('by', 'Handle 2 Y', 220),
-  ],
-  Paint: uniform,
-});
+add(
+    'pen',
+    'Place points on the sketch pad to draw a smooth shape through them, or leave the point list empty for a cubic Bézier from start, end and both handles.',
+    {
+      Quick: [...endpoints, closed, penPoints],
+      Path: [
+        n('ax', 'Handle 1 X', -76),
+        n('ay', 'Handle 1 Y', -215),
+        n('bx', 'Handle 2 X', 65),
+        n('by', 'Handle 2 Y', 220),
+      ],
+      Paint: uniform,
+    }
+  );
 for (const t of ['pencil', 'curvature'] as const)
   add(
     t,
     t === 'pencil'
-      ? 'Smooth a connected path or a list of space-separated x,y pairs into pencil strokes.'
-      : 'Pass a curve through x,y pairs or the vertices of connected Geometry.',
+      ? 'Smooth a connected path, or draw one from points on the sketch pad (space-separated x,y pairs).'
+      : 'Pass a smooth curve through points on the sketch pad or the vertices of connected Geometry.',
     {
       Quick: [
         geo,
@@ -376,8 +388,8 @@ add('select', 'Offset geometry or move masked pixels. Copy keeps the original in
 add(
   'hand',
   'Pan an image or paths inside the branch. Also outputs X and Y for other controls.',
-  { Quick: [geo, image, ...offset] },
-  [...vector, socket('x', 'Pan X'), socket('y', 'Pan Y')]
+  { Quick: [geo, image, socket('position', 'Pan', 'vec2'), ...offset] },
+  [...vector, socket('x', 'Pan X'), socket('y', 'Pan Y'), socket('position', 'Pan', 'vec2')]
 );
 add(
   'viewRotate',
@@ -533,9 +545,7 @@ for (const t of graphs)
     `${toolbox[t].name} from rows of CSV separated by |. Wire a value to animate one cell. Image includes labels.`,
     {
       Quick: [
-        text(
-          'table',
-          'Rows',
+        rowsPort(
           t === 'scatter'
             ? '1,15,31 | 2,43,16 | 3,25,28 | 4,48,60 | 5,59,38'
             : 'A,20,36 | B,49,24 | C,32,57 | D,40,28 | E,65,48'
@@ -552,7 +562,7 @@ for (const t of graphs)
         n('delta', 'Add to cell'),
       ],
     },
-    [...vector, socket('value', 'Cell'), socket('rows', 'Rows')]
+    [...vector, socket('value', 'Cell'), socket('rows', 'Rows'), socket('table', 'Table', 'table')]
   );
 
 // Annotation and typography. Text sockets accept direct strings as well as
@@ -613,7 +623,15 @@ for (const t of ['sample', 'directColor'] as const)
     t === 'sample'
       ? 'Read an alpha-weighted color sample with separate RGB outputs.'
       : 'Read a color from an image or vector shape at X/Y. Reuse its color socket as paint.',
-    { Quick: [image, geo, ...xy, int('size', 'Sample px', t === 'sample' ? 9 : 1, 1, 63)] },
+    {
+      Quick: [
+        image,
+        geo,
+        socket('position', 'Position', 'vec2'),
+        ...xy,
+        int('size', 'Sample px', t === 'sample' ? 9 : 1, 1, 63),
+      ],
+    },
     [
       socket('color', 'Color', 'color'),
       socket('alpha', 'Alpha %'),
@@ -623,13 +641,22 @@ for (const t of ['sample', 'directColor'] as const)
 add(
   'measure',
   'Return perimeter, area and angle of the first path. With no path, measure the line between two points.',
-  { Quick: [geo, ...endpoints] },
+  {
+    Quick: [
+      geo,
+      socket('position', 'Start', 'vec2'),
+      socket('end', 'End', 'vec2'),
+      ...endpoints,
+    ],
+  },
   [
     socket('length', 'Length px'),
     socket('area', 'Area px²'),
     socket('angle', 'Angle °'),
     socket('width', 'Width'),
     socket('height', 'Height'),
+    socket('position', 'Start', 'vec2'),
+    socket('end', 'End', 'vec2'),
     textOut,
   ]
 );
@@ -637,7 +664,12 @@ add(
   'dimension',
   'Build a dimension line and numeric label. Image includes text, Geometry has editable ticks.',
   {
-    Quick: [...endpoints, select('mode', 'Measure', ['Distance', 'Angle', 'Radius'])],
+    Quick: [
+      socket('position', 'Start', 'vec2'),
+      socket('end', 'End', 'vec2'),
+      ...endpoints,
+      select('mode', 'Measure', ['Distance', 'Angle', 'Radius']),
+    ],
     Paint: [colorA, n('size', 'Type size px', 28, 1, 1000), n('weight', 'Line px', 3, 0, 100)],
   },
   [...vector, socket('value', 'Measure'), textOut]
@@ -693,7 +725,7 @@ for (const t of ['artboard', 'slice', 'sliceSelect', 'printTile', 'frame', 'crop
           : index
             ? [idx]
             : quad
-              ? [text('points', 'Corners', '-106,-105 146,-72 177,103 -168,103')]
+              ? [pointList('Corners', '-106,-105 146,-72 177,103 -168,103')]
               : [
                   ...size(),
                   ...(t === 'frame'
@@ -730,7 +762,7 @@ for (const t of [
   const fields: Row[] = loop
     ? [
         geo,
-        text('points', 'X,Y pairs', '-180,24 -60,-94 110,-78 165,85 0,126'),
+        pointList('X,Y pairs', '-180,24 -60,-94 110,-78 165,85 0,126'),
         ...(t === 'magnet' ? [int('radius', 'Edge radius', 10, 1, 30)] : []),
       ]
     : area

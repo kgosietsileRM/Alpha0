@@ -218,7 +218,7 @@ export function MemberPanel({ group, sc, list, onSelect, addRef, onClose }: Memb
   const selection = useEditor((st) => st.ui.sel);
   const depth = ancestors(group, sc).length;
   return (
-    <aside className={s.panel} aria-label="Graph layers">
+    <aside className={s.panel} aria-label="Graph layers" data-member-panel="">
       <div className={s.panelHead}>
         <div className={s.picker}>
           <Icon name="Workflow" size={16} />

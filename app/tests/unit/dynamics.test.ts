@@ -31,7 +31,7 @@ import { domain, flowAt, flowGrid } from '@/nodes/flowSolver';
 import { connect, validateGraph } from '@/nodes/graph';
 import { recipe as preset, recipes } from '@/nodes/recipes';
 import { clearNodeCache, sampleAudioGraph } from '@/nodes/runtime';
-import type { GraphResult, GraphNode } from '@/nodes/types';
+import type { GraphResult, GraphNode, NodeSpec } from '@/nodes/types';
 import { densityAt } from '@/nodes/volume';
 import { fixture } from './nodeFixture';
 
@@ -48,10 +48,49 @@ describe('field nodes, sockets and document data', () => {
   it('registers distinct nodes with complete icons, controls, socket colors and bindings', () => {
     const count = (name: string) => nodeKinds.filter((k) => catalog[k].category === name).length;
     expect(nodeKinds.length).toBe(639);
+    // Exact-duplicate aliases stay evaluable for saved projects but leave
+    // the library: their canonical twins (text, ref, constColor, member3D)
+    // are the ones offered in Add Node.
+    for (const k of ['constString', 'constLayer', 'color', 'constObject']) {
+      const spec = (catalog as Record<string, NodeSpec>)[k];
+      expect(spec?.hidden, k).toBe(true);
+      expect(nodeKinds as string[], k).not.toContain(k);
+      expect(spec, k).toBeDefined();
+    }
+    // Long port lists are grouped into card sections by the registry in
+    // catalog.ts (plus spec-side sections on reordered outputs).
+    const sectionOf = (kind: string, id: string) =>
+      (catalog as Record<string, NodeSpec>)[kind].inputs.find((p) => p.id === id)?.section;
+    const outputSectionOf = (kind: string, id: string) =>
+      (catalog as Record<string, NodeSpec>)[kind].outputs.find((p) => p.id === id)?.section;
+    expect(sectionOf('rigid', 'position')).toBe('Motion');
+    expect(sectionOf('rope', 'length')).toBe('Chain');
+    expect(sectionOf('softBody', 'radius')).toBe('Body');
+    expect(sectionOf('collider', 'bounce')).toBe('Bounce');
+    expect(sectionOf('inflow', 'rate')).toBe('Jet');
+    expect(sectionOf('fluidSolver', 'swirl')).toBe('Flow');
+    expect(sectionOf('ocean', 'chop')).toBe('Waves');
+    expect(sectionOf('foam', 'count')).toBe('Foam');
+    expect(sectionOf('volumeTransform', 'ry')).toBe('Rotation');
+    expect(sectionOf('effector3D', 'dx')).toBe('Move');
+    expect(sectionOf('effector3D', 'radius')).toBe('Reach');
+    expect(sectionOf('materialMaps', 'base')).toBe('Maps');
+    expect(sectionOf('surfaceLamp', 'power')).toBe('Light');
+    expect(sectionOf('object3D', 'wide3')).toBe('Size');
+    expect(sectionOf('handheld3D', 'pan')).toBe('Drift');
+    expect(sectionOf('world3D', 'fog3')).toBe('Atmosphere');
+    expect(sectionOf('rigLink2', 'endX')).toBe('End');
+    expect(sectionOf('checkerMap', 'cells')).toBe('Pattern');
+    expect(sectionOf('noiseMap', 'seed')).toBe('Noise');
+    expect(sectionOf('gradeMap', 'gamma')).toBe('Levels');
+    expect(outputSectionOf('measure3D', 'position')).toBe('Position');
+    expect(outputSectionOf('measure3D', 'rotation')).toBe('Rotation');
+    expect(outputSectionOf('measure3D', 'scale')).toBe('Scale');
+    expect(outputSectionOf('measure3D', 'x')).toBe('Position');
     expect(count('Material')).toBe(66);
-    expect([count('Audio'), count('Video & Image')]).toEqual([33, 48]);
+    expect([count('Audio'), count('Video & Image')]).toEqual([33, 47]);
     expect(count('Rig')).toBe(32);
-    expect(count('Create')).toBe(164);
+    expect(count('Create')).toBe(168);
     expect(Object.keys(categories)).toHaveLength(13);
     expect([count('Simulate'), count('Vector FX'), count('Math'), count('Flow & Time')]).toEqual([52, 89, 58, 32]);
     for (const k of nodeKinds) {

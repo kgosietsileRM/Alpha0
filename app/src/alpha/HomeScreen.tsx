@@ -524,11 +524,6 @@ export function HomeScreen() {
     run('guide');
   }
 
-  function openExample() {
-    useAlpha.getState().go('Artist');
-    run('demo');
-  }
-
   return (
     <div className={s.home} data-has-library-items={hasLibraryItems || undefined}>
       <aside className={s.rail} aria-label="Start a project">
@@ -621,10 +616,6 @@ export function HomeScreen() {
             <button type="button" className={s.utilityLink} onClick={exploreGuide}>
               <Icon name="BookOpen" size={16} />
               Explore the guide
-            </button>
-            <button type="button" className={s.utilityLink} onClick={openExample}>
-              <Icon name="Play" size={16} />
-              Open example project
             </button>
             <button
               type="button"

@@ -132,12 +132,10 @@ test('Panel layouts: move, resize, restore named workspaces, float graph members
   await p.locator('[data-place-studio=library]').click();
   await cmd(p, 'Reset panel');
   await newGraph(p, 'r');
-  await p.locator('[data-node-dock=members]').click();
-  await cmd(p, 'Float panel');
-  await expect(p.locator('[data-studio-pane=members] [data-member=r]')).toBeVisible();
-  await p.locator('[data-place-studio=members]').click();
-  await cmd(p, 'Return to graph');
+  // Graph panels are fixed in the graph: no dock grip, nothing to float.
+  await expect(p.locator('[data-node-dock]')).toHaveCount(0);
   await expect(p.locator('#node-editor [data-member=r]')).toBeVisible();
+  await expect(p.locator('[data-node-rail=members]')).toBeVisible();
   await expect(p.locator('[data-wire]')).toHaveCount(3);
 });
 

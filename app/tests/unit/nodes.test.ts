@@ -1,8 +1,9 @@
+import { fixtureProject } from './fixtures';
 import { describe, expect, it } from 'vitest';
 import { mixAudio, waveSource } from '@/engine/audio';
 import { instanceScene, localTime, sources } from '@/engine/compositor';
 import { validateDoc } from '@/engine/io';
-import { makeLayer, makeScene, newProject } from '@/model/factory';
+import { makeLayer, makeScene } from '@/model/factory';
 import { baseValue, val } from '@/model/interpolate';
 import { copy } from '@/model/math';
 import { insertKey, syncUnbaked } from '@/model/tracks';
@@ -96,9 +97,9 @@ describe('node graphs on timeline groups', () => {
   });
 
   it('validates graph files and rejects duplicate inputs, bad settings, cycles and non-group owners', () => {
-    const project = newProject(true),
+    const project = fixtureProject(),
       sc = project.scenes.main;
-    const g = starterGraph('r');
+    const g = starterGraph(sc.layers[0].id);
     const owner = { ...makeLayer('group', 'Graph', '', sc), nodeGraph: g };
     sc.layers.push(owner);
     expect(() => validateDoc(copy(project))).not.toThrow();

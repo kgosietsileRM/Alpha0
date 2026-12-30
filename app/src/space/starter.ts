@@ -1,4 +1,3 @@
-import { courier } from './courier';
 import { makeLayer, makeScene } from '@/model/factory';
 import type { LayerType, Scene } from '@/model/types';
 import { insertKey } from '@/model/tracks';
@@ -14,7 +13,6 @@ export function starter(parent: Scene, name: string, kind: string) {
     sc.layers.push(l);
     return l;
   }
-  if (kind === 'Sky courier') return courier(sc);
   const plaza = kind === 'Orbit plaza';
   sc.space = { mode: plaza ? 'Cinematic' : 'Lit' };
   const cam = add(

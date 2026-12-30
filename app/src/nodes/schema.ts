@@ -1,4 +1,5 @@
 import type { Control, NodeSpec, Port, PortType, SocketShape } from './types';
+import { inferredRange } from './units';
 
 export const categories = {
   Input: ['ArrowRightToLine', '#365773'],
@@ -34,6 +35,8 @@ export const portColors: Record<PortType, string> = {
   text: '#a6dd82',
   vec2: '#7fe0c3',
   vec3: '#4fc3d9',
+  points: '#ffb35c',
+  table: '#8fb8dd',
   enum: '#d9c27f',
   menu: '#c9a86a',
   collection: '#8fb8dd',
@@ -61,11 +64,13 @@ export const mainTypes: PortType[] = [
   'color',
   'vec3',
   'vec2',
+  'points',
   'text',
   'enum',
   'menu',
   'list',
   'collection',
+  'table',
   'value',
   'boolean',
   'collider',
@@ -86,7 +91,7 @@ export const socket = (id: string, title: string, type: PortType = 'value', shap
 });
 /** Glyph for a socket: an authored shape wins, then dynamic extras are
  * squares, field diamonds, geometry vertical rectangles, fluids triangles,
- * volume a 2x2 grid, and everything else stays a circle. */
+ * volume/points/table a 2x2 grid, and everything else stays a circle. */
 export const socketShapeOf = (p: Port, dynamic = false): SocketShape =>
   p.shape ??
   (dynamic
@@ -97,7 +102,7 @@ export const socketShapeOf = (p: Port, dynamic = false): SocketShape =>
         ? 'rectangle'
         : p.type === 'fluid'
           ? 'triangle'
-          : p.type === 'volume'
+          : p.type === 'volume' || p.type === 'points' || p.type === 'table'
             ? 'grid'
             : 'circle');
 export const socketShapes: SocketShape[] = ['circle', 'diamond', 'rectangle', 'square', 'triangle', 'grid'];
@@ -109,11 +114,15 @@ export const socketShapeNames: Record<SocketShape, string> = {
   triangle: 'Triangle',
   grid: '2×2 grid',
 };
-export const number = (id: string, title: string, initial = 0, unit?: string): Port => ({
-  ...socket(id, title),
-  initial,
-  ...(unit ? { unit } : {}),
-});
+export const number = (id: string, title: string, initial = 0, unit?: string): Port => {
+  const range = inferredRange({ id, title, unit, initial });
+  return {
+    ...socket(id, title),
+    initial,
+    ...(unit ? { unit } : {}),
+    ...(range ? { range } : {}),
+  };
+};
 /** Stamp a divider/accordion section onto a run of ports (or controls), which
  * the card and inspector render under one collapsible text header. */
 export const sectioned = <T extends Port | Control>(items: T[], section: string): T[] =>
@@ -202,11 +211,13 @@ export const spec = (
   inputs: Port[],
   outputs: Port[],
   controls: Control[] = [],
-  icon?: string
+  icon?: string,
+  hidden = false
 ): NodeSpec => ({
   category,
   title,
   icon: icon || categories[category][0],
+  ...(hidden ? { hidden: true } : {}),
   description,
   inputs,
   outputs,

@@ -117,14 +117,62 @@ const countLike = /count|rows|columns|seed|index|steps|items|decimals|level|page
  * opacity). Counts and frame quantities stay unitless. Inference only drives
  * display; stored values always stay in the authored (canonical) unit.
  */
+export type PortRange = readonly [number, number, boolean];
+
+/** Quantities that can never be negative or fractional: element counts. Ids
+ * only — positions, indices and seeds keep their negative sentinels. */
+const countIds = new Set([
+  'count', 'copies', 'segments', 'steps', 'points', 'rings', 'columns', 'rows', 'bands', 'teeth',
+  'petals', 'sides', 'iterations', 'passes', 'samples', 'layers', 'items', 'tiles', 'sectors',
+  'links', 'bones', 'joints', 'children', 'voices', 'octaves', 'pages', 'slots', 'decimals', 'units',
+]);
+/** Percent ports whose honest range runs far past 100 (or below 0): scales,
+ * zooms, amounts, intensities. Wide-but-finite keeps the editor sane. */
+const widePercent = /scale|zoom|amount|strength|intensity|power|gain|boost|peak|glow|emission|stretch|growth|magnif|pulse|exposure|overshoot|contrast|saturation|warmth|vignette|bloom/i;
+/** Percent ports that are legitimately signed (pan, contrast, warmth…). */
+const signedPercent = /pan|tilt|hue|offset|shift|balance|detune|roll|skew/i;
+
+/**
+ * The bound a numeric port should enforce in the editor and the evaluator,
+ * inferred from its semantics when the author did not stamp an explicit
+ * `range`. Conservative by design: only quantities whose out-of-range values
+ * are meaningless get clamped — opacity to 0–100, counts to non-negative
+ * integers, plain percents to 0–100 (signed/wide families wider). Angles,
+ * lengths, times, indices and seeds stay free.
+ */
+export function inferredRange(p: UnitPort & { initial?: unknown }): PortRange | undefined {
+  const id = p.id ?? '',
+    title = p.title ?? '',
+    both = `${id} ${title}`.toLowerCase();
+  if (/opacity/.test(both)) return [0, 100, false];
+  if (countIds.has(id)) return [0, 16384, true];
+  // Pure sizes (width/height/radius…) cannot be negative; offsets, gaps and
+  // pads keep their signed range, so this is an exact-id list, not a pattern.
+  if (
+    (id === 'width' || id === 'height' || id === 'w' || id === 'h' || id === 'radius' ||
+      id === 'size' || id === 'sizeX' || id === 'sizeY' || id === 'length' ||
+      id === 'thickness' || id === 'diameter' || id === 'wide3' || id === 'high3' ||
+      id === 'deep3' || id === 'weight') &&
+    (inferredUnit(p) === 'px' || inferredUnit(p) === undefined)
+  )
+    return [0, 1e7, false];
+  if (inferredUnit(p) !== '%') return undefined;
+  const initial = typeof p.initial === 'number' && Number.isFinite(p.initial) ? p.initial : undefined;
+  if (initial !== undefined && (initial < 0 || initial > 100)) return [-1000, 1000, false];
+  if (widePercent.test(both)) return [-1000, 1000, false];
+  if (signedPercent.test(both)) return [-100, 100, false];
+  return [0, 100, false];
+}
+
 export function inferredUnit(p: UnitPort): string | undefined {
   if (p.unit) return p.unit;
   const title = p.title ?? '',
     id = p.id ?? '';
   if (title.includes('°')) return 'deg';
-  if (/(^|\s)%/.test(title) || /percent/i.test(title)) return '%';
+  if (/(^|[\s(])%/.test(title) || /percent/i.test(title)) return '%';
   const tail = (title.trim().split(/\s+/).at(-1) ?? '').replace(/^\(|\)$/g, '');
   if (tail === 'px' || tail === 'mm' || tail === 'cm' || tail === 'pt' || tail === 'ms' || tail === 'min') return tail;
+  if (tail === 's' || tail === 'sec' || tail === 'secs') return 's';
   if (tail === '″' || tail === '"') return 'in';
   if (tail === "'") return 'ft';
   if (tail === 'Hz' || tail === 'hz') return 'hz';

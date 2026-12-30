@@ -42,7 +42,7 @@
 }
 .actions button:hover:not(:disabled),
 .actions button:global(.popped) {
-  color: #fff;
+  color: var(--white);
   background: #ffffff0e;
 }
 .actions .add:hover:not(:disabled) {
@@ -72,7 +72,7 @@
   overflow: hidden;
 }
 .panel {
-  width: clamp(205px, var(--column), min(350px, 32vw));
+  width: var(--member-w, clamp(205px, var(--column), min(350px, 32vw)));
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -81,6 +81,18 @@
   background: var(--dock);
   z-index: 4;
   min-height: 0;
+}
+.panelResize {
+  flex: none;
+  width: 7px;
+  margin-inline: -3.5px;
+  position: relative;
+  z-index: 6;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.panelResize:hover {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .panelHead {
   min-height: 42px;
@@ -306,6 +318,9 @@
 .overview .cable {
   stroke-width: calc(1.5px / var(--scale));
 }
+.overview [data-relay-dot] {
+  scale: calc(1 / var(--scale, 1));
+}
 .hit {
   stroke-width: 14px;
   stroke: transparent;
@@ -323,6 +338,13 @@
 .link.picked .cable {
   stroke: var(--hot);
   stroke-width: 3;
+}
+.link.dropTarget .cable {
+  stroke: var(--accent, #62d7c2);
+  stroke-width: 3.6px;
+}
+.link.bypassed .cable {
+  stroke-dasharray: 6 4;
 }
 .faded {
   opacity: 0.35;
@@ -573,6 +595,9 @@
     left: 0;
     width: min(78vw, 260px);
     box-shadow: 10px 0 35px #0004;
+  }
+  .panelResize {
+    display: none;
   }
   .panelHead .panelClose {
     display: flex;
@@ -922,42 +947,4 @@
 }
 .canvas.placing {
   cursor: copy;
-}
-.rail {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 35;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 5px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--panel, #2a2b33) 88%, transparent);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
-}
-.rail button {
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-.rail button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-}
-.rail button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.rail .railSep {
-  height: 1px;
-  margin: 2px 4px;
-  background: rgba(255, 255, 255, 0.12);
 }

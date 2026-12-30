@@ -61,11 +61,7 @@ import {
 import type { Picture } from '@/nodes/types';
 import { $, makeCanvas } from '@/app/dom';
 import { say } from '@/app/overlays';
-import cityImage from '@/assets/city.webp';
-import rider from '@/assets/rider.webp';
-import roadImage from '@/assets/road.webp';
-import scarf from '@/assets/scarf.webp';
-import { fillMonitor, synthSong } from '@/engine/audio';
+import { fillMonitor } from '@/engine/audio';
 import { drawCache } from '@/engine/cache';
 import { workCache } from '@/engine/footage';
 import { commonPaint, drawGeometry } from './geometryPaint';
@@ -75,7 +71,7 @@ import { type Ctx, type PaintOptions, type Source } from '@/engine/types';
 import { blends } from '@/model/constants';
 import { val } from '@/model/interpolate';
 import { fxKey, stylize, matteLevels, effectBlends } from '@/model/finishing';
-import { clamp, last, mix, mod, rgb, seedRand } from '@/model/math';
+import { clamp, last, mix, mod, rgb } from '@/model/math';
 import { animated, drawn, isCel, isIn, prop } from '@/model/tracks';
 import {
   type AssetControl,
@@ -93,9 +89,6 @@ import { editor, patchUI, readUI, useEditor, workingProject } from '@/state/edit
 export const sources: Record<string, Source> = Object.create(null);
 export const fileData: Record<string, string> = Object.create(null);
 export const rendered = new Map<number, HTMLCanvasElement>();
-export const tiles: { city: HTMLCanvasElement; road: HTMLCanvasElement; scarf: HTMLCanvasElement[] } =
-  Object.create(null);
-const builtinImages = { rider, city: cityImage, road: roadImage, scarf };
 let cachedMax = 45,
   lastCachePaint = 0;
 export function invalidate() {
@@ -114,36 +107,7 @@ export async function loadImg(url: string) {
   return a;
 }
 
-export async function loadBuiltins() {
-  await Promise.all(
-    Object.entries(builtinImages).map(async ([k, v]) => (sources[k] = { img: await loadImg(v) }))
-  );
-  let city = makeCanvas(1632, 556),
-    cc = city.getContext('2d')!;
-  cc.drawImage(sources.city.img!, 0, 0);
-  cc.translate(0, 912);
-  cc.scale(1, -1);
-  cc.drawImage(sources.city.img!, 0, 0);
-  tiles.city = city;
-  let road = makeCanvas(3264, 141),
-    rc = road.getContext('2d')!;
-  rc.drawImage(sources.road.img!, 0, 0);
-  rc.translate(3264, 0);
-  rc.scale(-1, 1);
-  rc.drawImage(sources.road.img!, 0, 0);
-  tiles.road = road;
-  tiles.scarf = [];
-  for (let v = 0; v < 8; v++) {
-    let c = makeCanvas(740, 320),
-      ctx = c.getContext('2d')!;
-    for (let x = 0; x < 740; x += 2) {
-      let u = Math.max(0, 1 - x / 690),
-        k = Math.sin((v * Math.PI) / 4 + x / 109) * 34 - Math.sin(x / 109) * 19;
-      ctx.drawImage(sources.scarf.img!, x, 0, 2, 320, x, Math.round(k * u ** 0.7), 2, 320);
-    }
-    tiles.scarf.push(c);
-  }
-  sources.pulse = synthSong();
+export async function engineReady() {
   useEditor.setState({ ready: true });
 }
 
@@ -470,96 +434,6 @@ export function live(l: Layer, f: number, sc: Scene, solo = false, output = fals
   );
 }
 
-export function paintHighway(c: Ctx, t: number) {
-  let dx = mod(t * 82, 340);
-  c.save();
-  c.translate(-960, 163);
-  c.fillStyle = '#161427';
-  c.fillRect(-320, 132, 2600, 190);
-  c.drawImage(tiles.road, -mod(t * 100, 4200) - 10, 76, 4200, 181);
-  c.drawImage(tiles.road, 4190 - mod(t * 100, 4200), 76, 4200, 181);
-  for (let [y, ht] of [
-    [-1, 12],
-    [38, 8],
-    [69, 9],
-  ]) {
-    c.fillStyle = '#171429';
-    c.fillRect(-320, y, 2600, ht);
-    c.fillStyle = '#a16b58';
-    c.fillRect(-320, y, 2600, 1.5);
-  }
-  for (let x = -dx - 280; x < 2300; x += 340) {
-    c.fillStyle = '#18152a';
-    c.fillRect(x, 5, 14, 72);
-    c.fillStyle = '#0d0d1a';
-    c.fillRect(x + 9, 5, 6, 73);
-    c.fillStyle = '#aa745c';
-    c.fillRect(x - 1, 9, 1.7, 62);
-    c.fillStyle = '#100f21';
-    c.fillRect(x - 14, 73, 36, 6);
-  }
-  c.restore();
-}
-
-function paintLines(c: Ctx, sc: Scene, variant: number, t: number) {
-  let r = seedRand(204 + variant);
-  let w = sc.w,
-    he = sc.h;
-  for (let i = 0; i < 30; i++) {
-    let width = (0.032 + r() * 0.16) * w,
-      x = (i % 3 === 0 ? 0.72 + r() * 0.48 : r() * 0.39) * w - w / 2 - mod(t * 24, 255),
-      y = (r() * 0.57 - 0.17) * he;
-    c.fillStyle = rgb(i % 5 ? '#ffd6a6' : '#fa7648', 0.15 + r() * 0.55);
-    c.beginPath();
-    c.moveTo(x, y);
-    c.lineTo(x + width, y - r() * 2);
-    c.lineTo(x + width, y + 1 + r() * 3);
-    c.closePath();
-    c.fill();
-  }
-}
-
-function paintBike(c: Ctx, t: number) {
-  let dy = Math.sin(Math.floor(t / 2) * 4.2) * 1.6;
-  c.save();
-  c.translate(0, dy);
-  let shadow = c.createRadialGradient(0, 0, 8, 0, 0, 480);
-  shadow.addColorStop(0, 'rgba(3,1,12,0.86)');
-  shadow.addColorStop(1, 'rgba(3,1,12,0)');
-  c.save();
-  c.translate(-25, 271 - dy);
-  c.scale(1, 0.047);
-  c.fillStyle = shadow;
-  c.fillRect(-500, -500, 1000, 1000);
-  c.restore();
-  c.drawImage(sources.rider.img!, -588.8, -320, 1100.8, 614.4);
-  for (let [x, y, r] of [
-    [-306, 144, 95],
-    [309, 148, 95],
-  ]) {
-    c.save();
-    c.translate(x, y);
-    c.rotate(t * 1.65);
-    c.strokeStyle = '#ffb265b8';
-    c.lineWidth = 2.4;
-    c.beginPath();
-    c.arc(0, 0, r, 0, 0.41);
-    c.stroke();
-    c.strokeStyle = '#e6e4d050';
-    c.lineWidth = 2;
-    c.beginPath();
-    c.arc(0, 0, r, 2, 3.28);
-    c.stroke();
-    c.restore();
-  }
-  let glow = c.createRadialGradient(323, -55, 0, 323, -55, 80);
-  glow.addColorStop(0, '#ffef9e82');
-  glow.addColorStop(1, '#ff994000');
-  c.fillStyle = glow;
-  c.fillRect(240, -138, 170, 178);
-  c.restore();
-}
-
 function drawStroke(c: Ctx, s: Stroke) {
   if (!s.pts?.length && !s.art) return;
   c.save();
@@ -640,10 +514,6 @@ export function boxFor(l: Layer, f = readUI().frame, sc = scene()): Box {
     const pad = stroke * (contour || l.shape === 'Star' || l.shape === 'Triangle' ? 5 : 0.5);
     return [x - pad, y - pad, bw + 2 * pad, bh + 2 * pad];
   }
-  if (l.src === 'rider') return [-589, -322, 1102, 618];
-  if (l.src === 'scarf') return [-296, -128, 592, 256];
-  if (l.src === 'city') return [-980, -471, 2250, 767];
-  if (l.src === 'road') return [-960, 160, 1920, 253];
   let m = media(l.src),
     nest = workingProject().scenes[l.child || ''];
   if ((m && !m.builtin) || nest) {
@@ -915,13 +785,7 @@ function paintSource(
       { ...l.photo, w: Math.max(1, v('width')), h: Math.max(1, v('height')) },
       sources[l.photo.asset || '']?.img
     );
-  if ((drawing?.src || l.src) === 'rider' && (!l.cels || drawing?.variant)) paintBike(c, t);
-  else if (l.src === 'city') c.drawImage(tiles.city, -980, -471, 2250, 767);
-  else if (l.src === 'road') paintHighway(c, t);
-  else if ((drawing?.src || l.src) === 'scarf' && drawing?.variant)
-    c.drawImage(tiles.scarf[(drawing.variant - 1) % 8], -296, -128, 592, 256);
-  else if ((drawing?.src || l.src) === 'lines' && drawing?.variant) paintLines(c, sc, drawing.variant, t);
-  else if (l.type === 'solid') {
+  if (l.type === 'solid') {
     c.fillStyle = fill;
     c.fillRect(-sc.w / 2, -sc.h / 2, sc.w, sc.h);
   } else if (l.type === 'text') {
@@ -1281,10 +1145,6 @@ export function artworkMask(l: Layer, sc: Scene, f: number, slot?: string) {
  * flat composition, camera cards, graph image sockets and the weight overlay. */
 export function skinBox(l: Layer, sc: Scene, f: number): Box {
   let [x, y, w, h] = boxFor(l, f, sc);
-  if (l.src === 'city') return [-984, -475, 2258, 775];
-  if (l.src === 'rider') return [-744, -399, 1508, 798];
-  if (l.src === 'scarf') return [-300, -132, 600, 264];
-  if (l.src === 'road' || l.src === 'lines') return [-sc.w * 0.66, -sc.h * 0.69, sc.w * 1.32, sc.h * 1.38];
   if (l.type === 'text' && !l.layout) {
     const n = val(l, 'size', f, sc),
       lines = (l.text || '').split('\n');

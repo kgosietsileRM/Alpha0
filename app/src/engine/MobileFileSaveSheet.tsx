@@ -26,9 +26,6 @@ export function MobileFileSaveSheet() {
     setBusy(false);
     setStatus('');
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const background = document.getElementById('modal');
-    const wasInert = background?.inert ?? false;
-    if (background) background.inert = true;
     (request.share
       ? shareButton.current
       : panel.current?.querySelector<HTMLButtonElement>('[data-save-action]')
@@ -36,7 +33,6 @@ export function MobileFileSaveSheet() {
       preventScroll: true,
     });
     return () => {
-      if (background?.isConnected) background.inert = wasInert;
       if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
   }, [request?.id]);

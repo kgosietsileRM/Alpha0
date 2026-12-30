@@ -2,7 +2,7 @@ import { activatePreferences } from '@/studio/Preferences';
 import { session, update } from '@/art/pixel/surface';
 import { useRuler } from '@/art/utility';
 import { closeAudio } from '@/engine/audio';
-import { loadBuiltins, paintPreview, sceneSize } from '@/engine/compositor';
+import { engineReady, paintPreview, sceneSize } from '@/engine/compositor';
 import { cancelRender } from '@/engine/export';
 import { clearSaveTimer, db, recovery, store } from '@/engine/io';
 import { pause } from '@/engine/transport';
@@ -71,7 +71,7 @@ export function useStudio(mode: EditorUI['uiMode'], left: boolean, right: boolea
         if (profile) adoptProfileName(profile);
       })
       .catch(() => {});
-    artwork ??= loadBuiltins();
+    artwork ??= engineReady();
     artwork
       .then(() => {
         if (signal.aborted) return;

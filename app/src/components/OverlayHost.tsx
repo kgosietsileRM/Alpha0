@@ -5,7 +5,7 @@ import { StudioWindow } from './StudioWindow';
 import { handleCommandClick } from '@/app/interaction';
 import { useOverlays, type MenuEntries } from '@/app/overlays';
 import { clamp } from '@/model/math';
-import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import s from './OverlayHost.module.css';
 import { Icon, cmd, cx } from './controls';
 import { MobileFileSaveSheet } from '@/engine/MobileFileSaveSheet';
@@ -185,6 +185,22 @@ function Tooltip() {
 }
 export function OverlayHost() {
   const toast = useOverlays((s) => s.toast);
+  // Background inertness is derived from overlay state (and re-synced on
+  // mount) rather than set/cleared by a dialog's own effect cleanup, so a
+  // skipped cleanup can never strand the whole app inert.
+  useEffect(() => {
+    const sync = () => {
+      const { dialog, mobileFileSave } = useOverlays.getState();
+      for (const node of document.querySelectorAll<HTMLElement>(
+        '#app,#tool-palette,[data-material-studio],[data-export-panel]'
+      ))
+        node.inert = !!dialog;
+      const modal = document.getElementById('modal');
+      if (modal) modal.inert = !!mobileFileSave;
+    };
+    sync();
+    return useOverlays.subscribe(sync);
+  }, []);
   return (
     <>
       <div id="marquee" className={s.marquee} />

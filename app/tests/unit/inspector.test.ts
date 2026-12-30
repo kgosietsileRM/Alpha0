@@ -1,10 +1,11 @@
+import { fixtureProject } from './fixtures';
 import { describe, it, expect } from 'vitest';
 import { cursorGraphic, cursorFor } from '@/app/cursors';
 import { toolIds, penCursor } from '@/ink/tools';
 import { normalize } from '@/studio/settings';
 import { createRig, fitChain, boneBranch, distance } from '@/flat/rig';
 import { moveRest } from '@/puppet/handles';
-import { makeLayer, makeScene, newProject } from '@/model/factory';
+import { makeLayer, makeScene } from '@/model/factory';
 import { channelsFor, limitProperty } from '@/nodes/channels';
 import { validateDoc } from '@/engine/io';
 import { insertKey, prop } from '@/model/tracks';
@@ -237,7 +238,7 @@ describe('Inspector file compatibility', () => {
     expect(limitProperty(l, 'windowround', -42)).toBe(0);
   });
   it('accepts optional finishing data and rejects invalid presets or sample counts before opening', () => {
-    const p = newProject(true),
+    const p = fixtureProject(),
       l = p.scenes.main.layers[1];
     const fx = { id: 'look__one', type: 'duo', light: '#edf0ab', blend: 'Overlay' };
     l.fx.push(fx);

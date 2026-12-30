@@ -8,6 +8,7 @@ import {
   rasterImage,
   smooth,
   unit,
+  vecPoint,
   type Collider,
   type DynamicsContext,
   type Fluid,
@@ -204,6 +205,9 @@ function renderFluid(f: Fluid, ctx: DynamicsContext) {
 
 export function fluidNode(ctx: DynamicsContext): Signals {
   const { n, input, x, warn, time } = ctx;
+  const pv = ctx.wired('position') ? vecPoint(ctx.input.position) : undefined,
+    cx0 = pv ? pv.x : x('x'),
+    cy0 = pv ? pv.y : x('y');
   if (n.kind === 'ocean' || n.kind === 'ripples' || n.kind === 'splash' || n.kind === 'foam')
     return waterSurface(ctx);
   if (n.kind === 'fluidDomain') {
@@ -236,8 +240,8 @@ export function fluidNode(ctx: DynamicsContext): Signals {
         sources: [
           ...r.sources,
           {
-            x: x('x'),
-            y: x('y'),
+            x: cx0,
+            y: cy0,
             vx: clamp(x('vx'), -2500, 2500),
             vy: clamp(x('vy'), -2500, 2500),
             radius: positive(x('radius')),
@@ -256,8 +260,8 @@ export function fluidNode(ctx: DynamicsContext): Signals {
         ? contourCollider(ctx.source, bounds)
         : {
             kind: 'collider',
-            x: x('x'),
-            y: x('y'),
+            x: cx0,
+            y: cy0,
             width: positive(x('width')),
             height: positive(x('height')),
             shape: String(n.values.shape),
@@ -270,8 +274,8 @@ export function fluidNode(ctx: DynamicsContext): Signals {
       return added([
         {
           kind: 'current',
-          x: x('x'),
-          y: x('y'),
+          x: cx0,
+          y: cy0,
           radius: positive(x('radius')),
           spin: clamp(x('spin'), -8000, 8000),
         },
@@ -293,8 +297,14 @@ export function fluidNode(ctx: DynamicsContext): Signals {
         mode: String(n.values.mode),
       });
     case 'flowSample': {
-      const p = flowAt(f, x('x'), x('y'));
-      return { ...p, speed: Math.hypot(p.vx, p.vy), angle: (Math.atan2(p.vy, p.vx) * 360) / TAU };
+      const pv = ctx.wired('position') ? vecPoint(ctx.input.position) : undefined;
+      const p = flowAt(f, pv ? pv.x : x('x'), pv ? pv.y : x('y'));
+      return {
+        ...p,
+        speed: Math.hypot(p.vx, p.vy),
+        angle: (Math.atan2(p.vy, p.vx) * 360) / TAU,
+        velocity: { type: 'vec2' as const, x: p.vx, y: p.vy },
+      };
     }
     case 'streamlines':
       return { geometry: flowLines(f, ctx) };

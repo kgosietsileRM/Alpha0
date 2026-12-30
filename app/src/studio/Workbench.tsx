@@ -1,5 +1,4 @@
 import { useState, useLayoutEffect, useEffect, useRef, type ReactNode, type PointerEvent } from 'react';
-import { createPortal } from 'react-dom';
 import { Library } from '@/components/Library';
 import { Inspector } from '@/components/Inspector';
 import { Icon, tip, cx } from '@/components/controls';
@@ -249,31 +248,33 @@ function Selection() {
     </div>
   );
 }
-export function NodeDock({ id, children }: { id: 'members' | 'sockets'; children: ReactNode }) {
-  const st = usePanes();
-  const active = layout(st).pos[id];
-  const mobile = useEditor((st) => st.ui.mobile);
-  const target = document.getElementById('pane-' + id);
-  useLayoutEffect(() => {
-    if (!target || active === 'graph' || mobile) return;
-    putPanes((t) => ({ mounted: [...t.mounted.filter((n) => n !== id), id] }));
-    if (!layout().closed.includes(id)) reveal(id);
-    return () => putPanes((t) => ({ mounted: t.mounted.filter((n) => n !== id) }));
-  }, [id, target, active, mobile]);
-  if (mobile) return children;
-  if (active !== 'graph' && target) return createPortal(children, target);
+/**
+ * A node-graph panel, fixed where it belongs: the members list at the
+ * graph's left edge and the inspector at its right. Panels cannot be
+ * dragged, docked to bench panes or floated — `open` only toggles
+ * visibility, and a closed members panel leaves its quick-tool rail
+ * standing at the edge.
+ */
+export function NodeDock({
+  id,
+  children,
+  tools,
+  open = true,
+}: {
+  id: 'members' | 'sockets';
+  children?: ReactNode;
+  tools?: ReactNode;
+  open?: boolean;
+}) {
+  const rail = tools ? (
+    <div className={s.nodeRail} data-node-rail={id}>
+      {tools}
+    </div>
+  ) : null;
+  if (!open) return rail;
   return (
     <>
-      <button
-        type="button"
-        data-node-dock={id}
-        className={s.nodeHandle}
-        {...tip('Move ' + labels[id][0] + ' panel')}
-        onPointerDown={(e) => drag(e, id)}
-        onClick={(e) => menu(id, e.currentTarget)}
-      >
-        <Icon name="GripVertical" size={13} />
-      </button>
+      {rail}
       {children}
     </>
   );

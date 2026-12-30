@@ -21,7 +21,7 @@ import type { SoundPart } from '@/nodes/types';
 import { inGroup, localTime, sources } from '@/engine/compositor';
 import { type Sound } from '@/engine/types';
 import { val } from '@/model/interpolate';
-import { clamp, seedRand } from '@/model/math';
+import { clamp } from '@/model/math';
 import { isIn } from '@/model/tracks';
 import { type Layer, type Scene } from '@/model/types';
 import { scene } from '@/state/access';
@@ -73,49 +73,6 @@ export function localPCM(bytes: ArrayBuffer) {
   for (let i = 0; i < count; i++)
     for (let c = 0; c < channels; c++) data[c][i] = v.getInt16(44 + (i * channels + c) * 2, true) / 32768;
   return waveSource(data, rate);
-}
-export function synthSong() {
-  let sr = 24000,
-    len = sr * 6,
-    data = new Float32Array(len),
-    r = seedRand(148);
-  const osc = (freq: number, t: number) => Math.sin(6.28318 * freq * t),
-    hz = (n: number) => 55 * 2 ** (n / 12);
-  for (let i = 0; i < len; i++) {
-    let t = i / sr,
-      b = t % 0.5,
-      s = t % 0.25,
-      u = t % 0.125,
-      step = Math.floor(t * 4),
-      bar = Math.floor(t / 2),
-      base = [0, -5, -2][bar],
-      h = hz(base),
-      noise = r() * 2 - 1;
-    let kick = 0.84 * osc(49 + 71 * Math.exp(-b * 33), b) * Math.exp(-b * 12),
-      snare = (Math.floor(t * 2) % 2 ? noise * 0.38 + 0.27 * osc(185, b) : 0) * Math.exp(-b * 16);
-    let bass =
-      (osc(h, s) + 0.22 * osc(h * 2, s) + 0.16 * osc(h * 3, s)) *
-      0.28 *
-      Math.exp(-s * 6) *
-      Math.min(1, 80 * s);
-    let hats = (step % 2 ? 0.19 : 0.048) * noise * Math.exp(-u * 49);
-    let arp = hz(
-      base + [24, 31, 36, 39, 34, 31, 24, 27][step % 8] + (bar && [3, 7].includes(step % 8) ? 1 : 0)
-    );
-    let lead =
-      (osc(arp, s) + 0.36 * osc(arp * 2.005, s) + 0.24 * osc(arp * 0.5, s)) *
-      0.13 *
-      Math.exp(-s * 8) *
-      Math.min(s * 64, 1);
-    let padSum = 0;
-    for (let n of [12, 19, bar ? 28 : 27]) padSum += osc(hz(base + n), t);
-    let pad = padSum * 0.036 * Math.sin(((t % 2) * Math.PI) / 2);
-    let out = kick + bass + snare + lead + hats + pad;
-    data[i] =
-      Math.max(-1, Math.min(1, out * 0.87 + (i > 9000 ? data[i - 9000] * 0.13 : 0))) *
-      Math.min(1, (6 - t) * 42);
-  }
-  return waveSource([data], sr);
 }
 const nestedSound = new Map<string, Sound>();
 const hasAutomation = (l: Layer) =>

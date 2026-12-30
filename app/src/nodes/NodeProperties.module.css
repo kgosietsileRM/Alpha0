@@ -1,7 +1,7 @@
 .panel {
   display: flex;
   flex-direction: column;
-  width: clamp(246px, 20.6vw, 305px);
+  width: var(--inspect-w, clamp(246px, 20.6vw, 305px));
   flex: none;
   position: relative;
   z-index: 4;

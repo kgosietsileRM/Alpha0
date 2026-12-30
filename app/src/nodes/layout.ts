@@ -1,5 +1,6 @@
 import { settings } from '@/studio/settings';
 import { drawingSpec, isDrawing } from './draw/catalog';
+import { SKETCH_HEIGHTS, sketchKinds } from './draw/sketch';
 import { clamp } from '@/model/math';
 import { activePaintPort, hasPaint, propertyPages, type PageMap, type PropertyPage } from './appearance';
 import { dynamicInputs, isBoundary, specFor } from './catalog';
@@ -31,7 +32,8 @@ type FieldRow =
   | { part: 'dynamic' }
   | { part: 'fields'; index: number }
   | { part: 'fields-add' }
-  | { part: 'section'; title: string };
+  | { part: 'section'; title: string }
+  | { part: 'sketch' };
 export const finishPages: PropertyPage[] = [
   { name: 'Finish', keys: ['shading', 'color', 'roughness', 'metallic', 'opacity', 'radiance', 'glow'] },
   { name: 'Maps', keys: ['base', 'alpha', 'normal', 'height', 'rough', 'metal', 'ao', 'emit'] },
@@ -115,6 +117,8 @@ function cardRowsOpen(n: GraphNode, pages?: PageMap): FieldRow[] {
         controls.find((r) => r.part === 'field' && r.field.id === id);
       if (row) rows.push(row);
     }
+    if (sketchKinds.has(n.kind))
+      rows.splice(rows[0]?.part === 'pages' ? 1 : 0, 0, { part: 'sketch' as const });
     return [...rows, ...outputs];
   }
   if (hasPaint(n)) {
@@ -154,6 +158,12 @@ function cardRowsOpen(n: GraphNode, pages?: PageMap): FieldRow[] {
       ...(n.fieldOps ?? []).map((_, index) => ({ part: 'fields' as const, index })),
       { part: 'fields-add' as const }
     );
+  if (sketchKinds.has(n.kind)) {
+    const at = rows.findIndex(
+      (r) => r.part !== 'section' && !(r.part === 'input' && r.port.type === 'layer')
+    );
+    rows.splice(at === -1 ? 0 : at, 0, { part: 'sketch' as const });
+  }
   return rows;
 }
 export const fieldPreview = (n: GraphNode) =>
@@ -175,11 +185,13 @@ const poseHeights: Partial<Record<string, number>> = {
  * except gizmo pose rows, whose pads/dials render as blocks. */
 export function rowHeights(n: GraphNode, pages?: PageMap): number[] {
   return cardRows(n, pages).map((row) =>
-    row.part === 'field' && row.field.id === 'pose'
-      ? (poseHeights[n.kind] ?? 86)
-      : row.part === 'fields'
-        ? ROW * 2 + 4
-        : ROW
+    row.part === 'sketch'
+      ? (SKETCH_HEIGHTS[n.kind] ?? ROW * 4)
+      : row.part === 'field' && row.field.id === 'pose'
+        ? (poseHeights[n.kind] ?? 86)
+        : row.part === 'fields'
+          ? ROW * 2 + 4
+          : ROW
   );
 }
 export function cardHeight(n: GraphNode, pages?: PageMap) {
@@ -197,6 +209,10 @@ export function cardHeight(n: GraphNode, pages?: PageMap) {
 /** A live cable on another page docks at the page bar. An input that is
  * bypassed by the current style docks at Style and is drawn as a dashed line. */
 export function portAt(n: GraphNode, s: Socket, pages?: PageMap) {
+  // A reroute is a dot: both sockets sit at its centre, so cables attach
+  // from any direction instead of only left-to-right through a card.
+  if (n.kind === 'relay')
+    return { x: n.x + cardWidth(n) / 2, y: n.y + cardHeight(n, pages) / 2, parked: false };
   const side = s.side === 'out' ? 'output' : 'input';
   const rows = cardRows(n, pages);
   let index = rows.findIndex((row) => row.part === side && row.port.id === s.port);
@@ -213,14 +229,31 @@ export function portAt(n: GraphNode, s: Socket, pages?: PageMap) {
     parked,
   };
 }
-export function cable(a: XY, b: XY) {
+export function cablePoints(a: XY, b: XY, aFree = false, bFree = false): [XY, XY, XY, XY] {
+  if (settings().cables === 'Straight') return [a, a, b, b];
+  const d = clamp(Math.abs(b.x - a.x) * 0.5 + (a.x > b.x ? 60 : 0), 32, 230);
+  let c1 = { x: a.x + d, y: a.y };
+  let c2 = { x: b.x - d, y: b.y };
+  if (aFree || bFree) {
+    // A reroute dot has no fixed facing: its handle leaves/arrives along
+    // the wire direction, so cables reach it from any angle (360°).
+    const dist = Math.hypot(b.x - a.x, b.y - a.y),
+      len = clamp(dist * 0.35, 26, 130),
+      ux = dist > 0.001 ? (b.x - a.x) / dist : 1,
+      uy = dist > 0.001 ? (b.y - a.y) / dist : 0;
+    if (aFree) c1 = { x: a.x + ux * len, y: a.y + uy * len };
+    if (bFree) c2 = { x: b.x - ux * len, y: b.y - uy * len };
+  }
+  return [a, c1, c2, b];
+}
+export function cable(a: XY, b: XY, aFree = false, bFree = false) {
   if (settings().cables === 'Straight') return `M ${a.x} ${a.y} L ${b.x} ${b.y}`;
-  if (a.x - b.x > 155 && b.y - a.y > 155) {
+  if (!aFree && !bFree && a.x - b.x > 155 && b.y - a.y > 155) {
     const y = a.y + (b.y - a.y) * 0.51;
     return `M${a.x} ${a.y} C${a.x + 36} ${a.y},${a.x + 39} ${y},${a.x} ${y} H${b.x} C${b.x - 36} ${y},${b.x - 36} ${b.y},${b.x} ${b.y}`;
   }
-  const d = clamp(Math.abs(b.x - a.x) * 0.5 + (a.x > b.x ? 60 : 0), 32, 230);
-  return `M ${a.x} ${a.y} C ${a.x + d} ${a.y}, ${b.x - d} ${b.y}, ${b.x} ${b.y}`;
+  const [p0, c1, c2, p1] = cablePoints(a, b, aFree, bFree);
+  return `M ${p0.x} ${p0.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${p1.x} ${p1.y}`;
 }
 export function fit(nodes: GraphNode[], width: number, height: number, exact = false, pages?: PageMap): View {
   if (!nodes.length) return { x: width / 2 - WIDTH / 2, y: height / 2 - 80, zoom: 1 };

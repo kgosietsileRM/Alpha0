@@ -87,14 +87,10 @@ function addShape(shape: Spatial['shape']) {
         : ['#ff844c', '#4bbee1', '#ffbc5a', '#97c098', '#a69afb'][count % 5];
   return add('model', shape!, { role: 'Block', shape }, v, color);
 }
-function newScene(value?: string) {
+function newScene() {
   const count = Object.keys(workingProject().scenes).length;
-  const name =
-    value === 'demo'
-      ? 'Sky courier' +
-        (Object.values(workingProject().scenes).some((s) => s.name === 'Sky courier') ? ' ' + pad(count) : '')
-      : '3D Scene ' + pad(count);
-  modal('New 3D scene', <SceneSetup sc={scene()} name={name} demo={value === 'demo'} />, {
+  const name = '3D Scene ' + pad(count);
+  modal('New 3D scene', <SceneSetup sc={scene()} name={name} />, {
     width: 500,
     icon: 'Box',
     ok: 'Create scene',

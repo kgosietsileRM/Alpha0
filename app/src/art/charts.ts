@@ -36,6 +36,10 @@ export function parseRows(text: string, xy = false) {
     return { name: row[0], v: row.slice(1).map(Number) };
   });
 }
+/** Canonical CSV form of parsed rows, inverse of parseRows. */
+export function formatRows(rows: { name: string; v: number[] }[]) {
+  return rows.map((r) => [r.name, ...r.v].join(',')).join(' | ');
+}
 export function plot(chart: Chart) {
   const { kind: k, w, h, labels, table, palette, accent } = chart,
     scatter = k === 'scatter';

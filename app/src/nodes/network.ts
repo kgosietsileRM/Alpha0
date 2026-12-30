@@ -1,7 +1,8 @@
 import { uid } from '@/model/math';
 import { isBoundary, specFor, subcategoryFor, type NodeKind } from './catalog';
 import { connect, compatible, createNode, removeNodes, validateGraph, MAX_NODES } from './graph';
-import { cardHeight, cardWidth, relayWidth, WIDTH, placeNode, type XY } from './layout';
+import { cablePoints, cardHeight, cardWidth, portAt, relayWidth, WIDTH, placeNode, type Socket, type XY } from './layout';
+import { mainRank } from './schema';
 import type { PageMap } from './appearance';
 import type { FrameGroup, GraphMode, NodeGraph, GraphNode, NodeSpec, PortType, Wire } from './types';
 
@@ -421,4 +422,94 @@ export function arrange(
       y += cardHeight(n, pages) + 52;
     }
   }
+}
+
+export interface SpliceHit {
+  wire: Wire;
+  /** Port the dropped node receives the wire's source on. */
+  input: string;
+  /** Port the dropped node feeds the wire's target from. */
+  output: string;
+}
+/**
+ * Drop-on-wire targeting: given a node dropped at `pos` (its final top-left),
+ * find the nearest wire its centre lands on (within 30 graph units) that it
+ * can splice into — it needs an input compatible with the wire source's
+ * output type and an output compatible with the wire target's input type,
+ * preferring exact type matches, then the most desirable main type. Wires
+ * touching any moved node are excluded. Returns undefined when nothing fits,
+ * in which case the node simply lands unconnected.
+ */
+export function spliceForNode(args: {
+  links: Wire[];
+  movedIds: ReadonlySet<string>;
+  node: GraphNode;
+  pos: XY;
+  nodeOf: (id: string) => GraphNode | undefined;
+  pages: PageMap;
+}): SpliceHit | undefined {
+  const { links, movedIds, node, pos, nodeOf, pages } = args;
+  const id = node.id;
+  const portType = (nid: string, port: string, side: 'in' | 'out') => {
+    const t = nodeOf(nid);
+    if (!t) return undefined;
+    const list = side === 'in' ? specFor(t).inputs : specFor(t).outputs;
+    return list.find((p) => p.id === port)?.type;
+  };
+  const distToWire = (wire: Wire, px: number, py: number) => {
+    const A = nodeOf(wire.from),
+      B = nodeOf(wire.to);
+    if (!A || !B) return Infinity;
+    const a = portAt(A, { id: A.id, port: wire.output, side: 'out' } satisfies Socket, pages),
+      b = portAt(B, { id: B.id, port: wire.input, side: 'in' } satisfies Socket, pages);
+    const [p0, c1, c2, p1] = cablePoints(a, b, A.kind === 'relay', B.kind === 'relay');
+    let best = Infinity;
+    for (let i = 0; i <= 10; i++) {
+      const u = i / 10,
+        v = 1 - u,
+        x = v ** 3 * p0.x + 3 * v * v * u * c1.x + 3 * v * u * u * c2.x + u ** 3 * p1.x,
+        y = v ** 3 * p0.y + 3 * v * v * u * c1.y + 3 * v * u * u * c2.y + u ** 3 * p1.y;
+      best = Math.min(best, Math.hypot(px - x, py - y));
+    }
+    return best;
+  };
+  const spec = specFor(node);
+  const cx = pos.x + WIDTH / 2,
+    cy = pos.y + 44;
+  let bestWire: Wire | undefined,
+    bestDist = 30;
+  for (const wire of links) {
+    if (wire.from === id || wire.to === id || movedIds.has(wire.from) || movedIds.has(wire.to)) continue;
+    const dd = distToWire(wire, cx, cy);
+    if (dd < bestDist) {
+      bestDist = dd;
+      bestWire = wire;
+    }
+  }
+  if (!bestWire) return undefined;
+  const outT = portType(bestWire.from, bestWire.output, 'out'),
+    inT = portType(bestWire.to, bestWire.input, 'in');
+  if (!outT || !inT) return undefined;
+  const pickIn = [...spec.inputs]
+    .filter((p) => compatible(outT, p.type))
+    .sort((a, b) => Number(a.type !== outT) - Number(b.type !== outT) || mainRank(a.type) - mainRank(b.type))[0];
+  const pickOut = [...spec.outputs]
+    .filter((p) => compatible(p.type, inT))
+    .sort((a, b) => Number(a.type !== inT) - Number(b.type !== inT) || mainRank(a.type) - mainRank(b.type))[0];
+  if (!pickIn || !pickOut) return undefined;
+  return { wire: bestWire, input: pickIn.id, output: pickOut.id };
+}
+/** The first unfolded frame whose rect contains the point and that none of
+ * `exclude` already belongs to — the frame a drop there would join. */
+export function frameAt(
+  groups: readonly { f: FrameGroup; rect: { x: number; y: number; width: number; height: number } }[],
+  x: number,
+  y: number,
+  exclude: readonly string[]
+): string | undefined {
+  for (const { f, rect } of groups) {
+    if (f.folded || exclude.some((id) => f.members.includes(id))) continue;
+    if (x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height) return f.id;
+  }
+  return undefined;
 }

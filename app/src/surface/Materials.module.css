@@ -412,7 +412,7 @@
 }
 .menu hr {
   border: none;
-  border-top: 1px solid #393e48;
+  border-top: 1px solid var(--stroke);
   width: 100%;
 }
 @container (max-width:277px) {

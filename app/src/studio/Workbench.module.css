@@ -82,12 +82,55 @@
   height: 100%;
 }
 .heading button,
-.heading i,
-.nodeHandle {
+.heading i {
   color: var(--dim);
   height: 100%;
   padding: 0 4px;
   touch-action: none;
+}
+.nodeRail {
+  flex: none;
+  align-self: stretch;
+  width: 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 4px 0;
+  background: var(--dock);
+  border-inline-end: 1px solid var(--edge);
+  overflow-y: auto;
+  scrollbar-width: none;
+  z-index: 3;
+}
+.nodeRail button {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-inline: auto;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--dim);
+}
+.nodeRail button:hover:not(:disabled) {
+  background: #ffffff0c;
+  color: var(--hot);
+}
+.nodeRail button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 16%, var(--dock));
+  color: var(--accent-light, var(--hot));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.nodeRail button:disabled {
+  opacity: 0.35;
+}
+.nodeRail > i {
+  flex: none;
+  width: 14px;
+  height: 1px;
+  margin: 4px auto;
+  background: var(--edge);
 }
 .heading i {
   flex: 1;
@@ -98,8 +141,10 @@
   overflow: hidden;
 }
 .heading > div button {
+  display: inline-flex;
+  align-items: center;
   font: 510 11.5px var(--ui);
-  cursor: var(--cur-grab, grab);
+  cursor: var(--cur-pointer, pointer);
   border-bottom: 2px solid transparent;
   padding: 2px 7px 0;
   gap: 5px;
@@ -111,8 +156,7 @@
 .heading button:hover,
 .pop button:hover,
 .selection button:hover,
-.manager button:hover,
-.nodeHandle:hover {
+.manager button:hover {
   background: #ffffff0c;
   color: var(--hot);
 }

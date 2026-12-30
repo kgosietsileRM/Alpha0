@@ -6,7 +6,7 @@ import s from './OverlayHost.module.css';
 // Deliberate allow-list. A user can rename or reorder commands. Neither their
 // label nor their icon (including a literal chevron) makes a command hoverable.
 const builders = new Set(
-  `brand menu scenes rig-examples add-menu space-menu block-menu light-menu
+  `brand menu scenes add-menu space-menu block-menu light-menu
   layer-switches space-actions space-guides layer-menu label-color trim-menu arrange-menu
   add-effect add-mask ease-menu key-tools view-options workspaces key-menu cel-menu play-menu
   loop speed markers columns property-list timeline-options node-members node-new-member
