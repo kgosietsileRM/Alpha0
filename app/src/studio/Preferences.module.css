@@ -118,6 +118,9 @@
   border-bottom: 1px solid var(--stroke);
   font-weight: 510;
 }
+.pick {
+  flex: 0 1 230px;
+}
 .line small {
   display: block;
   font-size: 11px;
@@ -128,30 +131,23 @@
   max-width: 324px;
 }
 .line input,
-.line select,
-.screen button:not(.toggle) {
+.screen button:not(.toggle, [aria-haspopup='listbox']) {
   font-size: 12px;
   border-radius: 5px;
 }
-.line select,
 .line input[type='number'],
-.line button:not(.toggle) {
+.line button:not(.toggle, [aria-haspopup='listbox']) {
   height: 30px;
   border: 1px solid #414352;
   padding: 0 8px;
   background-color: var(--well);
   max-width: 50%;
 }
-.line select {
-  padding-right: 26px;
-  text-overflow: ellipsis;
-}
 .line input[type='number'] {
   max-width: 100%;
   width: 82px;
 }
-.line input:focus,
-.line select:focus {
+.line input:focus {
   border-color: var(--accent);
 }
 .num {
@@ -216,7 +212,7 @@
 .launch {
   margin: 12px 4px 0 0;
 }
-.screen button:not(.toggle):hover {
+.screen button:not(.toggle, [aria-haspopup='listbox']):hover {
   background: #3d404c;
   color: #fff;
 }
@@ -494,16 +490,11 @@
   max-width: 100px;
   min-width: 0;
 }
-.line select {
-  max-width: 43%;
-}
-.line select,
 .line input[type='number'],
-.line button:not(.toggle) {
+.line button:not(.toggle, [aria-haspopup='listbox']) {
   border-color: color-mix(in srgb, var(--stroke) 90%, white);
 }
-.line input:focus,
-.line select:focus {
+.line input:focus {
   border-color: var(--accent);
 }
 .actions span {
@@ -624,9 +615,6 @@
   }
   .body .line :is(.star, .reset) {
     max-width: 17px;
-  }
-  .line select {
-    max-width: 39%;
   }
   .line .num {
     max-width: 33%;

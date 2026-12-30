@@ -177,6 +177,7 @@ function Control({
   if (f.id === 'mic')
     return (
       <Select
+        className={s.pick}
         dataSetting={f.id}
         ariaLabel={f.title}
         value={String(value)}
@@ -190,6 +191,7 @@ function Control({
   if (f.options)
     return (
       <Select
+        className={s.pick}
         dataSetting={f.id}
         ariaLabel={f.title}
         value={String(value)}
