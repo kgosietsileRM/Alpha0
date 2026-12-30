@@ -1,4 +1,4 @@
-import { LiveColor, LiveNumber, LiveHex, LiveRange } from '@/components/LiveFields';
+import { LiveColor, LiveNumber, LiveRange } from '@/components/LiveFields';
 import { Checkbox } from '@/components/FormControls';
 import { useContext, createContext } from 'react';
 import { clamp, rnd } from '@/model/math';
@@ -147,17 +147,11 @@ export function ColorField({
   color: string;
   onSet: (color: string) => void;
 }) {
-  const live = useContext(Sliders);
   return (
     <div className={s.color}>
       <span>{label}</span>
       <div>
         <LiveColor className="swatch" aria-label={label} value={color} set={(hex) => onSet(hex)} />
-        {live ? (
-          <LiveHex value={color} className={s.hex} label={label + ' hex'} set={onSet} />
-        ) : (
-          <span>{color}</span>
-        )}
       </div>
     </div>
   );

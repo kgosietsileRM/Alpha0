@@ -275,8 +275,7 @@ function Appearance({ layer: l }: LayerProps) {
               target.fill = color;
             });
           }}
-        />{' '}
-        {l.fill}
+        />
       </Info>
       <Property layer={l} channel="hue" unit="°" />
       {l.type !== 'solid' && (

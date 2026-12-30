@@ -329,6 +329,12 @@
   justify-content: space-between;
   height: 28px;
 }
+.color > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .toggle {
   height: 23px;
   cursor: var(--cur-pointer, pointer);
@@ -503,17 +509,6 @@
   height: 26px;
   cursor: var(--cur-ew-resize, ew-resize);
 }
-.color input.hex {
-  font-family: var(--mono);
-  text-transform: uppercase;
-  flex: 1;
-  padding: 1px;
-  font-size: 11px;
-  background: none;
-  border: none;
-  color: #edf0f8;
-  letter-spacing: 0.02em;
-}
 @media (pointer: coarse) {
   .live.field,
   .toggle,
@@ -526,9 +521,6 @@
   }
   .live.field > div {
     height: 31px;
-  }
-  .color input.hex {
-    font-size: 12px;
   }
 }
 

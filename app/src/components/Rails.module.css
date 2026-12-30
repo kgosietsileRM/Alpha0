@@ -48,11 +48,11 @@
   margin: 3px auto;
 }
 .rail :global(.btn) {
-  width: var(--tap);
-  max-width: calc(100% - 5px);
-  height: var(--tap);
-  min-height: 26px;
-  flex: 0 1 var(--tap);
+  width: min(var(--tap), calc(100% - 5px));
+  height: auto;
+  aspect-ratio: 1;
+  min-height: 0;
+  flex: none;
   border-radius: 7px;
   color: #b8bac6;
   position: relative;
@@ -100,9 +100,6 @@
     --tap: 32px;
     gap: 1px;
   }
-  .rail :global(.btn) {
-    min-height: 29px;
-  }
   .tools,
   .bins {
     gap: 1px;
@@ -119,9 +116,6 @@
   }
   .rail i {
     margin: 2px auto;
-  }
-  .rail :global(.btn) {
-    min-height: 25px;
   }
   .rail :global(.ic) {
     width: 16px;
@@ -144,12 +138,9 @@
 .tools:has([data-ink-group]) i {
   margin: 1.5px auto;
 }
-.tools:has([data-ink-group]) :global(.btn) {
-  min-height: 24px;
-}
 .tools:has([data-ink-group]) :is([data-v='select'], [data-v='hand'], [data-ink-group]) {
   flex: none;
-  height: var(--slot);
+  width: min(var(--tap), calc(100% - 5px), var(--slot));
 }
 @container drawing-rail (min-height: 430px) {
   .tools > :global(.btn) {
@@ -159,16 +150,10 @@
     margin: 3px auto;
   }
 }
-@media (pointer: coarse) {
-  .tools:has([data-ink-group]) :global(.btn) {
-    min-height: clamp(28px, (100cqh - 8px)/7, 34px);
-  }
-}
 
 @container drawing-rail (max-height: 195px) {
   .tools:has([data-ink-group]) :global(.btn) {
     --slot: clamp(24px, (100cqh - 4px)/6, 32px);
-    min-height: 24px;
   }
 }
 /* On a shallow landscape screen, scroll the whole rail instead of letting
@@ -180,18 +165,15 @@
     overflow: visible;
     --slot: clamp(24px, (100cqh - 4px)/6, 32px);
   }
-  .tools:has([data-ink-group]) :global(.btn) {
-    min-height: 24px;
-  }
 }
 .tools:has([data-ink-group]) [data-art-group] {
   flex: none;
-  height: var(--slot);
+  height: auto;
 }
 .tools:has([data-ink-group]) :global(.btn) {
   flex-shrink: 0;
-  height: var(--slot);
-  flex-basis: var(--slot);
+  width: min(var(--tap), calc(100% - 5px), var(--slot));
+  flex-basis: auto;
 }
 .tools:has([data-ink-group]) :global(.btn)[data-v='tools'] {
   color: var(--accent-light);
