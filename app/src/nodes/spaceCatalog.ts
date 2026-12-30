@@ -1,7 +1,7 @@
 import { stageLinks } from '@/space/stageLink';
 import { looks } from '@/space/lighting';
 import { lights, modes, shapes, skies } from '@/space/data';
-import { color, field, number as num, option, socket, spec } from './schema';
+import { color, field, number as num, option, socket, spec, vec3 } from './schema';
 import type { Control, Port } from './types';
 
 const scenePort = (id: string, title: string) => socket(id, title, 'space');
@@ -85,7 +85,7 @@ export const spaceNodes = {
   object3D: generator(
     '3D Primitive',
     'Create a blocking object in centred pixel coordinates. Connect a Material or use the color.',
-    [material, tint, ...size, ...position],
+    [material, tint, ...size, vec3('position', 'Position'), ...position],
     [option('shape', 'Primitive', [...shapes])]
   ),
   member3D: generator(
@@ -109,7 +109,7 @@ export const spaceNodes = {
   image3D: generator(
     'Image Card 3D',
     'Turn any connected RGBA image, drawing, video, cloth or render into a textured plane at scene size.',
-    [image, ...position, opacity],
+    [image, vec3('position', 'Position'), ...position, opacity],
     [
       option('billboard', 'Billboard', ['Off', 'Full', 'Upright']),
       option('size', 'Framing', ['Preserve', 'Actual']),
@@ -142,11 +142,13 @@ export const spaceNodes = {
     '3D Camera',
     'Compose a free or targeted shot. XYZ are relative to the scene centre. Add a Cut node to switch shots.',
     [
+      vec3('position', 'Position'),
       num('x', 'X'),
       num('y', 'Y'),
       num('z', 'Z', -1500),
       num('lens', 'Lens mm', 32),
       num('zoom', 'Zoom %', 100),
+      vec3('target', 'Target'),
       ...anglesAt,
       ...angles,
     ],
@@ -252,6 +254,7 @@ export const spaceNodes = {
       rotation,
       num('speed', 'Orbit ° / s', 18),
       num('lens', 'Lens mm', 32),
+      vec3('target', 'Target'),
       ...anglesAt,
       num('dof', 'Blur px'),
     ],
@@ -266,7 +269,9 @@ export const spaceNodes = {
       time,
       num('speed', 'Path % / s', 15),
       num('progress', 'Start %'),
+      vec3('position', 'Position'),
       ...position,
+      vec3('target', 'Target'),
       ...anglesAt,
       num('lens', 'Lens mm', 32),
     ],
@@ -316,11 +321,13 @@ export const spaceNodes = {
     [
       color('color', 'Color', '#ffeedc'),
       num('power3', 'Intensity', 3),
+      vec3('position', 'Position'),
       num('x', 'X', -550),
       num('y', 'Y', -700),
       num('z', 'Z', -600),
       num('range3', 'Range', 2800),
       num('spot3', 'Cone °', 42),
+      vec3('target', 'Target'),
       ...anglesAt,
     ],
     [option('light', 'Light', [...lights]), option('shadow', 'Shadows', ['On', 'Off'])],
@@ -387,6 +394,7 @@ export const spaceNodes = {
     'Offset XYZ and Euler rotation. Scale in percent or change the local pivot.',
     [
       object,
+      vec3('position', 'Position'),
       ...position,
       ...angles,
       num('sx', 'Scale X %', 100),
@@ -451,7 +459,7 @@ export const spaceNodes = {
   control3D: rig(
     '3D Controller',
     'Create a non-rendering anchor for parenting, aim, IK, or a pole vector.',
-    [...position, ...angles],
+    [vec3('position', 'Position'), ...position, ...angles],
     [],
     'Crosshair'
   ),
@@ -475,6 +483,7 @@ export const spaceNodes = {
     [
       scenePort('upper', 'Upper part'),
       scenePort('lower', 'Lower part'),
+      vec3('position', 'Position'),
       ...position,
       num('a', 'Upper length', 180),
       num('b', 'Lower length', 150),
@@ -496,7 +505,7 @@ export const spaceNodes = {
   fk3D: rig(
     'FK Pose',
     'Add local bone offsets to an imported skeleton, or select a joint of a generated chain.',
-    [scene, bone, ...angles, ...position]
+    [scene, bone, ...angles, vec3('position', 'Offset'), ...position]
   ),
   pose3D: rig(
     'Blend FK Pose',
@@ -541,6 +550,7 @@ export const spaceNodes = {
     'Duplicate a source or hierarchy with incremental translation, rotation and scale.',
     [
       count,
+      vec3('position', 'Step'),
       num('x', 'Step X', 180),
       num('y', 'Step Y'),
       num('z', 'Step Z'),
@@ -623,6 +633,7 @@ export const spaceNodes = {
     'Move, grow and twist nearby root instances with a soft spherical field. Drive its center with a controller or XYZ.',
     [
       target,
+      vec3('position', 'Position'),
       ...position,
       num('radius', 'Radius', 380),
       num('dx', 'Move X'),
@@ -653,6 +664,7 @@ export const spaceNodes = {
       num('speed', 'Cycles / s', 0.5),
       num('phase', 'Phase °'),
       num('step', 'Delay °', 38),
+      vec3('position', 'Wave'),
       num('x', 'Wave X'),
       num('y', 'Wave Y', 70),
       num('z', 'Wave Z'),

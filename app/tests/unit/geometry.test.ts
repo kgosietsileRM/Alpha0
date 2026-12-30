@@ -543,13 +543,14 @@ describe('geometry controls and interchange', () => {
     const { node, wire, graph } = fixture();
     const value = node('value'),
       col = node('color'),
-      geo = node('rectangle');
-    const source = { geometry: geo, value, color: col };
+      geo = node('rectangle'),
+      vec = node('vec2Combine');
+    const source = { geometry: geo, value, color: col, vec2: vec };
     for (let i = 0; i < 4; i++) {
       const props = node('geometryProperties');
       for (const p of catalog.geometryProperties.inputs) {
         const key = p.type as keyof typeof source;
-        wire(source[key], key, props, p.id);
+        wire(source[key], key === 'vec2' ? 'result' : key, props, p.id);
       }
     }
     expect(graph.links.length).toBeGreaterThan(graph.nodes.length * 12);

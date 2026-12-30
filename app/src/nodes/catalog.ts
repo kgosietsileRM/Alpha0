@@ -377,7 +377,7 @@ export const catalog = {
   ),
   random: spec(
     'Math',
-    'Random Value',
+    'Random Number',
     'Seeded randomness, held for a chosen number of frames.',
     [frame, min, max, number('seed', 'Seed', 1), number('hold', 'Hold frames', 1)],
     [value],
@@ -571,7 +571,7 @@ export const catalog = {
 
   ellipse: spec(
     'Create',
-    'Ellipse',
+    'Ellipse Path',
     'Make a circle or an elliptical path around the origin.',
     [number('rx', 'Radius X', 90), number('ry', 'Radius Y', 90), number('segments', 'Segments', 64)],
     [path],
@@ -589,7 +589,7 @@ export const catalog = {
   ),
   rectangle: spec(
     'Create',
-    'Rectangle',
+    'Rectangle Path',
     'A closed rectangle path centered on the origin, sized by Width and Height in pixels. Both sizes can be wired to animate.',
     [number('width', 'Width', 240), number('height', 'Height', 120)],
     [path],
@@ -598,7 +598,7 @@ export const catalog = {
   ),
   spiral: spec(
     'Create',
-    'Spiral',
+    'Spiral Path',
     'Generate a spiral path in local coordinates.',
     [number('turns', 'Turns', 3), number('radius', 'Radius', 150), number('segments', 'Segments', 150), rot],
     [path],
@@ -609,7 +609,7 @@ export const catalog = {
     'Create',
     'Line',
     'Connect two points with an open path.',
-    [X, Y, number('endX', 'End X', 200), number('endY', 'End Y')],
+    [socket('position', 'Start', 'vec2'), X, Y, number('endX', 'End X', 200), number('endY', 'End Y')],
     [path],
     [],
     'MoveUpRight'
@@ -781,7 +781,7 @@ export const catalog = {
     'Separate RGB',
     'Split a color into three 8-bit values.',
     [col],
-    [socket('r', 'Red'), socket('g', 'Green'), socket('b', 'Blue')],
+    [socket('color', 'Color', 'color'), socket('r', 'Red'), socket('g', 'Green'), socket('b', 'Blue')],
     [],
     'Split'
   ),
@@ -892,7 +892,7 @@ export const catalog = {
     'Video & Image',
     'Transform Image',
     'Transform film or generated images around the frame center.',
-    [image, X, Y, rot, scale, opacity],
+    [image, socket('position', 'Position', 'vec2'), X, Y, rot, scale, opacity],
     [image],
     [],
     'Move'
@@ -1179,38 +1179,38 @@ export type NodeKind = keyof typeof catalog;
 const sectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
   transform3D: [
     ['Source', ['space']],
-    ['Position', ['x', 'y', 'z']],
+    ['Position', ['position', 'x', 'y', 'z']],
     ['Rotation', ['rx', 'ry', 'rot']],
     ['Scale', ['sx', 'sy', 'sz']],
     ['Pivot', ['ax', 'ay', 'az']],
   ],
   camera3D: [
-    ['Position', ['x', 'y', 'z']],
+    ['Position', ['position', 'x', 'y', 'z']],
     ['Lens', ['lens', 'zoom']],
-    ['Aim', ['tx3', 'ty3', 'tz3']],
+    ['Aim', ['target', 'tx3', 'ty3', 'tz3']],
     ['Rotation', ['rx', 'ry', 'rot']],
   ],
   orbitCam3D: [
     ['Orbit', ['time', 'radius', 'height', 'angle', 'speed']],
     ['Lens', ['lens']],
-    ['Aim', ['tx3', 'ty3', 'tz3']],
+    ['Aim', ['target', 'tx3', 'ty3', 'tz3']],
     ['Focus', ['dof']],
   ],
   light3D: [
     ['Light', ['color', 'power3']],
-    ['Position', ['x', 'y', 'z']],
+    ['Position', ['position', 'x', 'y', 'z']],
     ['Reach', ['range3', 'spot3']],
-    ['Aim', ['tx3', 'ty3', 'tz3']],
+    ['Aim', ['target', 'tx3', 'ty3', 'tz3']],
   ],
   effector3D: [
-    ['Position', ['x', 'y', 'z']],
+    ['Position', ['position', 'x', 'y', 'z']],
     ['Reach', ['radius']],
     ['Move', ['dx', 'dy', 'dz']],
     ['Effect', ['scale', 'turn', 'influence']],
   ],
   animate3D: [
     ['Timing', ['time', 'speed', 'phase', 'step']],
-    ['Motion', ['x', 'y', 'z', 'spin', 'scale', 'stagger']],
+    ['Motion', ['position', 'x', 'y', 'z', 'spin', 'scale', 'stagger']],
   ],
   rack3D: [
     ['Source', ['space']],
@@ -1221,8 +1221,8 @@ const sectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
   rail3D: [
     ['Path', ['geometry']],
     ['Travel', ['time', 'speed', 'progress']],
-    ['Position', ['x', 'y', 'z']],
-    ['Aim', ['tx3', 'ty3', 'tz3']],
+    ['Position', ['position', 'x', 'y', 'z']],
+    ['Aim', ['target', 'tx3', 'ty3', 'tz3']],
     ['Lens', ['lens']],
   ],
   particles: [
@@ -1326,7 +1326,7 @@ const sectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
   ],
   object3D: [
     ['Size', ['wide3', 'high3', 'deep3']],
-    ['Position', ['x', 'y', 'z']],
+    ['Position', ['position', 'x', 'y', 'z']],
   ],
   handheld3D: [
     ['Drift', ['rate', 'pan', 'turn', 'roll']],

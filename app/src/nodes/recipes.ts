@@ -358,7 +358,7 @@ export function recipe(kind: Recipe, list: Layer[], selection: string, sc?: Scen
         x: -0.26 * h,
         z: -0.25 * h,
       });
-      const brass = node('material3D', 0, 376, { color: '#ff941f', metal: 44, rough: 24, glow: 42 });
+      const brass = node('material3D', 0, 400, { color: '#ff941f', metal: 44, rough: 24, glow: 42 });
       link(brass, 'surface', ring, 'surface');
       const orb = node('object3D', 275, 0, {
         shape: 'Sphere',
@@ -369,7 +369,7 @@ export function recipe(kind: Recipe, list: Layer[], selection: string, sc?: Scen
         z: 0.35 * h,
       });
       link(
-        node('material3D', 275, 376, { color: '#13bcea', metal: 59, rough: 14, glow: 28 }),
+        node('material3D', 275, 400, { color: '#13bcea', metal: 59, rough: 14, glow: 28 }),
         'surface',
         orb,
         'surface'
@@ -468,7 +468,7 @@ export function recipe(kind: Recipe, list: Layer[], selection: string, sc?: Scen
         order: pulse ? 'X' : 'Index',
       });
       link(instances, 'space', paint, 'space');
-      const kit = node('kit3D', 1060, pulse ? 580 : 495, {
+      const kit = node('kit3D', 1060, pulse ? 595 : 510, {
         look: rail ? 'Moonlight' : globe ? 'Moonlight' : pulse ? 'Softbox' : 'Golden hour',
         power: globe ? 78 : 105,
       });
@@ -566,7 +566,7 @@ export function recipe(kind: Recipe, list: Layer[], selection: string, sc?: Scen
             : node('radial3D', 520, 0, { count: 15, radius: h * 0.42, plane: 'XZ' });
       link(ball, 'space', array, 'space');
       if (path) {
-        const star = node('polygon', 250, 390, { sides: 5, radius: h * 0.42, inner: 50 });
+        const star = node('polygon', 250, 408, { sides: 5, radius: h * 0.42, inner: 50 });
         link(star, 'geometry', array, 'geometry');
       }
       const anim = node('animate3D', 790, 0, {
@@ -577,7 +577,7 @@ export function recipe(kind: Recipe, list: Layer[], selection: string, sc?: Scen
         scale: grove ? 0 : 14,
       });
       link(array, 'space', anim, 'space');
-      const cam = node('camera3D', 790, 490, {
+      const cam = node('camera3D', 790, 515, {
         x: path ? 0 : -(grid ? 0.83 : 0.4) * h,
         y: path ? 0 : -(grid ? 1.14 : grove ? 0.99 : 0.62) * h,
         z: -h * (grove ? 2.13 : grid ? 1.94 : 1.42),
@@ -604,7 +604,7 @@ export function recipe(kind: Recipe, list: Layer[], selection: string, sc?: Scen
         color: '#ff895c',
         x: len / 2,
       });
-      const second = node('object3D', 0, 370, {
+      const second = node('object3D', 0, 410, {
         wide3: len,
         high3: h * 0.069,
         deep3: h * 0.076,

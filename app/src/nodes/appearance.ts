@@ -60,6 +60,7 @@ export const geometryProperties = spec(
   'Set appearance, dimensions, position, pivot, rotation, corners, trim and resampling. Connect Geometry Output in As is mode.',
   [
     ...paintPorts,
+    sect('Position & Size', socket('centre', 'Centre', 'vec2')),
     sect('Position & Size', num('x', 'X px')),
     sect('Position & Size', num('y', 'Y px')),
     sect('Position & Size', num('sizeX', 'Width px')),

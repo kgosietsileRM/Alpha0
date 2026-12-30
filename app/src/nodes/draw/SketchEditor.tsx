@@ -130,8 +130,10 @@ function PointsPad(props: FieldProps) {
   const [drag, setDrag] = useState<number | null>(null);
   const [dragPos, setDragPos] = useState<Point>([0, 0]);
   const locked = !!group.lock;
-  const port = spec.inputs.find((p) => p.id === 'points');
-  const base = parsePairs(String(n.values.points ?? port?.initial ?? ''));
+  const port =
+    spec.inputs.find((p) => p.id === 'points') ?? spec.inputs.find((p) => p.type === 'points');
+  const pointsId = port?.id ?? 'points';
+  const base = parsePairs(String(n.values[pointsId] ?? port?.initial ?? ''));
   const numVal = (key: string, fallback = 0) => {
     const v = inputs?.[key];
     if (typeof v === 'number' && Number.isFinite(v)) return v;
@@ -141,7 +143,10 @@ function PointsPad(props: FieldProps) {
   };
   const closedRaw = inputs?.closed ?? n.values.closed;
   const closed =
-    closedRaw === 'true' || closedRaw === '1' || (typeof closedRaw === 'number' && closedRaw !== 0);
+    closedRaw === 'true' ||
+    closedRaw === '1' ||
+    (typeof closedRaw === 'number' && closedRaw !== 0) ||
+    ['drawLasso', 'drawPolyLasso', 'drawMagnet'].includes(n.kind);
   const bezier =
     n.kind === 'drawPen' && base.length < 2
       ? Array.from({ length: 25 }, (_, i) =>
@@ -154,8 +159,8 @@ function PointsPad(props: FieldProps) {
           )
         )
       : [];
-  const wired = connected('points');
-  const wiredStrokes = wired ? pointsOf(inputs?.points).filter((st) => st.length >= 2) : [];
+  const wired = connected(pointsId);
+  const wiredStrokes = wired ? pointsOf(inputs?.[pointsId]).filter((st) => st.length >= 2) : [];
   const display = wired
     ? (wiredStrokes[0] ?? [])
     : base.map((p, i) => (i === drag ? dragPos : p));
@@ -182,7 +187,7 @@ function PointsPad(props: FieldProps) {
         : [];
   const commit = (pts: Point[]) =>
     edit((t) => {
-      t.values.points = formatPairs(pts.slice(0, 512));
+      t.values[pointsId] = formatPairs(pts.slice(0, 512));
     });
   const toData = (e: ReactPointerEvent): Point | null => {
     const rect = ref.current?.getBoundingClientRect();
@@ -260,7 +265,7 @@ function PointsPad(props: FieldProps) {
       dimmed={wired || hasGeometry}
       onClear={() =>
         edit((t) => {
-          t.values.points = String(port?.initial ?? '');
+          t.values[pointsId] = String(port?.initial ?? '');
         })
       }
     >

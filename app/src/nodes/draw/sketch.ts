@@ -181,6 +181,11 @@ export const SKETCH_HEIGHTS: Record<string, number> = {
   drawCurvature: 168,
   drawCanvas: 194,
   curveGraph: 168,
+  drawLasso: 168,
+  drawPolyLasso: 168,
+  drawMagnet: 168,
+  drawCropPlane: 168,
+  pointFromStrokes: 168,
 };
 
 export const sketchKinds = new Set(Object.keys(SKETCH_HEIGHTS));

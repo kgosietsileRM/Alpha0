@@ -529,7 +529,24 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     }
     let target = source ? String(config.key || linkRef?.channel || defaultChannel(source)) : '';
     const read = (k: string, at = f) => (source ? sampler.read(source, k, at, sc) : 0);
-    const x = (k: string, otherwise = 0) => bounded(num(input[k], otherwise));
+    const positionVec =
+      (has('position') ? vecPoint(input.position) : undefined) ??
+      (has('centre') ? vecPoint(input.centre) : undefined);
+    const posSig = has('position') ? input.position : undefined;
+    const position3 =
+      posSig && typeof posSig === 'object' && posSig.type === 'vec3' ? posSig : undefined;
+    const tgtSig = has('target') ? input.target : undefined;
+    const target3 =
+      tgtSig && typeof tgtSig === 'object' && tgtSig.type === 'vec3' ? tgtSig : undefined;
+    const x = (k: string, otherwise = 0) => {
+      if (k === 'x' && positionVec) return bounded(positionVec.x);
+      if (k === 'y' && positionVec) return bounded(positionVec.y);
+      if (k === 'z' && position3) return bounded(position3.z);
+      if (k === 'tx3' && target3) return bounded(target3.x);
+      if (k === 'ty3' && target3) return bounded(target3.y);
+      if (k === 'tz3' && target3) return bounded(target3.z);
+      return bounded(num(input[k], otherwise));
+    };
     const color = (k: string) => (/^#[\da-f]{6}$/i.test(String(input[k])) ? String(input[k]) : '#ffffff');
     const path = (k = 'geometry'): Geometry => {
       const g = input[k];
@@ -1172,7 +1189,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
         return { color: hex([x('r'), x('g'), x('b')]) };
       case 'split': {
         const [r, g, b] = rgb(color('color'));
-        return { r, g, b };
+        return { color: color('color'), r, g, b };
       }
       case 'bundleIn':
         return {
@@ -2036,7 +2053,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       }
       case 'colorText': {
         const [r, g, b] = rgb(color('color'));
-        return { text: hex([r, g, b]), r, g, b };
+        return { text: hex([r, g, b]), color: hex([r, g, b]), r, g, b };
       }
       case 'textColor': {
         const txt = typeof input.text === 'string' ? input.text : String(config.text ?? '');

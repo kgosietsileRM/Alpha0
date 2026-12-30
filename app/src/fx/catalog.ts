@@ -357,7 +357,7 @@ export const pictureTools = {
   avSharpen: picture(
     'sharpen',
     'Cinematic',
-    'Sharpen',
+    'Sharpen Image',
     'Focus',
     'Increase local contrast above a detail threshold without adding an outline to the alpha.',
     {
@@ -438,7 +438,7 @@ export const pictureTools = {
   avBevel: picture(
     'bevel',
     'Illustration',
-    'Bevel',
+    'Bevel Image',
     'Box',
     'Light the inner edges of text and artwork using the alpha as a height map.',
     {
@@ -489,7 +489,7 @@ export const pictureTools = {
   avTwirl: picture(
     'twirl',
     'Distortion',
-    'Twirl',
+    'Twirl Image',
     'Tornado',
     'Rotate the center and ease the twist to zero at the edge of the radius.',
     {

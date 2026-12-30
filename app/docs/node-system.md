@@ -111,7 +111,14 @@ duplicate constant aliases (`constString`, `constLayer`, `color`,
 `constObject` — twins of Text, Layer Ref, the Input Color and 3D Layer)
 carry `hidden: true` on their spec: they leave the Add Node library
 (`nodeKinds`) but stay in the catalog, so saved projects that use them
-keep evaluating unchanged. Long port lists that predate sections are
+keep evaluating unchanged. Whole-placement vector ports follow the same
+additive rule: Create generators, Vector FX centres and offsets, 3D
+placement nodes and camera/light aims gained wired `position`/`target`
+vec2/vec3 ports (plus a `centre` vec2 on Geometry Properties) that
+override their scalar X/Y/Z or Aim X/Y/Z fallbacks only when connected,
+so saved graphs render identically. The Lasso, Polygon Lasso, Magnet
+and Crop Plane tools and Point From Strokes gained the generic sketch
+pad. Long port lists that predate sections are
 grouped on the card by the `sectionGroups` registry in `catalog.ts`
 (applied to inputs at catalog assembly; a few nodes such as Read
 Transform section their outputs spec-side instead). Custom-node definitions carry optional
