@@ -213,7 +213,7 @@ register({
           'This is a browser prototype. Canvas 2D compositing, audio-driven mouth cues, two-bone IK and pin deformations are simplified. Video codec availability depends on your browser. Use PNG sequences for frame-accurate output.'
         )}
         {help(
-          'Built with React, Zustand and TypeScript. Ships with no sample projects — what you make is yours. Fonts: Inter and IBM Plex Mono. Icons: Lucide.'
+          'Built with React, Zustand and TypeScript. Ships with no sample projects — what you make is yours. Fonts: Inter and IBM Plex Mono bundled, plus common system text faces. Icons: Lucide.'
         )}
       </>,
       { nocancel: true, ok: 'Close', icon: 'Info' }

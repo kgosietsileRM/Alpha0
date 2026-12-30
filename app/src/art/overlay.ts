@@ -38,19 +38,42 @@ export function brushRing(p: Point, el: SVGPathElement, e: PointerEvent) {
     pressure = dynamics ? widthFor(e, ui.art) : 1,
     nib = dynamics ? ui.art.nib : 'Round',
     ang = (ui.art.tilt * Math.PI) / 180;
+  const shapeOff = (x: number, y: number): Point => {
+    const s = r * pressure;
+    if (!s) return [x, y];
+    const ux = x / s,
+      uy = y / s;
+    let q: number;
+    if (nib === 'Cross') {
+      const ax = Math.abs(ux),
+        ay = Math.abs(uy);
+      q = Math.min(Math.max(ay, (ax / 0.36) * 0.85), Math.max(ax, (ay / 0.36) * 0.85));
+    } else {
+      const hw = Math.max(0.03, 0.88 * Math.min(1, Math.max(0, (uy + 1) / 1.8)));
+      q = Math.max((Math.abs(ux) / hw) * 0.92, (uy - 0.55) / 0.45, -uy * 0.92);
+    }
+    const k = q > 0 ? s / q : s;
+    return [ux * k, uy * k];
+  };
   let d = '';
   for (let j = 0; j < 36; j++) {
     const angle = (j * Math.PI) / 18,
       dx = Math.cos(angle) * r * pressure,
       dy = Math.sin(angle) * r * pressure;
-    const q = plus(
-      center,
+    const manhattan = Math.abs(dx) + Math.abs(dy);
+    const off: Point =
       nib === 'Chisel'
         ? [dx * Math.cos(ang) - (dy * Math.sin(ang)) / 3.2, dx * Math.sin(ang) + (dy * Math.cos(ang)) / 3.2]
         : nib === 'Square'
           ? [Math.sign(dx) * r * pressure, Math.sign(dy) * r * pressure]
-          : [dx, dy]
-    );
+          : nib === 'Oval'
+            ? [dx * 1.6, dy]
+            : nib === 'Diamond' && manhattan > 0
+              ? [(dx * r * pressure) / manhattan, (dy * r * pressure) / manhattan]
+              : nib === 'Cross' || nib === 'Triangle'
+                ? shapeOff(dx, dy)
+                : [dx, dy];
+    const q = plus(center, off);
     const [x, y] = scale(f ? f.to(q) : q, z);
     d += (j ? 'L' : 'M') + x.toFixed(2) + ' ' + y.toFixed(2);
   }

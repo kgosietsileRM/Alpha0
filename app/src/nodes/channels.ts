@@ -5,6 +5,7 @@ import { clamp } from '@/model/math';
 import { preceding, trackLabel } from '@/model/tracks';
 import type { Layer, PropertyTrack } from '@/model/types';
 import { bounded } from './graph';
+import { availableFonts, textFonts } from '@/model/fonts';
 
 export const defaultChannel = (l: Layer) =>
   l.type === 'audio' ? 'level' : l.type === 'adjust' ? 'opacity' : 'x';
@@ -30,7 +31,7 @@ const flags = {
 const options = {
   nodeBlend: ['Blend mode', 'blend', Object.keys(blends)],
   nodeMatte: ['Matte type', 'matteMode', ['Alpha', 'Alpha Inverted', 'Luma', 'Luma Inverted']],
-  nodeFont: ['Font', 'font', ['Inter', 'Mono', 'serif', 'cursive', 'monospace']],
+  nodeFont: ['Font', 'font', [...textFonts]],
   nodeAlign: ['Text alignment', 'align', ['center', 'left', 'right']],
   nodeShape: ['Shape', 'shape', ['Rectangle', 'Ellipse', 'Triangle', 'Star', 'Path']],
   nodeCycle: ['Repeat', 'cycle', ['None', 'Loop', 'Ping-pong']],
@@ -80,8 +81,12 @@ const specials: Record<string, string> = {
 };
 const flagFor = (k: string): readonly [string, keyof Layer, boolean?] | undefined =>
   Object.hasOwn(flags, k) ? flags[k as keyof typeof flags] : undefined;
-const optionFor = (k: string): readonly [string, keyof Layer, readonly string[]] | undefined =>
-  Object.hasOwn(options, k) ? options[k as keyof typeof options] : undefined;
+const optionFor = (k: string): readonly [string, keyof Layer, readonly string[]] | undefined => {
+  // Font indices keep the built-in catalog as their prefix; families
+  // discovered on this machine are appended after it.
+  if (k === 'nodeFont') return ['Font', 'font', availableFonts()];
+  return Object.hasOwn(options, k) ? options[k as keyof typeof options] : undefined;
+};
 const booleanKey = (k: string) =>
   !!spatialFlag(k) || !!flagFor(k) || /^(nodeFx_|nodeMask_|nodeInverse_)/.test(k);
 export function optionLabels(k: string) {

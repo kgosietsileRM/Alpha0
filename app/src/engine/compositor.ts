@@ -27,6 +27,7 @@ import { extent, walk } from '@/art/geometry';
 import { pathsFor } from '@/ink/figures';
 import { flatten } from '@/ink/curves';
 import { typeBounds, paintType } from '@/art/letters';
+import { fontStack } from '@/model/fonts';
 import { paintLegend } from '@/art/charts';
 import { paintFrame, planeMesh } from '@/art/plane';
 import { isInk } from '@/ink/tools';
@@ -482,7 +483,7 @@ export function boxFor(l: Layer, f = readUI().frame, sc = scene()): Box {
       const [x, y, w, h] = typeBounds(c, l, size);
       return [x - pad, y - pad, w + pad * 2, h + pad * 2];
     }
-    c.font = `${l.italic ? 'italic ' : ''}${l.bold ? '750' : '500'} ${size}px ${l.font || 'Inter'},sans-serif`;
+    c.font = `${l.italic ? 'italic ' : ''}${l.bold ? '750' : '500'} ${size}px ${fontStack(l.font)}`;
     c.textAlign = l.align || 'center';
     c.textBaseline = 'middle';
     const lines = (l.text || '').split('\n');
@@ -790,7 +791,7 @@ function paintSource(
     c.fillRect(-sc.w / 2, -sc.h / 2, sc.w, sc.h);
   } else if (l.type === 'text') {
     if (l.layout) return paintType(c, l, Math.max(1, v('size')), v('stroke'));
-    c.font = `${l.italic ? 'italic ' : ''}${l.bold ? '750' : '500'} ${Math.max(1, v('size'))}px ${l.font || 'Inter'},sans-serif`;
+    c.font = `${l.italic ? 'italic ' : ''}${l.bold ? '750' : '500'} ${Math.max(1, v('size'))}px ${fontStack(l.font)}`;
     c.fillStyle = fill;
     c.textAlign = l.align || 'center';
     c.textBaseline = 'middle';

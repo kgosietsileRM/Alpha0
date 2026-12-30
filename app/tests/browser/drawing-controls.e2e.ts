@@ -124,7 +124,7 @@ test('Floating tools: slider sample, hex input and three local preset slots work
   await slider.press('ArrowRight');
   await expect(named(p, 'Brush size')).toHaveValue('25');
   expect((await canvasState(proof)).hash).not.toBe(sample.hash);
-  await named(p, 'Round brush').click();
+  await pickOption(named(p, 'Brush style'), 'Round');
   await choose(p, 'Width input', 'Fixed');
   await named(p, 'Save tool preset').click();
   await named(p, 'Reset tool settings').click();
@@ -265,7 +265,7 @@ test('Floating tools: mirrored pen strokes use pressure, coalesced positions and
   await blank(p);
   await pick(p, 'paintbrush');
   await open(p);
-  await named(p, 'Round brush').click();
+  await pickOption(named(p, 'Brush style'), 'Round');
   await changeNumber(named(p, 'Brush size'), 28);
   await choose(p, 'Mirror across canvas', 'Left / right');
   const map = await xy(p),
@@ -394,7 +394,7 @@ test('Floating tools: width envelope editing, exact mirrored taps and a single-s
   await pick(p, 'paintbrush');
   await open(p);
   await choose(p, 'Mirror across canvas', 'Left / right');
-  await named(p, 'Round brush').click();
+  await pickOption(named(p, 'Brush style'), 'Round');
   await changeNumber(named(p, 'Brush size'), 24);
   await mark(p, [80, 235]);
   for (const x of [80, 400]) {

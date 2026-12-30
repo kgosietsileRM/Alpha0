@@ -260,7 +260,7 @@ function dragStroke(e: PointerEvent) {
       pts: stream.points,
     };
   const settings = readUI().options2;
-  const profiled = readUI().tool === 'paintbrush';
+  const profiled = readUI().tool === 'paintbrush' || readUI().tool === 'pencil';
   const modeMirror = profiled || erase ? readUI().art.mirror : 'Off',
     trans = modeMirror !== 'Off' ? axes(l, sc) : undefined;
   const style = (ev: PointerEvent = e) => {

@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { canvasState, changeNumber, downloadProject, go, inspect, openStudio, sceneFile, setChecked, sliderNow } from './studio';
+import { canvasState, changeNumber, downloadProject, go, inspect, openStudio, pickOption, sceneFile, setChecked, sliderNow } from './studio';
 import type { Layer, Point } from '@/model/types';
 import type { InkTool } from '@/ink/tools';
 import { submitNewProject } from './project-wizard';
@@ -464,7 +464,7 @@ test('Path Eraser and Join cut arbitrary segments and stitch separate layers or 
   expect((await newest(p)).paths[0].closed).toBe(true);
 });
 
-test('Paintbrush: four brush profiles, independent path styles and a separate accumulating pixel journal', async ({
+test('Paintbrush: dedicated brush picker profiles, independent path styles and a separate accumulating pixel journal', async ({
   page: p,
 }) => {
   await blank(p);
@@ -478,7 +478,7 @@ test('Paintbrush: four brush profiles, independent path styles and a separate ac
   for (const [j, tip] of profiles.entries()) {
     if (j) {
       await openOptions(p);
-      await byName(settings(p), tip + ' brush').click();
+      await pickOption(byName(settings(p), 'Brush style'), tip);
       await done(p);
     }
     const y = 0.14 + j * 0.2;
@@ -491,7 +491,7 @@ test('Paintbrush: four brush profiles, independent path styles and a separate ac
   const marks = (await layers(p)).slice(1).map(ink);
   expect(marks.map((s) => s.art?.profile)).toEqual(profiles.reverse());
   expect(marks.every((s) => s.alpha === 0.65 && s.color === '#35ffd2' && s.w === 62)).toBe(true);
-  await byName(object(p), 'Round brush').click();
+  await pickOption(byName(object(p), 'Brush style'), 'Round');
   await set(p, 'Vector width', 41);
   await byName(object(p), 'Vector color').fill('#ffeabe');
   await openOptions(p);
@@ -714,7 +714,7 @@ test('Pen: continue a line without changing its live recipe until the first edit
     [0.13, 0.47],
     [0.39, 0.31],
   ]);
-  await byName(object(p), 'Bristle brush').click();
+  await pickOption(byName(object(p), 'Brush style'), 'Bristle');
   await set(p, 'Vector width', 39);
   const resume = byName(object(p), 'Continue path with Pen');
   await resume.click();

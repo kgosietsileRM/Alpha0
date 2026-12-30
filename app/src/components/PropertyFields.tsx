@@ -15,6 +15,7 @@ import { LiveNumber, LiveRange } from './LiveFields';
 import { type ReactNode } from 'react';
 import { type Choices } from './Fields';
 import { Checkbox, Select, toOptions } from './FormControls';
+import { FontPicker } from './Pickers';
 import s from './Inspector.module.css';
 import { Btn, KeyButton, cmd, cx, styleVars, tip } from './controls';
 
@@ -226,23 +227,33 @@ export function Choice({
 }) {
   const first = items[0];
   const value = layer[field] ?? fallback ?? (Array.isArray(first) ? first[0] : first);
+  const change = (next: string) =>
+    editLayer((l) => {
+      if (field === 'parent') setParent(l, next);
+      else if (field === 'align') l.align = next as CanvasTextAlign;
+      else l[field] = next;
+    });
   return (
     <label className={s.oneField}>
       <span>{label}</span>
       <span data-layer={field} style={{ display: 'contents' }}>
-        <Select
-          ariaLabel={label}
-          value={String(value)}
-          disabled={layer.lock}
-          options={toOptions(items)}
-          onChange={(next) => {
-            editLayer((l) => {
-              if (field === 'parent') setParent(l, next);
-              else if (field === 'align') l.align = next as CanvasTextAlign;
-              else l[field] = next;
-            });
-          }}
-        />
+        {field === 'font' ? (
+          <FontPicker
+            ariaLabel={label}
+            value={String(value)}
+            disabled={layer.lock}
+            options={items.map((item) => (Array.isArray(item) ? String(item[0]) : String(item)))}
+            onChange={change}
+          />
+        ) : (
+          <Select
+            ariaLabel={label}
+            value={String(value)}
+            disabled={layer.lock}
+            options={toOptions(items)}
+            onChange={change}
+          />
+        )}
       </span>
     </label>
   );

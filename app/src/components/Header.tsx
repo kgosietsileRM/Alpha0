@@ -4,15 +4,14 @@ import { HeaderTools } from '@/studio/ToolBuilder';
 import { useLook } from '@/studio/settings';
 import { StudioDocks } from '@/studio/HeaderDocks';
 import { timelineVisible } from '@/state/view';
-import { statusChip } from '@/licensing/status';
-import { useEvaluation } from '@/licensing/store';
+import { useAttention } from '@/app/attention';
 import { useUserProfiles } from '@/state/userProfiles';
 import { useEditor } from '@/state/editor';
 import { useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { LOGO_PATH, LOGO_VIEWBOX } from '@/logo';
 import s from './Header.module.css';
-import { Btn, Chevron, Divider, Icon, cmd, cx, tip } from './controls';
+import { Badge, Btn, Chevron, Divider, Icon, cmd, cx, tip } from './controls';
 import { WindowControls } from './WindowControls';
 import { saveStatusWords } from './saveStatus';
 import { Select } from '@/components/FormControls';
@@ -40,7 +39,7 @@ function LogoMark() {
 
 export function Header({ timeline }: { timeline: boolean }) {
   const prefs = useLook();
-  const license = useEvaluation();
+  const attention = useAttention();
   const page = useAlpha((state) => state.page);
   const go = useAlpha((state) => state.go);
   const writerTab = useAlpha((state) => state.writerTab);
@@ -337,19 +336,9 @@ export function Header({ timeline }: { timeline: boolean }) {
           {page === 'Artist' && !editing && <StudioDocks timeline={timeline} />}
         </div>
         <Divider />
-        <Btn
-          act="license"
-          icon={license.status === 'trial' ? 'Sparkles' : 'BadgeCheck'}
-          label={`License & plans · ${statusChip(license)}`}
-          className={s.licenseChip}
-          data-status={license.status}
-          size={16}
-        >
-          <span>
-            {license.status === 'trial' ? `Trial · ${license.daysLeft ?? 0}d` : statusChip(license)}
-          </span>
+        <Btn act="options" value="prefs" icon="Settings" label="Studio preferences" size={18}>
+          {attention && <Badge tone={attention.tone} label={attention.label} className={s.dot} />}
         </Btn>
-        <Btn act="options" value="prefs" icon="Settings" label="Studio preferences" size={18} />
         {artistEditing ? (
           <Btn act="export" icon="ArrowUpFromLine" label="Export scene" className={s.export}>
             <span>Export</span>
@@ -405,14 +394,6 @@ export function Header({ timeline }: { timeline: boolean }) {
             data-dirty={dirty || undefined}
           />
           <Btn
-            act="license"
-            icon="BadgeCheck"
-            label={`License · ${statusChip(license)}`}
-            size={18}
-            className={s.mobileLicense}
-            data-mobile-action="license"
-          />
-          <Btn
             act="options"
             value="prefs"
             icon="Settings"
@@ -420,7 +401,9 @@ export function Header({ timeline }: { timeline: boolean }) {
             size={19}
             className={s.mobileSettings}
             data-mobile-action="settings"
-          />
+          >
+            {attention && <Badge tone={attention.tone} label={attention.label} className={s.dot} />}
+          </Btn>
           <button
             type="button"
             className={s.mobileMore}

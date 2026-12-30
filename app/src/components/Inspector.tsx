@@ -21,6 +21,7 @@ import { dragInspector, fitInspector } from '@/app/inspector';
 import { syncVertical } from '@/app/workspace';
 import { run } from '@/commands/registry';
 import { FX, blends } from '@/model/constants';
+import { textFonts } from '@/model/fonts';
 import { LiveColor, LiveNumber, useParameter } from './LiveFields';
 import { pad } from '@/model/math';
 import { drawn, isCel, putCel } from '@/model/tracks';
@@ -217,12 +218,7 @@ function TextProperties({ layer: l }: LayerProps) {
           }
         }}
       />
-      <Choice
-        layer={l}
-        label="Font"
-        field="font"
-        items={['Inter', 'Mono', 'serif', 'cursive', 'monospace']}
-      />
+      <Choice layer={l} label="Font" field="font" items={[...textFonts]} />
       <Property layer={l} channel="size" label="Size" unit="px" />
       <Choice layer={l} label="Align" field="align" items={['center', 'left', 'right']} />
       <div className={s.actionline}>
@@ -275,8 +271,7 @@ function Appearance({ layer: l }: LayerProps) {
               target.fill = color;
             });
           }}
-        />{' '}
-        {l.fill}
+        />
       </Info>
       <Property layer={l} channel="hue" unit="°" />
       {l.type !== 'solid' && (

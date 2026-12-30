@@ -46,7 +46,10 @@ export function style(art: Art): Stroke {
     art: {
       ...art,
       fill: filled || blob ? ui.ink : undefined,
-      profile: art.kind === 'paintbrush' ? p.profile : undefined,
+      // Any stroke with width can carry a brush profile — pen strokes,
+      // pencil outlines and closed-shape strokes included (the renderer
+      // already suppresses end tapers on closed paths).
+      profile: width > 0 ? p.profile : undefined,
     },
   };
 }

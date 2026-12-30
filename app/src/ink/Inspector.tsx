@@ -9,7 +9,8 @@ import { isBox, pathsFor, radiusKinds } from './figures';
 import { setSmooth } from './curves';
 import { tools } from './tools';
 import type { Form } from './types';
-import { adjust, ColorField, FormControls, Glyph, NumberBox, Preset, ToggleBox } from './Controls';
+import { adjust, ColorField, FormControls, Glyph, NumberBox, ToggleBox } from './Controls';
+import { BrushPicker } from '@/components/Pickers';
 import s from './Ink.module.css';
 
 export function ObjectEditor({ l, id, ink }: { l: DrawingLayer; id: number; ink: Stroke }) {
@@ -173,6 +174,7 @@ export function ObjectEditor({ l, id, ink }: { l: DrawingLayer; id: number; ink:
                   change={(v) =>
                     edit((st) => {
                       st.w = v ? readUI().options2.weight : 0;
+                      if (v && !st.art!.profile) st.art!.profile = readUI().options2.profile;
                       if (!v && !st.art!.fill) st.art!.fill = st.art!.paint?.first || st.color;
                     })
                   }
@@ -236,12 +238,10 @@ export function ObjectEditor({ l, id, ink }: { l: DrawingLayer; id: number; ink:
                 unit="px"
                 onSet={(v) => edit((st) => (st.w = v))}
               />
-              {(!f || open) && (
-                <Preset
-                  value={art.profile || 'Round'}
-                  onSet={(tip) => edit((st) => (st.art!.profile = tip))}
-                />
-              )}
+              <BrushPicker
+                value={art.profile || 'Round'}
+                onChange={(tip) => edit((st) => (st.art!.profile = tip))}
+              />
             </>
           )}
         </>

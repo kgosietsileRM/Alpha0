@@ -70,6 +70,26 @@
 .body nav button[aria-pressed='true'] svg {
   color: inherit;
 }
+.body nav .groupHead {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  color: var(--copy, #d1d2da);
+  margin-top: 10px;
+}
+.body nav .groupChevron {
+  margin-left: auto;
+}
+.body nav .treePage {
+  padding-left: 27px;
+}
+.body nav .navBadge {
+  display: inline-flex;
+  margin-left: auto;
+}
+.body nav .groupHead .navBadge {
+  margin-left: 7px;
+}
 .body article {
   padding: 23px 28px;
   overflow: auto;
@@ -105,6 +125,9 @@
   border-bottom: 1px solid var(--stroke);
   font-weight: 510;
 }
+.pick {
+  flex: 0 1 230px;
+}
 .line small {
   display: block;
   font-size: 11px;
@@ -115,30 +138,23 @@
   max-width: 324px;
 }
 .line input,
-.line select,
-.screen button:not(.toggle) {
+.screen button:not(.toggle, [aria-haspopup='listbox']) {
   font-size: 12px;
   border-radius: 5px;
 }
-.line select,
 .line input[type='number'],
-.line button:not(.toggle) {
+.line button:not(.toggle, [aria-haspopup='listbox']) {
   height: 30px;
   border: 1px solid #414352;
   padding: 0 8px;
   background-color: var(--well);
   max-width: 50%;
 }
-.line select {
-  padding-right: 26px;
-  text-overflow: ellipsis;
-}
 .line input[type='number'] {
   max-width: 100%;
   width: 82px;
 }
-.line input:focus,
-.line select:focus {
+.line input:focus {
   border-color: var(--accent);
 }
 .num {
@@ -146,11 +162,13 @@
   align-items: center;
   justify-content: flex-end;
   gap: 9px;
-  max-width: 53%;
+  flex: 0 1 230px;
+  min-width: 0;
 }
 .num input[type='range'] {
   accent-color: var(--accent);
-  width: 94px;
+  flex: 1;
+  min-width: 0;
 }
 .toggle {
   position: relative;
@@ -203,7 +221,7 @@
 .launch {
   margin: 12px 4px 0 0;
 }
-.screen button:not(.toggle):hover {
+.screen button:not(.toggle, [aria-haspopup='listbox']):hover {
   background: #3d404c;
   color: #fff;
 }
@@ -293,6 +311,9 @@
   }
   .body nav button {
     width: auto;
+  }
+  .body nav .treePage {
+    padding-left: 10px;
   }
   .body article {
     padding: 14px;
@@ -470,24 +491,11 @@
 .line .reset:disabled {
   visibility: hidden;
 }
-.line .num {
-  max-width: 41%;
-}
-.num input[type='range'] {
-  flex: 1;
-  max-width: 100px;
-  min-width: 0;
-}
-.line select {
-  max-width: 43%;
-}
-.line select,
 .line input[type='number'],
-.line button:not(.toggle) {
+.line button:not(.toggle, [aria-haspopup='listbox']) {
   border-color: color-mix(in srgb, var(--stroke) 90%, white);
 }
-.line input:focus,
-.line select:focus {
+.line input:focus {
   border-color: var(--accent);
 }
 .actions span {
@@ -608,12 +616,6 @@
   }
   .body .line :is(.star, .reset) {
     max-width: 17px;
-  }
-  .line select {
-    max-width: 39%;
-  }
-  .line .num {
-    max-width: 33%;
   }
   .num input[type='range'] {
     display: none;

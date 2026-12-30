@@ -40,7 +40,8 @@ import {
   adjustGradient,
 } from './edits';
 import s from './Palette.module.css';
-import { Select } from '@/components/FormControls';
+import { Select, type SelectOption } from '@/components/FormControls';
+import { nibOptions } from '@/components/Pickers';
 
 export function Title({ children }: { children: ReactNode }) {
   return (
@@ -55,11 +56,13 @@ function Pick<T extends string>({
   value,
   choices,
   onSet,
+  list,
 }: {
   name: string;
   value: T;
   choices: readonly T[];
   onSet: (value: T) => void;
+  list?: SelectOption[];
 }) {
   return (
     <label className={s.pick}>
@@ -69,7 +72,7 @@ function Pick<T extends string>({
         ariaLabel={name}
         value={value}
         onChange={(v) => onSet(v as T)}
-        options={choices.map((v) => ({ value: v, label: v }))}
+        options={list ?? choices.map((v) => ({ value: v, label: v }))}
       />
     </label>
   );
@@ -517,7 +520,13 @@ function StrokeSettings({ t, pixel }: { t: Tool; pixel: boolean }) {
     <>
       {dab && (
         <>
-          <Pick name="Tip shape" choices={tips} value={a.nib} onSet={(nib) => setting({ nib })} />
+          <Pick
+            name="Tip shape"
+            choices={tips}
+            list={nibOptions(tips)}
+            value={a.nib}
+            onSet={(nib) => setting({ nib })}
+          />
           {a.nib === 'Chisel' && (
             <NumberBox
               label="Nib angle"

@@ -250,9 +250,17 @@
   font-size: var(--sm);
   color: #bec2ce;
 }
+.pick > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .pick .fieldSelect {
-  width: 49%;
-  flex: none;
+  flex: 1 1 auto;
+  width: auto;
+  max-width: 49%;
+  min-width: 0;
 }
 .window select {
   color: var(--text);

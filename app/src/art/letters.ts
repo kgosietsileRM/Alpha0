@@ -2,6 +2,7 @@ import type { Ctx } from '@/engine/types';
 import type { Layer, Point, Box } from '@/model/types';
 import { walk, extent } from './geometry';
 import { plus, rotate, scale } from '@/ink/curves';
+import { fontStack } from '@/model/fonts';
 type TypeStyle = Pick<
   Layer,
   'italic' | 'bold' | 'font' | 'layout' | 'text' | 'align' | 'strokeColor' | 'fill'
@@ -26,7 +27,7 @@ export function glyphPosition(list: Glyph[], index: number) {
   return at < 0 ? list.length - 1 : at;
 }
 export function font(l: TypeStyle, size: number) {
-  return `${l.italic ? 'italic ' : ''}${l.heavy ? '900' : l.bold ? '750' : '500'} ${Math.max(1, size)}px ${l.font || 'Inter'},sans-serif`;
+  return `${l.italic ? 'italic ' : ''}${l.heavy ? '900' : l.bold ? '750' : '500'} ${Math.max(1, size)}px ${fontStack(l.font)}`;
 }
 /** Find the longest interior span of a concave boundary, line by line. */
 function span(pts: Point[], across: number, vertical: boolean): [number, number] {

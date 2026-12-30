@@ -165,7 +165,7 @@ export function letters(q: Flow): Signals {
     };
   const text = str('text').replaceAll('\\n', '\n'),
     weight = str('weight');
-  const font = str('font') === 'Serif' ? 'serif' : str('font') === 'Mono' ? 'monospace' : 'Inter';
+  const font = str('font');
   const mask = t === 'verticalMask' || t === 'textMask';
   const image = pass((f) => {
     const c = local(f);

@@ -224,7 +224,11 @@ export function applyEffect(image: Plane, o: Operation): Mask | undefined {
     cs = Math.cos(theta),
     sn = Math.sin(theta),
     chisel = opt.nib === 'Chisel' && t !== 'pxPencil',
-    square = opt.nib === 'Square' && t !== 'pxPencil';
+    square = opt.nib === 'Square' && t !== 'pxPencil',
+    diamond = opt.nib === 'Diamond' && t !== 'pxPencil',
+    oval = opt.nib === 'Oval' && t !== 'pxPencil',
+    cross = opt.nib === 'Cross' && t !== 'pxPencil',
+    triangle = opt.nib === 'Triangle' && t !== 'pxPencil';
   let carried: RGB = [cr, cg, cb];
   const coverage = new Uint8Array(n);
   const delayed = t === 'spot' && (baseRadius > Math.min(w, h) / 4 || pts.length > 3);
@@ -261,9 +265,21 @@ export function applyEffect(image: Plane, o: Operation): Mask | undefined {
           sy = Math.round((prev[1] - p[1]) * 2.7);
         const strokeAngle = Math.sin(x0 * 3 + y0) * 1.3,
           co = Math.cos(strokeAngle),
-          si = Math.sin(strokeAngle);
+          si = Math.sin(strokeAngle),
+          reachX = oval ? radius * 1.7 : radius;
+        const crossQ = (x: number, y: number) => {
+            const ax = Math.abs(x) / radius,
+              ay = Math.abs(y) / radius;
+            return Math.min(Math.max(ay, (ax / 0.36) * 0.85), Math.max(ax, (ay / 0.36) * 0.85));
+          },
+          triQ = (x: number, y: number) => {
+            const tn = y / radius,
+              xn = Math.abs(x) / radius,
+              hw = Math.max(0.03, 0.88 * clamp((tn + 1) / 1.8, 0, 1));
+            return Math.max((xn / hw) * 0.92, (tn - 0.55) / 0.45, -tn * 0.92);
+          };
         for (let y = Math.max(0, y0 - Math.ceil(radius)); y <= Math.min(h - 1, y0 + radius); y++)
-          for (let x = Math.max(0, x0 - Math.ceil(radius)); x <= Math.min(w - 1, x0 + radius); x++) {
+          for (let x = Math.max(0, x0 - Math.ceil(reachX)); x <= Math.min(w - 1, x0 + reachX); x++) {
             const j = y * w + x;
             if (mask && !mask[j]) continue;
             const vx = x - x0,
@@ -274,7 +290,15 @@ export function applyEffect(image: Plane, o: Operation): Mask | undefined {
                 ? Math.hypot(vx * cs + vy * sn, (vy * cs - vx * sn) * 3.2)
                 : square
                   ? Math.max(Math.abs(vx), Math.abs(vy))
-                  : Math.sqrt(vx * vx + vy * vy);
+                  : oval
+                    ? Math.hypot(vx * 0.62, vy)
+                    : diamond
+                      ? Math.abs(vx) + Math.abs(vy)
+                      : cross
+                        ? crossQ(vx, vy) * radius
+                        : triangle
+                          ? triQ(vx, vy) * radius
+                          : Math.sqrt(vx * vx + vy * vy);
             if (r > radius) continue;
             const fall = r <= radius * hard ? 1 : (radius - r) / (radius * (1 - hard) || 1);
             if (!moving && !dab && coverage[j] >= fall * 255 - 0.5) continue;

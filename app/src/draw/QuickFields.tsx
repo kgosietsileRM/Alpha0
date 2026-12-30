@@ -10,6 +10,8 @@ import { patchUI, readUI, selectScene, useEditor } from '@/state/editor';
 import { fieldSpec, setQuick, type Key } from './quick';
 import s from './QuickBar.module.css';
 import { Select } from '@/components/FormControls';
+import { brushOptions, nibOptions, type Nib } from '@/components/Pickers';
+import type { Tip } from '@/ink/tools';
 
 /** A single row sized by the canvas panel rather than the browser. Arrow
  * buttons page by whole fields. Swiping and tabbing use native scrolling. */
@@ -272,7 +274,7 @@ export function Field({ name, tool, value }: { name: Key; tool: Tool; value: num
   if (name === 'ink' || name === 'edge')
     return (
       <LiveColor
-        className={cx('swatch', s.color)}
+        className="swatch"
         data-quick={name}
 
         value={String(value)}
@@ -347,7 +349,13 @@ export function Field({ name, tool, value }: { name: Key; tool: Tool; value: num
         ariaLabel={label}
         value={String(value)}
         onChange={(v) => update(name === 'sampleSize' ? Number(v) : v)}
-        options={list.map((k) => ({ value: k, label: display(k) }))}
+        options={
+          name === 'profile'
+            ? brushOptions(list as Tip[])
+            : name === 'nib'
+              ? nibOptions(list as Nib[])
+              : list.map((k) => ({ value: k, label: display(k) }))
+        }
       />
     </label>
   );

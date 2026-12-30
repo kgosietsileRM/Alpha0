@@ -194,6 +194,7 @@ export function Viewer() {
   return (
     <>
       <div data-compare-bar="" className={g.bar}>
+        <div className={g.row}>
         <Btn act="scenes" icon="Clapperboard" label="Choose sequence" size={14} className={g.scene}>
           <span>{sc.name}</span>
         </Btn>
@@ -265,6 +266,7 @@ export function Viewer() {
             size={14}
             onClick={() => proof({ full: !v.full })}
           />
+        </div>
         </div>
       </div>
       {createPortal(

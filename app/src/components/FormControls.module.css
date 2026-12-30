@@ -94,12 +94,21 @@
 .selectMenu button[aria-selected='true'] {
   color: var(--accent-light);
 }
+.selectHint {
+  flex: none;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dim);
+  font-size: 11px;
+}
 /* Checkbox + switch */
 .checkBtn {
   appearance: none;
   flex: 0 0 auto;
   width: 18px;
   height: 18px;
+  aspect-ratio: 1;
   padding: 0;
   border-radius: 4px;
   border: 1px solid color-mix(in srgb, var(--stroke), var(--white) 18%);
@@ -110,6 +119,14 @@
   justify-content: center;
   cursor: var(--cur-pointer, pointer);
   vertical-align: middle;
+}
+/* The tick box owns its square geometry: ancestor panels size their
+   buttons for text rows (height/min-height rules) and must not stretch
+   the box into a vertical rectangle. */
+.checkBtn.checkBtn {
+  width: 18px !important;
+  height: 18px !important;
+  min-height: 18px !important;
 }
 .checkBtn[data-checked='true'] {
   background: var(--accent);

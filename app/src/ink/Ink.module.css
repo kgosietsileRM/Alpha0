@@ -314,7 +314,6 @@
 .field,
 .toggle,
 .color,
-.color > div,
 .field > div,
 .pair {
   display: flex;
@@ -329,6 +328,12 @@
   justify-content: space-between;
   height: 28px;
 }
+.color > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .toggle {
   height: 23px;
   cursor: var(--cur-pointer, pointer);
@@ -339,7 +344,6 @@
   width: 14px;
   margin: 0;
 }
-.color > div,
 .field > div {
   background: #272930;
   border: 1px solid #383a43;
@@ -350,8 +354,7 @@
   min-width: 0;
   width: 46%;
 }
-.field > div:focus-within,
-.color > div:focus-within {
+.field > div:focus-within {
   border-color: var(--accent);
 }
 .field > div > input[type='number'] {
@@ -372,19 +375,6 @@
 }
 .color span {
   white-space: nowrap;
-}
-.color > div span {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  text-transform: uppercase;
-  color: #e4e5ed;
-}
-.color > div input[type='color'] {
-  height: 17px;
-  width: 17px;
-  padding: 0;
-  border-radius: 4px;
-  flex-shrink: 0;
 }
 .tight {
   height: 23px;
@@ -503,17 +493,6 @@
   height: 26px;
   cursor: var(--cur-ew-resize, ew-resize);
 }
-.color input.hex {
-  font-family: var(--mono);
-  text-transform: uppercase;
-  flex: 1;
-  padding: 1px;
-  font-size: 11px;
-  background: none;
-  border: none;
-  color: #edf0f8;
-  letter-spacing: 0.02em;
-}
 @media (pointer: coarse) {
   .live.field,
   .toggle,
@@ -526,9 +505,6 @@
   }
   .live.field > div {
     height: 31px;
-  }
-  .color input.hex {
-    font-size: 12px;
   }
 }
 
