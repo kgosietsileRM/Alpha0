@@ -30,7 +30,7 @@ import {
 } from './settings';
 import { editor, readUI, patchUI, useEditor, selectScene } from '@/state/editor';
 import { invalidate } from '@/engine/compositor';
-import { store, recovery, replaceProject, clearSaveTimer } from '@/engine/io';
+import { rememberShowcaseProject, store, recovery, replaceProject, clearSaveTimer } from '@/engine/io';
 import { exportFile } from '@/engine/exportFile';
 import { workLayout, refresh } from '@/app/workspace';
 import { hotList, keyName } from '@/commands/shortcuts';
@@ -107,7 +107,21 @@ export function activatePreferences() {
     });
     replaceProject(p);
   }
-  if (v.startup === 'Offer recovery') void recovery(true);
+  if (v.startup === 'Demo')
+    try {
+      rememberShowcaseProject();
+    } catch (reason) {
+      console.error('Unable to open the showcase film on startup', reason);
+    }
+  if (v.startup === 'Offer recovery')
+    void recovery(true).then((offered) => {
+      if (!offered)
+        try {
+          rememberShowcaseProject();
+        } catch (reason) {
+          console.error('Unable to open the showcase film on startup', reason);
+        }
+    });
   // Reconnect only when permission is already granted. Never prompt on launch.
   if (v.midi !== 'Off' && navigator.requestMIDIAccess && navigator.permissions) {
     const gen = midiGeneration;

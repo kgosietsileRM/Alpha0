@@ -640,21 +640,24 @@ export function restoreWorkspace() {
     .catch(() => say('No saved workspace in this browser'));
 }
 
-export async function recovery(load = false, earlier = false) {
+export async function recovery(load = false, earlier = false): Promise<boolean> {
   let data;
   try {
     if (!db) await storeReady();
     data = await store(earlier ? 'backup' : 'recovery');
     useEditor.setState({ savedAt: data?.time });
-    if (!load) return;
+    if (!load) return false;
   } catch {
     if (load) say('This viewer blocks local recovery. Save a project file.', 'Info');
-    return;
+    return false;
   }
   if (!data?.project) {
     say('No recovery copy yet', 'Info');
-    return;
+    return false;
   }
+  // The copy is the project already open (autosaved moments ago) — offering
+  // to restore it over itself would just block the start page.
+  if (data.project.uid && data.project.uid === useEditor.getState().project.uid) return false;
   confirmDialog(
     'Restore recovery copy',
     data.project.name + ' · ' + new Date(data.time).toLocaleString() + '. This replaces the current scene.',
@@ -665,6 +668,7 @@ export async function recovery(load = false, earlier = false) {
       });
     }
   );
+  return true;
 }
 
 export function safeName(str: string) {
