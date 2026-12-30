@@ -155,11 +155,13 @@
   align-items: center;
   justify-content: flex-end;
   gap: 9px;
-  max-width: 53%;
+  flex: 0 1 230px;
+  min-width: 0;
 }
 .num input[type='range'] {
   accent-color: var(--accent);
-  width: 94px;
+  flex: 1;
+  min-width: 0;
 }
 .toggle {
   position: relative;
@@ -482,14 +484,6 @@
 .line .reset:disabled {
   visibility: hidden;
 }
-.line .num {
-  max-width: 41%;
-}
-.num input[type='range'] {
-  flex: 1;
-  max-width: 100px;
-  min-width: 0;
-}
 .line input[type='number'],
 .line button:not(.toggle, [aria-haspopup='listbox']) {
   border-color: color-mix(in srgb, var(--stroke) 90%, white);
@@ -615,9 +609,6 @@
   }
   .body .line :is(.star, .reset) {
     max-width: 17px;
-  }
-  .line .num {
-    max-width: 33%;
   }
   .num input[type='range'] {
     display: none;
