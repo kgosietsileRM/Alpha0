@@ -447,6 +447,10 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
                 z: cfgNum(p.id + 'Z', axes[2] ?? 0),
               };
       }
+      if (typeof data === 'number' && p.range)
+        data = p.range[2]
+          ? Math.round(clamp(data, p.range[0], p.range[1]))
+          : clamp(data, p.range[0], p.range[1]);
       if (data !== undefined) input[p.id] = data;
     }
     const linkRef = asRef(input.layer);

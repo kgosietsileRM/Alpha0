@@ -136,8 +136,11 @@ placements and `bindTypes` validates their shapes. Exporting packs deep
 copies flagged `exported: true`, and the group editor locks metadata
 fields on exported definitions. Socket authoring metadata —
 `description`, `step`, `shape`, `defaultAttribute` — is validated by
-`bindSlots`; authored min/max (`range`) clamps in `fieldNumber` for
-slotted/component ports only, and a field port's `defaultAttribute`
+`bindSlots`; authored or inferred min/max (`range` — inference lives in
+`inferredRange` in `units.ts`: opacity 0–100, counts non-negative integers,
+plain percents 0–100 with wide/signed families exempted, pure sizes
+non-negative) clamps in `fieldNumber` and in the evaluator's input build
+for every port, and a field port's `defaultAttribute`
 synthesizes an attribute-reading field signal when unwired (threaded
 through custom-node expansion via the `defaultAttrs` map in `expand`).
 

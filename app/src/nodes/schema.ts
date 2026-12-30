@@ -1,4 +1,5 @@
 import type { Control, NodeSpec, Port, PortType, SocketShape } from './types';
+import { inferredRange } from './units';
 
 export const categories = {
   Input: ['ArrowRightToLine', '#365773'],
@@ -113,11 +114,15 @@ export const socketShapeNames: Record<SocketShape, string> = {
   triangle: 'Triangle',
   grid: '2×2 grid',
 };
-export const number = (id: string, title: string, initial = 0, unit?: string): Port => ({
-  ...socket(id, title),
-  initial,
-  ...(unit ? { unit } : {}),
-});
+export const number = (id: string, title: string, initial = 0, unit?: string): Port => {
+  const range = inferredRange({ id, title, unit, initial });
+  return {
+    ...socket(id, title),
+    initial,
+    ...(unit ? { unit } : {}),
+    ...(range ? { range } : {}),
+  };
+};
 /** Stamp a divider/accordion section onto a run of ports (or controls), which
  * the card and inspector render under one collapsible text header. */
 export const sectioned = <T extends Port | Control>(items: T[], section: string): T[] =>
