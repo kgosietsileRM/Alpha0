@@ -5,7 +5,7 @@ default: serve
 
 # Serve the static site on http://localhost:4173
 serve:
-    python3 -m http.server 4173 --bind 0.0.0.0
+    python -m http.server 4173 --bind 0.0.0.0
 
 # Alias for serve
 dev: serve

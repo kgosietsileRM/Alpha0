@@ -62,20 +62,20 @@ check: typecheck test
 
 # Serve the static marketing site on http://localhost:4173
 site:
-    cd ../site && python3 -m http.server 4173 --bind 0.0.0.0
+    cd ../site; python -m http.server 4173 --bind 0.0.0.0
 
 # Marketing site tests (installs the optional jsdom dev dependency first)
 site-test:
-    cd ../site && npm install --no-audit --no-fund && npm test
+    cd ../site; npm install --no-audit --no-fund; if ($?) { npm test }
 
 # Run the licence service (set A0_ADMIN_TOKEN / A0_WEBHOOK_SECRET)
 license-server:
-    cd ../licensing/server && npm start
+    cd ../licensing/server; npm start
 
 # Licence-service tests
 license-test:
-    cd ../licensing/server && npm test
+    cd ../licensing/server; npm test
 
 # Issue a development licence: just license-issue email=you@example.com plan=studio mode=annual
 license-issue email plan="studio" mode="annual":
-    cd ../licensing/server && node src/cli.mjs issue --email {{email}} --plan {{plan}} --mode {{mode}}
+    cd ../licensing/server; node src/cli.mjs issue --email {{email}} --plan {{plan}} --mode {{mode}}
