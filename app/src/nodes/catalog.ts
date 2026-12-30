@@ -1204,6 +1204,8 @@ const sectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
   ],
   effector3D: [
     ['Position', ['x', 'y', 'z']],
+    ['Reach', ['radius']],
+    ['Move', ['dx', 'dy', 'dz']],
     ['Effect', ['scale', 'turn', 'influence']],
   ],
   animate3D: [
@@ -1239,7 +1241,7 @@ const sectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
   rigid: [
     ['Source', ['force', 'geometry', 'layer', 'collider']],
     ['Time', ['time']],
-    ['Motion', ['x', 'y', 'vx', 'vy']],
+    ['Motion', ['position', 'x', 'y', 'vx', 'vy']],
     ['Body', ['gravity', 'mass', 'radius']],
   ],
   cloud: [
@@ -1272,6 +1274,106 @@ const sectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
     ['Source', ['image']],
     ['Surface', ['normal', 'bump']],
     ['Shading', ['rough', 'metal', 'shine', 'rim', 'rimColor', 'shadow', 'bands', 'glow']],
+  ],
+  rope: [
+    ['Source', ['force', 'geometry', 'layer', 'collider']],
+    ['Time', ['time']],
+    ['Chain', ['length', 'count', 'angle']],
+    ['Forces', ['gravity', 'damping']],
+  ],
+  softBody: [
+    ['Source', ['force', 'geometry', 'layer', 'collider']],
+    ['Time', ['time']],
+    ['Start', ['x', 'y']],
+    ['Body', ['radius', 'stiffness']],
+    ['Forces', ['gravity', 'damping']],
+  ],
+  collider: [
+    ['Source', ['force', 'geometry', 'layer']],
+    ['Place', ['x', 'y']],
+    ['Size', ['width', 'height']],
+    ['Bounce', ['bounce', 'friction']],
+  ],
+  inflow: [
+    ['Source', ['fluid', 'geometry', 'layer', 'collider']],
+    ['Nozzle', ['x', 'y', 'radius']],
+    ['Jet', ['vx', 'vy', 'rate']],
+  ],
+  fluidSolver: [
+    ['Source', ['fluid', 'collider']],
+    ['Time', ['speed', 'duration']],
+    ['Flow', ['viscosity', 'decay', 'swirl', 'pressure']],
+  ],
+  ocean: [
+    ['Surface', ['width', 'depth']],
+    ['Waves', ['amplitude', 'length', 'speed', 'chop']],
+  ],
+  foam: [
+    ['Source', ['geometry', 'layer']],
+    ['Foam', ['count', 'radius', 'rise', 'speed', 'seed']],
+  ],
+  volumeTransform: [
+    ['Position', ['x', 'y', 'z']],
+    ['Rotation', ['rx', 'ry', 'rz']],
+  ],
+  materialMaps: [
+    ['Maps', ['base', 'alpha', 'normal', 'height', 'rough', 'metal', 'ao', 'emit']],
+  ],
+  surfaceLamp: [
+    ['Position', ['x', 'y']],
+    ['Light', ['power', 'angle', 'height']],
+    ['Falloff', ['radius', 'decay']],
+  ],
+  object3D: [
+    ['Size', ['wide3', 'high3', 'deep3']],
+    ['Position', ['x', 'y', 'z']],
+  ],
+  handheld3D: [
+    ['Drift', ['rate', 'pan', 'turn', 'roll']],
+  ],
+  world3D: [
+    ['Sky', ['color', 'ground', 'ambient3', 'skyAngle']],
+    ['Atmosphere', ['fog3', 'reflect3']],
+    ['Finish', ['bloom3', 'exposure3']],
+  ],
+  rigLink2: [
+    ['Start', ['x', 'y']],
+    ['End', ['endX', 'endY']],
+  ],
+  checkerMap: [
+    ['Coordinates', ['u', 'v']],
+    ['Pattern', ['cells', 'soft', 'angle']],
+  ],
+  gradientMap: [
+    ['Coordinates', ['u', 'v']],
+    ['Gradient', ['x', 'y', 'angle', 'soft']],
+  ],
+  stripesMap: [
+    ['Coordinates', ['u', 'v']],
+    ['Bands', ['width', 'angle', 'soft']],
+  ],
+  noiseMap: [
+    ['Coordinates', ['u', 'v']],
+    ['Noise', ['scale', 'detail', 'seed']],
+  ],
+  brickMap: [
+    ['Coordinates', ['u', 'v']],
+    ['Brickwork', ['rows', 'mortar']],
+  ],
+  dotsMap: [
+    ['Coordinates', ['u', 'v']],
+    ['Dots', ['cells', 'seed']],
+  ],
+  marbleMap: [
+    ['Coordinates', ['u', 'v']],
+    ['Marble', ['scale', 'turbulence', 'seed']],
+  ],
+  voronoiMap: [
+    ['Coordinates', ['u', 'v']],
+    ['Cells', ['cells', 'seed', 'edge']],
+  ],
+  gradeMap: [
+    ['Levels', ['low', 'high', 'gamma', 'contrast', 'gain']],
   ],
 };
 for (const [kind, groups] of Object.entries(sectionGroups)) {

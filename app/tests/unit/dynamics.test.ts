@@ -57,6 +57,36 @@ describe('field nodes, sockets and document data', () => {
       expect(nodeKinds as string[], k).not.toContain(k);
       expect(spec, k).toBeDefined();
     }
+    // Long port lists are grouped into card sections by the registry in
+    // catalog.ts (plus spec-side sections on reordered outputs).
+    const sectionOf = (kind: string, id: string) =>
+      (catalog as Record<string, NodeSpec>)[kind].inputs.find((p) => p.id === id)?.section;
+    const outputSectionOf = (kind: string, id: string) =>
+      (catalog as Record<string, NodeSpec>)[kind].outputs.find((p) => p.id === id)?.section;
+    expect(sectionOf('rigid', 'position')).toBe('Motion');
+    expect(sectionOf('rope', 'length')).toBe('Chain');
+    expect(sectionOf('softBody', 'radius')).toBe('Body');
+    expect(sectionOf('collider', 'bounce')).toBe('Bounce');
+    expect(sectionOf('inflow', 'rate')).toBe('Jet');
+    expect(sectionOf('fluidSolver', 'swirl')).toBe('Flow');
+    expect(sectionOf('ocean', 'chop')).toBe('Waves');
+    expect(sectionOf('foam', 'count')).toBe('Foam');
+    expect(sectionOf('volumeTransform', 'ry')).toBe('Rotation');
+    expect(sectionOf('effector3D', 'dx')).toBe('Move');
+    expect(sectionOf('effector3D', 'radius')).toBe('Reach');
+    expect(sectionOf('materialMaps', 'base')).toBe('Maps');
+    expect(sectionOf('surfaceLamp', 'power')).toBe('Light');
+    expect(sectionOf('object3D', 'wide3')).toBe('Size');
+    expect(sectionOf('handheld3D', 'pan')).toBe('Drift');
+    expect(sectionOf('world3D', 'fog3')).toBe('Atmosphere');
+    expect(sectionOf('rigLink2', 'endX')).toBe('End');
+    expect(sectionOf('checkerMap', 'cells')).toBe('Pattern');
+    expect(sectionOf('noiseMap', 'seed')).toBe('Noise');
+    expect(sectionOf('gradeMap', 'gamma')).toBe('Levels');
+    expect(outputSectionOf('measure3D', 'position')).toBe('Position');
+    expect(outputSectionOf('measure3D', 'rotation')).toBe('Rotation');
+    expect(outputSectionOf('measure3D', 'scale')).toBe('Scale');
+    expect(outputSectionOf('measure3D', 'x')).toBe('Position');
     expect(count('Material')).toBe(66);
     expect([count('Audio'), count('Video & Image')]).toEqual([33, 47]);
     expect(count('Rig')).toBe(32);

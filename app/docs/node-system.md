@@ -111,7 +111,10 @@ duplicate constant aliases (`constString`, `constLayer`, `color`,
 `constObject` — twins of Text, Layer Ref, the Input Color and 3D Layer)
 carry `hidden: true` on their spec: they leave the Add Node library
 (`nodeKinds`) but stay in the catalog, so saved projects that use them
-keep evaluating unchanged. Custom-node definitions carry optional
+keep evaluating unchanged. Long port lists that predate sections are
+grouped on the card by the `sectionGroups` registry in `catalog.ts`
+(applied to inputs at catalog assembly; a few nodes such as Read
+Transform section their outputs spec-side instead). Custom-node definitions carry optional
 `color` (`#rrggbb` card-header/library tint), `subcategory` (Add Node
 grouping below the category), `width` (default card width, applied by
 `instance`) and `exported`; `face()` copies the presentation fields onto

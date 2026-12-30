@@ -406,12 +406,19 @@ export const spaceNodes = {
     [],
     'Axis3d',
     [
-      ...['x', 'y', 'z', 'rx', 'ry', 'rot', 'sx', 'sy', 'sz', 'count'].map((k, i) =>
-        socket(k, ['X', 'Y', 'Z', 'Pitch', 'Yaw', 'Roll', 'Scale X', 'Scale Y', 'Scale Z', 'Count'][i])
-      ),
-      socket('position', 'Position', 'vec3'),
-      socket('rotation', 'Rotation', 'vec3'),
-      socket('scale', 'Scale', 'vec3'),
+      { ...socket('x', 'X'), section: 'Position' },
+      { ...socket('y', 'Y'), section: 'Position' },
+      { ...socket('z', 'Z'), section: 'Position' },
+      { ...socket('position', 'Position', 'vec3'), section: 'Position' },
+      { ...socket('rx', 'Pitch'), section: 'Rotation' },
+      { ...socket('ry', 'Yaw'), section: 'Rotation' },
+      { ...socket('rot', 'Roll'), section: 'Rotation' },
+      { ...socket('rotation', 'Rotation', 'vec3'), section: 'Rotation' },
+      { ...socket('sx', 'Scale X'), section: 'Scale' },
+      { ...socket('sy', 'Scale Y'), section: 'Scale' },
+      { ...socket('sz', 'Scale Z'), section: 'Scale' },
+      { ...socket('scale', 'Scale', 'vec3'), section: 'Scale' },
+      socket('count', 'Count'),
     ]
   ),
   merge3D: generator(
