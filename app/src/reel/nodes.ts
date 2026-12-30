@@ -7,11 +7,14 @@ const layer = socket('layer', 'Clip', 'layer');
 const units = Object.fromEntries(
   kinds.map((kind) => {
     const { title, type, params, icon, about } = processors[kind];
-    const ports = Object.entries(params).map(([id, [label, min, max, initial, unit, step]]) => ({
-      ...socket(id, label + (unit ? ' · ' + unit : '')),
-      initial,
-      range: [min, max, !step] as const,
-    }));
+    const ports = Object.entries(params).flatMap(([id, [label, min, max, initial, unit, step]]) => {
+      const own = {
+        ...socket(id, label + (unit ? ' · ' + unit : '')),
+        initial,
+        range: [min, max, !step] as const,
+      };
+      return id === 'centerX' || id === 'lightX' ? [socket('position', 'Centre', 'vec2'), own] : [own];
+    });
     return [
       kind,
       spec(

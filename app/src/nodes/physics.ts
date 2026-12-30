@@ -257,6 +257,7 @@ function replay(key: string, last: number, vertices: Vertex[], tears?: Uint8Arra
  * fabric and soft ring use different rest shapes and connection patterns. */
 function mesh(ctx: DynamicsContext, fields: Effector[]): Signals {
   const { x, n, time, source, artwork, artBox, warn } = ctx;
+  const pv = ctx.wired('position') ? vecPoint(ctx.input.position) : undefined;
   const rope = n.kind === 'rope',
     cloth = n.kind === 'cloth';
   const original = cloth ? clothTopology(ctx) : undefined;
@@ -307,7 +308,12 @@ function mesh(ctx: DynamicsContext, fields: Effector[]): Signals {
     for (let i = 0; i < cols; i++) {
       const point = source && samplePath(source, i / cols);
       if (point) add(point.x, point.y, false);
-      else add(x('x') + Math.cos((i * TAU) / cols) * r, x('y') + Math.sin((i * TAU) / cols) * r, false);
+      else
+        add(
+          (pv ? pv.x : x('x')) + Math.cos((i * TAU) / cols) * r,
+          (pv ? pv.y : x('y')) + Math.sin((i * TAU) / cols) * r,
+          false
+        );
       perimeter.push(i);
     }
     for (let i = 0; i < cols; i++) {

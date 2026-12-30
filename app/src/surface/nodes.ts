@@ -99,6 +99,7 @@ export const surfaceNodes = {
     [
       image,
       color('color', 'Light color', '#ffe5c1'),
+      socket('position', 'Position', 'vec2'),
       n('x', 'Position X %', -35),
       n('y', 'Position Y %', -35),
       n('power', 'Intensity %', 115),

@@ -116,7 +116,14 @@ additive rule: Create generators, Vector FX centres and offsets, 3D
 placement nodes and camera/light aims gained wired `position`/`target`
 vec2/vec3 ports (plus a `centre` vec2 on Geometry Properties) that
 override their scalar X/Y/Z or Aim X/Y/Z fallbacks only when connected,
-so saved graphs render identically. The Lasso, Polygon Lasso, Magnet
+so saved graphs render identically. The same wired-vector override now
+covers simulation centres (attractors, colliders, inflows, obstacles,
+vortex fields, soft-body rest rings, volume translation), image-FX
+centres (the processor Centre socket ahead of Center/Light X/Y, plus
+Layer Effect), the 2D rig tools' start/end/target/centre points and
+Gradient Texture / Surface Light placement — the evaluator wrap keeps
+axis keys (x/y) and centre keys (cx, centerX, lightX) on separate
+vector sources so a centre vector never moves a pivot. The Lasso, Polygon Lasso, Magnet
 and Crop Plane tools and Point From Strokes gained the generic sketch
 pad. Long port lists that predate sections are
 grouped on the card by the `sectionGroups` registry in `catalog.ts`

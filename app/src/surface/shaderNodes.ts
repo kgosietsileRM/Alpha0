@@ -169,6 +169,7 @@ export const shaderNodes = {
       channel('v', 'V'),
       color('a', 'Color A', '#101b36'),
       color('b', 'Color B', '#54d8cc'),
+      socket('position', 'Centre', 'vec2'),
       num('x', 'Centre X %', 50),
       num('y', 'Centre Y %', 50),
       num('angle', 'Rotation °'),

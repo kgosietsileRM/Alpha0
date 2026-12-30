@@ -205,6 +205,9 @@ function renderFluid(f: Fluid, ctx: DynamicsContext) {
 
 export function fluidNode(ctx: DynamicsContext): Signals {
   const { n, input, x, warn, time } = ctx;
+  const pv = ctx.wired('position') ? vecPoint(ctx.input.position) : undefined,
+    cx0 = pv ? pv.x : x('x'),
+    cy0 = pv ? pv.y : x('y');
   if (n.kind === 'ocean' || n.kind === 'ripples' || n.kind === 'splash' || n.kind === 'foam')
     return waterSurface(ctx);
   if (n.kind === 'fluidDomain') {
@@ -237,8 +240,8 @@ export function fluidNode(ctx: DynamicsContext): Signals {
         sources: [
           ...r.sources,
           {
-            x: x('x'),
-            y: x('y'),
+            x: cx0,
+            y: cy0,
             vx: clamp(x('vx'), -2500, 2500),
             vy: clamp(x('vy'), -2500, 2500),
             radius: positive(x('radius')),
@@ -257,8 +260,8 @@ export function fluidNode(ctx: DynamicsContext): Signals {
         ? contourCollider(ctx.source, bounds)
         : {
             kind: 'collider',
-            x: x('x'),
-            y: x('y'),
+            x: cx0,
+            y: cy0,
             width: positive(x('width')),
             height: positive(x('height')),
             shape: String(n.values.shape),
@@ -271,8 +274,8 @@ export function fluidNode(ctx: DynamicsContext): Signals {
       return added([
         {
           kind: 'current',
-          x: x('x'),
-          y: x('y'),
+          x: cx0,
+          y: cy0,
           radius: positive(x('radius')),
           spin: clamp(x('spin'), -8000, 8000),
         },

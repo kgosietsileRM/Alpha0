@@ -39,7 +39,7 @@ export const rigNodes = {
   rigPreset2: k(
     'Skeleton',
     'Build a centred humanoid, mechanical arm or chain. Counts affect chains only. Bone indices start at zero.',
-    [...size, num('count', 'Links', 5), x, y],
+    [...size, num('count', 'Links', 5), socket('position', 'Position', 'vec2'), x, y],
     [rig, socket('count', 'Bones')],
     [option('preset', 'Template', ['Chain', 'Humanoid', 'Mechanism'])],
     'GitBranch'
@@ -50,8 +50,10 @@ export const rigNodes = {
     [
       rig,
       num('parent', 'Parent', -1),
+      socket('position', 'Start', 'vec2'),
       num('x', 'Start X'),
       num('y', 'Start Y'),
+      socket('end', 'End', 'vec2'),
       num('endX', 'End X', 110),
       num('endY', 'End Y'),
       flag('join', 'Join tip', 1),
@@ -70,7 +72,7 @@ export const rigNodes = {
   rigPivot2: k(
     'Joint pivot',
     'Place the authored pivot and centre relative to the joint’s start.',
-    [rig, joint, num('x', 'Pivot X'), num('y', 'Pivot Y'), num('cx', 'Centre X'), num('cy', 'Centre Y')],
+    [rig, joint, num('x', 'Pivot X'), num('y', 'Pivot Y'), socket('centre', 'Centre', 'vec2'), num('cx', 'Centre X'), num('cy', 'Centre Y')],
     [rig],
     [option('swing', 'Swing', ['Hard', 'Soft'])],
     'Crosshair'
@@ -86,7 +88,7 @@ export const rigNodes = {
   rigIK2: k(
     'Two-bone IK',
     'Solve the tip’s end in rig space with analytic IK. Uses existing angle limits. A locked target refuses to solve.',
-    [rig, tip, ...goal, gain, flag('lock', 'Locked')],
+    [rig, tip, socket('position', 'Target', 'vec2'), ...goal, gain, flag('lock', 'Locked')],
     [rig, socket('error', 'Gap')],
     [bend],
     'Target'
@@ -97,6 +99,7 @@ export const rigNodes = {
     [
       rig,
       tip,
+      socket('position', 'Target', 'vec2'),
       ...goal,
       num('depth', 'Depth', 2),
       num('follow', 'Follow', -1),
@@ -182,7 +185,7 @@ export const rigNodes = {
   rigPin2: k(
     'Mesh pin',
     'Pin the mesh vertex nearest this rest point. Zero releases it.',
-    [rig, x, y, gain],
+    [rig, socket('position', 'Position', 'vec2'), x, y, gain],
     [rig, socket('index', 'Vertex')],
     [],
     'Pin'
@@ -190,7 +193,7 @@ export const rigNodes = {
   rigWeight2: k(
     'Weight brush',
     'Stamp one non-destructive weight dab. Respects components, alpha and rest-space coverage.',
-    [rig, joint, x, y, num('radius', 'Radius', 72), gain, num('replace', 'Value', 0.5)],
+    [rig, joint, socket('position', 'Centre', 'vec2'), x, y, num('radius', 'Radius', 72), gain, num('replace', 'Value', 0.5)],
     [rig, socket('count', 'Touched')],
     [option('op', 'Brush', ['Add', 'Subtract', 'Replace', 'Smooth'])],
     'Brush'

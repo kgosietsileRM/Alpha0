@@ -287,7 +287,7 @@ export function recipe(kind: Recipe, list: Layer[], selection: string, sc?: Scen
         stop: 0.6,
         resolution: 320,
       });
-      const normal = node('normalMap', 867, 469, { resolution: 320, strength: 0.41 });
+      const normal = node('normalMap', 867, 486, { resolution: 320, strength: 0.41 });
       const finish = node('pbrSurface', 1156, 39, { metallic: 14, roughness: 31, coat: 64, polish: 16 });
       const obj = node('object3D', 1471, 69, {
         shape: 'Sphere',
@@ -614,10 +614,10 @@ export function recipe(kind: Recipe, list: Layer[], selection: string, sc?: Scen
       const chain = node('chain3D', 272, 14, { a: len, b: len, x: -len });
       link(part, 'space', chain, 'upper');
       link(second, 'space', chain, 'lower');
-      const wave = node('wave', 275, 390, { amplitude: Math.min(h * 0.18, len * 0.63), frequency: 0.4 });
+      const wave = node('wave', 275, 424, { amplitude: Math.min(h * 0.18, len * 0.63), frequency: 0.4 });
       const goal = node('control3D', 550, 338, { x: len * 0.52 });
       link(wave, 'value', goal, 'y');
-      const pole = node('control3D', 550, 650, { y: -h * 0.45, z: -h * 0.1 });
+      const pole = node('control3D', 550, 674, { y: -h * 0.45, z: -h * 0.1 });
       const ik = node('ik3D', 810, 0);
       link(chain, 'space', ik, 'space');
       link(goal, 'space', ik, 'target');

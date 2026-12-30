@@ -857,6 +857,7 @@ export const catalog = {
       number('period', 'Wavelength %', 100),
       number('phase', 'Phase °', 0),
       number('radius', 'Radius %', 100),
+      socket('position', 'Centre', 'vec2'),
       number('centerX', 'Center X %', 50),
       number('centerY', 'Center Y %', 50),
       number('axisY', 'Vertical %', 100),
@@ -1256,7 +1257,7 @@ const sectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
     ['Strength', ['amount', 'mix']],
     ['Color', ['color']],
     ['Pattern', ['direction', 'softness', 'frequency', 'period', 'phase']],
-    ['Shape', ['radius', 'centerX', 'centerY', 'axisY']],
+    ['Shape', ['radius', 'position', 'centerX', 'centerY', 'axisY']],
   ],
   geometryOut: [
     ['Source', ['geometry']],
@@ -1284,19 +1285,19 @@ const sectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
   softBody: [
     ['Source', ['force', 'geometry', 'layer', 'collider']],
     ['Time', ['time']],
-    ['Start', ['x', 'y']],
+    ['Start', ['position', 'x', 'y']],
     ['Body', ['radius', 'stiffness']],
     ['Forces', ['gravity', 'damping']],
   ],
   collider: [
     ['Source', ['force', 'geometry', 'layer']],
-    ['Place', ['x', 'y']],
+    ['Place', ['position', 'x', 'y']],
     ['Size', ['width', 'height']],
     ['Bounce', ['bounce', 'friction']],
   ],
   inflow: [
     ['Source', ['fluid', 'geometry', 'layer', 'collider']],
-    ['Nozzle', ['x', 'y', 'radius']],
+    ['Nozzle', ['position', 'x', 'y', 'radius']],
     ['Jet', ['vx', 'vy', 'rate']],
   ],
   fluidSolver: [
@@ -1313,14 +1314,14 @@ const sectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
     ['Foam', ['count', 'radius', 'rise', 'speed', 'seed']],
   ],
   volumeTransform: [
-    ['Position', ['x', 'y', 'z']],
+    ['Position', ['position', 'x', 'y', 'z']],
     ['Rotation', ['rx', 'ry', 'rz']],
   ],
   materialMaps: [
     ['Maps', ['base', 'alpha', 'normal', 'height', 'rough', 'metal', 'ao', 'emit']],
   ],
   surfaceLamp: [
-    ['Position', ['x', 'y']],
+    ['Position', ['position', 'x', 'y']],
     ['Light', ['power', 'angle', 'height']],
     ['Falloff', ['radius', 'decay']],
   ],
@@ -1337,8 +1338,8 @@ const sectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
     ['Finish', ['bloom3', 'exposure3']],
   ],
   rigLink2: [
-    ['Start', ['x', 'y']],
-    ['End', ['endX', 'endY']],
+    ['Start', ['position', 'x', 'y']],
+    ['End', ['end', 'endX', 'endY']],
   ],
   checkerMap: [
     ['Coordinates', ['u', 'v']],
@@ -1346,7 +1347,7 @@ const sectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
   ],
   gradientMap: [
     ['Coordinates', ['u', 'v']],
-    ['Gradient', ['x', 'y', 'angle', 'soft']],
+    ['Gradient', ['position', 'x', 'y', 'angle', 'soft']],
   ],
   stripesMap: [
     ['Coordinates', ['u', 'v']],
@@ -1374,6 +1375,184 @@ const sectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
   ],
   gradeMap: [
     ['Levels', ['low', 'high', 'gamma', 'contrast', 'gain']],
+  ],
+  orbit: [
+    ['Orbit', ['time', 'radius', 'frequency', 'phase']],
+    ['Centre', ['position', 'x', 'y']],
+  ],
+  grade3D: [
+    ['Grade', ['contrast3', 'saturation3', 'warmth3']],
+    ['Finish', ['vignette3', 'exposure3', 'bloom3']],
+  ],
+  render3D: [
+    ['Source', ['space', 'camera', 'lights', 'world']],
+    ['Frame', ['cameraFrom', 'cameraThrough']],
+  ],
+  control3D: [
+    ['Position', ['position', 'x', 'y', 'z']],
+    ['Rotation', ['rx', 'ry', 'rot']],
+  ],
+  chain3D: [
+    ['Parts', ['upper', 'lower']],
+    ['Position', ['position', 'x', 'y', 'z']],
+    ['Lengths', ['a', 'b', 'bend']],
+  ],
+  fk3D: [
+    ['Pose', ['rx', 'ry', 'rot']],
+    ['Offset', ['position', 'x', 'y', 'z']],
+  ],
+  clip3D: [
+    ['Timing', ['time', 'clipRate', 'clipOffset']],
+    ['Clips', ['a', 'b', 'clipBlend']],
+  ],
+  instance3D: [
+    ['Copies', ['count']],
+    ['Step', ['position', 'x', 'y', 'z']],
+    ['Turn & Scale', ['angle', 'scale']],
+  ],
+  grid3D: [
+    ['Counts', ['nx', 'ny', 'nz']],
+    ['Spacing', ['dx', 'dy', 'dz']],
+  ],
+  scatter3D: [
+    ['Placement', ['count', 'seed', 'w', 'h', 'd']],
+    ['Variation', ['jitter', 'turn']],
+  ],
+  gradient3D: [
+    ['Gradient', ['start', 'end', 'bands', 'shift']],
+    ['Finish', ['glow', 'seed']],
+  ],
+  sampleForce: [
+    ['Source', ['force']],
+    ['Point', ['time', 'position', 'x', 'y']],
+    ['Velocity', ['vx', 'vy']],
+  ],
+  fluidObstacle: [
+    ['Source', ['fluid', 'geometry', 'layer']],
+    ['Centre', ['position', 'x', 'y']],
+    ['Size', ['width', 'height']],
+  ],
+  splash: [
+    ['Time', ['time']],
+    ['Emission', ['count', 'speed', 'duration', 'radius', 'seed']],
+    ['Gravity', ['gravity']],
+  ],
+  drawCanvas: [
+    ['Stroke', ['stroke']],
+    ['Canvas', ['strokes', 'width', 'height']],
+    ['Style', ['weight', 'opacity', 'smooth', 'closed']],
+  ],
+  array: [
+    ['Array', ['count', 'step', 'x', 'y']],
+    ['Transform', ['rotation', 'scale']],
+  ],
+  moveImage: [
+    ['Placement', ['position', 'x', 'y', 'rotation', 'scale']],
+    ['Finish', ['opacity']],
+  ],
+  vectorField: [
+    ['A', ['x', 'y', 'z']],
+    ['B', ['bx', 'by', 'bz']],
+    ['Scale', ['scale']],
+  ],
+  noiseField: [
+    ['Position', ['x', 'y', 'z', 'w']],
+    ['Noise', ['scale', 'detail', 'rough', 'seed']],
+  ],
+  mappingField: [
+    ['Map', ['u', 'v']],
+    ['Transform', ['sx', 'sy', 'angle', 'tx', 'ty']],
+  ],
+  objectField: [
+    ['Source', ['space', 'selection']],
+    ['Fields', ['x', 'y', 'z', 'roll', 'size']],
+  ],
+  vertexField: [
+    ['Source', ['space', 'selection']],
+    ['Fields', ['x', 'y', 'z', 'normal']],
+    ['Amount', ['factor']],
+  ],
+  rampMap: [
+    ['Ramp', ['field', 'low', 'mid', 'high']],
+    ['Range', ['start', 'stop', 'end', 'alpha', 'resolution']],
+  ],
+  textureFill: [
+    ['Source', ['geometry', 'image']],
+    ['Colours', ['a', 'b']],
+    ['Placement', ['scale', 'rotation', 'offsetU', 'offsetV']],
+  ],
+  avFlanger: [
+    ['Input', ['audio']],
+    ['Motion', ['rate', 'depth', 'time']],
+    ['Feedback', ['feedback', 'spread', 'mix']],
+  ],
+  avPhaser: [
+    ['Input', ['audio']],
+    ['Motion', ['rate', 'hz', 'stages']],
+    ['Feedback', ['feedback', 'spread', 'mix']],
+  ],
+  avRays: [
+    ['Source', ['image']],
+    ['Effect', ['intensity', 'reach', 'bright', 'mix']],
+    ['Centre', ['position', 'lightX', 'lightY']],
+  ],
+  avFlare: [
+    ['Source', ['image']],
+    ['Glow', ['intensity', 'bloom', 'tintHue', 'ghosts', 'mix']],
+    ['Centre', ['position', 'lightX', 'lightY']],
+  ],
+  avInnerShadow: [
+    ['Source', ['image']],
+    ['Shadow', ['opacity', 'distance', 'angle', 'feather', 'mix']],
+    ['Ink', ['inkHue', 'inkSat', 'inkLight']],
+  ],
+  avInk: [
+    ['Source', ['image']],
+    ['Ink', ['amount', 'weight', 'sensitivity', 'mix']],
+    ['Colour', ['inkHue', 'inkSat', 'inkLight']],
+  ],
+  avKaleidoscope: [
+    ['Source', ['image']],
+    ['Pattern', ['sectors', 'rotate', 'zoom', 'mix']],
+    ['Centre', ['position', 'centerX', 'centerY']],
+  ],
+  avGlitch: [
+    ['Source', ['image']],
+    ['Effect', ['amount', 'bands', 'chance', 'split', 'mix']],
+    ['Timing', ['seed', 'hold']],
+  ],
+  rigMagnet2: [
+    ['Rig', ['rig', 'joint']],
+    ['Magnet', ['position', 'x', 'y', 'depth', 'follow', 'priority', 'gain']],
+    ['Offset', ['dx', 'dy']],
+  ],
+  rigMesh2: [
+    ['Source', ['rig', 'geometry', 'image']],
+    ['Mesh', ['w', 'h', 'steps', 'volume']],
+  ],
+  rigWeight2: [
+    ['Rig', ['rig', 'joint']],
+    ['Weight', ['position', 'x', 'y', 'radius', 'gain', 'replace']],
+  ],
+  avTwirl: [
+    ['Source', ['image']],
+    ['Effect', ['twist', 'size', 'mix']],
+    ['Centre', ['position', 'centerX', 'centerY']],
+  ],
+  avBulge: [
+    ['Source', ['image']],
+    ['Effect', ['strength', 'size', 'mix']],
+    ['Centre', ['position', 'centerX', 'centerY']],
+  ],
+  avZoomBlur: [
+    ['Source', ['image']],
+    ['Effect', ['amount', 'mix']],
+    ['Centre', ['position', 'centerX', 'centerY']],
+  ],
+  avRadialSmear: [
+    ['Source', ['image']],
+    ['Effect', ['length', 'trailOpacity', 'mix']],
+    ['Centre', ['position', 'centerX', 'centerY']],
   ],
 };
 for (const [kind, groups] of Object.entries(sectionGroups)) {
@@ -1426,21 +1605,21 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   gizmoLinear: 'Gizmo',
   math: 'Arithmetic',
   map: 'Range & Remap',
-  mix: 'Blend & Range',
+  mix: 'Range & Remap',
   clamp: 'Range & Remap',
   random: 'Random & Noise',
   noise: 'Random & Noise',
   distance: 'Angles & Vectors',
   vecMath: 'Vectors',
   vec3Math: 'Vectors',
-  angleMath: 'Angles',
+  angleMath: 'Angles & Vectors',
   ease: 'Curves',
   sCurve: 'Curves',
   quantize: 'Range & Remap',
   wrapValue: 'Range & Remap',
   stepRamp: 'Range & Remap',
   hash: 'Random & Noise',
-  trigonometry: 'Angles',
+  trigonometry: 'Angles & Vectors',
   exponential: 'Arithmetic',
   bitwise: 'Arithmetic',
   gaussian: 'Curves',
@@ -1461,7 +1640,7 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   rectangle: 'Create',
   spiral: 'Create',
   line: 'Create',
-  layerPath: 'Read',
+  layerPath: 'Measure',
   transform: 'Transform & Combine',
   array: 'Arrays',
   arrayPolar: 'Arrays',
@@ -1474,7 +1653,7 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   paint: 'Style',
   instancesOnPoints: 'Instances',
   instancesOnFaces: 'Instances',
-  geometryToMesh: 'Mesh',
+  geometryToMesh: 'Transform & Combine',
   rotatePaths: 'Transform',
   shearPaths: 'Transform',
   flipPaths: 'Transform',
@@ -1545,7 +1724,7 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   materialMaps: 'Vector Material',
   materialUV: 'Vector Material',
   materialStyle: 'Vector Material',
-  surfaceLamp: 'Lighting',
+  surfaceLamp: 'Surfaces',
   libraryMap: 'Textures',
   imageMap: 'Textures',
   separateMap: 'Textures',

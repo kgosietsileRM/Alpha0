@@ -337,7 +337,7 @@ export const arrayGenNodes = {
     'Create',
     'Rose',
     'Rose (rhodonea) curve with the given petal count.',
-    sectioned([num('petals', 'Petals', 3), num('radius', 'Radius px', 120), num('x', 'Centre X'), num('y', 'Centre Y')], 'Rose'),
+    sectioned([num('petals', 'Petals', 3), num('radius', 'Radius px', 120), socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y')], 'Rose'),
     [geo],
     [],
     'Flower2'

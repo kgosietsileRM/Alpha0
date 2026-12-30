@@ -529,9 +529,16 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     }
     let target = source ? String(config.key || linkRef?.channel || defaultChannel(source)) : '';
     const read = (k: string, at = f) => (source ? sampler.read(source, k, at, sc) : 0);
-    const positionVec =
-      (has('position') ? vecPoint(input.position) : undefined) ??
-      (has('centre') ? vecPoint(input.centre) : undefined);
+    const posVec = has('position') ? vecPoint(input.position) : undefined;
+    const centreVec = has('centre') ? vecPoint(input.centre) : undefined;
+    // Axis keys (x/y) take the Position vector; Geometry Properties reads its
+    // placement through x/y from its Centre vector instead (its 'position'
+    // id is a control). Centre-keyed scalars (cx/cy, Center X/Y, Light X/Y)
+    // take Centre first, then Position, so a centre vector never moves a
+    // node's separate pivot/origin pair.
+    const axisVec = posVec ?? (n.kind === 'geometryProperties' ? centreVec : undefined);
+    const centreKeyVec = centreVec ?? posVec;
+    const endVec = has('end') ? vecPoint(input.end) : undefined;
     const posSig = has('position') ? input.position : undefined;
     const position3 =
       posSig && typeof posSig === 'object' && posSig.type === 'vec3' ? posSig : undefined;
@@ -539,8 +546,20 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
     const target3 =
       tgtSig && typeof tgtSig === 'object' && tgtSig.type === 'vec3' ? tgtSig : undefined;
     const x = (k: string, otherwise = 0) => {
-      if (k === 'x' && positionVec) return bounded(positionVec.x);
-      if (k === 'y' && positionVec) return bounded(positionVec.y);
+      if (k === 'x' && axisVec) return bounded(axisVec.x);
+      if (k === 'y' && axisVec) return bounded(axisVec.y);
+      if (
+        (k === 'cx' || k === 'centerX' || k === 'lightX') &&
+        centreKeyVec
+      )
+        return bounded(centreKeyVec.x);
+      if (
+        (k === 'cy' || k === 'centerY' || k === 'lightY') &&
+        centreKeyVec
+      )
+        return bounded(centreKeyVec.y);
+      if (k === 'endX' && endVec) return bounded(endVec.x);
+      if (k === 'endY' && endVec) return bounded(endVec.y);
       if (k === 'z' && position3) return bounded(position3.z);
       if (k === 'tx3' && target3) return bounded(target3.x);
       if (k === 'ty3' && target3) return bounded(target3.y);
@@ -771,6 +790,14 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       const target = n.clipFx && byId.get(n.clipFx.layer);
       const clip = target?.reel?.rack?.find((t) => t.id === n.clipFx?.unit && t.kind === n.kind);
       const unit = pass(n.id, n.kind, (k) => {
+        if ((k === 'centerX' || k === 'lightX') && has('position')) {
+          const v = vecPoint(input.position);
+          if (v) return v.x;
+        }
+        if ((k === 'centerY' || k === 'lightY') && has('position')) {
+          const v = vecPoint(input.position);
+          if (v) return v.y;
+        }
         if (!has(k) && clip && target) {
           const key = fxKey(clip, k);
           const t = target.props[key];

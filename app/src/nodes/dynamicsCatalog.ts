@@ -66,7 +66,7 @@ export const physicsNodes = {
     'Simulate',
     'Attractor',
     'Pull toward a point, or use a negative strength to repel. Fades at the radius.',
-    [force, x, y, n('radius', 'Radius', 360), n('strength', 'Strength', 640)],
+    [force, s('position', 'Centre', 'vec2'), x, y, n('radius', 'Radius', 360), n('strength', 'Strength', 640)],
     [force],
     [],
     'Magnet'
@@ -75,7 +75,7 @@ export const physicsNodes = {
     'Simulate',
     'Vortex',
     'Swirl around a center. Pull controls how tightly motion spirals inward.',
-    [force, x, y, n('radius', 'Radius', 320), n('strength', 'Spin', 640), n('pull', 'Pull', 180)],
+    [force, s('position', 'Centre', 'vec2'), x, y, n('radius', 'Radius', 320), n('strength', 'Spin', 640), n('pull', 'Pull', 180)],
     [force],
     [],
     'Tornado'
@@ -97,6 +97,7 @@ export const physicsNodes = {
       force,
       geometry,
       shapeLayer,
+      s('position', 'Centre', 'vec2'),
       x,
       n('y', 'Y', 180),
       n('width', 'Width', 440),
@@ -247,6 +248,7 @@ export const physicsNodes = {
       sourceLayer,
       collider,
       time,
+      s('position', 'Centre', 'vec2'),
       x,
       n('y', 'Start Y', -140),
       n('radius', 'Radius', 64),
@@ -326,6 +328,7 @@ export const fluidNodes = {
       source,
       sourceLayer,
       collider,
+      s('position', 'Position', 'vec2'),
       n('x', 'X', -215),
       y,
       n('radius', 'Radius', 42),
@@ -341,7 +344,7 @@ export const fluidNodes = {
     'Simulate',
     'Fluid Obstacle',
     'Block fluid or smoke with a primitive, shape or member. Bounds keeps flow inside the contour, Circle and Box keep it outside.',
-    [fluid, geometry, shapeLayer, x, y, n('width', 'Width', 100), n('height', 'Height', 140)],
+    [fluid, geometry, shapeLayer, s('position', 'Centre', 'vec2'), x, y, n('width', 'Width', 100), n('height', 'Height', 140)],
     [fluid, geometry],
     [option('shape', 'Shape', ['Circle', 'Box', 'Bounds'])],
     'SquareDashed'
@@ -350,7 +353,7 @@ export const fluidNodes = {
     'Simulate',
     'Fluid Vortex',
     'Add a rotating current in a local region. Negative spin reverses direction.',
-    [fluid, x, y, n('radius', 'Radius', 230), n('spin', 'Spin', 640)],
+    [fluid, s('position', 'Centre', 'vec2'), x, y, n('radius', 'Radius', 230), n('spin', 'Spin', 640)],
     [fluid],
     [],
     'Tornado'
@@ -582,7 +585,7 @@ export const volumeNodes = {
     'Simulate',
     'Transform Volume',
     'Translate, tilt, turn and scale voxels around their center, updating the field bounds.',
-    [volume, x, y, z, n('rx', 'Tilt X °'), n('ry', 'Turn Y °'), n('rz', 'Roll Z °'), scale],
+    [volume, s('position', 'Position', 'vec3'), x, y, z, n('rx', 'Tilt X °'), n('ry', 'Turn Y °'), n('rz', 'Roll Z °'), scale],
     [volume],
     [],
     'Move3d'

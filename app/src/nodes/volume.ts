@@ -290,7 +290,13 @@ function fromGeometry(g: Geometry, { x, n }: DynamicsContext) {
   });
 }
 
-function transform(v: Volume, { x }: DynamicsContext) {
+function transform(v: Volume, ctx: DynamicsContext) {
+  const { x } = ctx;
+  const pv = ctx.wired('position') ? vecPoint(ctx.input.position) : undefined,
+    rawPos = ctx.input.position as { type?: string; z?: number } | undefined,
+    ox = pv ? pv.x : x('x'),
+    oy = pv ? pv.y : x('y'),
+    oz = pv && rawPos?.type === 'vec3' ? (rawPos.z ?? 0) : x('z');
   const a = radians(x('rx')),
     b = radians(x('ry')),
     c = radians(x('rz')),
@@ -315,7 +321,7 @@ function transform(v: Volume, { x }: DynamicsContext) {
   const dim = (i: number) =>
     (v.width * Math.abs(matrix[i]) + v.height * Math.abs(matrix[i + 1]) + v.depth * Math.abs(matrix[i + 2])) *
     Math.abs(scale);
-  const box = bounds(dim(0), dim(3), dim(6), v.x + x('x'), v.y + x('y'), v.z + x('z'));
+  const box = bounds(dim(0), dim(3), dim(6), v.x + ox, v.y + oy, v.z + oz);
   return field(
     box,
     v.size,

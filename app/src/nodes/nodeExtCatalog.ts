@@ -614,7 +614,7 @@ export const vectorFxNodes = {
     'Vector FX',
     'Gradient Trail',
     'Copies stepping away while their colour grades from one stop to the other.',
-    fxPorts([int('copies', 'Copies', 5), num('x', 'Step X', 14, 'px'), num('y', 'Step Y', 6, 'px'), color('from', 'From', '#7aa2ff'), color('to', 'To', '#ff7aa2')]),
+    fxPorts([int('copies', 'Copies', 5), socket('position', 'Step', 'vec2'), num('x', 'Step X', 14, 'px'), num('y', 'Step Y', 6, 'px'), color('from', 'From', '#7aa2ff'), color('to', 'To', '#ff7aa2')]),
     fxOut,
     [],
     'Rainbow'
@@ -929,7 +929,7 @@ export const vectorFxNodes = {
     'Vector FX',
     'Instance Extrude',
     'Copies stepping away while shrinking toward the source centre: a tapered stack.',
-    fxPorts([int('copies', 'Copies', 5), num('x', 'Step X', 12, 'px'), num('y', 'Step Y', 12, 'px'), num('shrink', 'Shrink', 12, '%')]),
+    fxPorts([int('copies', 'Copies', 5), socket('position', 'Step', 'vec2'), num('x', 'Step X', 12, 'px'), num('y', 'Step Y', 12, 'px'), num('shrink', 'Shrink', 12, '%')]),
     fxOut,
     [],
     'Copy'
