@@ -103,7 +103,6 @@
 .next {
   right: var(--inset, 0);
 }
-.bar .color,
 .bar .second i {
   width: 19px;
   height: 19px;
@@ -114,9 +113,6 @@
   padding: 0;
   min-height: 0;
   cursor: var(--cur-pointer, pointer);
-}
-.bar .color {
-  margin-inline: 3px;
 }
 .bar .second {
   padding: 0 3px 0 1px;
@@ -350,11 +346,6 @@
   }
   .scrub {
     padding: 0 3px 0 5px;
-  }
-  .bar .color {
-    width: 17px;
-    height: 17px;
-    margin-inline: 1px;
   }
   .utilities {
     gap: 0;

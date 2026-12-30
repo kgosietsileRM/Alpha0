@@ -272,7 +272,7 @@ export function Field({ name, tool, value }: { name: Key; tool: Tool; value: num
   if (name === 'ink' || name === 'edge')
     return (
       <LiveColor
-        className={cx('swatch', s.color)}
+        className="swatch"
         data-quick={name}
 
         value={String(value)}
