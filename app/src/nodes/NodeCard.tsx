@@ -12,7 +12,7 @@ import { memo, useLayoutEffect, useRef, type PointerEvent, type MouseEvent } fro
 import { PaintPages, SourcePaint } from './PaintFields';
 import { FileControls, display, nodeFields } from './NodeFields';
 import type { PageMap, PaintPage } from './appearance';
-import { categories, isBoundary, portColors } from './catalog';
+import { categories, isBoundary, portColors, specFor } from './catalog';
 import { socketShapeOf } from './schema';
 import { asPicture } from './evaluate';
 import { objectSignal, type Raster } from './fields';
@@ -662,3 +662,89 @@ function NodeCardView(props: CardProps) {
 /** Memoized: the editor re-renders on pan/zoom/drag/selection, and cards
  * are memoized on stable props so only affected cards re-render. */
 export const NodeCard = memo(NodeCardView);
+
+export interface RelayDotProps {
+  n: GraphNode;
+  group: GraphLayer;
+  selected: boolean;
+  dim: boolean;
+  active?: { socket: Socket; type?: PortType };
+  pages: PageMap;
+  onMove: (e: PointerEvent, n: GraphNode) => void;
+  onSocket: (e: PointerEvent, port: Socket) => void;
+}
+/**
+ * A reroute drawn as a dot in the dominant socket's shape and colour: both
+ * sockets live at its centre, so wires attach from any direction. Hover
+ * reveals the move handle above the dot (dragging the dot itself starts a
+ * wire, by halves); dropping a wire on the dot completes it on the fitting
+ * side. See the drop resolver in NodeEditor.
+ */
+export function RelayDot({ n, group, selected, dim, active, pages, onMove, onSocket }: RelayDotProps) {
+  const spec = specFor(n),
+    inPort = spec.inputs[0];
+  const dominant =
+    inPort.type === 'any' ? resolvedPortType(group.nodeGraph, n.id, 'in', 'in') : inPort.type;
+  const shape = socketShapeOf({ ...inPort, type: dominant });
+  const shapeClass =
+    shape === 'diamond'
+      ? s.socketDiamond
+      : shape === 'rectangle'
+        ? s.socketRectangle
+        : shape === 'square'
+          ? s.socketSquare
+          : shape === 'triangle'
+            ? s.socketTriangle
+            : shape === 'grid'
+              ? s.socketGrid
+              : undefined;
+  const match =
+    !!active &&
+    active.socket.id !== n.id &&
+    (!active.type || compatible(dominant, active.type) || compatible(active.type, dominant));
+  return (
+    <div
+      className={s.relayDot}
+      data-relay-dot={n.id}
+      data-node={n.id}
+      data-active={selected || undefined}
+      style={{
+        left: n.x + cardWidth(n) / 2,
+        top: n.y + cardHeight(n, pages) / 2,
+        opacity: dim ? 0.45 : undefined,
+      }}
+    >
+      <button
+        type="button"
+        className={s.relayGrip}
+        aria-label={`Move ${spec.title}`}
+        onPointerDown={(e) => onMove(e, n)}
+      >
+        <Icon name="Move" size={11} />
+        <span>{spec.title}</span>
+      </button>
+      <button
+        type="button"
+        data-socket="out"
+        data-port="out"
+        data-id={n.id}
+        data-signal={dominant}
+        className={cx(
+          s.socket,
+          s.relaySocket,
+          shapeClass,
+          match && s.match,
+          !!active && !match && active.socket.id !== n.id && s.unavailable
+        )}
+        style={styleVars({ '--socket': portColors[dominant] })}
+        aria-label={`${spec.title} · ${dominant} reroute socket`}
+        disabled={group.lock}
+        onPointerDown={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const side = e.clientX - rect.left < rect.width / 2 ? 'in' : 'out';
+          onSocket(e, { id: n.id, port: side, side });
+        }}
+      />
+    </div>
+  );
+}

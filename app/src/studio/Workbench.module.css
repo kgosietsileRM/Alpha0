@@ -82,7 +82,12 @@
   height: 100%;
 }
 .heading button,
-.heading i,
+.heading i {
+  color: var(--dim);
+  height: 100%;
+  padding: 0 4px;
+  touch-action: none;
+}
 .nodeRail {
   flex: none;
   align-self: stretch;
@@ -136,8 +141,10 @@
   overflow: hidden;
 }
 .heading > div button {
+  display: inline-flex;
+  align-items: center;
   font: 510 11.5px var(--ui);
-  cursor: var(--cur-grab, grab);
+  cursor: var(--cur-pointer, pointer);
   border-bottom: 2px solid transparent;
   padding: 2px 7px 0;
   gap: 5px;
@@ -149,7 +156,10 @@
 .heading button:hover,
 .pop button:hover,
 .selection button:hover,
-.manager button:hover,
+.manager button:hover {
+  background: #ffffff0c;
+  color: var(--hot);
+}
 .resize {
   position: absolute;
   right: 0;

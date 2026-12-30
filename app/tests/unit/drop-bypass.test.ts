@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixture } from './nodeFixture';
 import { spliceForNode, frameAt } from '@/nodes/network';
-import { portAt, WIDTH } from '@/nodes/layout';
+import { portAt, cardHeight, cardWidth, WIDTH } from '@/nodes/layout';
 import type { PageMap } from '@/nodes/appearance';
 
 const pages = new Map() as PageMap;
@@ -137,5 +137,18 @@ describe('muted (bypassed) node passthrough', () => {
     expect(r.issues.get(eraser.id)).toBeUndefined();
     expect(r.issues.get(out.id)).toBeUndefined();
     expect(r.images).toHaveLength(0);
+  });
+});
+
+describe('reroute dot geometry', () => {
+  it('places both reroute sockets at the dot centre', () => {
+    const { node } = fixture();
+    const r = node('relay');
+    r.x = 100;
+    r.y = 50;
+    const pages = new Map() as PageMap;
+    const centre = { x: r.x + cardWidth(r) / 2, y: r.y + cardHeight(r, pages) / 2 };
+    expect(portAt(r, { id: r.id, port: 'in', side: 'in' }, pages)).toEqual({ ...centre, parked: false });
+    expect(portAt(r, { id: r.id, port: 'out', side: 'out' }, pages)).toEqual({ ...centre, parked: false });
   });
 });

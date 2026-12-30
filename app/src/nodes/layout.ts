@@ -209,6 +209,10 @@ export function cardHeight(n: GraphNode, pages?: PageMap) {
 /** A live cable on another page docks at the page bar. An input that is
  * bypassed by the current style docks at Style and is drawn as a dashed line. */
 export function portAt(n: GraphNode, s: Socket, pages?: PageMap) {
+  // A reroute is a dot: both sockets sit at its centre, so cables attach
+  // from any direction instead of only left-to-right through a card.
+  if (n.kind === 'relay')
+    return { x: n.x + cardWidth(n) / 2, y: n.y + cardHeight(n, pages) / 2, parked: false };
   const side = s.side === 'out' ? 'output' : 'input';
   const rows = cardRows(n, pages);
   let index = rows.findIndex((row) => row.part === side && row.port.id === s.port);

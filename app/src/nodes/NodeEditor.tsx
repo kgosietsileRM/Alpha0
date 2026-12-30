@@ -69,7 +69,7 @@ import {
 import { ClothPins } from './ClothPins';
 import { NodeProperties } from './NodeProperties';
 import inspector from './NodeProperties.module.css';
-import { NodeCard, type CardProps } from './NodeCard';
+import { NodeCard, RelayDot, type CardProps } from './NodeCard';
 import { TextInput } from '@/components/FormControls';
 import { actionMenu, nodeGuide, nodeLibrary, presetMenu, describeChoice, type Choice } from './NodeLibrary';
 import { MemberPanel, NodeBar, NodeFooter, NoGraph, type BarProps } from './NodePanels';
@@ -155,6 +155,14 @@ interface RailToolDef {
   show?: boolean;
   gap?: boolean;
 }
+/** Persisted widths for the graph's side panels (members left, inspector
+ * right), dragged from their inner edges. */
+const PANEL_W_KEYS = {
+  members: 'alpha0.nodePanel.members',
+  inspector: 'alpha0.nodePanel.inspector',
+} as const;
+const savedPanelWidth = (v: unknown) =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 170 && v <= 640 ? Math.round(v) : null;
 const address = (l: Wire, side: Socket['side']): Socket =>
   side === 'in' ? { id: l.to, port: l.input, side } : { id: l.from, port: l.output, side };
 const inField = (t: EventTarget | null) =>
@@ -260,6 +268,12 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
   const [drop, setDrop] = useState<{ wire?: string; frame?: string }>();
   const [railToolsOn, setRailToolsOn] = useState<string[]>(() =>
     sanitizeRailTools(readLocal(RAIL_TOOLS_KEY), RAIL_TOOL_IDS, RAIL_TOOL_IDS)
+  );
+  const [membersW, setMembersW] = useState<number | null>(() =>
+    savedPanelWidth(readLocal(PANEL_W_KEYS.members))
+  );
+  const [inspectorW, setInspectorW] = useState<number | null>(() =>
+    savedPanelWidth(readLocal(PANEL_W_KEYS.inspector))
   );
   const [wHint, setWHint] = useState<{ id: string; w: number }>();
   const [dropping, setDropping] = useState(false);
@@ -1716,10 +1730,19 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
         }
         setDrag(undefined);
         const target = document.elementFromPoint(ev.clientX, ev.clientY);
+        const relayEl = target?.closest<HTMLElement>('[data-relay-dot]');
         const el =
           target?.closest<HTMLElement>('[data-socket]') ??
           target?.closest('[data-slot-drop]')?.querySelector<HTMLElement>('[data-slot-new]');
-        if (el)
+        if (relayEl)
+          // A reroute dot accepts a wire from either side: the end that
+          // fits the dragged socket becomes the connection.
+          finish(socket, {
+            id: relayEl.dataset.relayDot!,
+            port: socket.side === 'out' ? 'in' : 'out',
+            side: socket.side === 'out' ? 'in' : 'out',
+          });
+        else if (el)
           finish(socket, {
             id: el.dataset.id!,
             port: el.dataset.port!,
@@ -1989,6 +2012,28 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
         'value'
       ),
   };
+  function startPanelResize(which: 'members' | 'inspector') {
+    return (e: PointerEvent<HTMLElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const panelEl = e.currentTarget
+        .closest('#node-editor')
+        ?.querySelector(which === 'members' ? '[data-member-panel]' : '[data-inspector-panel]');
+      const startW = panelEl?.getBoundingClientRect().width ?? (which === 'members' ? 260 : 280);
+      let w = startW;
+      gesture(
+        e.nativeEvent,
+        (dx) => {
+          w = Math.round(
+            Math.min(Math.max(startW + (which === 'members' ? dx : -dx), 170), Math.min(640, innerWidth * 0.62))
+          );
+          (which === 'members' ? setMembersW : setInspectorW)(w);
+        },
+        () => storeLocal(PANEL_W_KEYS[which], w)
+      );
+    };
+  }
   const pendingH =
     pending && typeof pending.choice === 'string' ? cardHeight(createNode(pending.choice), pages) : 150;
   return (
@@ -2069,7 +2114,16 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
         />
       )}
       <Trail dir={dir} properties={groupProperties} />
-      <div id="node-editor" className={s.workspace} data-owner={id} data-mode={lens}>
+      <div
+        id="node-editor"
+        className={s.workspace}
+        data-owner={id}
+        data-mode={lens}
+        style={styleVars({
+          '--member-w': membersW ? `${membersW}px` : undefined,
+          '--inspect-w': inspectorW ? `${inspectorW}px` : undefined,
+        })}
+      >
         <NodeDock id="members" tools={railTools} open={panel}>
           {panel && (
             <MemberPanel
@@ -2082,6 +2136,13 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
               }}
               onClose={() => setPanel(false)}
               addRef={(l: Layer) => add('ref', undefined, l.id)}
+            />
+          )}
+          {panel && (
+            <div
+              className={s.panelResize}
+              data-panel-resize="members"
+              onPointerDown={startPanelResize('members')}
             />
           )}
         </NodeDock>
@@ -2388,7 +2449,20 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
             )}
             {visibleNodes
               .filter((n) => !frames.folded.has(n.id))
-              .map((n) => (
+              .map((n) =>
+                n.kind === 'relay' ? (
+                  <RelayDot
+                    key={n.id}
+                    n={n}
+                    group={group}
+                    selected={selection.includes(n.id)}
+                    dim={!relevant(n)}
+                    active={activeSocket}
+                    pages={pages}
+                    onMove={cardMove}
+                    onSocket={cardSocket}
+                  />
+                ) : (
                 <NodeCard
                   key={n.id}
                   n={n}
@@ -2417,7 +2491,8 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                   onRemove={cardRemove}
                   onQuickValue={cardQuickValue}
                 />
-              ))}
+                )
+              )}
             <Notes
               g={g}
               board={board}
@@ -2489,6 +2564,13 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                     <div className={inspector.shade} onClick={() => setProperties(false)} />
                   )}
                   <NodeDock id="sockets" open={properties}>
+                    {properties && (
+                      <div
+                        className={s.panelResize}
+                        data-panel-resize="inspector"
+                        onPointerDown={startPanelResize('inspector')}
+                      />
+                    )}
                     {properties && inspectorUI}
                   </NodeDock>
                 </>

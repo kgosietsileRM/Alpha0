@@ -66,7 +66,7 @@ export function NodeProperties(props: Props) {
     ? []
     : group.nodeGraph.nodes.filter((x) => specFor(x).controls.some((c) => c.id === 'pose'));
   return (
-    <aside id="node-properties" className={s.panel} aria-label="Node Properties" data-property-for={n?.id}>
+    <aside id="node-properties" className={s.panel} aria-label="Node Properties" data-property-for={n?.id} data-inspector-panel="">
       <div className={s.head}>
         <Icon name={panel ? 'Component' : 'SlidersHorizontal'} size={15} />
         <strong>{panel ? (n ? 'Slot Properties' : 'Group Properties') : 'Node Properties'}</strong>
