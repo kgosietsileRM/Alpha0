@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Select, type SelectOption } from './FormControls';
 import { brushTips, type Tip } from '@/ink/tools';
 import { tips as nibTips } from '@/art/types';
-import { fontKind, fontStack, textFonts } from '@/model/fonts';
+import { fontKind, fontStack, refreshSystemFonts, textFonts, useSystemFonts } from '@/model/fonts';
 import s from './Pickers.module.css';
 
 /* Dedicated brush and font dropdowns. They reuse Select's portal listbox
@@ -162,6 +162,12 @@ export function FontPicker({
   className?: string;
   disabled?: boolean;
 }) {
+  // System families discovered on this machine join the catalog after
+  // the built-in choices; opening the menu runs the permission-gated
+  // local-font scan so installed faces appear without a reload.
+  const system = useSystemFonts();
+  const seen = new Set(options.map((f) => f.toLowerCase()));
+  const list = [...options, ...system.filter((f) => !seen.has(f.toLowerCase()))];
   return (
     <Select
       className={className}
@@ -169,7 +175,10 @@ export function FontPicker({
       value={value}
       disabled={disabled}
       menuClassName={s.pickerMenu}
-      options={fontOptions(options, value)}
+      onOpen={() => {
+        void refreshSystemFonts();
+      }}
+      options={fontOptions(list, value)}
       onChange={onChange}
     />
   );

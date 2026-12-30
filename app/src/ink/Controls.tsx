@@ -11,6 +11,7 @@ import {
   initial,
   isBrush,
   isFigure,
+  isPen,
   isSolid,
   isSweep,
   tools,
@@ -212,7 +213,12 @@ export function ToolOptions({ tool: t }: { tool: InkTool }) {
           ))}
         </div>
       )}
-      {t === 'paintbrush' && <BrushPicker value={opts.profile} onChange={(profile) => adjust({ profile })} />}
+      {(t === 'paintbrush' ||
+        isPen(t) ||
+        t === 'pencil' ||
+        (solid && (!opts.solid || opts.outline))) && (
+        <BrushPicker value={opts.profile} onChange={(profile) => adjust({ profile })} />
+      )}
       {isFigure(t) && <FormControls type={t} data={opts} edit={adjust} />}
       {isSweep(t) && (
         <NumberBox

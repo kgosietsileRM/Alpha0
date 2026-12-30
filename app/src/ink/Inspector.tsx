@@ -174,6 +174,7 @@ export function ObjectEditor({ l, id, ink }: { l: DrawingLayer; id: number; ink:
                   change={(v) =>
                     edit((st) => {
                       st.w = v ? readUI().options2.weight : 0;
+                      if (v && !st.art!.profile) st.art!.profile = readUI().options2.profile;
                       if (!v && !st.art!.fill) st.art!.fill = st.art!.paint?.first || st.color;
                     })
                   }
@@ -237,12 +238,10 @@ export function ObjectEditor({ l, id, ink }: { l: DrawingLayer; id: number; ink:
                 unit="px"
                 onSet={(v) => edit((st) => (st.w = v))}
               />
-              {(!f || open) && (
-                <BrushPicker
-                  value={art.profile || 'Round'}
-                  onChange={(tip) => edit((st) => (st.art!.profile = tip))}
-                />
-              )}
+              <BrushPicker
+                value={art.profile || 'Round'}
+                onChange={(tip) => edit((st) => (st.art!.profile = tip))}
+              />
             </>
           )}
         </>

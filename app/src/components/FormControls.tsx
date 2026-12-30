@@ -65,6 +65,7 @@ export function Select({
   dataSetting,
   dataTip,
   menuClassName,
+  onOpen,
   ...rest
 }: {
   name?: string;
@@ -80,6 +81,8 @@ export function Select({
   dataSetting?: string;
   dataTip?: string;
   menuClassName?: string;
+  /** Fired once when the menu opens (e.g. font discovery). */
+  onOpen?: () => void;
   [key: string]: unknown;
 }) {
   const [inner, setInner] = useState(defaultValue);
@@ -87,6 +90,11 @@ export function Select({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const close = useCallback(() => setOpen(false), []);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open && !wasOpen.current) onOpen?.();
+    wasOpen.current = open;
+  }, [open, onOpen]);
   // The menu renders in a portal (see ColorField), so dismissal checks the
   // wrap and the menu element alike instead of useDismiss's single ref.
   const ref = useRef<HTMLDivElement>(null);

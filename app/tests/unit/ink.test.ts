@@ -431,6 +431,13 @@ describe('Brush profiles, silhouette operations and swept editing', () => {
     const sponge = brushOutline(p, 20, 'Sponge');
     expect(sponge.length).toBeGreaterThan(1);
     expect(sponge.every((ring) => ring.length === 10)).toBe(true);
+    // Closed paths take brush styles too, with no pinch at the seam:
+    // end tapers only apply to open strokes.
+    const loop = box(60, 30),
+      taperLoop = brushOutline(loop, 20, 'Taper')[0];
+    expect(dist(taperLoop[0], [-60, -30])).toBeGreaterThan(8);
+    expect(brushOutline(loop, 20, 'Calligraphy')[0]).not.toEqual(brushOutline(loop, 20, 'Round')[0]);
+    expect(brushOutline(loop, 20, 'Sponge').length).toBeGreaterThan(1);
   });
   it('unions overlapping shapes just once, ignores separate strokes, and cuts real holes', () => {
     const a = [box(30, 20)],

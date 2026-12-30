@@ -24,6 +24,8 @@ import { useUserProfiles } from '@/state/userProfiles';
 import { useAlpha } from './state';
 import s from './Writer.module.css';
 import { Select, TextArea, TextInput } from '@/components/FormControls';
+import { FontPicker } from '@/components/Pickers';
+import { fontStack } from '@/model/fonts';
 
 const emptyStory = (): StoryDocument => ({ script: '', notes: '', shots: [] });
 
@@ -1288,7 +1290,7 @@ export function Writer() {
   const [sideTab, setSideTab] = useState<'outline' | 'pages' | 'comments' | 'grammar' | 'history' | 'search'>(
     'outline'
   );
-  const [docFont, setDocFont] = useState('mono');
+  const [docFont, setDocFont] = useState('Inter');
   const profileUsers = useUserProfiles((state) => state.users);
   const activeProfileId = useUserProfiles((state) => state.activeId);
   const [saving, setSaving] = useState(false);
@@ -3334,14 +3336,7 @@ export function Writer() {
     { icon: 'AlignLeft', label: 'New paragraph', snippet: '\n\n' },
   ];
 
-  const docFontFamily =
-    docFont === 'serif'
-      ? "Georgia, 'Times New Roman', serif"
-      : docFont === 'sans'
-        ? "Inter, -apple-system, 'Segoe UI', sans-serif"
-        : docFont === 'courier'
-          ? "'Courier New', Courier, monospace"
-          : undefined;
+  const docFontFamily = fontStack(docFont);
   const rulerTicks = Array.from({ length: 21 }, (_, i) => i);
 
   function formatEditAgo(at: number) {
@@ -3493,17 +3488,11 @@ export function Writer() {
                       )),
                 ]}
               />
-              <Select
+              <FontPicker
                 className={s.ribbonSelect}
                 ariaLabel="Editor font"
                 value={docFont}
                 onChange={setDocFont}
-                options={[
-                  { value: 'mono', label: 'Mono' },
-                  { value: 'courier', label: 'Courier' },
-                  { value: 'serif', label: 'Georgia' },
-                  { value: 'sans', label: 'Sans' },
-                ]}
               />
               <Select
                 className={s.ribbonSelect}

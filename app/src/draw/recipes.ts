@@ -97,7 +97,8 @@ export function recipe(ui: Source, reset = false): Recipe {
       if (t !== 'flare' && t !== 'paintbrush' && t !== 'blob') ink.push('weight');
     }
     if (t === 'blob') ink.push('mergeBlob');
-    if (t === 'paintbrush') ink.push('profile');
+    if (['paintbrush', 'pen', 'curvature', 'pencil', 'rectangle', 'rounded', 'ellipse', 'star', 'polygon', 'shaper'].includes(t))
+      ink.push('profile');
     if (t === 'pencil') ink.push('autoClose');
     if (t === 'pencil' || t === 'paintbrush') ink.push('smoothing');
     if (isSweep(t)) ink.push('reach', 'intensity');

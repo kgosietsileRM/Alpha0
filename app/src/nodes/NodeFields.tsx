@@ -12,7 +12,8 @@ import { graphEdit } from '@/commands/nodes';
 import { Icon, tip } from '@/components/controls';
 import { LiveColor, LiveNumber, LiveRange, useParameter } from '@/components/LiveFields';
 import { Checkbox, Select, TextArea, TextInput } from '@/components/FormControls';
-import { BrushPicker, FontPicker } from '@/components/Pickers';
+import { BrushPicker, FontPicker, NibPicker, type Nib } from '@/components/Pickers';
+import { availableFonts } from '@/model/fonts';
 import type { Tip } from '@/ink/tools';
 import { L, setValue } from '@/state/access';
 import { val } from '@/model/interpolate';
@@ -1221,7 +1222,7 @@ export function nodeFields(props: FieldProps) {
     }
     if ((p.type === 'enum' || p.type === 'menu') && p.options?.length) {
       const picked = String(values[p.id] ?? p.initial ?? p.options[0]);
-      if (p.id === 'font' || p.id === 'profile')
+      if (p.id === 'font' || p.id === 'profile' || p.id === 'nib')
         return (
           <>
             <span>{p.title}</span>
@@ -1234,11 +1235,19 @@ export function nodeFields(props: FieldProps) {
                 options={p.options}
                 onChange={(x) => change(p.id, x)}
               />
-            ) : (
+            ) : p.id === 'profile' ? (
               <BrushPicker
                 className={s.fieldSelect}
                 ariaLabel={`${spec.title} · ${p.title}`}
                 value={picked as Tip}
+                disabled={group.lock}
+                onChange={(x) => change(p.id, x)}
+              />
+            ) : (
+              <NibPicker
+                className={s.fieldSelect}
+                ariaLabel={`${spec.title} · ${p.title}`}
+                value={picked as Nib}
                 disabled={group.lock}
                 onChange={(x) => change(p.id, x)}
               />
@@ -1304,6 +1313,25 @@ export function nodeFields(props: FieldProps) {
           />
         </div>
       );
+    if (n.kind === 'set' && p.id === 'value' && String(values.key ?? '') === 'nodeFont') {
+      const fonts = availableFonts();
+      const idx = clamp(Math.round(Number(values[p.id] ?? p.initial ?? 0)), 0, Math.max(0, fonts.length - 1));
+      return (
+        <>
+          <span>{p.title}</span>
+          <FontPicker
+            className={s.fieldSelect}
+            ariaLabel={`${spec.title} · ${p.title}`}
+            value={fonts[idx] ?? fonts[0]}
+            disabled={group.lock}
+            onChange={(name) => {
+              const i = availableFonts().indexOf(name);
+              if (i >= 0) change(p.id, i);
+            }}
+          />
+        </>
+      );
+    }
     if (p.initial !== undefined) return <ValueField port={p} n={n} group={group} change={change} />;
     if (n.kind === 'set' && p.id === 'value')
       return (

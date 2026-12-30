@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fontKind, fontStack, textFonts } from '@/model/fonts';
+import { availableFonts, fontKind, fontStack, refreshSystemFonts, textFonts } from '@/model/fonts';
 import { optionLabels } from '@/nodes/channels';
 
 describe('Text fonts', () => {
@@ -16,7 +16,9 @@ describe('Text fonts', () => {
     expect(textFonts).toContain('Futura');
     expect(textFonts).toContain('Consolas');
     expect(textFonts).toContain('Segoe Print');
-    expect(optionLabels('nodeFont')).toEqual([...textFonts]);
+    // The node channel keeps the catalog as its prefix; discovered
+    // system families (if the test environment exposes any) append.
+    expect(optionLabels('nodeFont')?.slice(0, textFonts.length)).toEqual([...textFonts]);
   });
   it('resolves legacy and named values to usable stacks', () => {
     expect(fontStack()).toContain('Inter');
@@ -30,5 +32,14 @@ describe('Text fonts', () => {
     expect(fontKind('Consolas')).toBe('Mono');
     expect(fontKind('Segoe Print')).toBe('Hand');
     expect(fontKind('Arial')).toBe('Sans');
+  });
+  it('merges discovered system fonts after the catalog without duplicates', async () => {
+    const merged = availableFonts();
+    expect(merged.slice(0, textFonts.length)).toEqual([...textFonts]);
+    const lowered = merged.map((f) => f.toLowerCase());
+    expect(new Set(lowered).size).toBe(lowered.length);
+    const refreshed = await refreshSystemFonts();
+    expect(refreshed.slice(0, textFonts.length)).toEqual([...textFonts]);
+    expect(fontStack('A Made-Up Family')).toBe('"A Made-Up Family", sans-serif');
   });
 });
