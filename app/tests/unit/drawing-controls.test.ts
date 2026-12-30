@@ -270,6 +270,13 @@ describe('Pixel paint and repairs', () => {
     const oval = render({ points: [[40, 18]] }, { nib: 'Oval' });
     expect(alpha(oval, 46, 18)).toBeGreaterThan(200);
     expect(alpha(oval, 40, 25)).toBe(0);
+    const cross = render({ points: [[40, 18]] }, { nib: 'Cross' });
+    expect(alpha(cross, 40, 23)).toBeGreaterThan(200);
+    expect(alpha(cross, 44, 22)).toBe(0);
+    const triangle = render({ points: [[40, 18]] }, { nib: 'Triangle' });
+    expect(alpha(triangle, 40, 14)).toBeGreaterThan(200);
+    expect(alpha(triangle, 44, 14)).toBe(0);
+    expect(alpha(triangle, 44, 20)).toBeGreaterThan(40);
     const mirrored = render({ opacity: 0.6, copies: [[...points].reverse()] });
     expect(alpha(mirrored, 27, 18)).toBe(153);
   });

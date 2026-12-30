@@ -87,7 +87,7 @@ export interface WarpPlane {
   corners: Point[];
 }
 export const blends = ['Normal', 'Multiply', 'Screen', 'Overlay', 'Darken', 'Lighten'] as const;
-export const tips = ['Round', 'Chisel', 'Square', 'Diamond', 'Oval'] as const;
+export const tips = ['Round', 'Chisel', 'Square', 'Diamond', 'Oval', 'Cross', 'Triangle'] as const;
 export const actions = ['Auto', 'Replace', 'Add', 'Subtract', 'Intersect'] as const;
 export const defaults = {
   ...inputDefaults,

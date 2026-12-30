@@ -219,6 +219,13 @@ export const brushTips = [
   'Flat',
   'Charcoal',
   'Sponge',
+  'Pointed',
+  'Wet Ink',
+  'Chalk',
+  'Fan',
+  'Twin Line',
+  'Stipple',
+  'Airbrush',
 ] as const;
 export type Tip = (typeof brushTips)[number];
 export const initial = {

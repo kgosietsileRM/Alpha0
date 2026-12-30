@@ -439,6 +439,30 @@ describe('Brush profiles, silhouette operations and swept editing', () => {
     expect(brushOutline(loop, 20, 'Calligraphy')[0]).not.toEqual(brushOutline(loop, 20, 'Round')[0]);
     expect(brushOutline(loop, 20, 'Sponge').length).toBeGreaterThan(1);
   });
+  it('lays down pointed, wet, chalk, fan, twin, stipple and spray marks', () => {
+    const p = line([
+        [0, 0],
+        [100, 0],
+      ]),
+      round = brushOutline(p, 20, 'Round')[0];
+    expect(Math.abs(brushOutline(p, 20, 'Pointed')[0][0][1])).toBeLessThan(
+      Math.abs(brushOutline(p, 20, 'Taper')[0][0][1]),
+    );
+    expect(brushOutline(p, 20, 'Wet Ink')[0]).not.toEqual(round);
+    expect(brushOutline(p, 20, 'Chalk')[0]).not.toEqual(brushOutline(p, 20, 'Charcoal')[0]);
+    expect(brushOutline(p, 20, 'Fan')).toHaveLength(5);
+    expect(brushOutline(p, 20, 'Twin Line')).toHaveLength(2);
+    const stipple = brushOutline(p, 20, 'Stipple');
+    expect(stipple.length).toBeGreaterThan(3);
+    expect(stipple.every((ring) => ring.length === 8)).toBe(true);
+    const spray = brushOutline(p, 20, 'Airbrush');
+    expect(spray.length).toBeGreaterThan(10);
+    expect(spray.every((ring) => ring.length === 4)).toBe(true);
+    const loop = box(60, 30);
+    expect(dist(brushOutline(loop, 20, 'Pointed')[0][0], [-60, -30])).toBeGreaterThan(8);
+    expect(brushOutline(loop, 20, 'Fan')).toHaveLength(5);
+    expect(brushOutline(loop, 20, 'Wet Ink')[0]).not.toEqual(brushOutline(loop, 20, 'Round')[0]);
+  });
   it('unions overlapping shapes just once, ignores separate strokes, and cuts real holes', () => {
     const a = [box(30, 20)],
       b = [mapPath(box(30, 20), ([x, y]) => [x + 15, y])];

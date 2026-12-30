@@ -104,6 +104,8 @@ export function brushOutline(path: Path, width: number, tip: Tip, widths?: { t: 
         const pressure =
           !path.closed && tip === 'Taper'
             ? 0.04 + 0.96 * Math.pow(Math.sin(Math.PI * t), 0.62)
+            : !path.closed && tip === 'Pointed'
+              ? 0.03 + 0.97 * Math.pow(Math.sin(Math.PI * t), 1.7)
             : !path.closed && tip === 'Calligraphy'
               ? 0.1 + 0.9 * Math.pow(Math.sin(Math.PI * t), 0.8)
               : !path.closed && tip === 'Marker'
@@ -133,6 +135,19 @@ export function brushOutline(path: Path, width: number, tip: Tip, widths?: { t: 
           const notch = hash(cell, sign > 0 ? 3 : 11) < 0.1;
           const rough = 0.8 + 0.38 * hash(cell, sign > 0 ? 5 : 13);
           return plus(p, scale(d, w * (notch ? 0.42 : rough)));
+        }
+        if (tip === 'Wet Ink') {
+          const wobble =
+            1 +
+            0.14 * Math.sin(j * 0.55 + (sign > 0 ? 0 : 2.1)) +
+            0.07 * Math.sin(j * 1.63 + (sign > 0 ? 1.3 : 4.0));
+          return plus(p, scale(d, w * wobble));
+        }
+        if (tip === 'Chalk') {
+          const cell = Math.floor(lengths[j] / Math.max(2, width / 6));
+          const rough = 0.8 + 0.34 * hash(cell, sign > 0 ? 17 : 23);
+          const notch = hash(cell, sign > 0 ? 19 : 29) < 0.13;
+          return plus(p, scale(d, w * 0.9 * (notch ? 0.48 : rough)));
         }
         if (tip === 'Chisel') {
           const direction: Point = [0.64, -0.77];
@@ -224,6 +239,75 @@ export function brushOutline(path: Path, width: number, tip: Tip, widths?: { t: 
     });
     return outlines.length ? outlines : [stroke(0.1, 0)];
   }
+  if (tip === 'Fan') {
+    const side = (j: number, o: number) => {
+      const t = lengths[j] / (length || 1);
+      const spread = path.closed
+        ? 1
+        : 0.4 + 0.9 * Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, t))), 0.8);
+      return plus(pts[j], scale(normals[j], width * (profile?.[j] ?? 1) * o * spread));
+    };
+    return [-0.42, -0.21, 0, 0.21, 0.42].map((o) => [
+      ...pts.map((_, j) => side(j, o + 0.05)),
+      ...pts.map((_, j) => side(j, o - 0.05)).reverse(),
+    ]);
+  }
+  if (tip === 'Stipple') {
+    const outlines: Point[][] = [];
+    const step = Math.max(5, width * 0.62);
+    let acc = step;
+    pts.forEach((p, j) => {
+      acc += j ? dist(pts[j - 1], p) : 0;
+      if (acc < step) return;
+      acc = 0;
+      const t = lengths[j] / (length || 1);
+      const fade = path.closed
+        ? 1
+        : 0.45 + 0.55 * Math.pow(Math.sin(Math.PI * Math.min(1, t)), 0.4);
+      const r = (width / 2) * (profile?.[j] ?? 1) * fade * (0.3 + 0.12 * hash(j, 31));
+      outlines.push(
+        Array.from({ length: 8 }, (_, k): Point => {
+          const a = (k / 8) * Math.PI * 2 + hash(j, 37) * Math.PI;
+          return [p[0] + r * Math.cos(a), p[1] + r * Math.sin(a)];
+        })
+      );
+    });
+    return outlines.length ? outlines : [stroke(0.12, 0)];
+  }
+  if (tip === 'Airbrush') {
+    const outlines: Point[][] = [];
+    let step = Math.max(3, width * 0.24);
+    const estimated = (length / step) * 6;
+    if (estimated > 6000) step *= estimated / 6000;
+    let acc = step;
+    pts.forEach((p, j) => {
+      acc += j ? dist(pts[j - 1], p) : 0;
+      if (acc < step) return;
+      acc = 0;
+      const t = lengths[j] / (length || 1);
+      const fade = path.closed
+        ? 1
+        : 0.3 + 0.7 * Math.pow(Math.sin(Math.PI * Math.min(1, t)), 0.35);
+      const spreadHalf = (width / 2) * (profile?.[j] ?? 1);
+      const tangent: Point = [normals[j][1], -normals[j][0]];
+      for (let k = 0; k < 6; k++) {
+        const off = (hash(j * 7 + k, 41) + hash(j * 13 + k, 43) - 1) * spreadHalf;
+        const along = (hash(j * 3 + k, 47) - 0.5) * step;
+        const c = plus(plus(p, scale(normals[j], off)), scale(tangent, along));
+        const r = Math.max(
+          0.6,
+          width * 0.045 * (0.5 + hash(j * 5 + k, 53)) * fade * (profile?.[j] ?? 1),
+        );
+        outlines.push(
+          Array.from({ length: 4 }, (_, m): Point => {
+            const a = (m / 4) * Math.PI * 2 + Math.PI / 4;
+            return [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)];
+          })
+        );
+      }
+    });
+    return outlines.length ? outlines : [stroke(0.2, 0)];
+  }
   return tip === 'Bristle'
     ? [
         stroke(0.09, -0.46),
@@ -233,7 +317,9 @@ export function brushOutline(path: Path, width: number, tip: Tip, widths?: { t: 
         stroke(0.11, 0.38),
         stroke(0.03, 0.49),
       ]
-    : [stroke(1, 0)];
+    : tip === 'Twin Line'
+      ? [stroke(0.15, -0.3), stroke(0.15, 0.3)]
+      : [stroke(1, 0)];
 }
 function flare(c: Ctx, f: Form, color: string) {
   const size = f.width,
