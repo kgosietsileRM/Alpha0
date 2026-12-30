@@ -70,6 +70,19 @@
 .body nav button[aria-pressed='true'] svg {
   color: inherit;
 }
+.body nav .groupHead {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  color: var(--copy, #d1d2da);
+  margin-top: 10px;
+}
+.body nav .groupChevron {
+  margin-left: auto;
+}
+.body nav .treePage {
+  padding-left: 27px;
+}
 .body article {
   padding: 23px 28px;
   overflow: auto;
@@ -293,6 +306,9 @@
   }
   .body nav button {
     width: auto;
+  }
+  .body nav .treePage {
+    padding-left: 10px;
   }
   .body article {
     padding: 14px;

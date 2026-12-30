@@ -10,7 +10,7 @@ import { AssetFoldersEditor } from './AssetFolders.tsx';
 import { UsersPanel } from '@/components/UserManager';
 import { LicensePanel } from '@/components/LicenseManager';
 import { applyLook, ratio } from './theme';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon, styleVars, tip } from '@/components/controls';
 import { Range, Select, TextInput } from '@/components/FormControls';
 import { modal, say, closeDialog, overlays } from '@/app/overlays';
@@ -26,6 +26,8 @@ import {
   storeLocal,
   settingsKey,
   useConfig,
+  navTree,
+  resolvePageId,
   type Settings,
   type Field,
 } from './settings';
@@ -238,7 +240,8 @@ function Control({
 }
 function SettingsPage({ page }: { page: string }) {
   const [v, update] = useState(current),
-    [tab, choose] = useState(page),
+    [tab, choose] = useState(() => resolvePageId(page)),
+    [closed, collapse] = useState<string[]>([]),
     [q, search] = useState(''),
     [result, message] = useState(''),
     [devices, load] = useState<MediaDeviceInfo[]>([]),
@@ -300,10 +303,10 @@ function SettingsPage({ page }: { page: string }) {
       pinned || modified
         ? g.fields.length
         : !query
-          ? g.name === tab
+          ? g.id === tab
           : g.fields.length ||
             match(g.name) ||
-            (g.name === 'Keyboard Shortcuts' && keyrows.some((k) => match(k[0])))
+            (g.id === 'shortcuts' && keyrows.some((k) => match(k[0])))
     );
   useEffect(() => {
     navigator.mediaDevices
@@ -330,11 +333,16 @@ function SettingsPage({ page }: { page: string }) {
       .querySelector<HTMLElement>('[data-preferences] nav button[aria-pressed=true]')
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [tab]);
+  const toggleGroup = (id: string) =>
+    collapse((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
   const select = (name: string) => {
     choose(name);
     search('');
     record('');
     message('');
+    for (const e of navTree)
+      if (e.kind === 'group' && e.group.pages.some((pg) => pg.id === name))
+        collapse((c) => c.filter((x) => x !== e.group.id));
   };
   function save(exit = false) {
     const data = normalize(v);
@@ -385,11 +393,11 @@ function SettingsPage({ page }: { page: string }) {
   }
   const reset = (name?: string) => {
     let a = { ...v };
-    for (const g of sections) if (!name || g.name === name) for (const f of g.fields) a[f.id] = f.init;
+    for (const g of sections) if (!name || g.id === name) for (const f of g.fields) a[f.id] = f.init;
     update(a);
-    if (!name || name === 'Keyboard Shortcuts') bind({});
-    if (!name || name === 'Toolbars & menus') setTools(cleanKit());
-    if (!name || name === 'Workspace')
+    if (!name || name === 'shortcuts') bind({});
+    if (!name || name === 'toolbars') setTools(cleanKit());
+    if (!name || name === 'workspace')
       stage({ name: 'Standard', book: {}, overrides: [], edit: {}, timeline: true });
     record('');
     message('Defaults ready · Apply to keep');
@@ -462,27 +470,49 @@ function SettingsPage({ page }: { page: string }) {
                 Changed
               </button>
             </div>
-            <label>APPLICATION</label>
-            {sections.map((g) => (
-              <button
-                type="button"
-                key={g.name}
-                aria-pressed={!query && g.name === tab}
-                onClick={() => select(g.name)}
-              >
-                <Icon name={g.icon} />
-                {g.name}
-              </button>
-            ))}
-            <label>PROJECT</label>
-            <button
-              type="button"
-              aria-pressed={tab === 'Project' && !query}
-              onClick={() => select('Project')}
-            >
-              <Icon name="Clapperboard" />
-              Current scene
-            </button>
+            {navTree.map((entry) =>
+              entry.kind === 'page' ? (
+                <button
+                  type="button"
+                  key={entry.page.id}
+                  aria-pressed={!query && entry.page.id === tab}
+                  onClick={() => select(entry.page.id)}
+                >
+                  <Icon name={entry.page.icon} />
+                  {entry.page.name}
+                </button>
+              ) : (
+                <Fragment key={entry.group.id}>
+                  <button
+                    type="button"
+                    className={s.groupHead}
+                    aria-expanded={!closed.includes(entry.group.id)}
+                    onClick={() => toggleGroup(entry.group.id)}
+                  >
+                    <Icon name={entry.group.icon} />
+                    {entry.group.name}
+                    <Icon
+                      name={closed.includes(entry.group.id) ? 'ChevronRight' : 'ChevronDown'}
+                      size={13}
+                      className={s.groupChevron}
+                    />
+                  </button>
+                  {!closed.includes(entry.group.id) &&
+                    entry.group.pages.map((pg) => (
+                      <button
+                        type="button"
+                        key={pg.id}
+                        className={s.treePage}
+                        aria-pressed={!query && pg.id === tab}
+                        onClick={() => select(pg.id)}
+                      >
+                        <Icon name={pg.icon} />
+                        {pg.name}
+                      </button>
+                    ))}
+                </Fragment>
+              )
+            )}
           </nav>
         </aside>
         <article key={tab + query}>
@@ -498,7 +528,7 @@ function SettingsPage({ page }: { page: string }) {
             </>
           )}
           {query && <h3>{groups.length ? 'Search results' : 'No matching preferences'}</h3>}
-          {tab === 'Project' && !query && (
+          {tab === 'current' && !query && (
             <>
               <h3>{sc.name}</h3>
               <p>
@@ -529,23 +559,23 @@ function SettingsPage({ page }: { page: string }) {
             </>
           )}
           {groups.map((g) => (
-            <section key={g.name}>
+            <section key={g.id}>
               <div className={s.title}>
                 <h3>{g.name}</h3>
-                {g.name !== 'Profiles' && g.name !== 'Asset folders' && g.name !== 'License' && (
+                {g.id !== 'profiles' && g.id !== 'assets' && g.id !== 'license' && (
                   <button
                     type="button"
                     {...tip('Reset ' + g.name + ' defaults')}
-                    onClick={() => reset(g.name)}
+                    onClick={() => reset(g.id)}
                   >
                     <Icon name="RotateCcw" size={13} /> Reset section
                   </button>
                 )}
               </div>
               <p>{g.info}</p>
-              {!query && !pinned && !modified && g.name === 'Cursors' && <CursorSamples values={v} />}
-              {!query && !modified && !pinned && g.name === 'Appearance' && <Looks v={v} change={change} />}
-              {!query && !pinned && !modified && g.name === 'Color studio' && (
+              {!query && !pinned && !modified && g.id === 'cursors' && <CursorSamples values={v} />}
+              {!query && !modified && !pinned && g.id === 'theme' && <Looks v={v} change={change} />}
+              {!query && !pinned && !modified && g.id === 'theme' && (
                 <div className={s.proof}>
                   <b>Ab 0123</b>
                   <span>
@@ -560,17 +590,17 @@ function SettingsPage({ page }: { page: string }) {
                   </button>
                 </div>
               )}
-              {!query && !modified && !pinned && g.name === 'Profiles' && (
+              {!query && !modified && !pinned && g.id === 'profiles' && (
                 <>
                   <UsersPanel />
                   <ProfileEditor current={config} use={replace} message={message} />
                 </>
               )}
-              {!query && !modified && !pinned && g.name === 'License' && <LicensePanel />}
-              {!query && !modified && !pinned && g.name === 'Asset folders' && (
+              {!query && !modified && !pinned && g.id === 'license' && <LicensePanel />}
+              {!query && !modified && !pinned && g.id === 'assets' && (
                 <AssetFoldersEditor message={message} />
               )}
-              {!query && !modified && !pinned && g.name === 'Toolbars & menus' && (
+              {!query && !modified && !pinned && g.id === 'toolbars' && (
                 <>
                   <button
                     type="button"
@@ -586,10 +616,10 @@ function SettingsPage({ page }: { page: string }) {
                   <ToolBuilder value={tools} change={setTools} />
                 </>
               )}
-              {!query && !modified && !pinned && g.name === 'Workspace' && (
+              {!query && !modified && !pinned && g.id === 'workspace' && (
                 <PanelEditor p={arrange ?? deviceSnapshot()} v={v} set={stage} />
               )}
-              {!query && !modified && !pinned && g.name === 'Windows' && (
+              {!query && !modified && !pinned && g.id === 'windows' && (
                 <button
                   type="button"
                   className={s.launch}
@@ -603,10 +633,8 @@ function SettingsPage({ page }: { page: string }) {
                 </button>
               )}
               {query &&
-                ['Profiles', 'License', 'Asset folders', 'Toolbars & menus', 'Workspace', 'Color studio'].includes(
-                  g.name
-                ) && (
-                  <button type="button" className={s.launch} onClick={() => select(g.name)}>
+                ['profiles', 'license', 'assets', 'toolbars', 'workspace', 'theme'].includes(g.id) && (
+                  <button type="button" className={s.launch} onClick={() => select(g.id)}>
                     Open {g.name}
                     <Icon name="ArrowUpRight" size={13} />
                   </button>
@@ -614,17 +642,9 @@ function SettingsPage({ page }: { page: string }) {
               {!query &&
                 !pinned &&
                 !modified &&
-                [
-                  'General',
-                  'Workspace',
-                  'Nodes',
-                  'Drawing',
-                  'Materials',
-                  'Mixer & Effects',
-                  'Lighting & 3D',
-                  'Timeline',
-                  'Accessibility',
-                ].includes(g.name) && <Sample name={g.name} v={v} />}
+                ['general', 'workspace', 'nodes', 'drawing', 'materials', 'mixer', 'lighting', 'timeline', 'interface'].includes(
+                  g.id
+                ) && <Sample id={g.id} v={v} />}
               {g.fields.map((f) => (
                 <div key={f.id} className={s.line} data-custom-value={f.init !== v[f.id] || undefined}>
                   <button
@@ -656,7 +676,7 @@ function SettingsPage({ page }: { page: string }) {
                   </button>
                 </div>
               ))}
-              {g.name === 'Workspace' && (
+              {g.id === 'workspace' && (
                 <button
                   className={s.launch}
                   type="button"
@@ -669,7 +689,7 @@ function SettingsPage({ page }: { page: string }) {
                   <Icon name="ChevronRight" />
                 </button>
               )}
-              {g.name === 'Files & Recovery' && (
+              {g.id === 'files' && (
                 <div className={s.actions}>
                   <button
                     type="button"
@@ -691,7 +711,7 @@ function SettingsPage({ page }: { page: string }) {
                   </button>
                 </div>
               )}
-              {g.name === 'Keyboard Shortcuts' &&
+              {g.id === 'shortcuts' &&
                 keyrows
                   .filter((r) => !query || match(g.name) || match(r[0] + ' ' + effective(r)))
                   .map((r) => (
@@ -710,7 +730,7 @@ function SettingsPage({ page }: { page: string }) {
                       </button>
                     </div>
                   ))}
-              {g.name === 'Advanced' && (
+              {g.id === 'advanced' && (
                 <pre>
                   Canvas {sc.w} × {sc.h} · DPR {devicePixelRatio}
                   {'\n'}Audio {typeof AudioContext === 'function' ? 'available' : 'unavailable'} · MIDI{' '}
@@ -720,7 +740,7 @@ function SettingsPage({ page }: { page: string }) {
                   {navigator.userAgent}
                 </pre>
               )}
-              {g.name === 'Advanced' && <RuntimeOpsPanel />}
+              {g.id === 'advanced' && <RuntimeOpsPanel />}
             </section>
           ))}
         </article>
@@ -780,24 +800,24 @@ function SettingsPage({ page }: { page: string }) {
     </div>
   );
 }
-function Sample({ name, v }: { name: string; v: Settings }) {
+function Sample({ id, v }: { id: string; v: Settings }) {
   const mouse = nodeButtons(v);
   const label =
-    name === 'General'
+    id === 'general'
       ? `${v.newW} × ${v.newH} · ${v.newRate} fps`
-      : name === 'Mixer & Effects'
+      : id === 'mixer'
         ? `${v.slots} slots · ${v.meterMode}`
-        : name === 'Workspace'
+        : id === 'workspace'
           ? String(v.organization)
-          : name === 'Materials'
+          : id === 'materials'
             ? `${v.mapSize}px · ${v.mapMode}`
-            : name === 'Drawing'
+            : id === 'drawing'
               ? `${v.response} · ${v.pen}px`
-              : name === 'Lighting & 3D'
+              : id === 'lighting'
                 ? `${v.lightStyle} · ${v.render3}`
-                : name === 'Timeline'
+                : id === 'timeline'
                   ? `${v.editRow}px · ${v.units}`
-                  : name === 'Nodes'
+                  : id === 'nodes'
                     ? `${v.cables} wires · ${v.wireSize} px`
                     : `${v.theme} / ${v.accent}`;
   return (
@@ -815,7 +835,7 @@ function Sample({ name, v }: { name: string; v: Settings }) {
     >
       <svg width="112" height="58" viewBox="0 0 112 58" aria-hidden="true">
         <rect x="1" y="1" rx="4" width="110" height="56" fill="#ffffff08" stroke="#ffffff36" />
-        {name === 'Nodes' ? (
+        {id === 'nodes' ? (
           <>
             {v.nodeGrid && (
               <>
@@ -859,7 +879,7 @@ function Sample({ name, v }: { name: string; v: Settings }) {
           </>
         )}
       </svg>
-      {name === 'Nodes' ? (
+      {id === 'nodes' ? (
         <strong className={s.mouseMap} aria-live="polite">
           <span>
             <Icon name="SquareDashedMousePointer" size={15} />
