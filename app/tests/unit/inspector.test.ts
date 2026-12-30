@@ -1,4 +1,4 @@
-import { buildShowcase } from '@/showcase/showcase';
+import { fixtureProject } from './fixtures';
 import { describe, it, expect } from 'vitest';
 import { cursorGraphic, cursorFor } from '@/app/cursors';
 import { toolIds, penCursor } from '@/ink/tools';
@@ -238,7 +238,7 @@ describe('Inspector file compatibility', () => {
     expect(limitProperty(l, 'windowround', -42)).toBe(0);
   });
   it('accepts optional finishing data and rejects invalid presets or sample counts before opening', () => {
-    const p = buildShowcase(),
+    const p = fixtureProject(),
       l = p.scenes.main.layers[1];
     const fx = { id: 'look__one', type: 'duo', light: '#edf0ab', blend: 'Overlay' };
     l.fx.push(fx);

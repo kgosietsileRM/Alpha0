@@ -216,7 +216,6 @@ export function mainMenu(kind: string): MenuEntries {
         ...projectItems,
         '-',
         ['Export…', 'export', 'ArrowUpFromLine', 'Ctrl M'],
-        ['Open showcase project…', 'showcase', 'Clapperboard'],
       ];
     case 'Edit':
       return [
@@ -289,7 +288,6 @@ export function mainMenu(kind: string): MenuEntries {
         ['Workspace layouts…', 'manager', 'LayoutTemplate'],
         ['Customize workspace…', 'personalize', 'Wrench'],
         ['Material Studio…', 'map-studio', 'SwatchBook'],
-        ['Open showcase project…', 'showcase', 'Clapperboard'],
         ['Quick guide', 'guide', 'BookOpen'],
       ];
   }

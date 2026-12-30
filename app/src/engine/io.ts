@@ -47,7 +47,6 @@ import { type Source } from '@/engine/types';
 import { FX, types } from '@/model/constants';
 import { effectBlends, fxControls } from '@/model/finishing';
 import type { Effect, Layer, PropertyTrack } from '@/model/types';
-import { buildShowcase } from '@/showcase/showcase';
 import { uid } from '@/model/math';
 import { type LayerType, type MediaItem, type Project, type ProjectFile } from '@/model/types';
 import { L, media, scene } from '@/state/access';
@@ -849,12 +848,6 @@ export function preserveCurrentRecent(): Promise<void> {
   } catch {
     return Promise.resolve();
   }
-}
-
-export function rememberShowcaseProject() {
-  preserveCurrentRecent();
-  replaceProject(buildShowcase(), 'main', 48);
-  rememberCurrentProject();
 }
 
 export async function openStoredRecent(id: string): Promise<boolean> {

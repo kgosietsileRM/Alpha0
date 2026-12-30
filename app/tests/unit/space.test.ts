@@ -1,4 +1,4 @@
-import { buildShowcase } from '@/showcase/showcase';
+import { fixtureProject } from './fixtures';
 import { afterEach, describe, expect, it } from 'vitest';
 import { shiftLayer } from '@/commands/edit';
 import {
@@ -90,7 +90,7 @@ afterEach(() => {
 
 describe('spatial scene sampling and cameras', () => {
   it('does not opt old projects into a 3D camera or synthesize data during playback', () => {
-    const p = buildShowcase(),
+    const p = fixtureProject(),
       s = p.scenes.main,
       before = copy(s);
     expect(spaceItems(s, 48)).toEqual([]);
@@ -428,7 +428,7 @@ describe('3D nodes: recipes, signal types, sampling and bake', () => {
 
 describe('spatial editing and compositing boundaries', () => {
   it('restores a parked depth curve after converting a legacy layer, spacing it twice and moving the clip', () => {
-    const p = buildShowcase(),
+    const p = fixtureProject(),
       s = p.scenes.main,
       art = s.layers.find((l) => l.type === 'comp')!;
     insertKey(art, 'z', 4, 16, 'Linear');

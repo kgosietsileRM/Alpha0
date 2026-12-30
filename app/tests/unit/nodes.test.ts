@@ -1,4 +1,4 @@
-import { buildShowcase } from '@/showcase/showcase';
+import { fixtureProject } from './fixtures';
 import { describe, expect, it } from 'vitest';
 import { mixAudio, waveSource } from '@/engine/audio';
 import { instanceScene, localTime, sources } from '@/engine/compositor';
@@ -97,7 +97,7 @@ describe('node graphs on timeline groups', () => {
   });
 
   it('validates graph files and rejects duplicate inputs, bad settings, cycles and non-group owners', () => {
-    const project = buildShowcase(),
+    const project = fixtureProject(),
       sc = project.scenes.main;
     const g = starterGraph(sc.layers[0].id);
     const owner = { ...makeLayer('group', 'Graph', '', sc), nodeGraph: g };

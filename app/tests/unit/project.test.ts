@@ -2,20 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { sheetCSV } from '@/engine/export';
 import { safeName, validateDoc } from '@/engine/io';
 import { makeScene, newProject } from '@/model/factory';
-import { buildShowcase } from '@/showcase/showcase';
+import { fixtureProject } from './fixtures';
 import { copy } from '@/model/math';
 
 describe('project interchange', () => {
-  it('round-trips the version 1 showcase without requiring browser media or a mounted editor', () => {
-    const project = buildShowcase();
+  it('round-trips the version 1 fixture project without requiring browser media or a mounted editor', () => {
+    const project = fixtureProject();
     const saved = JSON.parse(JSON.stringify(project));
     expect(saved.kinetic).toBe(1);
     expect(() => validateDoc(saved)).not.toThrow();
     expect(saved).toEqual(JSON.parse(JSON.stringify(project)));
-    expect(safeName('Aurora Showcase')).toBe('Aurora-Showcase');
+    expect(safeName('Fixture Project')).toBe('Fixture-Project');
   });
   it('rejects invalid scene dimensions and non-numeric key values before replacing the scene', () => {
-    const project = buildShowcase(),
+    const project = fixtureProject(),
       invalid = copy(project);
     invalid.scenes.main.w = 0;
     expect(() => validateDoc(invalid)).toThrow('Invalid project');

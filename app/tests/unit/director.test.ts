@@ -1,4 +1,4 @@
-import { buildShowcase } from '@/showcase/showcase';
+import { fixtureProject } from './fixtures';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { makeLayer, makeScene, newProject } from '@/model/factory';
@@ -197,8 +197,8 @@ describe('scene-local angles and editable paths', () => {
       }
     }
   });
-  it('opens the showcase spirit clash with three saved views that reproduce their frames', () => {
-    const p = buildShowcase();
+  it('opens the fixture stage with three saved views that reproduce their frames', () => {
+    const p = fixtureProject();
     const sc = Object.values(p.scenes).find((x) => x.name.startsWith('03'))!;
     expect(sc.views?.length).toBe(3);
     expect(cutList(sc)?.length).toBe(1);

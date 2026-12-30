@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { makeLayer, makeScene, newProject } from '@/model/factory';
 import { insertKey } from '@/model/tracks';
-import { buildShowcase } from '@/showcase/showcase';
+import { fixtureProject } from './fixtures';
 import { copy } from '@/model/math';
 import { validateDoc } from '@/engine/io';
 import { createEditorStore, editor } from '@/state/editor';
@@ -104,7 +104,7 @@ describe('scene length', () => {
     expect(st().ui.frame).toBe(47);
   });
   it('grows on a trim, stretch or move and never shrinks on a later trim', () => {
-    const show = buildShowcase();
+    const show = fixtureProject();
     editor().replace(
       show,
       Object.values(show.scenes).find((x) => x.name.startsWith('01'))!.id

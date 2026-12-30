@@ -22,7 +22,6 @@ export function openStudio() {
     if (await start.isVisible()) await start.click();
     await expect(page.locator('#stage')).toHaveAttribute('aria-busy', 'false');
     await expect(page.locator('#timecode')).toHaveText('00:00:02:00');
-    await expect(page.locator('#tracks .lane').first()).toBeVisible();
   });
   test.afterEach(() => {
     expect(faults).toEqual([]);

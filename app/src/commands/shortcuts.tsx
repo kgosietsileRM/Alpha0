@@ -214,7 +214,6 @@ export function hotDialog(palette = false) {
       ]),
       ['Manage workspace layouts', '', 'manager', ''],
       ['Working view · Output gate', '', 'space-overlay', 'gate'],
-      ['Open showcase project · Emberfall film', '', 'showcase', ''],
       ['Saved views · Director', '', 'space-director', 'Saved views'],
       ['Camera path · Sequence', '', 'space-director', 'Sequence'],
       ['Record camera motion · Bake to keys', '', 'space-director', 'Record'],
@@ -316,9 +315,8 @@ export function showGuide() {
         <b> Open in Node Graph</b>.
       </p>
       <p>
-        Open the <b>Emberfall showcase</b> from the Alpha0 menu. Its <b>01 · Dusk Standoff</b> act binds the
-        Emberfall copper material to the sun, and the end-title bar wears Emberfall neon. Press Space to play the
-        film, then open any act from the scene navigator to edit it.
+        Open <b>Material Studio</b> to edit maps and finish layers side by side; <b>Apply material</b> commits
+        the draft to the selected layer, and <b>Open in Node Graph</b> continues the same finish as nodes.
       </p>
       <p>
         Select a shape or drawing and open <b>Materials</b>. Choose a swatch, select a map and use{' '}
@@ -410,8 +408,7 @@ export function showGuide() {
         segments, choose Path Eraser. The pencil in the header adds a draw group.
       </p>
       <p>
-        Open the <b>Emberfall showcase</b> from the Alpha0 menu and step into <b>01 · Dusk Standoff</b> to see the
-        editable shrine artwork and bone-rigged fighters. Use <kbd>Shift M</kbd> to mute,{' '}
+        Step through a drawing's cels to check a cycle on twos. Use <kbd>Shift M</kbd> to mute,{' '}
         <kbd>=</kbd> to zoom the timeline in and <kbd>Alt −</kbd> to zoom out.
       </p>
       <h3>Vector and pixel tools</h3>
@@ -449,8 +446,7 @@ export function showGuide() {
       <p>
         Choose Make asset on a draw group. Add switches, variants and sliders to control its parts. Enable
         animation to key a property. Add copy uses the defaults; Duplicate keeps existing values and keys.
-        Edit source changes every linked copy. Open the <b>Emberfall showcase</b> and play <b>04 · Storm of Blows</b> to
-        see the hero's afterimages replay the aerial combo a few frames late, then use the back arrow to return.
+        Edit source changes every linked copy.
       </p>
       <h3>Stage a 3D shot</h3>
       <p>
@@ -480,8 +476,7 @@ export function showGuide() {
       </p>
       <h3>Direct a sequence</h3>
       <p>
-        Open the <b>Emberfall showcase</b>, switch to <b>03 · Spirit Clash · 3D</b>, then press <kbd>Shift D</kbd> for
-        Director. Choose Clash close and Trim in. Compare the two frames, set the cut, then drag the Compare
+        Open a 3D scene and press <kbd>Shift D</kbd> for Director. Choose a saved view and Trim in. Compare the two frames, set the cut, then drag the Compare
         divider to see the change. Apply edits commits the whole session; Escape discards it.
       </p>
       <p>

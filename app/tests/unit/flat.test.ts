@@ -49,7 +49,6 @@ import {
   channelsFor,
   linked,
 } from '@/flat/assets';
-import { buildShowcase } from '@/showcase/showcase';
 
 function drawing(f = 7) {
   const p = newProject(),
@@ -507,11 +506,8 @@ describe('linked character assets', () => {
       expect(validDefinitions(controls)).toBe(false);
   });
   it('exposes named bone channels and round-trips two independently animated instances', () => {
-    const show = buildShowcase();
-    const sc2 = Object.values(show.scenes).find((x) => x.name.startsWith('02'))!;
-    const hero = sc2.layers.find((l) => l.name === 'Hero Rig')!;
-    const elbow = hero.skeleton!.bones.find((b) => b.name === 'Elbow F')!;
-    expect(channelsFor(hero)).toContainEqual([`j2_${elbow.id}_turn`, 'Elbow F · Turn']);
+    const { a, tip } = chain();
+    expect(channelsFor(a)).toContainEqual([channel(tip), expect.stringContaining('· Turn')]);
     const { p, source, i, j, t } = character();
     expect(linked(p, source)).toHaveLength(2);
     insertKey(i, t.key, 0, 10);

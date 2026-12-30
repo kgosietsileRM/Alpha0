@@ -1,4 +1,3 @@
-import { buildShowcase } from '@/showcase/showcase';
 import { describe, expect, it } from 'vitest';
 import { makeLayer, newProject } from '@/model/factory';
 import { insertKey } from '@/model/tracks';
@@ -141,7 +140,7 @@ describe('editor store', () => {
     expect(first().undoStack).toHaveLength(100);
     expect(second().project.name).toBe('Untitled');
     patchUI({ shortcutMap: { Play: 'P' } });
-    replace(buildShowcase(), 'missing-scene', 48);
+    replace(newProject(), 'missing-scene', 48);
     expect(first().undoStack).toHaveLength(0);
     expect(first().ui).toMatchObject({ scene: 'main', shortcutMap: { Play: 'P' } });
     expect(first().dirty).toBe(false);

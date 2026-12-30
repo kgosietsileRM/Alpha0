@@ -1,4 +1,3 @@
-import { buildShowcase } from '@/showcase/showcase';
 import { describe, it, expect } from 'vitest';
 import { validateDoc } from '@/engine/io';
 import { hotList, keyName } from '@/commands/shortcuts';
@@ -143,7 +142,7 @@ describe('Drawing tool catalog and keyboard surface', () => {
     patchUI({ inkPicks: picks });
     expect(travel(true)).toBe(true);
     expect(state.getState().ui.inkPicks).toEqual(picks);
-    replace(buildShowcase());
+    replace(newProject());
     expect(state.getState().ui.inkPicks).toEqual(picks);
     expect(workingProject()).not.toHaveProperty('inkPicks');
     expect(state.getState().dirty).toBe(false);
@@ -525,15 +524,14 @@ describe('Project compatibility and animation safety', () => {
     expect(g.paths[1].points.length).toBeGreaterThan(6);
     expect(d.strokes[0].art!.paths).toEqual([]);
   });
-  it('builds the showcase shrine scene out of standard, valid editable artwork and keyframes', () => {
-    const p = buildShowcase(),
-      sc = Object.values(p.scenes).find((x) => x.name === '01 · Dusk Standoff')!;
+  it('builds valid editable artwork with keyframes', () => {
+    const { p, l, d } = project();
+    d.strokes.push(stroke(art('star')));
+    insertKey(l, 'x', 0, 100, 'Linear');
+    insertKey(l, 'x', 48, 220, 'Linear');
     expect(() => validateDoc(copy(p))).not.toThrow();
-    const torii = sc.layers.find((l) => l.name === 'Torii')!;
-    expect(torii.drawings![1].strokes[0].art).toBeDefined();
-    const hero = sc.layers.find((l) => l.name === 'Hero Rig')!;
-    expect(hero.props.x.keys.length).toBeGreaterThan(1);
-    expect(hero.skeleton!.parts!.length).toBeGreaterThanOrEqual(12);
+    expect(d.strokes[0].art).toBeDefined();
+    expect(l.props.x.keys.length).toBeGreaterThan(1);
   });
   it('rejects unsafe recipes, invalid anchors, invalid colors and unknown brush tips', () => {
     const { d, p } = project();
