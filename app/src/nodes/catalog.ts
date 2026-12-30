@@ -533,7 +533,7 @@ export const catalog = {
     'Orbit',
     'Circular motion around a pivot, in pixels.',
     [time, number('radius', 'Radius', 120), number('frequency', 'Cycles / s', 0.5), phase, X, Y],
-    [socket('x', 'X'), socket('y', 'Y'), socket('angle', 'Angle °')]
+    [socket('x', 'X'), socket('y', 'Y'), socket('angle', 'Angle °'), socket('position', 'Position', 'vec2')]
   ),
   pendulum: spec(
     'Simulate',
@@ -546,7 +546,12 @@ export const catalog = {
       number('angle', 'Start angle °', 45),
       number('damping', 'Damping', 0.2),
     ],
-    [socket('x', 'X'), socket('y', 'Y'), socket('angle', 'Angle °')],
+    [
+      socket('x', 'X'),
+      socket('y', 'Y'),
+      socket('angle', 'Angle °'),
+      socket('position', 'Position', 'vec2'),
+    ],
     [],
     'MoveDiagonal'
   ),

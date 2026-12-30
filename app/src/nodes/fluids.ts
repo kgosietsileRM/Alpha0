@@ -294,7 +294,12 @@ export function fluidNode(ctx: DynamicsContext): Signals {
       });
     case 'flowSample': {
       const p = flowAt(f, x('x'), x('y'));
-      return { ...p, speed: Math.hypot(p.vx, p.vy), angle: (Math.atan2(p.vy, p.vx) * 360) / TAU };
+      return {
+        ...p,
+        speed: Math.hypot(p.vx, p.vy),
+        angle: (Math.atan2(p.vy, p.vx) * 360) / TAU,
+        velocity: { type: 'vec2' as const, x: p.vx, y: p.vy },
+      };
     }
     case 'streamlines':
       return { geometry: flowLines(f, ctx) };

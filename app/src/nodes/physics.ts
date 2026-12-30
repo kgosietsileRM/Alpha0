@@ -459,15 +459,25 @@ function mesh(ctx: DynamicsContext, fields: Effector[]): Signals {
       image,
       x: verts[probe].x,
       y: verts[probe].y,
+      position: { type: 'vec2' as const, x: verts[probe].x, y: verts[probe].y },
     };
   }
   const contour = line(perimeter.map(at), !rope),
     last = verts[verts.length - 1];
-  if (rope) return { geometry: contour, x: last.x, y: last.y };
+  if (rope)
+    return {
+      geometry: contour,
+      x: last.x,
+      y: last.y,
+      position: { type: 'vec2' as const, x: last.x, y: last.y },
+    };
+  const cx = verts.reduce((v, p) => v + p.x, 0) / cols,
+    cy = verts.reduce((v, p) => v + p.y, 0) / cols;
   return {
     geometry: contour,
-    x: verts.reduce((v, p) => v + p.x, 0) / cols,
-    y: verts.reduce((v, p) => v + p.y, 0) / cols,
+    x: cx,
+    y: cy,
+    position: { type: 'vec2' as const, x: cx, y: cy },
   };
 }
 
@@ -485,7 +495,16 @@ function tracked({ n, read, x, frame, fps }: DynamicsContext) {
     }
     const [vx, ax] = axis('x'),
       [vy, ay] = axis('y');
-    return { vx, vy, speed: Math.hypot(vx, vy), angle: (Math.atan2(vy, vx) * 360) / TAU, ax, ay };
+    return {
+      vx,
+      vy,
+      speed: Math.hypot(vx, vy),
+      angle: (Math.atan2(vy, vx) * 360) / TAU,
+      ax,
+      ay,
+      velocity: { type: 'vec2' as const, x: vx, y: vy },
+      acceleration: { type: 'vec2' as const, x: ax, y: ay },
+    };
   }
   const w = clamp(x('frequency'), 0.05, 24) * TAU,
     limit = frame - clamp(x('delay'), 0, 3600);
@@ -509,7 +528,16 @@ function tracked({ n, read, x, frame, fps }: DynamicsContext) {
   }
   const px = follow('x'),
     py = follow('y');
-  return { x: px, y: py, dx: px - read('x', frame), dy: py - read('y', frame) };
+  const ox = px - read('x', frame),
+    oy = py - read('y', frame);
+  return {
+    x: px,
+    y: py,
+    dx: ox,
+    dy: oy,
+    position: { type: 'vec2' as const, x: px, y: py },
+    offset: { type: 'vec2' as const, x: ox, y: oy },
+  };
 }
 export function physicsNode(ctx: DynamicsContext): Signals {
   const { n, x, input, time, warn } = ctx;
@@ -578,6 +606,7 @@ export function physicsNode(ctx: DynamicsContext): Signals {
       return {
         ax: a.x,
         ay: a.y,
+        acceleration: { type: 'vec2' as const, x: a.x, y: a.y },
         value: Math.hypot(a.x, a.y),
         angle: (Math.atan2(a.y, a.x) * 360) / TAU,
         hit: Number(fields.some((c) => c.kind === 'collider' && blocked(c, px, py))),
@@ -600,6 +629,8 @@ export function physicsNode(ctx: DynamicsContext): Signals {
       }
       return {
         ...p,
+        position: { type: 'vec2' as const, x: p.x, y: p.y },
+        velocity: { type: 'vec2' as const, x: p.vx, y: p.vy },
         geometry: ctx.source
           ? transformGeometry(ctx.source, p.x - originX, p.y - originY, 0, 1)
           : geometry([circlePath(p.x, p.y, r, 48)]),

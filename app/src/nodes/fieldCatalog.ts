@@ -308,7 +308,13 @@ export const fieldNodes = {
     'Sample Index',
     'Read a field and point coordinates at one index as ordinary values. Use these for object properties, audio or materials.',
     [geo, value, num('index', 'Index')],
-    [socket('value', 'Value'), socket('x', 'X'), socket('y', 'Y'), socket('count', 'Count')],
+    [
+      socket('value', 'Value'),
+      socket('x', 'X'),
+      socket('y', 'Y'),
+      socket('count', 'Count'),
+      socket('position', 'Position', 'vec2'),
+    ],
     [option('mode', 'Mode', ['Clamp', 'Loop'])],
     'ScanEye'
   ),

@@ -758,7 +758,15 @@ export function fieldFlow(
       const ps = domain.flat(),
         k = Math.round(x('index'));
       const p = ps[c.mode === 'Loop' ? mod(k, ps.length) : clamp(k, 0, ps.length - 1)];
-      return p ? { value: F(p), x: p.x, y: p.y, count: ps.length } : warn('Geometry has no points');
+      return p
+        ? {
+            value: F(p),
+            x: p.x,
+            y: p.y,
+            count: ps.length,
+            position: { type: 'vec2' as const, x: p.x, y: p.y },
+          }
+        : warn('Geometry has no points');
     }
     case 'statsField': {
       const vals = domain

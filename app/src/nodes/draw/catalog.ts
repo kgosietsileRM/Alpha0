@@ -389,7 +389,7 @@ add(
   'hand',
   'Pan an image or paths inside the branch. Also outputs X and Y for other controls.',
   { Quick: [geo, image, ...offset] },
-  [...vector, socket('x', 'Pan X'), socket('y', 'Pan Y')]
+  [...vector, socket('x', 'Pan X'), socket('y', 'Pan Y'), socket('position', 'Pan', 'vec2')]
 );
 add(
   'viewRotate',

@@ -164,6 +164,8 @@ export const rigNodes = {
       socket('y', 'Tip Y'),
       socket('ax', 'Start X'),
       socket('ay', 'Start Y'),
+      socket('position', 'Tip', 'vec2'),
+      socket('anchor', 'Start', 'vec2'),
       socket('angle', 'Angle °'),
     ],
     [],

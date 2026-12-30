@@ -495,11 +495,15 @@ export function volumeNode(ctx: DynamicsContext): Signals {
         dx = v.width / (v.size - 1),
         dy = v.height / (v.size - 1),
         dz = v.depth / (v.size - 1);
+      const gx = (densityAt(v, u + dx, b, c) - densityAt(v, u - dx, b, c)) / (dx * 2),
+        gy = (densityAt(v, u, b + dy, c) - densityAt(v, u, b - dy, c)) / (dy * 2),
+        gz = (densityAt(v, u, b, c + dz) - densityAt(v, u, b, c - dz)) / (dz * 2);
       return {
         density: densityAt(v, u, b, c),
-        dx: (densityAt(v, u + dx, b, c) - densityAt(v, u - dx, b, c)) / (dx * 2),
-        dy: (densityAt(v, u, b + dy, c) - densityAt(v, u, b - dy, c)) / (dy * 2),
-        dz: (densityAt(v, u, b, c + dz) - densityAt(v, u, b, c - dz)) / (dz * 2),
+        dx: gx,
+        dy: gy,
+        dz: gz,
+        gradient: { type: 'vec3' as const, x: gx, y: gy, z: gz },
       };
     }
     case 'volumePoints':

@@ -57,6 +57,16 @@ describe('2D Rig graph', () => {
     expect(g.skeleton.bones[1].parent).toBe(g.skeleton.bones[0].id);
     expect(r.values.get(read.id)!.angle).toBe(45);
     expect(r.values.get(read.id)!.x).toBeCloseTo(60 * Math.cos(Math.PI / 4));
+    expect(r.values.get(read.id)!.position).toEqual({
+      type: 'vec2',
+      x: r.values.get(read.id)!.x,
+      y: r.values.get(read.id)!.y,
+    });
+    expect(r.values.get(read.id)!.anchor).toEqual({
+      type: 'vec2',
+      x: r.values.get(read.id)!.ax,
+      y: r.values.get(read.id)!.ay,
+    });
     expect(graph).toEqual(before);
     expect(() => validateGraph(graph)).not.toThrow();
   });

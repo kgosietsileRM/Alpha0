@@ -326,7 +326,15 @@ export function rigFlow(
   if (k === 'rigRead2') {
     bone();
     const q = posed()[id];
-    return { x: q.b[0], y: q.b[1], ax: q.a[0], ay: q.a[1], angle: q.angle };
+    return {
+      x: q.b[0],
+      y: q.b[1],
+      ax: q.a[0],
+      ay: q.a[1],
+      angle: q.angle,
+      position: { type: 'vec2' as const, x: q.b[0], y: q.b[1] },
+      anchor: { type: 'vec2' as const, x: q.a[0], y: q.a[1] },
+    };
   }
   const g = objectSignal(input.geometry, 'geometry'),
     img = objectSignal(input.image, 'image');

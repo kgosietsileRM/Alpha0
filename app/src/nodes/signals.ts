@@ -277,11 +277,14 @@ export function scalarNode(
       return { value: Math.max(0, g * u * (h - 0.5 * u)), speed: g * (h - u) };
     }
     case 'orbit': {
-      const turn = frequency * time + phase;
+      const turn = frequency * time + phase,
+        ox = x('x') + Math.cos(turn * TAU) * x('radius'),
+        oy = x('y') + Math.sin(turn * TAU) * x('radius');
       return {
-        x: x('x') + Math.cos(turn * TAU) * x('radius'),
-        y: x('y') + Math.sin(turn * TAU) * x('radius'),
+        x: ox,
+        y: oy,
         angle: turn * 360,
+        position: { type: 'vec2' as const, x: ox, y: oy },
       };
     }
     case 'pendulum': {
@@ -289,7 +292,14 @@ export function scalarNode(
         x('angle') *
         Math.exp(-Math.max(0, x('damping')) * t) *
         Math.cos(t * Math.sqrt(Math.abs(x('gravity')) / length));
-      return { x: length * Math.sin(radians(angle)), y: length * Math.cos(radians(angle)), angle };
+      const px2 = length * Math.sin(radians(angle)),
+        py2 = length * Math.cos(radians(angle));
+      return {
+        x: px2,
+        y: py2,
+        angle,
+        position: { type: 'vec2' as const, x: px2, y: py2 },
+      };
     }
     case 'angleMath': {
       const wrapped = (v: number) => ((v % 360) + 360) % 360;

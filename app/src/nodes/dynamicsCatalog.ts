@@ -113,7 +113,14 @@ export const physicsNodes = {
     'Sample Force',
     'Read net force, direction and contact at a moving point. Connect the numbers to Set Property.',
     [force, time, x, y, n('vx', 'Velocity X'), n('vy', 'Velocity Y')],
-    [s('ax', 'Force X'), s('ay', 'Force Y'), s('value', 'Magnitude'), angleOut, active],
+    [
+      s('ax', 'Force X'),
+      s('ay', 'Force Y'),
+      s('acceleration', 'Acceleration', 'vec2'),
+      s('value', 'Magnitude'),
+      angleOut,
+      active,
+    ],
     [],
     'Target'
   ),
@@ -135,7 +142,17 @@ export const physicsNodes = {
       n('mass', 'Mass', 1),
       n('radius', 'Radius', 24),
     ],
-    [geometry, xOut, yOut, vx, vy, speed, active],
+    [
+      geometry,
+      xOut,
+      yOut,
+      vx,
+      vy,
+      speed,
+      active,
+      s('position', 'Position', 'vec2'),
+      s('velocity', 'Velocity', 'vec2'),
+    ],
     [interaction],
     'Atom'
   ),
@@ -178,7 +195,7 @@ export const physicsNodes = {
       gravity,
       damping,
     ],
-    [geometry, xOut, yOut],
+    [geometry, xOut, yOut, s('position', 'End', 'vec2')],
     [option('pin', 'Anchor', ['One end', 'Both ends']), interaction],
     'Spline'
   ),
@@ -208,6 +225,7 @@ export const physicsNodes = {
       image,
       xOut,
       yOut,
+      s('position', 'Probe', 'vec2'),
       s('tears', 'Torn seams'),
     ],
     [
@@ -235,7 +253,7 @@ export const physicsNodes = {
       gravity,
       damping,
     ],
-    [geometry, xOut, yOut],
+    [geometry, xOut, yOut, s('position', 'Position', 'vec2')],
     [interaction],
     'Hexagon'
   ),
@@ -250,7 +268,14 @@ export const physicsNodes = {
       n('damping', 'Damping ratio', 0.56),
       n('delay', 'Delay frames', 0),
     ],
-    [xOut, yOut, s('dx', 'Offset X'), s('dy', 'Offset Y')],
+    [
+      xOut,
+      yOut,
+      s('dx', 'Offset X'),
+      s('dy', 'Offset Y'),
+      s('position', 'Position', 'vec2'),
+      s('offset', 'Offset', 'vec2'),
+    ],
     [],
     'History'
   ),
@@ -259,7 +284,16 @@ export const physicsNodes = {
     'Layer Velocity',
     'Estimate velocity, heading and acceleration from the original animation in pixels per second.',
     [layer, frame, n('window', 'Window (f)', 1)],
-    [vx, vy, speed, angleOut, s('ax', 'Accel X'), s('ay', 'Accel Y')],
+    [
+      vx,
+      vy,
+      speed,
+      angleOut,
+      s('ax', 'Accel X'),
+      s('ay', 'Accel Y'),
+      s('velocity', 'Velocity', 'vec2'),
+      s('acceleration', 'Acceleration', 'vec2'),
+    ],
     [],
     'Activity'
   ),
@@ -361,7 +395,7 @@ export const fluidNodes = {
     'Sample Fluid',
     'Sample density and velocity at local X/Y. Use these values to drive layer channels.',
     [fluid, x, y],
-    [densityOut, vx, vy, speed, angleOut],
+    [densityOut, vx, vy, speed, angleOut, s('velocity', 'Velocity', 'vec2')],
     [],
     'Target'
   ),
@@ -600,7 +634,13 @@ export const volumeNodes = {
     'Sample Volume',
     'Trilinear density and gradient at a local X/Y/Z position. Use the numbers to animate a member.',
     [volume, x, y, z],
-    [densityOut, s('dx', 'Gradient X'), s('dy', 'Gradient Y'), s('dz', 'Gradient Z')],
+    [
+      densityOut,
+      s('dx', 'Gradient X'),
+      s('dy', 'Gradient Y'),
+      s('dz', 'Gradient Z'),
+      s('gradient', 'Gradient', 'vec3'),
+    ],
     [],
     'Target'
   ),

@@ -47,6 +47,7 @@ export function affine(q: Flow): Signals {
   if (t === 'hand') {
     signals.x = delta[0];
     signals.y = delta[1];
+    signals.position = { type: 'vec2' as const, x: delta[0], y: delta[1] };
   } else if (t === 'viewRotate') signals.angle = x('rotation');
   else if (t === 'zoomTool') signals.factor = mul;
   else if (!images.image && !paths.geometry) {

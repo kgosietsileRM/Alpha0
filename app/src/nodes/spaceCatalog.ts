@@ -234,6 +234,7 @@ export const spaceNodes = {
     [
       socket('x', 'Screen X'),
       socket('y', 'Screen Y'),
+      socket('position', 'Screen', 'vec2'),
       socket('depth', 'Depth'),
       socket('focus', 'Focus'),
       socket('delta', 'Focus delta'),
@@ -408,6 +409,9 @@ export const spaceNodes = {
       ...['x', 'y', 'z', 'rx', 'ry', 'rot', 'sx', 'sy', 'sz', 'count'].map((k, i) =>
         socket(k, ['X', 'Y', 'Z', 'Pitch', 'Yaw', 'Roll', 'Scale X', 'Scale Y', 'Scale Z', 'Count'][i])
       ),
+      socket('position', 'Position', 'vec3'),
+      socket('rotation', 'Rotation', 'vec3'),
+      socket('scale', 'Scale', 'vec3'),
     ]
   ),
   merge3D: generator(
