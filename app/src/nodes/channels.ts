@@ -5,6 +5,7 @@ import { clamp } from '@/model/math';
 import { preceding, trackLabel } from '@/model/tracks';
 import type { Layer, PropertyTrack } from '@/model/types';
 import { bounded } from './graph';
+import { textFonts } from '@/model/fonts';
 
 export const defaultChannel = (l: Layer) =>
   l.type === 'audio' ? 'level' : l.type === 'adjust' ? 'opacity' : 'x';
@@ -30,7 +31,7 @@ const flags = {
 const options = {
   nodeBlend: ['Blend mode', 'blend', Object.keys(blends)],
   nodeMatte: ['Matte type', 'matteMode', ['Alpha', 'Alpha Inverted', 'Luma', 'Luma Inverted']],
-  nodeFont: ['Font', 'font', ['Inter', 'Mono', 'serif', 'cursive', 'monospace']],
+  nodeFont: ['Font', 'font', [...textFonts]],
   nodeAlign: ['Text alignment', 'align', ['center', 'left', 'right']],
   nodeShape: ['Shape', 'shape', ['Rectangle', 'Ellipse', 'Triangle', 'Star', 'Path']],
   nodeCycle: ['Repeat', 'cycle', ['None', 'Loop', 'Ping-pong']],

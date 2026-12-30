@@ -25,6 +25,7 @@ import {
   isSolid,
   brushTips,
 } from '@/ink/tools';
+import { textFonts } from '@/model/fonts';
 import { isBox, isRadial, measures, options as formOptions } from '@/ink/figures';
 import { clamp } from '@/model/math';
 import { color, number, option, socket, spec } from '../schema';
@@ -569,7 +570,12 @@ for (const t of graphs)
 // Get Text, formatted numbers and the outputs of other drawing nodes.
 const typography = [
   n('size', 'Type size px', 74, 1, 2000),
-  select('font', 'Font', ['Inter', 'Serif', 'Mono']),
+  select('font', 'Font', [
+    'Inter',
+    'Serif',
+    'Mono',
+    ...textFonts.filter((f) => !['Inter', 'Mono', 'serif', 'cursive', 'monospace'].includes(f)),
+  ]),
   select('weight', 'Weight', ['Bold', 'Regular', 'Black']),
   n('tracking', 'Tracking', 0, -1000, 1200),
 ];

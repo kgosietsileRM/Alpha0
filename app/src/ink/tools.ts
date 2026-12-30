@@ -206,7 +206,16 @@ export function railTool(group: InkGroup, picks: ToolPicks) {
 }
 export const editTools = new Set<InkTool>(['anchor', 'insert', 'remove', 'smooth', 'pathEraser', 'join']);
 export const drawingKeys = () => toolIds.map((id) => [tools[id].label, tools[id].key, 'ink-tool', id]);
-export const brushTips = ['Round', 'Taper', 'Chisel', 'Bristle'] as const;
+export const brushTips = [
+  'Round',
+  'Taper',
+  'Chisel',
+  'Bristle',
+  'Calligraphy',
+  'Dry Brush',
+  'Grain',
+  'Marker',
+] as const;
 export type Tip = (typeof brushTips)[number];
 export const initial = {
   sides: 6,

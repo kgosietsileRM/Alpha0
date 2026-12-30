@@ -1,5 +1,5 @@
 import { paintField, variableWidth } from '@/art/paint';
-import { isFigure } from './tools';
+import { isFigure, type Tip } from './tools';
 import type { Ctx } from '@/engine/types';
 import { last, rgb, seedRand } from '@/model/math';
 import type { Point, Stroke } from '@/model/types';
@@ -59,12 +59,7 @@ export function hitInk(c: Ctx, s: Stroke, p: Point, radius: number) {
 }
 /** Construct an ink outline from the centerline. Area varies with arclength
  * (taper), nib orientation (chisel) or bristle offset, not event frequency. */
-export function brushOutline(
-  path: Path,
-  width: number,
-  tip: 'Taper' | 'Chisel' | 'Bristle' | 'Round',
-  widths?: { t: number; scale: number }[]
-) {
+export function brushOutline(path: Path, width: number, tip: Tip, widths?: { t: number; scale: number }[]) {
   let vertices = flatten(path, Math.max(0.15, width / 96));
   if (vertices.length < 2) return [];
   if (path.closed) vertices.push(vertices[0]);
@@ -97,14 +92,33 @@ export function brushOutline(
     return [-y, x];
   });
   const profile = widths?.length ? lengths.map((d) => variableWidth(widths, d / (length || 1))) : undefined;
+  const hash = (cell: number, salt: number) => {
+    const x = Math.sin(cell * 12.9898 + salt * 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  };
   const stroke = (n: number, offset: number) => {
     const sides = [1, -1].map((sign) =>
       pts.map((p, j) => {
         const t = lengths[j] / (length || 1);
         const d = normals[j];
         const pressure =
-          tip === 'Taper' && !path.closed ? 0.04 + 0.96 * Math.pow(Math.sin(Math.PI * t), 0.62) : 1;
+          !path.closed && tip === 'Taper'
+            ? 0.04 + 0.96 * Math.pow(Math.sin(Math.PI * t), 0.62)
+            : !path.closed && tip === 'Calligraphy'
+              ? 0.1 + 0.9 * Math.pow(Math.sin(Math.PI * t), 0.8)
+              : !path.closed && tip === 'Marker'
+                ? 0.72 + 0.28 * Math.min(1, Math.min(t, 1 - t) / 0.035)
+                : 1;
         const w = width * (profile?.[j] ?? 1) * (offset + 0.5 * sign * n * pressure);
+        if (tip === 'Calligraphy') {
+          const direction: Point = [0.64, -0.77];
+          const face = direction[0] * d[0] + direction[1] * d[1];
+          return plus(p, scale(d, w * (0.08 + 0.92 * Math.pow(Math.abs(face), 1.7))));
+        }
+        if (tip === 'Grain') {
+          const cell = Math.floor(lengths[j] / Math.max(2, width / 5));
+          return plus(p, scale(d, w * (0.78 + 0.34 * hash(cell, sign > 0 ? 1 : 7))));
+        }
         if (tip === 'Chisel') {
           const direction: Point = [0.64, -0.77];
           const face = direction[0] * d[0] + direction[1] * d[1];
@@ -130,6 +144,46 @@ export function brushOutline(
     }
     return [...sides[0], ...sides[1].reverse()];
   };
+  if (tip === 'Dry Brush') {
+    const strands = [
+      { o: -0.42, w: 0.055 },
+      { o: -0.28, w: 0.075 },
+      { o: -0.13, w: 0.09 },
+      { o: 0.02, w: 0.1 },
+      { o: 0.16, w: 0.085 },
+      { o: 0.3, w: 0.07 },
+      { o: 0.43, w: 0.05 },
+    ];
+    const cellSize = Math.max(5, width * 0.55);
+    const outlines: Point[][] = [];
+    strands.forEach((strand, s) => {
+      let run: number[] = [];
+      const flush = () => {
+        if (run.length > 1) {
+          const side = (j: number, sign: number) =>
+            plus(pts[j], scale(normals[j], width * (profile?.[j] ?? 1) * (strand.o + (sign * strand.w) / 2)));
+          outlines.push([
+            ...run.map((j) => side(j, 1)),
+            ...run
+              .slice()
+              .reverse()
+              .map((j) => side(j, -1)),
+          ]);
+        }
+        run = [];
+      };
+      pts.forEach((_, j) => {
+        const t = lengths[j] / (length || 1);
+        const keep = path.closed
+          ? 0.78
+          : 0.38 + 0.4 * Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, t))), 0.35);
+        if (hash(Math.floor(lengths[j] / cellSize), s * 3 + 1) < keep) run.push(j);
+        else flush();
+      });
+      flush();
+    });
+    return outlines.length ? outlines : [stroke(0.1, 0)];
+  }
   return tip === 'Bristle'
     ? [
         stroke(0.09, -0.46),

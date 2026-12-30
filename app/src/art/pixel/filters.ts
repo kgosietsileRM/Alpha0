@@ -224,7 +224,8 @@ export function applyEffect(image: Plane, o: Operation): Mask | undefined {
     cs = Math.cos(theta),
     sn = Math.sin(theta),
     chisel = opt.nib === 'Chisel' && t !== 'pxPencil',
-    square = opt.nib === 'Square' && t !== 'pxPencil';
+    square = opt.nib === 'Square' && t !== 'pxPencil',
+    diamond = opt.nib === 'Diamond' && t !== 'pxPencil';
   let carried: RGB = [cr, cg, cb];
   const coverage = new Uint8Array(n);
   const delayed = t === 'spot' && (baseRadius > Math.min(w, h) / 4 || pts.length > 3);
@@ -274,7 +275,9 @@ export function applyEffect(image: Plane, o: Operation): Mask | undefined {
                 ? Math.hypot(vx * cs + vy * sn, (vy * cs - vx * sn) * 3.2)
                 : square
                   ? Math.max(Math.abs(vx), Math.abs(vy))
-                  : Math.sqrt(vx * vx + vy * vy);
+                  : diamond
+                    ? Math.abs(vx) + Math.abs(vy)
+                    : Math.sqrt(vx * vx + vy * vy);
             if (r > radius) continue;
             const fall = r <= radius * hard ? 1 : (radius - r) / (radius * (1 - hard) || 1);
             if (!moving && !dab && coverage[j] >= fall * 255 - 0.5) continue;

@@ -408,6 +408,17 @@ describe('Brush profiles, silhouette operations and swept editing', () => {
     expect(t[5][1]).toBeCloseTo(10);
     expect(brushOutline(p, 20, 'Chisel')[0]).not.toEqual(t);
     expect(brushOutline(p, 20, 'Bristle')).toHaveLength(6);
+    const calligraphy = brushOutline(p, 20, 'Calligraphy')[0];
+    expect(calligraphy).not.toEqual(t);
+    expect(Math.abs(calligraphy[0][1])).toBeLessThan(2);
+    const dry = brushOutline(p, 20, 'Dry Brush');
+    expect(dry.length).toBeGreaterThan(6);
+    expect(dry.every((ring) => ring.length >= 4)).toBe(true);
+    expect(dry.some((ring) => ring.length < brushOutline(p, 20, 'Bristle')[0].length)).toBe(true);
+    expect(brushOutline(p, 20, 'Grain')[0]).not.toEqual(brushOutline(p, 20, 'Round')[0]);
+    const marker = brushOutline(p, 20, 'Marker')[0];
+    expect(Math.abs(marker[0][1])).toBeLessThan(10);
+    expect(Math.abs(marker[Math.floor(marker.length / 4)][1])).toBeCloseTo(10);
   });
   it('unions overlapping shapes just once, ignores separate strokes, and cuts real holes', () => {
     const a = [box(30, 20)],
