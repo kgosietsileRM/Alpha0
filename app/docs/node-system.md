@@ -106,7 +106,12 @@ outputs with legacy scalar ones rather than replacing them (readers emit
 its curve via `fieldOf`, so one drawn curve serves math, path shaping,
 ramps and textures. Dedicated readers index both list types without
 converting through geometry or text: `pointFromStrokes` (1-based stroke,
-0-based index, clamp/loop) and `tableCell` (row/series + label). Custom-node definitions carry optional
+0-based index, clamp/loop) and `tableCell` (row/series + label). Exact
+duplicate constant aliases (`constString`, `constLayer`, `color`,
+`constObject` — twins of Text, Layer Ref, the Input Color and 3D Layer)
+carry `hidden: true` on their spec: they leave the Add Node library
+(`nodeKinds`) but stay in the catalog, so saved projects that use them
+keep evaluating unchanged. Custom-node definitions carry optional
 `color` (`#rrggbb` card-header/library tint), `subcategory` (Add Node
 grouping below the category), `width` (default card width, applied by
 `instance`) and `exported`; `face()` copies the presentation fields onto

@@ -31,7 +31,7 @@ import { domain, flowAt, flowGrid } from '@/nodes/flowSolver';
 import { connect, validateGraph } from '@/nodes/graph';
 import { recipe as preset, recipes } from '@/nodes/recipes';
 import { clearNodeCache, sampleAudioGraph } from '@/nodes/runtime';
-import type { GraphResult, GraphNode } from '@/nodes/types';
+import type { GraphResult, GraphNode, NodeSpec } from '@/nodes/types';
 import { densityAt } from '@/nodes/volume';
 import { fixture } from './nodeFixture';
 
@@ -47,9 +47,18 @@ const alpha = (pixels: Uint8ClampedArray) => pixels.reduce((v, p, i) => (i % 4 =
 describe('field nodes, sockets and document data', () => {
   it('registers distinct nodes with complete icons, controls, socket colors and bindings', () => {
     const count = (name: string) => nodeKinds.filter((k) => catalog[k].category === name).length;
-    expect(nodeKinds.length).toBe(643);
+    expect(nodeKinds.length).toBe(639);
+    // Exact-duplicate aliases stay evaluable for saved projects but leave
+    // the library: their canonical twins (text, ref, constColor, member3D)
+    // are the ones offered in Add Node.
+    for (const k of ['constString', 'constLayer', 'color', 'constObject']) {
+      const spec = (catalog as Record<string, NodeSpec>)[k];
+      expect(spec?.hidden, k).toBe(true);
+      expect(nodeKinds as string[], k).not.toContain(k);
+      expect(spec, k).toBeDefined();
+    }
     expect(count('Material')).toBe(66);
-    expect([count('Audio'), count('Video & Image')]).toEqual([33, 48]);
+    expect([count('Audio'), count('Video & Image')]).toEqual([33, 47]);
     expect(count('Rig')).toBe(32);
     expect(count('Create')).toBe(168);
     expect(Object.keys(categories)).toHaveLength(13);

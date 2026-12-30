@@ -206,11 +206,13 @@ export const spec = (
   inputs: Port[],
   outputs: Port[],
   controls: Control[] = [],
-  icon?: string
+  icon?: string,
+  hidden = false
 ): NodeSpec => ({
   category,
   title,
   icon: icon || categories[category][0],
+  ...(hidden ? { hidden: true } : {}),
   description,
   inputs,
   outputs,

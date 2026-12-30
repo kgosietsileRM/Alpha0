@@ -232,6 +232,10 @@ export interface NodeSpec {
   inputs: Port[];
   outputs: Port[];
   controls: Control[];
+  /** Hidden specs leave the Add Node library (excluded from `nodeKinds`) but
+   * stay in the catalog, so saved projects using them keep evaluating. Used
+   * for exact-duplicate aliases kept only for project compatibility. */
+  hidden?: boolean;
 }
 
 /** Transient, frame-local values. Image and audio sockets carry render recipes rather

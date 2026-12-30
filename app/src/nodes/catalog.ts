@@ -763,7 +763,9 @@ export const catalog = {
     'Choose a color for image adjustments, paint and material inputs.',
     [],
     [paint],
-    [field('color', 'Color', 'color', '#ff784b')]
+    [field('color', 'Color', 'color', '#ff784b')],
+    undefined,
+    true
   ),
   combine: spec(
     'Video & Image',
@@ -957,7 +959,8 @@ export const catalog = {
     [{ ...layer, initial: '' }],
     [layer, value, image, sound],
     [channel],
-    'Layers2'
+    'Layers2',
+    true
   ),
   constColor: spec(
     'Input',
@@ -1011,7 +1014,8 @@ export const catalog = {
     [{ ...layer, initial: '' }],
     [socket('space', 'Object', 'space')],
     [],
-    'Box'
+    'Box',
+    true
   ),
   constRotation: spec(
     'Input',
@@ -1038,7 +1042,8 @@ export const catalog = {
     [],
     [socket('text', 'Text', 'text')],
     [field('text', 'Text', 'text', 'Alpha0')],
-    'Type'
+    'Type',
+    true
   ),
   gizmoXY: spec(
     'Input',
@@ -1600,7 +1605,12 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
 export const isBoundary = (n: GraphNode) => n.kind === 'groupInput' || n.kind === 'groupOutput';
 export const nodeKinds: NodeKind[] = (Object.keys(catalog) as NodeKind[]).filter(
   (k) =>
-    k !== 'component' && k !== 'groupInput' && k !== 'groupOutput' && k !== 'assetInput' && k !== 'assetOutput'
+    k !== 'component' &&
+    k !== 'groupInput' &&
+    k !== 'groupOutput' &&
+    k !== 'assetInput' &&
+    k !== 'assetOutput' &&
+    !catalog[k].hidden
 );
 export const MAX_DYNAMIC_INPUTS = 12;
 /** Nodes whose repeated inputs can grow at runtime. `at` is how many base
