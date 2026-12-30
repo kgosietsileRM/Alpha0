@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Search — Alpha0</title>
+    <meta name="description" content="Search every Alpha0 page, marketplace package and forum thread from one field." />
+    <meta name="theme-color" content="#08090b" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'sha256-qOhFsq0QMV2REqNwk5hGH5bZE9SkX6gt6yeyKdYPv+U='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta property="og:title" content="Search — Alpha0" />
+    <meta property="og:description" content="Search every Alpha0 page, marketplace package and forum thread from one field." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Alpha0" />
+    <meta property="og:url" content="https://www.alpha0.studio/search.html" />
+    <meta property="og:image" content="./assets/icon.png?v=20270102" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://www.alpha0.studio/search.html" />
+    <link rel="icon" href="./assets/favicon.svg?v=20270102" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./assets/icon.png?v=20270102" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="preload" href="./assets/fonts/barlow-condensed-latin-800-normal.woff2?v=20270102" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/barlow-semi-condensed-latin-400-normal.woff2?v=20270102" as="font" type="font/woff2" crossorigin />
+    
+    <script>document.documentElement.classList.add("js")</script>
+    <link rel="stylesheet" href="./styles.css?v=20270102" />
+    <link rel="stylesheet" href="./site.css?v=20270102" />
+    <link rel="stylesheet" href="./cinematic.css?v=20270102" />
+  </head>
+  <body id="top" class="cinematic" data-page="search.html">
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="scroll-progress" aria-hidden="true"><i data-progress></i></div>
+
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" /></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 11l5 5 5-5M5 21h14" /></symbol>
+      <symbol id="i-clapper" viewBox="0 0 24 24"><path d="M4 10h16v10H4zM4 10l1.5-5 15 3-1 4M9 12v8M15 12v8" /></symbol>
+      <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></symbol>
+      <symbol id="i-nodes" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="9" r="2.5" /><circle cx="9" cy="18" r="2.5" /><path d="M8.2 7.3 15.6 8.6M7.2 8.4l1.2 7.2M16.4 11.2 10.8 16.4" /></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10Z" /><path d="m9 12 2 2 4-4" /></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" /><path d="m11 12 9-9M17 3l3 3M14 6l3 3" /></symbol>
+      <symbol id="i-device" viewBox="0 0 24 24"><rect x="2" y="4" width="14" height="10" rx="1.5" /><path d="M7 18h6M10 14v4M18 8h3v12h-8" /></symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M4 15a4 4 0 0 1 .8-7.9A5.5 5.5 0 0 1 15.5 5 4.5 4.5 0 0 1 21 9.5 3.5 3.5 0 0 1 18 15Z" /><path d="M3 21 21 3" /></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7Z" /><path d="M18 16l.9 2.1L21 19l-2.1.9L18 22l-.9-2.1L15 19l2.1-.9Z" /></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v6h-6" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" /></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6M16 6l6 6-6 6" /></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.7 5.7 3.7 9s-1.2 6.3-3.7 9c-2.5-2.7-3.7-5.7-3.7-9S9.5 5.7 12 3Z" /></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Z" /><path d="m3 13 9 5 9-5M3 18l9 5 9-5" /></symbol>
+      <symbol id="i-audio" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 9v6" /></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="m4 18 5-5 4 4 2-2 5 5" /></symbol>
+          <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></symbol>
+      <symbol id="i-message" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z" /><path d="M8 9h8M8 12h5" /></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.9 6.3.7-4.7 4.4 1.3 6.2L12 17l-5.6 3.2 1.3-6.2L3 9.6l6.3-.7Z" /></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="m3 11 18-8-8 18-2-8Z" /><path d="M11 13 21 3" /></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" /></symbol>
+    </svg>
+
+    <header class="site-header" data-header>
+      <div class="wrap header-inner">
+        <a class="brand" href="index.html" aria-label="Alpha0 home">
+          <img src="./assets/mark.svg?v=20270102" alt="" width="22" height="22" />
+          <span>Alpha0</span>
+          <em class="brand-stage" data-release-chip>Preview</em>
+        </a>
+        <nav class="nav" id="site-nav" aria-label="Main">
+          <a href="features.html">Features</a>
+          <a href="platforms.html">Platforms</a>
+          <a href="pricing.html">Pricing</a>
+          <a href="licensing.html">Licensing</a>
+          <a href="marketplace.html">Marketplace</a>
+          <a href="forum.html">Forum</a>
+          <a href="faq.html">FAQ</a>
+          <a class="nav-mobile" href="legal.html">Legal</a>
+        </nav>
+        <div class="header-actions">
+          <a class="btn btn-ghost btn-sm header-legal" href="legal.html">Legal</a>
+          <a class="header-search" href="search.html" aria-label="Search Alpha0">
+            <svg class="ico"><use href="#i-search" /></svg>
+          </a>
+          <a class="account-chip" href="auth.html" data-account-chip aria-label="Account: sign in">
+            <span class="account-avatar"><svg class="ico"><use href="#i-user" /></svg></span>
+            <span class="account-label">Sign in</span>
+          </a>
+          <a class="btn btn-primary btn-sm" href="pricing.html#plans">
+            <svg class="ico"><use href="#i-download" /></svg>
+            Get Alpha0
+          </a>
+          <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav" data-nav-toggle>
+            <span></span><span></span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="page-hero search-hero">
+        <div class="page-char" aria-hidden="true" data-parallax="0.06"><img src="./assets/characters/nix.webp?v=20270102" alt="" width="500" height="1130" /></div>
+        <div class="wrap">
+          <p class="eyebrow">Search · everything</p>
+          <h1>Find it. Fast.</h1>
+          <p class="lede">One field over every page, package and thread in this preview. The index is built in your browser, from the local database.</p>
+          <form class="search-form" role="search" data-search-form>
+            <label class="sr-only" for="site-search">Search Alpha0</label>
+            <svg class="ico" aria-hidden="true"><use href="#i-search" /></svg>
+            <input id="site-search" type="search" placeholder="Easing, holds, pricing, Room Tone…" autocomplete="off" data-search-input />
+          </form>
+          <p class="search-hint">Press <kbd>/</kbd> or <kbd>Ctrl K</kbd> to search · <kbd>↑</kbd><kbd>↓</kbd> to browse results</p>
+          <p class="search-count" data-search-count aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="section page-section" id="results">
+        <div class="wrap">
+          <div class="search-results" data-search-results></div>
+          <div class="browse-line">
+            <p class="eyebrow">Or wander</p>
+            <nav class="room-line" aria-label="Browse">
+              <a href="marketplace.html">Marketplace</a>
+              <a href="forum.html">Forum</a>
+              <a href="features.html">Features</a>
+              <a href="pricing.html">Pricing</a>
+              <a href="faq.html">FAQ</a>
+            </nav>
+          </div>
+        </div>
+      </section>
+
+    <script type="application/json" id="search-pages">[{"url": "index.html", "title": "Home", "blurb": "Every frame. Every word. One file. The local-first studio for animation, writing and everything between.", "keywords": ["alpha0", "studio", "a0", "local-first", "animation", "writing"]}, {"url": "features.html", "title": "Features", "blurb": "Artist, Writer, Marketplace and Developer workspaces in one .a0 file.", "keywords": ["artist", "writer", "marketplace", "developer", "workspaces", "nodes"]}, {"url": "platforms.html", "title": "Platforms", "blurb": "Alpha0 on macOS, Windows, Linux, iOS and Android. One license, five platforms.", "keywords": ["macos", "windows", "linux", "ios", "android", "ipad", "download"]}, {"url": "pricing.html", "title": "Pricing", "blurb": "Personal, Studio and Studio Team plans with a 3-month trial and perpetual licenses.", "keywords": ["personal", "studio", "team", "trial", "students", "perpetual", "price"]}, {"url": "licensing.html", "title": "Licensing", "blurb": "Device fingerprints, offline activation and a license that does not hold your work hostage.", "keywords": ["offline", "activation", "device", "fingerprint", "license", "drm"]}, {"url": "faq.html", "title": "FAQ", "blurb": "Trial, licenses, offline work, refunds, the student program, the marketplace and the forum.", "keywords": ["trial", "refund", "student", "offline", "questions"]}, {"url": "marketplace.html", "title": "Marketplace", "blurb": "The package index: animation, effects, audio, writer, rigs, colour and pipeline packages.", "keywords": ["packages", "effects", "audio", "rigs", "colour", "pipeline", "storyboard"]}, {"url": "forum.html", "title": "Forum", "blurb": "Show your work, ask for help and argue politely about the next build.", "keywords": ["threads", "rooms", "community", "help", "show"]}, {"url": "forum-thread.html", "title": "Sample thread", "blurb": "Timeline holds drift when I retime a nested comp — with a workaround.", "keywords": ["timeline", "drift", "retime", "nested", "comp"]}, {"url": "auth.html", "title": "Account", "blurb": "Create a local profile: name, avatar, saved packages and forum identity.", "keywords": ["profile", "signup", "signin", "avatar", "saved", "identity", "guest"]}, {"url": "legal.html", "title": "Legal", "blurb": "Terms, privacy and the Alpha0 license, without the nonsense.", "keywords": ["terms", "privacy", "license", "refund policy"]}]</script>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="index.html" aria-label="Alpha0 home">
+            <img src="./assets/mark.svg?v=20270102" alt="" width="22" height="22" />
+            <span>Alpha0</span>
+          </a>
+          <p class="footer-blurb">A local-first studio for animation, writing and everything between.</p>
+          <p class="footer-meta">Version <span data-version>0.1.0</span> · Preview build</p>
+        </div>
+        <nav class="footer-col" aria-label="Product">
+          <h2>Product</h2>
+          <a href="features.html">Features</a>
+          <a href="platforms.html">Platforms</a>
+          <a href="pricing.html">Pricing</a>
+          <a href="licensing.html">Licensing</a>
+        </nav>
+        <nav class="footer-col" aria-label="Community">
+          <h2>Community</h2>
+          <a href="marketplace.html">Marketplace</a>
+          <a href="forum.html">Forum</a>
+          <a href="forum.html#guidelines">Guidelines</a>
+          <a href="marketplace-package.html?pkg=essential-motion">Featured package</a>
+        </nav>
+        <nav class="footer-col" aria-label="Resources">
+          <h2>Resources</h2>
+          <a href="faq.html">FAQ</a>
+          <a href="search.html">Search</a>
+          <a href="https://github.com/kgosietsileRM/Alpha0" target="_blank" rel="noopener">Source code</a>
+          <a href="https://github.com/kgosietsileRM/Alpha0/tree/main/docs" target="_blank" rel="noopener">Documentation</a>
+          <a href="https://github.com/kgosietsileRM/Alpha0/issues" target="_blank" rel="noopener">Report an issue</a>
+        </nav>
+        <nav class="footer-col" aria-label="Contact">
+          <h2>Contact</h2>
+          <a href="auth.html">Account</a>
+          <a href="mailto:hello@alpha0.studio">hello@alpha0.studio</a>
+          <a href="mailto:support@alpha0.studio">Support</a>
+          <a href="mailto:education@alpha0.studio">Education</a>
+          <a href="legal.html">Legal</a>
+        </nav>
+      </div>
+      <div class="wrap footer-bottom">
+        <p>© <span data-year>2026</span> Alpha0 Studio. Built for the long way home.</p>
+        <div class="footer-links">
+          <a href="legal.html#privacy">Privacy</a>
+          <a href="legal.html#terms">Terms</a>
+          <a href="#top">Back to top <svg class="ico"><use href="#i-arrow" /></svg></a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./site.config.js?v=20270102"></script>
+    <script src="./main.js?v=20270102" type="module"></script>
+    <script src="./store.js?v=20270102"></script>
+    <script src="./accounts.js?v=20270102"></script>
+    <script src="./marketplace-data.js?v=20270102"></script>
+    <script src="./forum-data.js?v=20270102"></script>
+    <script src="./search.js?v=20270102"></script>
+  </body>
+</html>

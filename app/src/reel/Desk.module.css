@@ -63,13 +63,13 @@
   color: var(--accent);
 }
 .action.primary {
-  color: #251411;
+  color: var(--accent-ink, #111217);
   background: var(--accent);
   border-color: var(--accent);
   font-weight: 600;
 }
 .action.primary:not(:disabled):hover {
-  color: #171214;
+  color: var(--accent-ink, #111217);
   background: var(--accent-light);
   border-color: var(--accent-light);
 }

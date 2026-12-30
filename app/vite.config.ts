@@ -6,6 +6,15 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 
 const host = { host: '0.0.0.0', allowedHosts: ['.e2b.app'] };
 const tauriHost = process.env.TAURI_DEV_HOST;
+// In development the app talks to the reference licence service through this
+// origin, so the activation flow works without configuring CORS or URLs.
+const licenseProxy = {
+  '/license-api': {
+    target: process.env.A0_LICENSE_PROXY ?? 'http://127.0.0.1:8787',
+    changeOrigin: true,
+    rewrite: (path: string) => path.replace(/^\/license-api/, ''),
+  },
+};
 
 /** Keep the third-party license texts with both deployment formats, even offline. */
 function notices(): Plugin {
@@ -45,8 +54,9 @@ export default defineConfig(({ mode }) => ({
     strictPort: true,
     hmr: tauriHost ? { protocol: 'ws', host: tauriHost, port: 5174 } : undefined,
     watch: { ignored: ['**/src-tauri/**'] },
+    proxy: licenseProxy,
   },
-  preview: host,
+  preview: { ...host, proxy: licenseProxy },
   css: { modules: { localsConvention: 'camelCase' } },
   build: {
     target: 'es2022',

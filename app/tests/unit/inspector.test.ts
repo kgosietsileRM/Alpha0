@@ -38,7 +38,7 @@ describe('Precision cursors', () => {
     expect(v).toMatchObject({
       cursorSize: 48,
       cursorStyle: 'Precision',
-      cursorTint: '#ff8358',
+      cursorTint: '#62d7c2',
       cursorSync: true,
       cursorColor: '#abcedf',
     });

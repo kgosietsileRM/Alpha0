@@ -40,6 +40,9 @@ import pkg from '../../package.json';
 import { useAlpha } from './state';
 import s from './HomeScreen.module.css';
 import { Select, TextInput } from '@/components/FormControls';
+import { openLicense } from '@/components/LicenseManager';
+import { useEvaluation } from '@/licensing/store';
+import { statusChip } from '@/licensing/status';
 
 type HomeView = 'grid' | 'list';
 type SortOrder = 'updated' | 'oldest' | 'name';
@@ -381,6 +384,7 @@ export function HomeScreen() {
   );
   const userName = activeUser?.name ?? 'Local artist';
   const heroBg = useUserProfiles((state) => state.heroBg);
+  const license = useEvaluation();
   const userHomeView = useUserProfiles((state) => state.homeView);
   const heroInputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
@@ -526,6 +530,57 @@ export function HomeScreen() {
         <section className={s.wizardPanel} aria-label="New project">
           <Wizard embedded />
         </section>
+        <section className={s.accountPanel} aria-label="Profile and license">
+          <button
+            type="button"
+            className={s.accountRow}
+            onClick={openUserManager}
+            title="Switch profile"
+          >
+            {activeUser?.avatar ? (
+              <span className={s.accountAvatar} aria-hidden="true">
+                <img className={s.accountAvatarImg} src={activeUser.avatar} alt="" />
+              </span>
+            ) : (
+              <span
+                className={s.accountAvatar}
+                aria-hidden="true"
+                style={{
+                  background: `${activeUser?.color ?? '#ff784b'}26`,
+                  color: activeUser?.color ?? '#ff784b',
+                }}
+              >
+                {userName.trim()[0]?.toUpperCase() || 'A'}
+              </span>
+            )}
+            <span className={s.accountMeta}>
+              <strong>{userName}</strong>
+              <small>Local profile · switch or edit</small>
+            </span>
+            <Icon name="ChevronDown" size={15} className={s.accountChevron} />
+          </button>
+          <span className={s.accountDivider} aria-hidden="true" />
+          <button
+            type="button"
+            className={s.accountRow}
+            data-status={license.status}
+            title={license.detail}
+            onClick={() => openLicense()}
+          >
+            <span className={s.accountLicenseIcon} aria-hidden="true">
+              <Icon name={license.status === 'trial' ? 'Sparkles' : 'BadgeCheck'} size={16} />
+            </span>
+            <span className={s.accountMeta}>
+              <strong>{statusChip(license)}</strong>
+              <small>
+                {license.status === 'unlicensed'
+                  ? 'Activate a license or start the 3-month trial'
+                  : 'License, plans and devices'}
+              </small>
+            </span>
+            <Icon name="ChevronRight" size={15} className={s.accountChevron} />
+          </button>
+        </section>
         <div className={`${s.quickLinks} ${resourcesOpen ? s.quickLinksOpen : ''}`}>
           <button
             type="button"
@@ -545,6 +600,10 @@ export function HomeScreen() {
             >
               <Icon name="CircleUserRound" size={16} />
               Switch profile
+            </button>
+            <button type="button" className={s.utilityLink} onClick={() => openLicense()}>
+              <Icon name="BadgeCheck" size={16} />
+              License &amp; plans
             </button>
             <button type="button" className={s.utilityLink} onClick={() => void saveTemplate()}>
               <Icon name="FileDown" size={16} />
@@ -624,6 +683,16 @@ export function HomeScreen() {
             <Icon name="ChevronDown" size={16} className={s.heroChevron} />
           </button>
           <div className={s.heroActions}>
+            <button
+              type="button"
+              className={s.licenseChip}
+              data-status={license.status}
+              title={license.detail}
+              onClick={() => openLicense()}
+            >
+              <Icon name={license.status === 'trial' ? 'Sparkles' : 'ShieldCheck'} size={13} />
+              <span>{statusChip(license)}</span>
+            </button>
             <button
               type="button"
               className={`${s.createBtn} ${s.mobileNewProject}`}

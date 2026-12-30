@@ -270,6 +270,7 @@ export function mainMenu(kind: string): MenuEntries {
         ['Quick guide', 'guide', 'BookOpen'],
         ['Keyboard shortcuts', 'shortcuts', 'Keyboard', '?'],
         ['Search commands', 'palette', 'Search', 'Ctrl K'],
+        ['License & plans…', 'license', 'BadgeCheck'],
         ['About Alpha0', 'about', 'Info'],
       ];
     default:
@@ -284,6 +285,7 @@ export function mainMenu(kind: string): MenuEntries {
         '-',
         ['Export…', 'export', 'ArrowUpFromLine', 'Ctrl M'],
         ['Search commands…', 'palette', 'Search', 'Ctrl K'],
+        ['License & plans…', 'license', 'BadgeCheck'],
         ['Settings & Preferences…', 'options', 'Settings', 'Ctrl ,', 'prefs'],
         ['Workspace layouts…', 'manager', 'LayoutTemplate'],
         ['Customize workspace…', 'personalize', 'Wrench'],

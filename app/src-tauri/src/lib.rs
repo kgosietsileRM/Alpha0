@@ -2,6 +2,7 @@ mod archive;
 mod audio;
 mod beats;
 mod coverage;
+mod device;
 mod draw_gradient;
 mod draw_move;
 mod draw_project;
@@ -755,6 +756,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             take_open_files,
+            device::device_identity,
             save_project_atomic,
             process_grade_pixels,
             process_lens_pixels,

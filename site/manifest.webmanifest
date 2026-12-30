@@ -1,0 +1,18 @@
+{
+  "name": "Alpha0 \u2014 every frame, every word, one file",
+  "short_name": "Alpha0",
+  "description": "A local-first creative studio for animation, writing and everything between.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#050608",
+  "theme_color": "#08090b",
+  "icons": [
+    {
+      "src": "./assets/icon.png?v=20270102",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
