@@ -122,9 +122,10 @@ export function inferredUnit(p: UnitPort): string | undefined {
   const title = p.title ?? '',
     id = p.id ?? '';
   if (title.includes('°')) return 'deg';
-  if (/(^|\s)%/.test(title) || /percent/i.test(title)) return '%';
+  if (/(^|[\s(])%/.test(title) || /percent/i.test(title)) return '%';
   const tail = (title.trim().split(/\s+/).at(-1) ?? '').replace(/^\(|\)$/g, '');
   if (tail === 'px' || tail === 'mm' || tail === 'cm' || tail === 'pt' || tail === 'ms' || tail === 'min') return tail;
+  if (tail === 's' || tail === 'sec' || tail === 'secs') return 's';
   if (tail === '″' || tail === '"') return 'in';
   if (tail === "'") return 'ft';
   if (tail === 'Hz' || tail === 'hz') return 'hz';

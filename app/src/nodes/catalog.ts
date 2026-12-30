@@ -369,7 +369,7 @@ export const catalog = {
   clamp: spec(
     'Math',
     'Clamp',
-    'Keep a value within bounds.',
+    'Limit a value to a minimum and maximum: below Min it rises to Min, above Max it falls to Max. Wire Min/Max to make the bounds dynamic.',
     [number('value', 'Value'), min, max],
     [result],
     [],
@@ -582,7 +582,7 @@ export const catalog = {
   rectangle: spec(
     'Create',
     'Rectangle',
-    'Generate a rectangular path.',
+    'A closed rectangle path centered on the origin, sized by Width and Height in pixels. Both sizes can be wired to animate.',
     [number('width', 'Width', 240), number('height', 'Height', 120)],
     [path],
     [],
@@ -657,7 +657,7 @@ export const catalog = {
   transform: spec(
     'Create',
     'Transform Geometry',
-    'Move, rotate and scale paths.',
+    'Move, rotate and scale every path in the stream about the origin, in one node. Combine several transforms without chaining nodes.',
     [path, X, Y, rot, scale],
     [path],
     [],
@@ -713,7 +713,7 @@ export const catalog = {
   color: spec(
     'Video & Image',
     'Color',
-    'Choose a color.',
+    'Choose a color for image adjustments, paint and material inputs.',
     [],
     [paint],
     [field('color', 'Color', 'color', '#ff784b')]
@@ -739,7 +739,7 @@ export const catalog = {
   mixColor: spec(
     'Video & Image',
     'Mix Color',
-    'Interpolate two colors.',
+    'Blend two colors: Factor 0 gives A, Factor 1 gives B, 0.5 mixes evenly. Wire Factor to animate the blend.',
     [color('a', 'A'), color('b', 'B', '#54d8cc'), t],
     [paint],
     [],
@@ -915,7 +915,7 @@ export const catalog = {
   constColor: spec(
     'Input',
     'Color',
-    'Choose a color constant.',
+    'Store one color as a constant signal to reuse anywhere: paint, image effects and materials.',
     [],
     [paint],
     [field('color', 'Color', 'color', '#ff784b')],

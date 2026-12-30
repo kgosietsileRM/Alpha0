@@ -233,7 +233,7 @@ export const convertNodes = {
   vec2Split: spec(
     'Math',
     'Separate XY',
-    'Vector XY as X and Y values.',
+    'Split a Vector XY into separate X and Y values for per-axis wiring. Length and Angle ° are included.',
     [vec2('value', 'Vector')],
     [socket('x', 'X'), socket('y', 'Y'), socket('length', 'Length'), socket('angle', 'Angle °')],
     [],
@@ -844,7 +844,7 @@ export const vectorFxNodes = {
   closePaths: spec(
     'Vector FX',
     'Close Paths',
-    'Close every open path.',
+    'Join the first and last point of every open path with a straight closing segment, turning outlines into closed shapes.',
     fxPorts([]),
     fxOut,
     [],

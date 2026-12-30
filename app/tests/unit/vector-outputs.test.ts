@@ -11,7 +11,12 @@ type Vec2 = { type: 'vec2'; x: number; y: number };
 describe('structured vector outputs on sim and sample readers', () => {
   it('specs carry vec outputs beside the legacy scalars', () => {
     const has = (kind: string, id: string, type: string) =>
-      expect(catalog[kind].outputs.find((p) => p.id === id)?.type, `${kind}.${id}`).toBe(type);
+      expect(
+        (catalog as Record<string, { outputs: { id: string; type: string }[] }>)[kind].outputs.find(
+          (p) => p.id === id
+        )?.type,
+        `${kind}.${id}`
+      ).toBe(type);
     has('orbit', 'position', 'vec2');
     has('pendulum', 'position', 'vec2');
     has('rigid', 'position', 'vec2');

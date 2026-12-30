@@ -141,7 +141,7 @@ export const processors = {
     b: ['Light hue', 0, 360, 34, '°'],
     mix: ['Mix', 0, 100, 70, '%'],
   }),
-  avInvert: image('Invert', 'FlipHorizontal2', 'Invert every colour channel.', {
+  avInvert: image('Invert', 'FlipHorizontal2', 'Photographic negative: invert every colour channel of the image.', {
     mix: ['Mix', 0, 100, 100, '%'],
   }),
   avSepia: image('Sepia', 'Sun', 'Warm monochrome tone from the classic sepia matrix.', {
