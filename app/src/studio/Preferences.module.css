@@ -83,6 +83,13 @@
 .body nav .treePage {
   padding-left: 27px;
 }
+.body nav .navBadge {
+  display: inline-flex;
+  margin-left: auto;
+}
+.body nav .groupHead .navBadge {
+  margin-left: 7px;
+}
 .body article {
   padding: 23px 28px;
   overflow: auto;

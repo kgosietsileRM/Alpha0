@@ -11,7 +11,8 @@ import { UsersPanel } from '@/components/UserManager';
 import { LicensePanel } from '@/components/LicenseManager';
 import { applyLook, ratio } from './theme';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Icon, styleVars, tip } from '@/components/controls';
+import { Badge, Icon, styleVars, tip } from '@/components/controls';
+import { useAttention } from '@/app/attention';
 import { Range, Select, TextInput } from '@/components/FormControls';
 import { modal, say, closeDialog, overlays } from '@/app/overlays';
 import {
@@ -289,7 +290,8 @@ function SettingsPage({ page }: { page: string }) {
   );
   const pinned = tab === 'Starred' && !q.trim(),
     modified = tab === 'Changed' && !q.trim();
-  const sc = useEditor(selectScene),
+  const attention = useAttention(),
+    sc = useEditor(selectScene),
     ref = useRef<HTMLInputElement>(null),
     keyrows = hotList({});
   const query = q.toLowerCase().trim();
@@ -502,6 +504,13 @@ function SettingsPage({ page }: { page: string }) {
                       size={13}
                       className={s.groupChevron}
                     />
+                    {entry.group.id === 'account' && attention && (
+                      <span className={s.navBadge}>
+                        <Badge tone={attention.tone} label={attention.label}>
+                          {attention.pill}
+                        </Badge>
+                      </span>
+                    )}
                   </button>
                   {!closed.includes(entry.group.id) &&
                     entry.group.pages.map((pg) => (
@@ -514,6 +523,13 @@ function SettingsPage({ page }: { page: string }) {
                       >
                         <Icon name={pg.icon} />
                         {pg.name}
+                        {pg.id === 'license' && attention && (
+                          <span className={s.navBadge}>
+                            <Badge tone={attention.tone} label={attention.label}>
+                              {attention.pill}
+                            </Badge>
+                          </span>
+                        )}
                       </button>
                     ))}
                 </Fragment>

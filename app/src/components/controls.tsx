@@ -50,6 +50,26 @@ export function Btn({ act, icon, label, value, className, active, size = 16, chi
   );
 }
 
+/** Attention badge. No children renders a dot; text renders a pill.
+ * Parent needs its own positioning (buttons are already relative). */
+export function Badge({
+  tone = 'warn',
+  label,
+  className,
+  children,
+}: {
+  tone?: 'warn' | 'alert' | 'info';
+  label?: string;
+  className?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <span className={cx('badge', 'badge-' + tone, className)} role="img" aria-label={label}>
+      {children}
+    </span>
+  );
+}
+
 export function LinkButton({
   act,
   icon,
