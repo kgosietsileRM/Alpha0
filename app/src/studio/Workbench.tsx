@@ -221,6 +221,7 @@ function LayersPanel() {
   const [editing, setEditing] = useState<string>();
   const [draft, setDraft] = useState('');
   const [dragId, setDragId] = useState<string>();
+  const [armed, setArmed] = useState<string>();
   const [over, setOver] = useState<{ id: string; zone: 'before' | 'after' | 'into' }>();
   const anchor = useRef<string | undefined>(undefined);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
@@ -405,6 +406,33 @@ function LayersPanel() {
               data-hidden={l.hidden || undefined}
               data-drop={over?.id === l.id ? over.zone : undefined}
               style={{ paddingLeft: 2 + r.depth * 14 }}
+              draggable={armed === l.id}
+              onMouseDown={(e) =>
+                // Arm whole-row dragging on any press that doesn't start in
+                // a text field (rename selection must win); a press that
+                // doesn't turn into a drag still clicks as before.
+                setArmed((e.target as Element).closest('input, textarea, select') ? undefined : l.id)
+              }
+              onMouseUp={() => setArmed(undefined)}
+              onDragStart={(e) => {
+                if (!sel.includes(l.id)) {
+                  anchor.current = l.id;
+                  selectLayer(l.id);
+                }
+                setDragId(l.id);
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', l.id);
+                try {
+                  e.dataTransfer.setDragImage(e.currentTarget, 18, 13);
+                } catch {
+                  /* fall back to the default drag ghost */
+                }
+              }}
+              onDragEnd={() => {
+                setDragId(undefined);
+                setOver(undefined);
+                setArmed(undefined);
+              }}
               onContextMenu={(e) => {
                 e.preventDefault();
                 if (!sel.includes(l.id)) {
@@ -431,30 +459,7 @@ function LayersPanel() {
                 applyDrop(l, dropZone(l, e.clientY, e.currentTarget.getBoundingClientRect()));
               }}
             >
-              <span
-                className={s.layerGrip}
-                draggable
-                title="Drag to reorder"
-                aria-hidden="true"
-                onDragStart={(e) => {
-                  if (!sel.includes(l.id)) {
-                    anchor.current = l.id;
-                    selectLayer(l.id);
-                  }
-                  setDragId(l.id);
-                  e.dataTransfer.effectAllowed = 'move';
-                  e.dataTransfer.setData('text/plain', l.id);
-                  try {
-                    e.dataTransfer.setDragImage(e.currentTarget.parentElement!, 18, 13);
-                  } catch {
-                    /* fall back to the default drag ghost */
-                  }
-                }}
-                onDragEnd={() => {
-                  setDragId(undefined);
-                  setOver(undefined);
-                }}
-              >
+              <span className={s.layerGrip} title="Drag to reorder" aria-hidden="true">
                 <Icon name="GripVertical" size={13} />
               </span>
               {r.folder ? (
