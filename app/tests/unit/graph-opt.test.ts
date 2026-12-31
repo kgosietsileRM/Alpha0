@@ -23,8 +23,10 @@ describe('compile-time precomputation', () => {
     expect(program.consumed.has(`${v.id}:value`)).toBe(true);
     expect(program.consumed.has(`${m.id}:value`)).toBe(false);
     const relaySpec = program.specs.get(relay.id);
-    expect(relaySpec?.inputs[0]?.type).toBe('geometry');
-    expect(relaySpec?.outputs[0]?.type).toBe('geometry');
+    // Reroutes are transparent pass-throughs: wildcard-typed whatever
+    // pipe they were stamped with, so any signal flows through.
+    expect(relaySpec?.inputs[0]?.type).toBe('any');
+    expect(relaySpec?.outputs[0]?.type).toBe('any');
     const result = evaluateGraph(program, 0, sampler);
     expect(result.values.get(m.id)?.value).toBe(5);
   });

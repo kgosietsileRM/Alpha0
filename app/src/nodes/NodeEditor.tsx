@@ -33,11 +33,22 @@ import { NetworkToolbar, wrangler, type Preview } from './Wrangler';
 import { SignalProof } from './SignalProof';
 import { Trail, useDirectory, customCommands, type Directory, CustomControls } from './Subgraph';
 import { instance, innerSignals, nodeName } from './modules';
-import { shownIn, modes, modeIcons, shiftNotes, chain, bounds, release, spliceForNode, frameAt } from './network';
+import {
+  shownIn,
+  modes,
+  modeIcons,
+  shiftNotes,
+  chain,
+  bounds,
+  release,
+  spliceForNode,
+  frameAt,
+  snapMoveDelta,
+} from './network';
 import { RAIL_TOOLS_KEY, sanitizeRailTools } from './railTools';
 import type { GraphMode, GuideMark, NodeType } from './types';
 import { guideSpan } from './types';
-import { readLocal, settings, storeLocal, useConfig } from '@/studio/settings';
+import { normalize, readLocal, settings, settingsKey, storeLocal, useConfig, type Settings } from '@/studio/settings';
 import { NodeDock } from '@/studio/Workbench';
 import { createPortal } from 'react-dom';
 import { Btn } from '@/components/controls';
@@ -49,7 +60,7 @@ import { setWorkspace } from '@/app/workspace';
 import { pause } from '@/engine/transport';
 import { graphEdit, restoreBakes, showBake } from '@/commands/nodes';
 import { run } from '@/commands/registry';
-import { confirmDialog, inputDialog, field, help, toggleField } from '@/components/Fields';
+import { confirmDialog, inputDialog, field, help } from '@/components/Fields';
 import { Icon, cx, styleVars, tip } from '@/components/controls';
 import { clamp, uid } from '@/model/math';
 import { isIn } from '@/model/tracks';
@@ -136,8 +147,22 @@ const RAIL_TOOL_IDS = [
   'markers',
   'notes',
   'release',
+  'snapGrid',
+  'snapAlign',
   'wrangler',
   'wrLink',
+  'wrLinkNames',
+  'wrLinkAll',
+  'wrLinkReplace',
+  'wrChain',
+  'wrReroute',
+  'wrMix',
+  'wrPreview',
+  'wrSwitch',
+  'wrCycle',
+  'wrCyclePrev',
+  'wrFactor',
+  'wrLabels',
   'wrDuplicate',
   'wrSwap',
   'wrArrange',
@@ -148,8 +173,112 @@ const RAIL_TOOL_IDS = [
   'membersToggle',
   'inspectorToggle',
 ] as const;
+/** Rail customization: live toggles grouped by area, with search and
+ * up/down reordering. Changes apply instantly — closing the dialog is
+ * not a submit. */
+function RailCustomizer(props: {
+  catalog: RailToolDef[];
+  on: string[];
+  apply: (ids: string[]) => void;
+}) {
+  const [on, setOn] = useState(props.on);
+  const [query, setQuery] = useState('');
+  const order = props.catalog.map((t) => t.id);
+  const apply = (ids: string[]) => {
+    setOn(ids);
+    props.apply(ids);
+  };
+  const toggle = (id: string) =>
+    apply(
+      on.includes(id)
+        ? on.filter((x) => x !== id)
+        : [...on, id].sort((a, b) => order.indexOf(a) - order.indexOf(b))
+    );
+  const move = (id: string, dir: 1 | -1) => {
+    const next = [...on],
+      i = next.indexOf(id),
+      j = i + dir;
+    if (i < 0 || j < 0 || j >= next.length) return;
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    apply(next);
+  };
+  const q = query.trim().toLowerCase();
+  const groups: { name: string; tools: RailToolDef[] }[] = [];
+  for (const t of props.catalog) {
+    if (q && !t.tip.toLowerCase().includes(q) && !t.id.toLowerCase().includes(q)) continue;
+    const name = t.group ?? 'Tools';
+    let g = groups.find((x) => x.name === name);
+    if (!g) {
+      g = { name, tools: [] };
+      groups.push(g);
+    }
+    g.tools.push(t);
+  }
+  return (
+    <div className={s.railCust}>
+      <TextInput
+        value={query}
+        onChange={setQuery}
+        ariaLabel="Filter rail tools"
+        placeholder="Filter tools…"
+      />
+      {groups.map((g) => (
+        <div key={g.name} className={s.railCustGroup}>
+          <h4>{g.name}</h4>
+          {g.tools.map((t) => {
+            const [label, shortcut] = t.tip.split('|');
+            const active = on.includes(t.id),
+              at = on.indexOf(t.id);
+            return (
+              <div key={t.id} className={s.railCustRow}>
+                <button
+                  type="button"
+                  className={s.railCustToggle}
+                  aria-pressed={active}
+                  title={`${active ? 'Hide' : 'Show'} ${label}`}
+                  onClick={() => toggle(t.id)}
+                >
+                  <Icon name={t.icon} size={14} />
+                  <span>{label}</span>
+                  {shortcut && <small>{shortcut}</small>}
+                </button>
+                <button
+                  type="button"
+                  className={s.railCustMove}
+                  disabled={!active || at <= 0}
+                  title="Move up"
+                  onClick={() => move(t.id, -1)}
+                >
+                  <Icon name="ChevronUp" size={12} />
+                </button>
+                <button
+                  type="button"
+                  className={s.railCustMove}
+                  disabled={!active || at < 0 || at >= on.length - 1}
+                  title="Move down"
+                  onClick={() => move(t.id, 1)}
+                >
+                  <Icon name="ChevronDown" size={12} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      <div className={s.railCustFoot}>
+        <span>
+          {on.length} of {props.catalog.length} shown
+        </span>
+        <button type="button" className={s.railCustReset} onClick={() => apply([...order])}>
+          Reset to defaults
+        </button>
+      </div>
+    </div>
+  );
+}
 interface RailToolDef {
   id: string;
+  group?: string;
   icon: string;
   tip: string;
   run: (el: HTMLElement) => void;
@@ -266,12 +395,24 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     [drag?.socket, drag?.type]
   );
   const [move, setMove] = useState<{ ids: string[]; delta: XY }>();
+  const [snapGuides, setSnapGuides] = useState<{ x: number[]; y: number[] }>();
   /** Live drop feedback while dragging cards: the wire that would splice in
    * (keyed from:output>to:input) and the frame that would adopt the node. */
   const [drop, setDrop] = useState<{ wire?: string; frame?: string }>();
   const [railToolsOn, setRailToolsOn] = useState<string[]>(() =>
     sanitizeRailTools(readLocal(RAIL_TOOLS_KEY), RAIL_TOOL_IDS, RAIL_TOOL_IDS)
   );
+  const nodeSnapOn = useConfig((s) => s.values.nodeSnap);
+  const nodeAlignOn = useConfig((s) => s.values.nodeAlign);
+  const setSetting = (patch: Partial<Settings>) => {
+    const data = normalize({ ...settings(), ...patch });
+    useConfig.setState({ values: data });
+    storeLocal(settingsKey, data);
+  };
+  const applyRail = (ids: string[]) => {
+    setRailToolsOn(ids);
+    storeLocal(RAIL_TOOLS_KEY, ids);
+  };
   const [membersW, setMembersW] = useState<number | null>(() =>
     savedPanelWidth(readLocal(PANEL_W_KEYS.members))
   );
@@ -1096,53 +1237,56 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     );
   }
   const railCatalog: RailToolDef[] = [
-    { id: 'add', icon: 'Plus', tip: 'Add node|Shift A', run: (el) => addMenu(el) },
-    { id: 'frameSel', icon: 'Scan', tip: 'Frame selection|Shift F', disabled: !selected.length, run: () => focus(selected) },
-    { id: 'fitAll', icon: 'Maximize', tip: 'Fit all nodes|F', run: () => fitAll() },
-    { id: 'zoomIn', icon: 'ZoomIn', tip: 'Zoom in|Ctrl +', gap: true, run: () => zoom(1) },
-    { id: 'zoomOut', icon: 'ZoomOut', tip: 'Zoom out|Ctrl −', run: () => zoom(-1) },
-    { id: 'zoom100', icon: 'Crosshair', tip: 'Zoom 100%', run: () => zoom(0) },
-    { id: 'groupFrame', icon: 'Group', tip: 'Group in frame|Ctrl J', gap: true, run: (el) => board.groups(el) },
-    { id: 'customNodes', icon: 'Component', tip: 'Custom nodes|Ctrl G', run: (el) => custom.menu(el) },
-    { id: 'markers', icon: 'BookmarkPlus', tip: 'Graph markers|Shift M', run: (el) => board.markers(el) },
-    { id: 'notes', icon: 'StickyNote', tip: 'Annotations|Shift N', run: (el) => board.annotations(el) },
-    { id: 'release', icon: 'Ungroup', tip: 'Release selected from frames|Alt J', disabled: !selected.length, run: () => board.releaseSelected() },
-    { id: 'wrangler', icon: 'WandSparkles', tip: 'Node Wrangler|Shift W', gap: true, run: (el) => wrangle.menu(el) },
-    { id: 'wrLink', icon: 'Cable', tip: 'Link active to selected|K', disabled: selected.length < 2, run: () => wrangle.link() },
-    { id: 'wrDuplicate', icon: 'CopyPlus', tip: 'Duplicate with inputs|Alt D', disabled: !selected.length, run: () => wrangle.duplicate() },
-    { id: 'wrSwap', icon: 'ArrowLeftRight', tip: 'Swap links|Alt S', disabled: selected.length !== 2, run: () => wrangle.swapLinks() },
-    { id: 'wrArrange', icon: 'Workflow', tip: 'Arrange by flow|Shift L', disabled: !selected.length, run: () => wrangle.layout() },
-    { id: 'wrAlign', icon: 'AlignHorizontalJustifyCenter', tip: 'Align nodes|Shift =', disabled: !selected.length, run: () => wrangle.layout('Align') },
-    { id: 'wrOutput', icon: 'ArrowUpRight', tip: 'Connect to output|O', disabled: !selected.length, run: () => wrangle.output() },
-    { id: 'wrReconnect', icon: 'Unplug', tip: 'Delete & reconnect|Ctrl Backspace', disabled: !selected.length, run: () => wrangle.reconnect() },
-    { id: 'studio', icon: 'SwatchBook', tip: 'Material Studio', show: lens === 'Material', run: () => openStudio() },
-    { id: 'membersToggle', icon: 'BookOpenText', tip: 'Members panel', gap: true, pressed: panel, run: () => setPanel(!panel) },
-    { id: 'inspectorToggle', icon: 'SlidersHorizontal', tip: 'Inspector panel', pressed: properties, run: () => setProperties(!properties) },
+    { id: 'add', group: 'Canvas', icon: 'Plus', tip: 'Add node|Shift A', run: (el) => addMenu(el) },
+    { id: 'frameSel', group: 'View', icon: 'Scan', tip: 'Frame selection|Shift F', disabled: !selected.length, run: () => focus(selected) },
+    { id: 'fitAll', group: 'View', icon: 'Maximize', tip: 'Fit all nodes|F', run: () => fitAll() },
+    { id: 'zoomIn', group: 'View', icon: 'ZoomIn', tip: 'Zoom in|Ctrl +', gap: true, run: () => zoom(1) },
+    { id: 'zoomOut', group: 'View', icon: 'ZoomOut', tip: 'Zoom out|Ctrl −', run: () => zoom(-1) },
+    { id: 'zoom100', group: 'View', icon: 'Crosshair', tip: 'Zoom 100%', run: () => zoom(0) },
+    { id: 'groupFrame', group: 'Canvas', icon: 'Group', tip: 'Group in frame|Ctrl J', gap: true, run: (el) => board.groups(el) },
+    { id: 'customNodes', group: 'Canvas', icon: 'Component', tip: 'Custom nodes|Ctrl G', run: (el) => custom.menu(el) },
+    { id: 'markers', group: 'Canvas', icon: 'BookmarkPlus', tip: 'Graph markers|Shift M', run: (el) => board.markers(el) },
+    { id: 'notes', group: 'Canvas', icon: 'StickyNote', tip: 'Annotations|Shift N', run: (el) => board.annotations(el) },
+    { id: 'release', group: 'Canvas', icon: 'Ungroup', tip: 'Release selected from frames|Alt J', disabled: !selected.length, run: () => board.releaseSelected() },
+    { id: 'snapGrid', group: 'Snapping', icon: 'LayoutGrid', tip: 'Snap to grid|Ctrl while dragging', pressed: !!nodeSnapOn, run: () => setSetting({ nodeSnap: !nodeSnapOn }) },
+    { id: 'snapAlign', group: 'Snapping', icon: 'Magnet', tip: 'Snap to edges & centres|Alignment guides', pressed: !!nodeAlignOn, run: () => setSetting({ nodeAlign: !nodeAlignOn }) },
+    { id: 'wrangler', group: 'Wrangler', icon: 'WandSparkles', tip: 'Node Wrangler|Shift W', gap: true, run: (el) => wrangle.menu(el) },
+    { id: 'wrLink', group: 'Wrangler', icon: 'Cable', tip: 'Link active to selected|K', disabled: selected.length < 2, run: () => wrangle.link() },
+    { id: 'wrLinkNames', group: 'Wrangler', icon: 'Link2', tip: 'Link by socket name|Shift K', disabled: selected.length < 2, run: () => wrangle.link('names') },
+    { id: 'wrLinkAll', group: 'Wrangler', icon: 'GitBranch', tip: 'Link matching types', disabled: selected.length < 2, run: () => wrangle.link('all') },
+    { id: 'wrLinkReplace', group: 'Wrangler', icon: 'Repeat', tip: 'Replace existing links|Alt K', disabled: selected.length < 2, run: () => wrangle.link('best', true) },
+    { id: 'wrChain', group: 'Wrangler', icon: 'Route', tip: 'Chain left to right', disabled: selected.length < 2, run: () => wrangle.link('chain') },
+    { id: 'wrReroute', group: 'Wrangler', icon: 'SplinePointer', tip: 'Insert reroutes on outputs', disabled: !selected.length, run: () => wrangle.reroute('Connected') },
+    { id: 'wrMix', group: 'Wrangler', icon: 'Blend', tip: 'Mix selected|Ctrl 0', disabled: selected.length < 2, run: () => wrangle.mix() },
+    { id: 'wrPreview', group: 'Wrangler', icon: 'Eye', tip: 'Preview / cycle socket|Ctrl Shift click', disabled: !selected.length, run: () => wrangle.preview() },
+    { id: 'wrSwitch', group: 'Wrangler', icon: 'ReplaceAll', tip: 'Switch node type…', disabled: !selected.length, run: (el) => wrangle.switchNode(el) },
+    { id: 'wrCycle', group: 'Wrangler', icon: 'ChevronRight', tip: 'Next operation|Alt →', disabled: !selected.length, run: () => wrangle.cycle(1) },
+    { id: 'wrCyclePrev', group: 'Wrangler', icon: 'ChevronLeft', tip: 'Previous operation|Alt ←', disabled: !selected.length, run: () => wrangle.cycle(-1) },
+    { id: 'wrFactor', group: 'Wrangler', icon: 'SlidersHorizontal', tip: 'Change factor…', disabled: !selected.length, run: () => wrangle.factor() },
+    { id: 'wrLabels', group: 'Wrangler', icon: 'Pencil', tip: 'Batch labels…', disabled: !selected.length, run: () => wrangle.labels() },
+    { id: 'wrDuplicate', group: 'Wrangler', icon: 'CopyPlus', tip: 'Duplicate with inputs|Alt D', disabled: !selected.length, run: () => wrangle.duplicate() },
+    { id: 'wrSwap', group: 'Wrangler', icon: 'ArrowLeftRight', tip: 'Swap links|Alt S', disabled: selected.length !== 2, run: () => wrangle.swapLinks() },
+    { id: 'wrArrange', group: 'Wrangler', icon: 'Workflow', tip: 'Arrange by flow|Shift L', disabled: !selected.length, run: () => wrangle.layout() },
+    { id: 'wrAlign', group: 'Wrangler', icon: 'AlignHorizontalJustifyCenter', tip: 'Align nodes|Shift =', disabled: !selected.length, run: () => wrangle.layout('Align') },
+    { id: 'wrOutput', group: 'Wrangler', icon: 'ArrowUpRight', tip: 'Connect to output|O', disabled: !selected.length, run: () => wrangle.output() },
+    { id: 'wrReconnect', group: 'Wrangler', icon: 'Unplug', tip: 'Delete & reconnect|Ctrl Backspace', disabled: !selected.length, run: () => wrangle.reconnect() },
+    { id: 'studio', group: 'Panels', icon: 'SwatchBook', tip: 'Material Studio', show: lens === 'Material', run: () => openStudio() },
+    { id: 'membersToggle', group: 'Panels', icon: 'BookOpenText', tip: 'Members panel', gap: true, pressed: panel, run: () => setPanel(!panel) },
+    { id: 'inspectorToggle', group: 'Panels', icon: 'SlidersHorizontal', tip: 'Inspector panel', pressed: properties, run: () => setProperties(!properties) },
   ];
   function customizeRail() {
     modal(
       'Customize node rail',
-      <>
-        {help('Choose which quick tools stay pinned to the rail at the left edge of the graph.')}
-        {railCatalog.map((t) => toggleField(t.tip.split('|')[0], t.id, railToolsOn.includes(t.id)))}
-      </>,
-      {
-        icon: 'Settings2',
-        ok: 'Done',
-        nocancel: true,
-        submit: (v) => {
-          const vals = v as unknown as Record<string, unknown>;
-          const on = railCatalog.map((t) => t.id).filter((id) => vals[id]);
-          setRailToolsOn(on);
-          storeLocal(RAIL_TOOLS_KEY, on);
-        },
-      }
+      <RailCustomizer catalog={railCatalog} on={railToolsOn} apply={applyRail} />,
+      { icon: 'Settings2', ok: 'Done', nocancel: true }
     );
   }
+  const railById = new Map(railCatalog.map((t) => [t.id, t]));
   const railEls = [];
   let seenTool = false;
-  for (const t of railCatalog) {
-    if (t.show === false || !railToolsOn.includes(t.id)) continue;
+  for (const id of railToolsOn) {
+    const t = railById.get(id);
+    if (!t || t.show === false) continue;
     if (t.gap && seenTool) railEls.push(<i key={'gap-' + t.id} />);
     seenTool = true;
     railEls.push(
@@ -1478,18 +1622,43 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
           ? [...selection, n.id]
           : [n.id];
     single(ids);
-    const offset = (dx: number, dy: number, snap: boolean) => {
-      const grid = snap ? 20 : 1;
-      return { x: Math.round(dx / view.zoom / grid) * grid, y: Math.round(dy / view.zoom / grid) * grid };
-    };
+    const home = ids
+      .map((id) => byId.get(id))
+      .filter((b): b is GraphNode => !!b)
+      .map((b) => ({ x: b.x, y: b.y, w: cardWidth(b), h: cardHeight(b, pages) }));
+    const box = home.length
+      ? {
+          x: Math.min(...home.map((b) => b.x)),
+          y: Math.min(...home.map((b) => b.y)),
+          w: Math.max(...home.map((b) => b.x + b.w)) - Math.min(...home.map((b) => b.x)),
+          h: Math.max(...home.map((b) => b.y + b.h)) - Math.min(...home.map((b) => b.y)),
+        }
+      : { x: 0, y: 0, w: 0, h: 0 };
+    const candX: number[] = [],
+      candY: number[] = [];
+    if (!frame)
+      for (const b of nodes) {
+        if (ids.includes(b.id)) continue;
+        const w = cardWidth(b),
+          h = cardHeight(b, pages);
+        candX.push(b.x, b.x + w / 2, b.x + w);
+        candY.push(b.y, b.y + h / 2, b.y + h);
+      }
+    const snapMove = (dx: number, dy: number, ev: { ctrlKey?: boolean }) =>
+      snapMoveDelta(box, candX, candY, { x: Math.round(dx / view.zoom), y: Math.round(dy / view.zoom) }, {
+        grid: !!settings().nodeSnap || !!ev.ctrlKey,
+        align: !!settings().nodeAlign,
+        thresh: Math.min(10, Math.max(3, 6 / view.zoom)),
+      });
     const start = { x: e.clientX, y: e.clientY };
     const altDetach = e.altKey && !frame;
     gesture(
       e.nativeEvent,
       (dx, dy, ev) => {
         setFocused(undefined);
-        const delta = offset(dx, dy, !!settings().nodeSnap || ev.ctrlKey);
+        const { delta, guides } = snapMove(dx, dy, ev);
         setMove({ ids, delta });
+        setSnapGuides(guides.x.length || guides.y.length ? guides : undefined);
         if (altDetach) return;
         const livePos = (id: string) => {
           const b = byId.get(id);
@@ -1529,12 +1698,9 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       (did, ev) => {
         setMove(undefined);
         setDrop(undefined);
+        setSnapGuides(undefined);
         if (did && ev.type !== 'pointercancel') {
-          const delta = offset(
-            ev.clientX - start.x,
-            ev.clientY - start.y,
-            !!settings().nodeSnap || ev.ctrlKey
-          );
+          const { delta } = snapMove(ev.clientX - start.x, ev.clientY - start.y, ev);
           edit((next) => {
             const moved = new Map<string, { x: number; y: number }>();
             for (const item of next.nodes)
@@ -2505,6 +2671,28 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                   strokeDasharray="5 3"
                 />
               )}
+              {snapGuides?.x.map((x) => (
+                <line
+                  key={'gx' + x}
+                  x1={x}
+                  x2={x}
+                  y1={-100000}
+                  y2={100000}
+                  className={s.snapGuide}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+              {snapGuides?.y.map((y) => (
+                <line
+                  key={'gy' + y}
+                  y1={y}
+                  y2={y}
+                  x1={-100000}
+                  x2={100000}
+                  className={s.snapGuide}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
             </svg>
             {pending && (
               <div

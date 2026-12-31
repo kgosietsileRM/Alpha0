@@ -220,6 +220,55 @@ export function intersected(canvas: HTMLElement, trail: XY[], g: NodeGraph, star
   }
   return hits;
 }
+export interface SnapBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** Adjust a move delta by snapping: per axis, alignment to the nearest
+ * candidate line (edges/centres of other cards) within the threshold
+ * wins; failing that, the selection box snaps onto the 20-unit grid by
+ * absolute position. Returns the adjusted delta and the guide lines. */
+export function snapMoveDelta(
+  box: SnapBox,
+  candX: readonly number[],
+  candY: readonly number[],
+  delta: XY,
+  opts: { grid: boolean; align: boolean; thresh: number }
+) {
+  const guides = { x: [] as number[], y: [] as number[] };
+  const axis = (which: 'x' | 'y', lines: number[], cands: readonly number[]) => {
+    if (opts.align)
+      for (const line of lines) {
+        let best: number | undefined,
+          ad = Infinity;
+        for (const c of cands) {
+          const d = Math.abs(c - line);
+          if (d < ad) {
+            ad = d;
+            best = c;
+          }
+        }
+        if (best !== undefined && ad <= opts.thresh) {
+          delta[which] += best - line;
+          guides[which].push(best);
+          return;
+        }
+      }
+    if (opts.grid) {
+      const anchor = (which === 'x' ? box.x : box.y) + delta[which],
+        snapped = Math.round(anchor / 20) * 20;
+      delta[which] += snapped - anchor;
+      if (snapped !== anchor) guides[which].push(snapped);
+    }
+  };
+  const midX = box.x + box.w / 2,
+    midY = box.y + box.h / 2;
+  axis('x', [box.x + delta.x, midX + delta.x, box.x + box.w + delta.x], candX);
+  axis('y', [box.y + delta.y, midY + delta.y, box.y + box.h + delta.y], candY);
+  return { delta, guides };
+}
 export function insertRelay(g: NodeGraph, wire: Wire, center: XY) {
   const q = spawn(g, 'relay', { x: center.x - relayWidth / 2, y: center.y - 16 }, false);
   q.pipe = portType(g, wire);

@@ -272,7 +272,12 @@ function NodeCardView(props: CardProps) {
       <article
         {...card}
         data-junction=""
-        {...tip((n.label || 'Reroute') + ' · ' + spec.outputs[0].type + ' · Double-click to expand')}
+        {...tip(
+          (n.label || 'Reroute') +
+            ' · ' +
+            resolvedPortType(group.nodeGraph, n.id, 'out', 'out') +
+            ' · Double-click to expand'
+        )}
         onPointerDown={(e) => props.onMove(e, n)}
         onDoubleClick={() =>
           edit((t) => {

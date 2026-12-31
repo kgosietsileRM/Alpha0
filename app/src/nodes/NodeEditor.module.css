@@ -948,3 +948,83 @@
 .canvas.placing {
   cursor: copy;
 }
+
+/* Snap guides + rail customization dialog */
+.snapGuide {
+  stroke: #ff5c8a;
+  stroke-width: 1;
+  pointer-events: none;
+}
+.railCust {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 320px;
+  max-height: 62vh;
+  overflow-y: auto;
+}
+.railCustGroup h4 {
+  margin: 0 0 4px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.railCustRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.railCustToggle {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--hot);
+  text-align: left;
+  font-size: 12px;
+}
+.railCustToggle:hover {
+  background: #ffffff0d;
+}
+.railCustToggle[aria-pressed='false'] {
+  opacity: 0.45;
+}
+.railCustToggle small {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 10px;
+}
+.railCustMove {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--dim);
+}
+.railCustMove:hover:not(:disabled) {
+  background: #ffffff0d;
+  color: var(--hot);
+}
+.railCustMove:disabled {
+  opacity: 0.3;
+}
+.railCustFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--dim);
+  font-size: 11px;
+}
+.railCustReset {
+  color: var(--hot);
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+.railCustReset:hover {
+  background: #ffffff0d;
+}

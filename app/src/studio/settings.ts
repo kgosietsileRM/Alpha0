@@ -347,6 +347,7 @@ const nodesPage = page('nodes', 'Nodes', 'Workflow', 'Mouse controls, grid and c
   pick('cables', 'Wire style', ['Curved', 'Straight']),
   num('wireSize', 'Connection width', 2.6, 1, 6, 0.2),
   flag('nodeSnap', 'Snap nodes to grid', false),
+  flag('nodeAlign', 'Snap to node edges & centres', true, 'Alignment guides appear while dragging cards.'),
   flag('nodePreviews', 'Show node previews', true),
 ]);
 const shortcutsPage = page(

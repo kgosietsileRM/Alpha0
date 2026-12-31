@@ -596,6 +596,9 @@ export function wrangler({
     output,
     duplicate,
     swapLinks,
+    cycle,
+    factor,
+    labels,
   };
 }
 function gestures() {

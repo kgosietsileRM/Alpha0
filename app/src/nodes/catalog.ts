@@ -2164,11 +2164,11 @@ export function specFor(n: GraphNode): NodeSpec {
   if (n.kind === 'assetInput') return { ...catalog.assetInput, outputs: n.slots ?? [] };
   if (n.kind === 'groupInput') return { ...catalog.groupInput, outputs: n.slots ?? [] };
   if (n.kind === 'groupOutput') return { ...catalog.groupOutput, inputs: n.slots ?? [] };
-  if (n.kind === 'relay' && n.pipe)
+  if (n.kind === 'relay')
     return {
       ...catalog.relay,
-      inputs: [socket('in', 'In', n.pipe)],
-      outputs: [socket('out', 'Out', n.pipe)],
+      inputs: [socket('in', 'In', 'any')],
+      outputs: [socket('out', 'Out', 'any')],
     };
   if (n.kind === 'closureIn') return closureInSpec(n);
   if (n.kind === 'closureOut') return closureOutSpec(n);

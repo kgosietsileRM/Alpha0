@@ -223,6 +223,25 @@ describe('bundle sockets', () => {
     expect(specFor(pack).inputs[0]?.title).toBe('Shape');
   });
 
+  it('a bundle passes through a reroute unchanged', () => {
+    const { graph, node, wire, at } = fixture();
+    const a = node('value', { number: 5 });
+    const pack = node('bundleIn');
+    growDynamicSocket(graph, pack.id, 'in', 'value', 'circle');
+    wire(a, 'value', pack, 'in1');
+    const relay = node('relay');
+    relay.collapsed = true;
+    wire(pack, 'bundle', relay, 'in');
+    const unpack = node('bundleOut');
+    unpack.dyn = 1;
+    wire(relay, 'out', unpack, 'bundle');
+    expect(at(0).values.get(unpack.id)?.out1).toBe(5);
+    // Even a reroute stamped with a concrete pipe stays transparent.
+    relay.pipe = 'geometry';
+    expect(specFor(relay).inputs[0]?.type).toBe('any');
+    expect(specFor(relay).outputs[0]?.type).toBe('any');
+  });
+
   it('other dynamic nodes grow typed extras the same way', () => {
     const { graph, node, wire } = fixture();
     const rect = node('rectangle');

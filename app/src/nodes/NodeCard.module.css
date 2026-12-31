@@ -645,6 +645,13 @@
 }
 .node[data-junction] > .socket {
   top: 50%;
+  width: 18px;
+  height: 18px;
+  margin-top: -9px;
+  pointer-events: none;
+}
+.node[data-junction] > .socket:before {
+  pointer-events: auto;
 }
 .node[data-boundary] {
   background: #272a32;
