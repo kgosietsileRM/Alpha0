@@ -368,12 +368,16 @@ function RailCustomizer(props: {
   };
   const preview: ReactNode[] = [];
   let seenTool = false;
+  let prevGroup = '';
   for (const id of on) {
     const t = byId.get(id);
     if (!t || t.show === false) continue;
     const [label] = t.tip.split('|');
-    if (gaps.includes(id) && seenTool) preview.push(<i key={'pgap-' + id} />);
+    const grp = t.group ?? 'Tools';
+    if (seenTool && (gaps.includes(id) || grp !== prevGroup))
+      preview.push(<i key={'pgap-' + id} />);
     seenTool = true;
+    prevGroup = grp;
     preview.push(
       <button
         key={t.id}
@@ -494,6 +498,14 @@ function RailCustomizer(props: {
                     const active = on.includes(t.id),
                       at = on.indexOf(t.id),
                       hasGap = gaps.includes(t.id);
+                    let boundary = false;
+                    if (active)
+                      for (let i = at - 1; i >= 0; i--) {
+                        const p = byId.get(on[i]!);
+                        if (!p || p.show === false) continue;
+                        boundary = (p.group ?? 'Tools') !== (t.group ?? 'Tools');
+                        break;
+                      }
                     return (
                       <div
                         key={t.id}
@@ -597,17 +609,19 @@ function RailCustomizer(props: {
                         <button
                           type="button"
                           className={s.railCustGap}
-                          aria-pressed={hasGap}
+                          aria-pressed={hasGap || boundary}
                           aria-label={`Separator above ${label}`}
-                          disabled={!active || at === 0}
+                          disabled={!active || at === 0 || boundary}
                           title={
                             !active
                               ? 'Show the tool first'
-                              : at === 0
-                                ? 'The first tool has no separator above it'
-                                : hasGap
-                                  ? 'Remove the separator above this tool'
-                                  : 'Add a separator above this tool'
+                              : boundary
+                                ? 'A group separator already appears above this tool'
+                                : at === 0
+                                  ? 'The first tool has no separator above it'
+                                  : hasGap
+                                    ? 'Remove the separator above this tool'
+                                    : 'Add a separator above this tool'
                           }
                           onClick={() => toggleGap(t.id)}
                         >
@@ -1748,28 +1762,33 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
   const railById = new Map(railCatalog.map((t) => [t.id, t]));
   const railEls = [];
   let seenTool = false;
+  let prevGroup = '';
   for (const id of railToolsOn) {
     const t = railById.get(id);
     if (!t || t.show === false) continue;
-    if (railGaps.includes(t.id) && seenTool) railEls.push(<i key={'gap-' + t.id} />);
+    const grp = t.group ?? 'Tools';
+    if (seenTool && (railGaps.includes(t.id) || grp !== prevGroup))
+      railEls.push(<i key={'gap-' + t.id} />);
     seenTool = true;
+    prevGroup = grp;
     railEls.push(
       <button
         key={t.id}
         type="button"
+        className={cx('btn', t.pressed && 'active')}
         {...tip(t.tip)}
         disabled={t.disabled}
         aria-pressed={t.pressed}
         onClick={(e) => t.run(e.currentTarget)}
       >
-        <Icon name={t.icon} size={15} />
+        <Icon name={t.icon} size={17} />
       </button>
     );
   }
   railEls.push(<i key="gap-gear" />);
   railEls.push(
-    <button key="customize" type="button" className={s.railGear} {...tip('Customize rail tools')} onClick={customizeRail}>
-      <Icon name="Settings2" size={15} />
+    <button key="customize" type="button" className={cx('btn', s.railGear)} {...tip('Customize rail tools')} onClick={customizeRail}>
+      <Icon name="Settings2" size={17} />
     </button>
   );
   const railTools = <>{railEls}</>;
