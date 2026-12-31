@@ -631,6 +631,11 @@ describe('vector fx blur/shadow/glass batch', () => {
         closed: true,
       },
     ]);
+  it('soften tension 0 is a no-op and 1 snaps to neighbour midpoints', () => {
+    const src = geometry([{ points: [[0, 0], [5, 3], [10, 0], [15, 3], [20, 0]], closed: false }]);
+    expect(softenGeometry(src, 4, 0).paths[0].points).toEqual(src.paths[0].points);
+    expect(softenGeometry(src, 1, 1).paths[0].points[1]).toEqual([5, 0]);
+  });
   it('soften pulls jitter toward the straight line', () => {
     const src = geometry([{ points: [[0, 0], [5, 3], [10, 0], [15, 3], [20, 0]], closed: false }]);
     const out = softenGeometry(src, 12);
@@ -671,6 +676,13 @@ describe('vector fx blur/shadow/glass batch', () => {
     expect(out.paths[0].paint?.strokeOpacity).toBeCloseTo(0.8);
     expect(out.paths[0].paint?.opacity).toBeCloseTo(0.5);
   });
+  it('glass light angle steers the halo upward at 90 degrees', () => {
+    const diagonal = glassGeometry(square(), 26, 6, 45, 100, 0).paths[0].points[0];
+    const out = glassGeometry(square(), 26, 6, 90, 100, 0).paths[0].points[0];
+    // Halo offset rotates from (-6,-6) to (0,-8.5): less x drift, more y rise.
+    expect(out[0]).toBeGreaterThan(diagonal[0]);
+    expect(out[1]).toBeLessThan(diagonal[1]);
+  });
   it('glass adds pale and dark backing layers', () => {
     const out = glassGeometry(square(), 26, 6);
     expect(out.paths).toHaveLength(3);
@@ -678,11 +690,27 @@ describe('vector fx blur/shadow/glass batch', () => {
     expect(out.paths[1].paint?.fill).toBe('#000000');
     expect(out.paths[2].points[0]).toEqual([0, 0]);
   });
+  it('glow alpha rides on opacity alone and tints toward the mix colour', () => {
+    const src = geometry([
+      { points: [[0, 0], [100, 0], [100, 100], [0, 100]], closed: true, paint: { fill: '#0000ff' } },
+    ]);
+    const out = glowGeometry(src, 18, 80, '#ff0000', 50, 0);
+    expect(out.paths[0].paint?.opacity).toBeCloseTo(0.36);
+    expect(out.paths[0].paint?.fillOpacity).toBeUndefined();
+    expect(out.paths[0].paint?.fill).toBe('#800080');
+    const flat = glowGeometry(square(), 18, 80, '#ff0000', 100, 0);
+    expect(flat.paths[0].paint?.fill).toBe('#ff0000');
+  });
   it('glow layers translucent expansions behind the original', () => {
     const out = glowGeometry(square(), 18, 80);
     expect(out.paths).toHaveLength(4);
     expect(out.paths[0].paint?.opacity ?? 1).toBeLessThan(0.5);
     expect(out.paths[3].points[0]).toEqual([0, 0]);
+  });
+  it('contour rings fade inward', () => {
+    const out = contourGeometry(square(), 3, 10, 50);
+    expect(out.paths[0].paint?.opacity).toBeCloseTo(0.5);
+    expect(out.paths[2].paint?.opacity).toBeCloseTo(0.125);
   });
   it('contour adds inset rings', () => {
     const out = contourGeometry(square(), 3, 10);
@@ -707,6 +735,12 @@ describe('vector fx blur/shadow/glass batch', () => {
     expect(widths[3]).toBe(9);
     expect(widths[1]).toBeGreaterThan(widths[0]);
     expect(widths[2]).toBeLessThan(widths[3]);
+  });
+  it('echo growth scales copies along the trail', () => {
+    const out = echoGeometry(square(), 3, 10, 0, 70, 50, 0);
+    // Farthest copy: grown 150% and stepped +30, so its first point
+    // lands well left of the pure translation (+30).
+    expect(out.paths[0].points[0][0]).toBeLessThan(0);
   });
   it('echo trails fading copies behind', () => {
     const out = echoGeometry(square(), 3, 10, 0, 70);
@@ -741,9 +775,15 @@ describe('vector fx blur/gradient/glass batch two', () => {
     const out = bevelGeometry(square(), 2, 80);
     expect(out.paths).toHaveLength(3);
     expect(out.paths[0].paint?.fill).toBe('#ffffff');
-    expect(out.paths[0].points[0]).toEqual([-2, -2]);
+    expect(out.paths[0].points[0][0]).toBeCloseTo(-2);
+    expect(out.paths[0].points[0][1]).toBeCloseTo(-2);
     expect(out.paths[1].paint?.fill).toBe('#000000');
     expect(out.paths[2].points[0]).toEqual([0, 0]);
+  });
+  it('bevel light angle steers the highlight side', () => {
+    const out = bevelGeometry(square(), 2, 80, 0);
+    expect(out.paths[0].points[0][0]).toBeCloseTo(-2.828, 3);
+    expect(out.paths[0].points[0][1]).toBeCloseTo(0, 3);
   });
   it('gradient trail grades copy colours', () => {
     const out = gradientTrailGeometry(square(), 2, 10, 0, '#000000', '#ffffff');
@@ -751,11 +791,21 @@ describe('vector fx blur/gradient/glass batch two', () => {
     expect(out.paths[0].paint?.stroke).toBe('#ffffff');
     expect(out.paths[1].paint?.stroke).toBe('#808080');
   });
+  it('motion blur fade 0 keeps a uniform trail', () => {
+    const out = motionBlurGeometry(square(), 0, 60, 2, 0, 0);
+    expect(out.paths[0].paint?.opacity).toBeCloseTo(1);
+    const classic = motionBlurGeometry(square(), 0, 60, 2, 0, 100);
+    expect(classic.paths[0].paint?.opacity).toBeCloseTo(1 / 3);
+  });
   it('motion blur smears copies along the direction', () => {
     const out = motionBlurGeometry(square(), 0, 60, 2, 0);
     expect(out.paths).toHaveLength(3);
     expect(out.paths[0].points[0]).toEqual([60, 0]);
     expect(out.paths[2].points[0]).toEqual([0, 0]);
+  });
+  it('zoom burst blur softens distant copies', () => {
+    const out = zoomBurstGeometry(square(), 2, 50, 70, 0, 0, 8);
+    expect(out.paths[0].points[1][1]).toBeGreaterThan(0);
   });
   it('zoom burst scales copies about the centre', () => {
     const out = zoomBurstGeometry(square(), 2, 50, 70, 0, 0);

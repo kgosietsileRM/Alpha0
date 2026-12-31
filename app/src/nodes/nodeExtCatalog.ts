@@ -523,8 +523,8 @@ export const vectorFxNodes = {
   softenPaths: spec(
     'Vector FX',
     'Soften Paths',
-    'Blur the stream: every point is pulled toward its neighbours, pass by pass.',
-    fxPorts([num('amount', 'Blur', 6)]),
+    'Blur the stream: every point is pulled toward its neighbours, pass by pass. Tension sets how far each pass pulls.',
+    fxPorts([num('amount', 'Blur', 6), num('tension', 'Tension', 50, '%')]),
     fxOut,
     [],
     'Wind'
@@ -541,8 +541,8 @@ export const vectorFxNodes = {
   glassFx: spec(
     'Vector FX',
     'Glassmorphism',
-    'Frosted backing layers: a pale halo one way, a dark shade the other, original on top.',
-    fxPorts([num('size', 'Halo', 26, 'px'), num('offset', 'Offset', 6, 'px')]),
+    'Frosted backing layers: a pale halo toward the light, a dark shade away from it, original on top.',
+    fxPorts([num('size', 'Halo', 26, 'px'), num('offset', 'Offset', 6, 'px'), deg('angle', 'Light angle °', 45), num('strength', 'Strength', 100, '%'), int('softness', 'Softness', 2)]),
     fxOut,
     [],
     'Aperture'
@@ -550,8 +550,8 @@ export const vectorFxNodes = {
   glowPaths: spec(
     'Vector FX',
     'Glow',
-    'Layered translucent expansions behind the stream for a soft halo.',
-    fxPorts([num('spread', 'Spread', 18, 'px'), num('strength', 'Strength', 80, '%')]),
+    'Layered translucent expansions behind the stream for a soft halo, optionally tinted.',
+    fxPorts([num('spread', 'Spread', 18, 'px'), num('strength', 'Strength', 80, '%'), color('color', 'Tint', '#ffb37a'), num('mix', 'Tint mix', 0, '%'), int('soften', 'Soften', 2)]),
     fxOut,
     [],
     'Sun'
@@ -559,8 +559,8 @@ export const vectorFxNodes = {
   contourPaths: spec(
     'Vector FX',
     'Contour Rings',
-    'Concentric copies stepping inward by the spacing, like a contour map.',
-    fxPorts([int('count', 'Rings', 6), num('spacing', 'Spacing', 10, 'px')]),
+    'Concentric copies stepping inward by the spacing, like a contour map, each ring fainter when Fade is below 100%.',
+    fxPorts([int('count', 'Rings', 6), num('spacing', 'Spacing', 10, 'px'), num('fade', 'Fade', 100, '%')]),
     fxOut,
     [],
     'Rows3'
@@ -595,8 +595,8 @@ export const vectorFxNodes = {
   echoPaths: spec(
     'Vector FX',
     'Echo Trail',
-    'Trailing copies stepping away and fading behind the original.',
-    fxPorts([int('copies', 'Copies', 3), socket('position', 'Offset', 'vec2'), num('x', 'Offset X', 18, 'px'), num('y', 'Offset Y'), num('fade', 'Fade', 70, '%')]),
+    'Trailing copies stepping away and fading behind the original, optionally growing and softening along the trail.',
+    fxPorts([int('copies', 'Copies', 3), socket('position', 'Offset', 'vec2'), num('x', 'Offset X', 18, 'px'), num('y', 'Offset Y'), num('fade', 'Fade', 70, '%'), num('size', 'Growth', 0, '%'), int('blur', 'Blur', 0)]),
     fxOut,
     [],
     'Copy'
@@ -604,8 +604,8 @@ export const vectorFxNodes = {
   bevelFx: spec(
     'Vector FX',
     'Bevel Paths',
-    'Light and shade copies offset to either side for a chiselled edge.',
-    fxPorts([num('depth', 'Depth', 2, 'px'), num('strength', 'Strength', 80, '%')]),
+    'Light and shade copies offset to either side for a chiselled edge. The light angle steers the pair.',
+    fxPorts([num('depth', 'Depth', 2, 'px'), deg('angle', 'Light angle °', 45), num('strength', 'Strength', 80, '%')]),
     fxOut,
     [],
     'Layers'
@@ -613,8 +613,8 @@ export const vectorFxNodes = {
   gradientTrail: spec(
     'Vector FX',
     'Gradient Trail',
-    'Copies stepping away while their colour grades from one stop to the other.',
-    fxPorts([int('copies', 'Copies', 5), socket('position', 'Step', 'vec2'), num('x', 'Step X', 14, 'px'), num('y', 'Step Y', 6, 'px'), color('from', 'From', '#7aa2ff'), color('to', 'To', '#ff7aa2')]),
+    'Copies stepping away while their colour grades from one stop to the other, fading and softening along the trail.',
+    fxPorts([int('copies', 'Copies', 5), socket('position', 'Step', 'vec2'), num('x', 'Step X', 14, 'px'), num('y', 'Step Y', 6, 'px'), color('from', 'From', '#7aa2ff'), color('to', 'To', '#ff7aa2'), num('fade', 'Fade', 100, '%'), int('blur', 'Blur', 0)]),
     fxOut,
     [],
     'Rainbow'
@@ -622,8 +622,8 @@ export const vectorFxNodes = {
   motionBlur: spec(
     'Vector FX',
     'Motion Blur',
-    'Smeared, softening copies trailing along a direction.',
-    fxPorts([deg('angle', 'Direction °'), num('distance', 'Distance', 60, 'px'), int('copies', 'Copies', 6), int('blur', 'Blur', 4)]),
+    'Smeared, softening copies trailing along a direction. Fade blends a uniform trail with the classic falloff.',
+    fxPorts([deg('angle', 'Direction °'), num('distance', 'Distance', 60, 'px'), int('copies', 'Copies', 6), int('blur', 'Blur', 4), num('fade', 'Fade', 100, '%')]),
     fxOut,
     [],
     'Wind'
@@ -631,8 +631,8 @@ export const vectorFxNodes = {
   zoomBurst: spec(
     'Vector FX',
     'Zoom Burst',
-    'Copies scaling up from a centre and fading behind the original.',
-    fxPorts([int('copies', 'Copies', 5), num('growth', 'Growth', 12, '%'), num('fade', 'Fade', 70, '%'), socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y')]),
+    'Copies scaling up from a centre and fading behind the original, optionally softening with distance.',
+    fxPorts([int('copies', 'Copies', 5), num('growth', 'Growth', 12, '%'), num('fade', 'Fade', 70, '%'), socket('position', 'Centre', 'vec2'), num('x', 'Centre X'), num('y', 'Centre Y'), int('blur', 'Blur', 0)]),
     fxOut,
     [],
     'Focus'
