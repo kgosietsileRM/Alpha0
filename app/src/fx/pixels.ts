@@ -331,14 +331,16 @@ export const backdropKinds = [
 export type BackdropKind = (typeof backdropKinds)[number];
 export const isBackdropKind = (k: string): k is BackdropKind =>
   (backdropKinds as readonly string[]).includes(k);
-function throughShape(fx: Pixels, shape: Pixels): Pixels {
-  // The refraction shows only where backdrop actually exists: over a fully
-  // transparent backdrop the shape's own pixels stay untouched, so a pane
-  // over an empty canvas does not turn black. Alpha is the shape's.
-  const out = new Uint8ClampedArray(fx.length);
+function throughShape(fx: Pixels, shape: Pixels, fillMix = 100): Pixels {
+  // Coverage-weighted merge of the refracted backdrop over the shape's own
+  // pixels: at Fill mix 100 only backdrop-covered areas refract (a pane
+  // over an empty canvas keeps its fill); at 0 the shape shows nothing but
+  // the refraction, with no fill colour mixed in. Alpha is the shape's.
+  const fill = clamp(fillMix, 0, 100) / 100,
+    out = new Uint8ClampedArray(fx.length);
   for (let i = 0; i < fx.length; i += 4) {
-    const ba = fx[i + 3] / 255;
-    for (let j = 0; j < 3; j++) out[i + j] = fx[i + j] * ba + shape[i + j] * (1 - ba);
+    const cov = 1 - (1 - fx[i + 3] / 255) * fill;
+    for (let j = 0; j < 3; j++) out[i + j] = fx[i + j] * cov + shape[i + j] * (1 - cov);
     out[i + 3] = shape[i + 3];
   }
   return out;
@@ -413,7 +415,7 @@ function glassPane(
         for (let j = 0; j < 3; j++) fx[i + j] += boost;
       }
   }
-  return throughShape(fx, shape);
+  return throughShape(fx, shape, v.fillMix);
 }
 /** Refract `back` (the composite beneath a layer) through `shape` (the
  * layer's own RGBA) with a backdrop picture tool. The result carries the
@@ -428,14 +430,15 @@ export function applyBackdrop(
   frame = 0,
   scale = 1
 ): Pixels {
+  const fm = clamp(v.fillMix ?? 100, 0, 100);
   switch (kind) {
     case 'avFrostGlass': {
       const fx = new Uint8ClampedArray(back);
       frostGlass(fx, w, h, v, scale);
-      return throughShape(fx, shape);
+      return throughShape(fx, shape, fm);
     }
     case 'avBackdropBlur':
-      return throughShape(backdropCopy(back, w, h, v.radius * scale, v.stretch), shape);
+      return throughShape(backdropCopy(back, w, h, v.radius * scale, v.stretch), shape, fm);
     case 'avGlassPane':
       return glassPane(back, shape, w, h, v, scale);
     case 'avBackdropTint': {
@@ -449,7 +452,7 @@ export function applyBackdrop(
           if (!fx[i + 3]) continue;
           for (let j = 0; j < 3; j++) fx[i + j] = mix(fx[i + j], tint[j], t);
         }
-      return throughShape(fx, shape);
+      return throughShape(fx, shape, fm);
     }
     case 'avBackdropPixel': {
       const src = backdropCopy(back, w, h, v.pixelSoften * scale),
@@ -466,7 +469,7 @@ export function applyBackdrop(
           fx[d + 2] = src[s24 + 2];
           fx[d + 3] = src[s24 + 3];
         }
-      return throughShape(fx, shape);
+      return throughShape(fx, shape, fm);
     }
     case 'avBackdropMono': {
       const fx = backdropCopy(back, w, h, v.monoRadius * scale),
@@ -477,7 +480,7 @@ export function applyBackdrop(
         const g = clamp((luma(fx, i) - 127.5) * cf + 127.5, 0, 255);
         for (let j = 0; j < 3; j++) fx[i + j] = mix(fx[i + j], g, t);
       }
-      return throughShape(fx, shape);
+      return throughShape(fx, shape, fm);
     }
     case 'avBackdropWave': {
       const src = backdropCopy(back, w, h, v.waveSoften * scale),
@@ -492,7 +495,7 @@ export function applyBackdrop(
             dy = Math.cos((x / periodPx) * Math.PI * 2 - t0 * 0.7) * amp * 0.6;
           read(src, w, h, fx, i, x + dx, y + dy, true);
         }
-      return throughShape(fx, shape);
+      return throughShape(fx, shape, fm);
     }
     case 'avBackdropSharpen': {
       const soft = backdropCopy(back, w, h, v.bgDetail * scale),
@@ -500,7 +503,7 @@ export function applyBackdrop(
         t = clamp(v.amount, 0, 300) / 100;
       for (let i = 0; i < back.length; i++)
         fx[i] = i % 4 === 3 ? back[i] : back[i] + (back[i] - soft[i]) * t;
-      return throughShape(fx, shape);
+      return throughShape(fx, shape, fm);
     }
   }
 }

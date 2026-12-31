@@ -158,10 +158,48 @@ describe('backdrop effects', () => {
     }
   });
 
-  it('leaves the shape untouched where the backdrop is transparent', () => {
+  it('keeps the fill where the backdrop is transparent at Fill mix 100', () => {
     const clear = new Uint8ClampedArray(W * H * 4);
-    const out = applyBackdrop('avBackdropBlur', clear, shape(), W, H, { radius: 6, stretch: 0 }, 0, 1);
+    const out = applyBackdrop(
+      'avBackdropBlur',
+      clear,
+      shape(),
+      W,
+      H,
+      { radius: 6, stretch: 0, fillMix: 100 },
+      0,
+      1
+    );
     expect(at(out, 12, 8)).toEqual(at(shape(), 12, 8));
+  });
+
+  it('shows only the refraction, no fill, at Fill mix 0', () => {
+    const clear = new Uint8ClampedArray(W * H * 4);
+    const out = applyBackdrop(
+      'avBackdropBlur',
+      clear,
+      shape(),
+      W,
+      H,
+      { radius: 6, stretch: 0, fillMix: 0 },
+      0,
+      1
+    );
+    // Blurred transparent backdrop: black at full shape alpha, fill gone.
+    expect(at(out, 12, 8)).toEqual([0, 0, 0, 255]);
+    const half = backdrop();
+    for (let i = 3; i < half.length; i += 4) half[i] = 128;
+    const pure = applyBackdrop(
+      'avBackdropBlur',
+      half,
+      shape(),
+      W,
+      H,
+      { radius: 0, stretch: 0, fillMix: 0 },
+      0,
+      1
+    );
+    expect(at(pure, 12, 8)[0]).toBe(at(half, 12, 8)[0]);
   });
 
   it('blends the refraction by backdrop coverage at partial alpha', () => {
