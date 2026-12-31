@@ -7,6 +7,7 @@ import {
   isBoundary,
   dynamicInputs,
   dynamicExtraId,
+  operationVisibleInputs,
   MAX_DYNAMIC_INPUTS,
   type NodeKind,
 } from './catalog';
@@ -337,12 +338,16 @@ export const syncClosureEvals = (g: NodeGraph) => {
     else delete ev.dynTypes;
     if (zone.dynShapes) ev.dynShapes = [...zone.dynShapes];
     else delete ev.dynShapes;
+    if (zone.dynTitles) ev.dynTitles = [...zone.dynTitles];
+    else delete ev.dynTitles;
     const partner = zonePartner(g, zone);
     ev.values.results = partner ? Math.max(0, Math.floor(partner.dyn ?? 0) || 0) : 0;
     if (partner?.dynTypes) ev.resTypes = [...partner.dynTypes];
     else delete ev.resTypes;
     if (partner?.dynShapes) ev.resShapes = [...partner.dynShapes];
     else delete ev.resShapes;
+    if (partner?.dynTitles) ev.resTitles = [...partner.dynTitles];
+    else delete ev.resTitles;
   }
 };
 /** Grow a real socket from a dynamic node's open dotted socket: the new
@@ -356,7 +361,8 @@ export function growDynamicSocket(
   nodeId: string,
   side: 'in' | 'out',
   type: PortType,
-  shape?: SocketShape
+  shape?: SocketShape,
+  title?: string
 ) {
   const n = g.nodes.find((x) => x.id === nodeId);
   const meta = n && dynamicInputs[n.kind];
@@ -367,7 +373,27 @@ export function growDynamicSocket(
   n.dyn = count + 1;
   (n.dynTypes ??= [])[count] = type;
   if (shape) (n.dynShapes ??= [])[count] = shape;
+  if (title) (n.dynTitles ??= [])[count] = title;
   return dynamicExtraId(meta, count);
+}
+/** A plain wire onto an existing dynamic extra takes the connected
+ * socket's name too — until a name is set (by adoption or the user via
+ * Field names), after which it sticks. */
+export function adoptExtraTitle(
+  g: NodeGraph,
+  nodeId: string,
+  side: 'in' | 'out',
+  portId: string,
+  title: string
+) {
+  const n = g.nodes.find((x) => x.id === nodeId);
+  const meta = n && dynamicInputs[n.kind];
+  if (!n || !meta || !!meta.outputs !== (side === 'out') || !title) return;
+  const count = Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Math.floor(n.dyn ?? 0) || 0));
+  const at = Array.from({ length: count }, (_, i) => dynamicExtraId(meta, i)).indexOf(portId);
+  if (at < 0) return;
+  (n.dynTitles ??= []);
+  if (n.dynTitles[at] == null) n.dynTitles[at] = title;
 }
 /** Bundle Output generates its outputs from the connected Bundle
  * Input's inputs — one output per packed slot, with that slot's type
@@ -383,6 +409,7 @@ export function syncBundleOuts(g: NodeGraph) {
       const ports = specFor(src).inputs;
       out.dynTypes = ports.map((p) => p.type);
       out.dynShapes = ports.map((p) => socketShapeOf(p));
+      out.dynTitles = ports.map((p) => p.title);
       // A shrunk bundle retires its last outputs; drop wires that
       // pointed at them rather than leaving them hanging.
       g.links = g.links.filter((l) => {
@@ -395,8 +422,30 @@ export function syncBundleOuts(g: NodeGraph) {
       if (!out.dyn) delete out.dyn;
       delete out.dynTypes;
       delete out.dynShapes;
+      delete out.dynTitles;
     }
   }
+}
+/** Drop wires into inputs the selected operation hides (see
+ * operationVisibleInputs): the sockets are gone from the spec, so their
+ * wires would dangle. Stored values and keyframes are kept. Runs after
+ * every edit and at load, so projects saved with a wired B under Sine
+ * open clean. */
+export function syncOperationInputs(g: NodeGraph) {
+  const hidden = new Map<string, Set<string>>();
+  for (const n of g.nodes) {
+    const visible = operationVisibleInputs(n);
+    if (!visible) continue;
+    // allInputs = the kind's full catalog input list
+    const keep = new Set(visible);
+    for (const p of catalog[n.kind]?.inputs ?? [])
+      if (!keep.has(p.id)) {
+        if (!hidden.has(n.id)) hidden.set(n.id, new Set());
+        hidden.get(n.id)!.add(p.id);
+      }
+  }
+  if (!hidden.size) return;
+  g.links = g.links.filter((l) => !hidden.get(l.to)?.has(l.input));
 }
 /** The effective type of a wildcard/bundle socket for display: follow the
  * wire (through bundle carriers if needed) to the first concrete port
@@ -671,9 +720,13 @@ export function validateGraph(g: NodeGraph) {
     )
       fail();
     const spec = specFor(n);
-    const allowed = new Set<string>([...spec.controls, ...spec.inputs].map((c) => c.id));
+    // Operations hide the inputs they do not read; their stored values
+    // and keyframes remain legal (only their wires are pruned).
+    const allInputs =
+      operationVisibleInputs(n) && catalog[n.kind] ? catalog[n.kind].inputs : spec.inputs;
+    const allowed = new Set<string>([...spec.controls, ...allInputs].map((c) => c.id));
     const unitKeys = new Set<string>();
-    for (const p of spec.inputs) {
+    for (const p of allInputs) {
       if (p.type === 'vec2' || p.type === 'vec3')
         for (const axis of ['X', 'Y', 'Z']) allowed.add(p.id + axis);
       // Per-node display-unit choices (<id>Unit) for numeric ports that carry
@@ -695,7 +748,7 @@ export function validateGraph(g: NodeGraph) {
     if (n.keys !== undefined) {
       if (!n.keys || typeof n.keys !== 'object' || Array.isArray(n.keys)) fail();
       for (const [k, list] of Object.entries(n.keys)) {
-        const port = spec.inputs.find((p) => p.id === k);
+        const port = allInputs.find((p) => p.id === k);
         if (
           !port ||
           !['value', 'boolean', 'field'].includes(port.type) ||
@@ -715,7 +768,7 @@ export function validateGraph(g: NodeGraph) {
           fail();
       }
     }
-    for (const input of spec.inputs) {
+    for (const input of allInputs) {
       const v = n.values[input.id];
       if (input.type === 'vec2' || input.type === 'vec3') {
         for (const axis of input.type === 'vec2' ? ['X', 'Y'] : ['X', 'Y', 'Z']) {
@@ -823,6 +876,7 @@ export function loadGraph(g: NodeGraph) {
     g.nodes.push(rect);
     g.links.push({ from: rect.id, output: 'geometry', to: cloth.id, input: 'geometry' });
   }
+  syncOperationInputs(g);
   validateGraph(g);
 }
 

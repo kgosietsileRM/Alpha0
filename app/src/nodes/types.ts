@@ -106,10 +106,15 @@ export interface GraphNode {
    * grows. Absent entries fall back to the node's meta type. */
   dynTypes?: PortType[];
   dynShapes?: (SocketShape | undefined)[];
+  /** Adopted socket names per dyn extra, parallel to dynTypes: set from
+   * the connected socket (and editable); the bundle pair carries these
+   * names from Bundle Input's inputs to Bundle Output's outputs. */
+  dynTitles?: string[];
   /** Evaluate Closure only: adopted types/shapes of the result extras,
    * mirrored from the Output half alongside the synced count. */
   resTypes?: PortType[];
   resShapes?: (SocketShape | undefined)[];
+  resTitles?: string[];
   /** Point-field operations applied to this node's geometry output after it
    * computes: direct (built-in expression per point), indirect (copy a field
    * already on the data), or delete. See applyFieldOps in element.ts. */

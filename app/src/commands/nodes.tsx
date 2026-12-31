@@ -14,6 +14,7 @@ import {
   ownerOf,
   syncBundleOuts,
   syncClosureEvals,
+  syncOperationInputs,
   starterGraph,
   type GraphLayer,
 } from '@/nodes/graph';
@@ -47,6 +48,7 @@ export function graphEdit(
       edit(layer.nodeGraph, layer);
       syncClosureEvals(layer.nodeGraph);
       syncBundleOuts(layer.nodeGraph);
+      syncOperationInputs(layer.nodeGraph);
     }, message, redraw);
 }
 export function addNodeLayer() {

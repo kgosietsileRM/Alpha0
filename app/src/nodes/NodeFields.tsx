@@ -546,7 +546,7 @@ export function nodeFields(props: FieldProps) {
       t.dyn = dynCount - 1;
       if (!t.dyn) delete t.dyn;
       // Adopted types/shapes shift with the renumbered extras.
-      for (const key of ['dynTypes', 'dynShapes'] as const) {
+      for (const key of ['dynTypes', 'dynShapes', 'dynTitles'] as const) {
         const list = t[key] as unknown[] | undefined;
         if (!list) continue;
         list.splice(at, 1);

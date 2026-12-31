@@ -105,6 +105,12 @@ describe('encapsule socket shapes', () => {
     syncClosureEvals(fx.graph);
     expect(specFor(ev).inputs[0]).toMatchObject({ id: 'in1', type: 'vec3', shape: 'diamond' });
     expect(specFor(ev).outputs[0]).toMatchObject({ id: 'res1', type: 'color' });
+    // Names ride along too.
+    growDynamicSocket(fx.graph, left.id, 'out', 'vec3', 'diamond', 'Position');
+    growDynamicSocket(fx.graph, right.id, 'in', 'color', 'circle', 'Tint');
+    syncClosureEvals(fx.graph);
+    expect(specFor(ev).inputs[1]?.title).toBe('Position');
+    expect(specFor(ev).outputs[1]?.title).toBe('Tint');
   });
 
   it('Repeat pair carries Iterations, a Payload main and an Iteration echo', () => {

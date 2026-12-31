@@ -1954,7 +1954,7 @@ const zoneParamPorts = (n: GraphNode, kind: 'closureIn' | 'repeatIn') => {
       ? socket(`in${i + 1}`, `Input ${i + 1}`, 'any')
       : socket(
           dynamicExtraId(meta, i - 2),
-          `Input ${i + 1}`,
+          n.dynTitles?.[i - 2] ?? `Input ${i + 1}`,
           n.dynTypes?.[i - 2] ?? 'any',
           n.dynShapes?.[i - 2]
         )
@@ -1971,7 +1971,12 @@ function closureInSpec(n: GraphNode): NodeSpec {
     ...catalog.closureIn,
     inputs: [zoneHeight],
     outputs: Array.from({ length: dynExtraCount(n) }, (_, i) =>
-      socket(`out${i + 1}`, `Input ${i + 1}`, n.dynTypes?.[i] ?? 'any', n.dynShapes?.[i])
+      socket(
+        `out${i + 1}`,
+        n.dynTitles?.[i] ?? `Input ${i + 1}`,
+        n.dynTypes?.[i] ?? 'any',
+        n.dynShapes?.[i]
+      )
     ),
     controls: [field('name', 'Closure name', 'text')],
   };
@@ -1983,7 +1988,12 @@ function closureOutSpec(n: GraphNode): NodeSpec {
   return {
     ...catalog.closureOut,
     inputs: Array.from({ length: dynExtraCount(n) }, (_, i) =>
-      socket(`in${i + 1}`, `Result ${i + 1}`, n.dynTypes?.[i] ?? 'any', n.dynShapes?.[i])
+      socket(
+        `in${i + 1}`,
+        n.dynTitles?.[i] ?? `Result ${i + 1}`,
+        n.dynTypes?.[i] ?? 'any',
+        n.dynShapes?.[i]
+      )
     ),
     outputs: [],
     controls: [],
@@ -2001,10 +2011,20 @@ function closureEvalSpec(n: GraphNode): NodeSpec {
   return {
     ...base,
     inputs: Array.from({ length: dynExtraCount(n) }, (_, i) =>
-      socket(`in${i + 1}`, `Input ${i + 1}`, n.dynTypes?.[i] ?? 'any', n.dynShapes?.[i])
+      socket(
+        `in${i + 1}`,
+        n.dynTitles?.[i] ?? `Input ${i + 1}`,
+        n.dynTypes?.[i] ?? 'any',
+        n.dynShapes?.[i]
+      )
     ),
     outputs: Array.from({ length: evalResultCount(n) }, (_, i) =>
-      socket(`res${i + 1}`, `Result ${i + 1}`, n.resTypes?.[i] ?? 'any', n.resShapes?.[i])
+      socket(
+        `res${i + 1}`,
+        n.resTitles?.[i] ?? `Result ${i + 1}`,
+        n.resTypes?.[i] ?? 'any',
+        n.resShapes?.[i]
+      )
     ),
     controls: [field('closureId', 'Closure', 'text')],
   };
@@ -2067,6 +2087,78 @@ function forEachOutSpec(n: GraphNode): NodeSpec {
     outputs: [socket('main', payloadTitle(pt), pt)],
   };
 }
+/** The inputs the selected operation actually reads, per kind, or null
+ * when every input is always live. Sockets outside the set are not part
+ * of the spec: no widget on the card, no drop target. Their stored
+ * values and keyframes survive (validation still knows the ports);
+ * syncOperationInputs prunes wires into them. */
+export function operationVisibleInputs(n: GraphNode): string[] | null {
+  const op = (fallback: string) => String(n.values.op ?? fallback);
+  switch (n.kind) {
+    case 'math':
+      return ['Add', 'Subtract', 'Multiply', 'Divide', 'Power', 'Modulo', 'Minimum', 'Maximum', 'Atan2'].includes(
+        op('Add')
+      )
+        ? ['a', 'b']
+        : ['a'];
+    case 'boolean':
+      return op('AND') === 'NOT' ? ['a'] : ['a', 'b'];
+    case 'trigonometry':
+      return op('Sin') === 'Atan2' ? ['a', 'b'] : ['a'];
+    case 'exponential':
+      return op('Power') === 'Power' || op('Power') === 'Nth root' ? ['a', 'b'] : ['a'];
+    case 'angleMath': {
+      const o = op('Shortest difference');
+      return o === 'Lerp shortest'
+        ? ['a', 'b', 'factor']
+        : o === 'Wrap to ±180' || o === 'Wrap to 0–360'
+          ? ['a']
+          : ['a', 'b'];
+    }
+    case 'vecMath': {
+      const o = op('Add');
+      return o === 'Scale A'
+        ? ['a', 'scale']
+        : o === 'Length' || o === 'Angle' || o === 'Normalize'
+          ? ['a']
+          : o === 'Lerp'
+            ? ['a', 'b', 'scale']
+            : ['a', 'b'];
+    }
+    case 'vec3Math': {
+      const o = op('Add');
+      return o === 'Scale A' ? ['a', 'scale'] : o === 'Length' || o === 'Normalize' ? ['a'] : ['a', 'b'];
+    }
+    case 'ease':
+      // No curve reads Power (the evaluator voids it).
+      return ['value'];
+    case 'calcField': {
+      const o = op('Add');
+      if (o === 'Multiply add' || o === 'Smooth min' || o === 'Wrap') return ['a', 'b', 'c'];
+      if (
+        ['Sine', 'Cosine', 'Tangent', 'Abs', 'Floor', 'Round', 'Fraction', 'Square root', 'Sign'].includes(o)
+      )
+        return ['a'];
+      return ['a', 'b'];
+    }
+    case 'logicField':
+      return op('And') === 'Not' ? ['a'] : ['a', 'b'];
+    case 'compareField':
+      return op('Greater than') === 'Equal' || op('Greater than') === 'Not equal'
+        ? ['a', 'b', 'tolerance']
+        : ['a', 'b'];
+    case 'vectorField': {
+      const o = op('Add');
+      return o === 'Scale'
+        ? ['x', 'y', 'z', 'scale']
+        : o === 'Normalize'
+          ? ['x', 'y', 'z']
+          : ['x', 'y', 'z', 'bx', 'by', 'bz', 'scale'];
+    }
+    default:
+      return null;
+  }
+}
 export function specFor(n: GraphNode): NodeSpec {
   if (n.kind === 'component' && n.component) return { ...catalog.component, ...n.component };
   if (n.kind === 'assetInput') return { ...catalog.assetInput, outputs: n.slots ?? [] };
@@ -2081,6 +2173,12 @@ export function specFor(n: GraphNode): NodeSpec {
   if (n.kind === 'closureIn') return closureInSpec(n);
   if (n.kind === 'closureOut') return closureOutSpec(n);
   if (n.kind === 'closureEval') return closureEvalSpec(n);
+  const visible = operationVisibleInputs(n);
+  if (visible) {
+    const base = catalog[n.kind];
+    if (base)
+      return { ...base, inputs: base.inputs.filter((p) => visible.includes(p.id)) };
+  }
   if (n.kind === 'repeatIn') return repeatInSpec(n);
   if (n.kind === 'repeatOut') return repeatOutSpec(n);
   if (n.kind === 'forEachIn') return forEachInSpec(n);
@@ -2105,7 +2203,7 @@ export function specFor(n: GraphNode): NodeSpec {
       const ports = Array.from({ length: count }, (_, i) =>
         socket(
           dynamicExtraId(dyn, i),
-          names[dyn.at + i] || `Value ${dyn.at + i + 1}`,
+          names[dyn.at + i] || n.dynTitles?.[i] || `Value ${dyn.at + i + 1}`,
           n.dynTypes?.[i] ?? dyn.type,
           n.dynShapes?.[i]
         )
@@ -2115,10 +2213,14 @@ export function specFor(n: GraphNode): NodeSpec {
       );
       return { ...base, outputs };
     }
+    const names = String(n.values.names ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
     const ports = Array.from({ length: extra }, (_, i) =>
       socket(
         dynamicExtraId(dyn, i),
-        `Input ${dyn.at + i + 1}`,
+        names[i] || n.dynTitles?.[i] || `Input ${dyn.at + i + 1}`,
         n.dynTypes?.[i] ?? dyn.type,
         n.dynShapes?.[i]
       )

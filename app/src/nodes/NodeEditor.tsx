@@ -81,6 +81,7 @@ import {
   activeGraph,
   blankGraph,
   compatible,
+  adoptExtraTitle,
   connect,
   connectionIssue,
   growDynamicSocket,
@@ -1664,7 +1665,8 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
               phantom.id,
               phantom.side,
               port.type,
-              socketShapeOf(port)
+              socketShapeOf(port),
+              port.title
             );
             if (!grown) return;
             const link =
@@ -1703,7 +1705,14 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       return;
     }
     if (g.links.some((l) => sameWire(l, link))) return;
-    edit((next) => connect(next, link));
+    const fromPort = findPort(byId.get(from.id)!, from);
+    const toPort = findPort(byId.get(to.id)!, to);
+    edit((next) => {
+      connect(next, link);
+      // Dynamic extras take the connected socket's name (once).
+      adoptExtraTitle(next, to.id, 'in', to.port!, fromPort.title);
+      adoptExtraTitle(next, from.id, 'out', from.port!, toPort.title);
+    });
     if (byId.get(to.id)?.kind === 'pbrSurface') {
       const page = finishPages.find((q) => q.keys.includes(to.port));
       if (page) setPages((prev) => new Map(prev).set(to.id, page.name));
@@ -1725,7 +1734,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       if (g.links.some((l) => l.to === socket.id && l.input === socket.port)) return false;
       const srcPort = findPort(srcNode, socket);
       edit((next) => {
-        const grown = growDynamicSocket(next, t.id, 'out', srcPort.type, socketShapeOf(srcPort));
+        const grown = growDynamicSocket(next, t.id, 'out', srcPort.type, socketShapeOf(srcPort), srcPort.title);
         if (grown)
           connect(next, { from: t.id, output: grown, to: socket.id, input: socket.port! });
       });
@@ -1737,7 +1746,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       if (g.links.some((l) => l.from === socket.id && l.output === socket.port)) return false;
       const srcPort = findPort(srcNode, socket);
       edit((next) => {
-        const grown = growDynamicSocket(next, t.id, 'in', srcPort.type, socketShapeOf(srcPort));
+        const grown = growDynamicSocket(next, t.id, 'in', srcPort.type, socketShapeOf(srcPort), srcPort.title);
         if (grown)
           connect(next, { from: socket.id, output: socket.port!, to: t.id, input: grown });
       });

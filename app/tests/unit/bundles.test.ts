@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { specFor } from '@/nodes/catalog';
 import {
+  adoptExtraTitle,
   compatible,
   createNode,
   growDynamicSocket,
@@ -186,6 +187,40 @@ describe('bundle sockets', () => {
     const pack = node('bundleIn');
     expect(growDynamicSocket(graph, pack.id, 'out', 'value')).toBeUndefined();
     expect(specFor(pack).inputs).toEqual([]);
+  });
+
+  it('bundle sockets take the connected socket\'s name, mirrored to the output', () => {
+    const { graph, node, wire } = fixture();
+    const rect = node('rectangle');
+    const pack = node('bundleIn');
+    growDynamicSocket(graph, pack.id, 'in', 'geometry', 'rectangle', 'Shape');
+    wire(rect, 'geometry', pack, 'in1');
+    expect(specFor(pack).inputs[0]?.title).toBe('Shape');
+    // Field names rename them on the input side…
+    pack.values.names = 'Glyph';
+    expect(specFor(pack).inputs[0]?.title).toBe('Glyph');
+    delete pack.values.names;
+    // …and Bundle Output mirrors the adopted names on its outputs.
+    const unpack = node('bundleOut');
+    wire(pack, 'bundle', unpack, 'bundle');
+    syncBundleOuts(graph);
+    expect(specFor(unpack).outputs.map((p) => p.title)).toEqual(['Shape']);
+    // Its own Field names still override.
+    unpack.values.names = 'Out';
+    expect(specFor(unpack).outputs.map((p) => p.title)).toEqual(['Out']);
+  });
+
+  it('a plain connect names an unnamed extra once', () => {
+    const { graph, node, wire } = fixture();
+    const rect = node('rectangle');
+    const pack = node('bundleIn');
+    pack.dyn = 1;
+    wire(rect, 'geometry', pack, 'in1');
+    expect(specFor(pack).inputs[0]?.title).toBe('Input 1');
+    adoptExtraTitle(graph, pack.id, 'in', 'in1', 'Shape');
+    expect(specFor(pack).inputs[0]?.title).toBe('Shape');
+    adoptExtraTitle(graph, pack.id, 'in', 'in1', 'Other');
+    expect(specFor(pack).inputs[0]?.title).toBe('Shape');
   });
 
   it('other dynamic nodes grow typed extras the same way', () => {
