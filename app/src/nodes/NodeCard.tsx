@@ -17,7 +17,7 @@ import { categories, isBoundary, portColors, specFor } from './catalog';
 import { socketShapeOf } from './schema';
 import { asPicture } from './evaluate';
 import { objectSignal, type Raster } from './fields';
-import { compatible, resolvedPortType, type GraphLayer } from './graph';
+import { compatible, relayDominantType, resolvedPortType, type GraphLayer } from './graph';
 import {
   cardHeight,
   cardRows,
@@ -202,7 +202,9 @@ function NodeCardView(props: CardProps) {
                 p.type === 'bundle'
                   ? 'bundle'
                   : p.type === 'any'
-                    ? resolvedPortType(group.nodeGraph, n.id, p.id, side)
+                    ? n.kind === 'relay'
+                      ? relayDominantType(group.nodeGraph, n)
+                      : resolvedPortType(group.nodeGraph, n.id, p.id, side)
                     : p.type
               ],
         })}
@@ -275,7 +277,7 @@ function NodeCardView(props: CardProps) {
         {...tip(
           (n.label || 'Reroute') +
             ' · ' +
-            resolvedPortType(group.nodeGraph, n.id, 'out', 'out') +
+            relayDominantType(group.nodeGraph, n) +
             ' · Double-click to expand'
         )}
         onPointerDown={(e) => props.onMove(e, n)}
@@ -711,8 +713,7 @@ export interface RelayDotProps {
 export function RelayDot({ n, group, selected, dim, active, pages, onMove, onSocket }: RelayDotProps) {
   const spec = specFor(n),
     inPort = spec.inputs[0];
-  const dominant =
-    inPort.type === 'any' ? resolvedPortType(group.nodeGraph, n.id, 'in', 'in') : inPort.type;
+  const dominant = relayDominantType(group.nodeGraph, n);
   const shape = socketShapeOf({ ...inPort, type: dominant });
   const shapeClass =
     shape === 'diamond'

@@ -1028,3 +1028,16 @@
 .railCustReset:hover {
   background: #ffffff0d;
 }
+.railCustRow[data-dragging] {
+  opacity: 0.45;
+}
+.railCustRow[data-over] {
+  box-shadow: inset 0 2px 0 var(--accent, #6ea8fe);
+}
+.railCustGrip {
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+  cursor: grab;
+  flex: none;
+}

@@ -599,6 +599,10 @@ export function wrangler({
     cycle,
     factor,
     labels,
+    useSettings,
+    reset,
+    unused,
+    linked,
   };
 }
 function gestures() {

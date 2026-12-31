@@ -350,6 +350,23 @@ export const syncClosureEvals = (g: NodeGraph) => {
     else delete ev.resTitles;
   }
 };
+/** The type a reroute presents: 'bundle' when either end wires to a
+ * bundle port (the carrier keeps its own type through the pass-through),
+ * otherwise the resolved wire type. */
+export function relayDominantType(g: NodeGraph, n: GraphNode): PortType {
+  for (const l of g.links) {
+    const into = l.to === n.id;
+    if (!into && l.from !== n.id) continue;
+    const other = g.nodes.find((q) => q.id === (into ? l.from : l.to));
+    const p =
+      other &&
+      specFor(other)[into ? 'outputs' : 'inputs'].find(
+        (q) => q.id === (into ? l.output : l.input)
+      );
+    if (p?.type === 'bundle') return 'bundle';
+  }
+  return resolvedPortType(g, n.id, 'in', 'in');
+}
 /** Grow a real socket from a dynamic node's open dotted socket: the new
  * port adopts the type and shape of the wire being connected, so dynamic
  * inputs (and bundle contents) take the look of what they carry.

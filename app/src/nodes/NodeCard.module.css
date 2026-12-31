@@ -1123,6 +1123,12 @@ button.sectionDivider {
   position: relative;
   top: auto;
   margin: 0;
+  /* Only the dot itself starts/drops a wire; the rest of the 22px box
+   * is grab-to-move territory, not an invisible socket margin. */
+  pointer-events: none;
+}
+.relaySocket:before {
+  pointer-events: auto;
 }
 .relayDot[data-active] .relaySocket:before {
   box-shadow:
@@ -1148,15 +1154,15 @@ button.sectionDivider {
   white-space: nowrap;
   cursor: var(--cur-grab, grab);
   touch-action: none;
-  opacity: 0;
-  pointer-events: none;
+  opacity: 0.35;
+  pointer-events: auto;
   transition: opacity 0.12s ease 0.18s;
   z-index: 7;
 }
 .relayDot:hover .relayGrip,
-.relayDot:focus-within .relayGrip {
+.relayDot:focus-within .relayGrip,
+.relayDot[data-active] .relayGrip {
   opacity: 1;
-  pointer-events: auto;
   transition-delay: 0s;
 }
 .relayGrip:hover {

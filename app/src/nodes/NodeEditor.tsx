@@ -163,6 +163,13 @@ const RAIL_TOOL_IDS = [
   'wrCyclePrev',
   'wrFactor',
   'wrLabels',
+  'wrCopySettings',
+  'wrReset',
+  'wrRow',
+  'wrColumn',
+  'wrSelIn',
+  'wrSelOut',
+  'wrUnused',
   'wrDuplicate',
   'wrSwap',
   'wrArrange',
@@ -183,6 +190,8 @@ function RailCustomizer(props: {
 }) {
   const [on, setOn] = useState(props.on);
   const [query, setQuery] = useState('');
+  const [dragId, setDragId] = useState<string>();
+  const [overId, setOverId] = useState<string>();
   const order = props.catalog.map((t) => t.id);
   const apply = (ids: string[]) => {
     setOn(ids);
@@ -194,6 +203,18 @@ function RailCustomizer(props: {
         ? on.filter((x) => x !== id)
         : [...on, id].sort((a, b) => order.indexOf(a) - order.indexOf(b))
     );
+  const dropOn = (id: string) => {
+    setOverId(undefined);
+    setDragId(undefined);
+    if (!dragId || dragId === id) return;
+    const next = [...on],
+      from = next.indexOf(dragId),
+      to = next.indexOf(id);
+    if (from < 0 || to < 0) return;
+    next.splice(from, 1);
+    next.splice(to, 0, dragId);
+    apply(next);
+  };
   const move = (id: string, dir: 1 | -1) => {
     const next = [...on],
       i = next.indexOf(id),
@@ -230,7 +251,34 @@ function RailCustomizer(props: {
             const active = on.includes(t.id),
               at = on.indexOf(t.id);
             return (
-              <div key={t.id} className={s.railCustRow}>
+              <div
+                key={t.id}
+                className={s.railCustRow}
+                draggable
+                data-dragging={dragId === t.id || undefined}
+                data-over={overId === t.id && dragId !== t.id ? true : undefined}
+                onDragStart={(e) => {
+                  setDragId(t.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', t.id);
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (overId !== t.id) setOverId(t.id);
+                }}
+                onDragLeave={() => setOverId((v) => (v === t.id ? undefined : v))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  dropOn(t.id);
+                }}
+                onDragEnd={() => {
+                  setDragId(undefined);
+                  setOverId(undefined);
+                }}
+              >
+                <span className={s.railCustGrip} title="Drag to reorder">
+                  <Icon name="GripVertical" size={13} />
+                </span>
                 <button
                   type="button"
                   className={s.railCustToggle}
@@ -1264,6 +1312,13 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     { id: 'wrCyclePrev', group: 'Wrangler', icon: 'ChevronLeft', tip: 'Previous operation|Alt ←', disabled: !selected.length, run: () => wrangle.cycle(-1) },
     { id: 'wrFactor', group: 'Wrangler', icon: 'SlidersHorizontal', tip: 'Change factor…', disabled: !selected.length, run: () => wrangle.factor() },
     { id: 'wrLabels', group: 'Wrangler', icon: 'Pencil', tip: 'Batch labels…', disabled: !selected.length, run: () => wrangle.labels() },
+    { id: 'wrCopySettings', group: 'Wrangler', icon: 'ClipboardCopy', tip: 'Copy settings from active', disabled: selected.length < 2, run: () => wrangle.useSettings() },
+    { id: 'wrReset', group: 'Wrangler', icon: 'RotateCcw', tip: 'Reset node settings', disabled: !selected.length, run: () => wrangle.reset() },
+    { id: 'wrRow', group: 'Wrangler', icon: 'ArrowRightLeft', tip: 'Arrange in row', disabled: !selected.length, run: () => wrangle.layout('Row') },
+    { id: 'wrColumn', group: 'Wrangler', icon: 'ArrowUpDown', tip: 'Arrange in column', disabled: !selected.length, run: () => wrangle.layout('Column') },
+    { id: 'wrSelIn', group: 'Wrangler', icon: 'CornerUpLeft', tip: 'Select immediate inputs', disabled: !selected.length, run: () => wrangle.linked(true, false) },
+    { id: 'wrSelOut', group: 'Wrangler', icon: 'CornerDownRight', tip: 'Select immediate outputs', disabled: !selected.length, run: () => wrangle.linked(false, false) },
+    { id: 'wrUnused', group: 'Wrangler', icon: 'ScanSearch', tip: 'Select unused nodes', run: () => wrangle.unused() },
     { id: 'wrDuplicate', group: 'Wrangler', icon: 'CopyPlus', tip: 'Duplicate with inputs|Alt D', disabled: !selected.length, run: () => wrangle.duplicate() },
     { id: 'wrSwap', group: 'Wrangler', icon: 'ArrowLeftRight', tip: 'Swap links|Alt S', disabled: selected.length !== 2, run: () => wrangle.swapLinks() },
     { id: 'wrArrange', group: 'Wrangler', icon: 'Workflow', tip: 'Arrange by flow|Shift L', disabled: !selected.length, run: () => wrangle.layout() },
@@ -1636,7 +1691,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       : { x: 0, y: 0, w: 0, h: 0 };
     const candX: number[] = [],
       candY: number[] = [];
-    if (!frame)
+    if (!frame) {
       for (const b of nodes) {
         if (ids.includes(b.id)) continue;
         const w = cardWidth(b),
@@ -1644,6 +1699,14 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
         candX.push(b.x, b.x + w / 2, b.x + w);
         candY.push(b.y, b.y + h / 2, b.y + h);
       }
+      // Frame borders and the graph origin are alignment targets too.
+      for (const { rect } of frames.groups) {
+        candX.push(rect.x, rect.x + rect.width / 2, rect.x + rect.width);
+        candY.push(rect.y, rect.y + rect.height / 2, rect.y + rect.height);
+      }
+      candX.push(0);
+      candY.push(0);
+    }
     const snapMove = (dx: number, dy: number, ev: { ctrlKey?: boolean }) =>
       snapMoveDelta(box, candX, candY, { x: Math.round(dx / view.zoom), y: Math.round(dy / view.zoom) }, {
         grid: !!settings().nodeSnap || !!ev.ctrlKey,

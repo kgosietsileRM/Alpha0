@@ -14,6 +14,7 @@ import {
   compatible,
   createNode,
   growDynamicSocket,
+  relayDominantType,
   resolvedPortType,
   syncBundleOuts,
 } from '@/nodes/graph';
@@ -240,6 +241,8 @@ describe('bundle sockets', () => {
     relay.pipe = 'geometry';
     expect(specFor(relay).inputs[0]?.type).toBe('any');
     expect(specFor(relay).outputs[0]?.type).toBe('any');
+    // …and presents as the bundle type, not its contents.
+    expect(relayDominantType(graph, relay)).toBe('bundle');
   });
 
   it('other dynamic nodes grow typed extras the same way', () => {
