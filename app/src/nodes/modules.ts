@@ -484,7 +484,15 @@ export function expand(
     chunk: NodeGraph,
     ns: string,
     paramAt: (i: number) => ZoneSupply | undefined,
-    opts: { indexValue?: number; mainSource?: ZoneSupply; boundaryPassthrough?: boolean } = {}
+    opts: {
+      indexValue?: number;
+      mainSource?: ZoneSupply;
+      boundaryPassthrough?: boolean;
+      /** Emit member-to-outside wires from the copies. Repeat passes
+       * emit only from the final pass; closure evaluations never emit
+       * (results flow through the host's result sockets). */
+      emitExternal?: boolean;
+    } = {}
   ) {
     const memberIds = new Set(members.map((m) => m.id));
     const ids = new Map(members.map((m) => [m.id, `${ns}/${m.id}`]));
@@ -524,6 +532,19 @@ export function expand(
         if (sink) res.set(Number(sink[1]!) - 1, { from: ids.get(w.from)!, output: w.output });
         else if (w.input === 'main' || w.input === 'generated')
           main = { from: ids.get(w.from)!, output: w.output };
+      } else if (memberIds.has(w.to) && !memberIds.has(w.from) && w.from !== outNode.id) {
+        // Outside -> member: the copy is supplied straight from the
+        // external source, in every pass/evaluation.
+        supplyInput(ids.get(w.to)!, w.input, { from: w.from, output: w.output });
+      } else if (
+        opts.emitExternal !== false &&
+        memberIds.has(w.from) &&
+        !memberIds.has(w.to) &&
+        w.to !== inNode.id
+      ) {
+        // Member -> outside: the copy feeds the external target
+        // directly (Repeat emits this only from its final pass).
+        setLinks.push({ from: ids.get(w.from)!, output: w.output, to: w.to, input: w.input });
       }
     }
     return { copies, links: setLinks, assigned, sinks: { res, main } };
@@ -567,7 +588,7 @@ export function expand(
           chunk,
           `${left.id}#${k}`,
           (i) => prevRes?.get(i) ?? external(i),
-          { indexValue: k, mainSource: prevMain ?? externalMain() }
+          { indexValue: k, mainSource: prevMain ?? externalMain(), emitExternal: k === total - 1 }
         );
         applyAssigned(set.assigned);
         add({ version: 1, nodes: set.copies, links: set.links }, depth + 1);
@@ -623,7 +644,7 @@ export function expand(
     if (ndyn) host.dyn = ndyn;
     else delete host.dyn;
     const set = zoneCopySet(zone, outNode, members, chunk, ev.id, (i) =>
-      paramSupply(host, paramIdsOf(host)[i], undefined, undefined, chunk)
+      paramSupply(host, paramIdsOf(host)[i], undefined, undefined, chunk), { emitExternal: false }
     );
     applyAssigned(set.assigned);
     add({ version: 1, nodes: set.copies, links: set.links }, depth + 1);

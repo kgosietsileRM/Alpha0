@@ -89,6 +89,7 @@ import {
   members,
   removeNodes,
   similarNodes,
+  pruneZoneWires,
   resolvedPortType,
   zoneOfNode,
   type GraphLayer,
@@ -1502,7 +1503,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
               links: g.links,
               movedIds: new Set(ids),
               node,
-              pos,
+              point: point(ev.clientX, ev.clientY),
               nodeOf: (q) => byId.get(q),
               pages,
             });
@@ -1575,17 +1576,18 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                   }
               }
             } else if (!frame) {
-              // Drop-on-wire: dropping a node over a wire splices it in when
-              // it has a compatible input and output for that wire's types.
-              // (Same targeting as the live drag highlight via spliceForNode.)
-              for (const [id, pos] of moved) {
+              // Drop-on-wire: dropping a node with the cursor exactly over
+              // a wire splices it in when it has a compatible input and
+              // output for that wire's types. (Same targeting as the live
+              // drag highlight via spliceForNode.)
+              for (const [id] of moved) {
                 const target = nodeOf(id);
                 if (!target) continue;
                 const hit = spliceForNode({
                   links: next.links,
                   movedIds: new Set(moved.keys()),
                   node: target,
-                  pos,
+                  point: point(ev.clientX, ev.clientY),
                   nodeOf,
                   pages,
                 });
@@ -1615,6 +1617,11 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                   }
                 }
               }
+            // Moves can strand zone-boundary wires (a node dragged out
+            // of its zone leaves result wires expansion would drop);
+            // prune them so nothing hangs. Chain-connected nodes keep
+            // their membership and wires wherever they land.
+            pruneZoneWires(next);
           }, false);
         } else if (!frame && e.shiftKey && selection.includes(n.id))
           single(selection.filter((i) => i !== n.id));

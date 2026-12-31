@@ -11,6 +11,7 @@ import {
 } from './catalog';
 import type { GraphNode, NodeGraph, PortType, Wire } from './types';
 import { inferredUnit } from './units';
+import { cardHeight, cardWidth } from './layout';
 
 export const MAX_NODES = 768;
 const maxInputs = Math.max(32, ...Object.values(catalog).map((spec) => spec.inputs.length));
@@ -222,10 +223,15 @@ export const compatible = (a: PortType, b: PortType) =>
   (b === 'collider' && barriers.includes(a)) ||
   (['value', 'boolean'].includes(a) && ['value', 'boolean'].includes(b));
 /** Encapsule boundary pairs: left-hand nodes own the zone, their partner
- * (linked by values.partner) is the right-hand boundary. Enclosed nodes
- * are those whose top-left corner falls inside the rectangle spanning the
- * pair (height from the left node's Height setting). Deleting either
- * boundary deletes both. Card width 210 mirrors layout WIDTH. */
+ * (linked by values.partner) is the right-hand boundary. A node belongs
+ * to a zone when its card overlaps the rectangle spanning the pair
+ * (height from the left node's Height setting) — so a card half inside
+ * still counts — or when it sits in the zone's wire tree: downstream of
+ * the Input half (Input -> node -> node -> ...) or upstream of the
+ * Output half, no matter how far it has been moved. Chain membership
+ * stops at every boundary node, so results flowing out of the Output
+ * half never pull external consumers in. Deleting either boundary
+ * deletes both. */
 export const zoneLeftKind = (k: GraphNode['kind']) =>
   k === 'closureIn' || k === 'repeatIn' || k === 'forEachIn';
 export const zoneRightKind = (k: NodeKind) =>
@@ -248,8 +254,8 @@ export const zoneRect = (g: NodeGraph, zone: GraphNode) => {
     h: Math.max(60, Number(zone.values.zoneH ?? 260) || 260),
   };
 };
-export const inZone = (g: NodeGraph, zone: GraphNode, n: GraphNode) => {
-  if (
+const zoneEligible = (zone: GraphNode, n: GraphNode) =>
+  !(
     n.id === zone.id ||
     zoneLeftKind(n.kind) ||
     zoneRightKind(n.kind) ||
@@ -258,13 +264,54 @@ export const inZone = (g: NodeGraph, zone: GraphNode, n: GraphNode) => {
     n.kind === 'groupOutput' ||
     n.kind === 'assetInput' ||
     n.kind === 'assetOutput'
-  )
-    return false;
+  );
+/** Any-overlap test: the card counts as inside while any part of it
+ * crosses the zone rectangle, not only its top-left corner. */
+const overlapsZone = (g: NodeGraph, zone: GraphNode, n: GraphNode) => {
   const r = zoneRect(g, zone);
-  return n.x >= r.x && n.y >= r.y && n.x <= r.x + r.w && n.y <= r.y + r.h;
+  return n.x < r.x + r.w && n.x + cardWidth(n) > r.x && n.y < r.y + r.h && n.y + cardHeight(n) > r.y;
 };
-export const zoneMembers = (g: NodeGraph, zone: GraphNode) =>
-  g.nodes.filter((n) => inZone(g, zone, n));
+/** Ids in the zone's wire tree: everything downstream of the Input half
+ * plus everything upstream of the Output half, stopping at boundaries. */
+const zoneChain = (g: NodeGraph, zone: GraphNode) => {
+  const partner = zonePartner(g, zone),
+    byId = new Map(g.nodes.map((n) => [n.id, n])),
+    ids = new Set<string>();
+  const blocked = (n: GraphNode) =>
+    zoneLeftKind(n.kind) || zoneRightKind(n.kind) || n.kind === 'closureEval';
+  // A chain never claims a node that geometrically sits in another
+  // zone: that zone owns it, and wires to it stay boundary crossings.
+  const sitsElsewhere = (node: GraphNode) =>
+    g.nodes.some(
+      (z) => zoneLeftKind(z.kind) && z.id !== zone.id && zoneEligible(z, node) && overlapsZone(g, z, node)
+    );
+  const walk = (start: string | undefined, dir: 'down' | 'up') => {
+    if (!start) return;
+    const seen = new Set([start]),
+      stack = [start];
+    while (stack.length) {
+      const id = stack.pop()!;
+      for (const l of g.links) {
+        const nxt = dir === 'down' ? (l.from === id ? l.to : undefined) : l.to === id ? l.from : undefined;
+        if (!nxt || seen.has(nxt)) continue;
+        seen.add(nxt);
+        const node = byId.get(nxt);
+        if (!node || blocked(node) || sitsElsewhere(node)) continue;
+        ids.add(nxt);
+        stack.push(nxt);
+      }
+    }
+  };
+  walk(zone.id, 'down');
+  if (partner) walk(partner.id, 'up');
+  return ids;
+};
+export const inZone = (g: NodeGraph, zone: GraphNode, n: GraphNode) =>
+  zoneEligible(zone, n) && (overlapsZone(g, zone, n) || zoneChain(g, zone).has(n.id));
+export const zoneMembers = (g: NodeGraph, zone: GraphNode) => {
+  const chain = zoneChain(g, zone);
+  return g.nodes.filter((n) => zoneEligible(zone, n) && (chain.has(n.id) || overlapsZone(g, zone, n)));
+};
 /** The first zone (in graph order) enclosing a node, if any. */
 export const zoneOfNode = (g: NodeGraph, node: GraphNode) =>
   g.nodes.find((z) => zoneLeftKind(z.kind) && inZone(g, z, node));
@@ -362,8 +409,16 @@ export function connectionIssue(graph: NodeGraph, wire: Wire) {
     }
   const za = memberZone.get(a.id),
     zb = memberZone.get(b.id);
-  if (za && zoneEnds.get(b.id) !== za && zb !== za) return crossZone;
-  if (zb && zoneEnds.get(a.id) !== zb && za !== zb) return crossZone;
+  // Wires between a zone member and the outside world are welcome —
+  // expansion supplies/consumes them directly, and a node wired into
+  // the zone's tree joins the zone (see zoneChain). What still crosses
+  // a boundary is member-to-member between two zones, and member to
+  // another zone's boundary ends: leave through your own Output half
+  // and enter through the other's Input half instead. (The reverse —
+  // a boundary end feeding a member — is fine: copies are supplied
+  // straight from the boundary node, which always survives expansion.)
+  if (za && zb && za !== zb) return crossZone;
+  if (za && zoneEnds.get(b.id) && zoneEnds.get(b.id) !== za) return crossZone;
   const boundary = (l: Wire) =>
     (memberZone.has(l.from) && zoneEnds.get(l.to) === memberZone.get(l.from)) ||
     (memberZone.has(l.to) && zoneEnds.get(l.from) === memberZone.get(l.to));
@@ -382,6 +437,44 @@ export function connect(graph: NodeGraph, wire: Wire) {
   if (problem) return problem;
   graph.links = graph.links.filter((l) => l.to !== wire.to || l.input !== wire.input);
   graph.links.push(wire);
+}
+/** Drop wires a move left hanging: result wires into an Output half from
+ * nodes that are no longer members (expansion would silently drop
+ * them), member-to-member wires between two zones, and member wires to
+ * another zone's boundary ends. Chain members keep their wires no
+ * matter how far they moved. Runs after every node move commit. */
+export function pruneZoneWires(graph: NodeGraph) {
+  const memberZone = new Map<string, string>();
+  for (const n of graph.nodes) {
+    const z = zoneOfNode(graph, n);
+    if (z) memberZone.set(n.id, z.id);
+  }
+  const zoneEnds = new Map<string, string>();
+  for (const n of graph.nodes)
+    if (zoneLeftKind(n.kind)) {
+      zoneEnds.set(n.id, n.id);
+      const partner = zonePartner(graph, n);
+      if (partner) zoneEnds.set(partner.id, n.id);
+    }
+  const sinkRe = (kind: GraphNode['kind']) =>
+    kind === 'closureOut'
+      ? /^in\d+$/
+      : kind === 'repeatOut'
+        ? /^to\d+$/
+        : kind === 'forEachOut'
+          ? /^generated$/
+          : null;
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  graph.links = graph.links.filter((l) => {
+    const fromZone = memberZone.get(l.from),
+      toZone = memberZone.get(l.to);
+    if (fromZone && toZone && fromZone !== toZone) return false;
+    if (fromZone && zoneEnds.get(l.to) && zoneEnds.get(l.to) !== fromZone) return false;
+    const tgt = byId.get(l.to),
+      re = tgt && zoneRightKind(tgt.kind) ? sinkRe(tgt.kind) : null;
+    if (re && re.test(l.input) && memberZone.get(l.from) !== zoneEnds.get(l.to)) return false;
+    return true;
+  });
 }
 export function removeNodes(graph: NodeGraph, ids: string[]) {
   const protectedIds = new Set(graph.nodes.filter(isBoundary).map((n) => n.id));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixture } from './nodeFixture';
 import { spliceForNode, frameAt } from '@/nodes/network';
-import { portAt, cablePoints, cardHeight, cardWidth, WIDTH } from '@/nodes/layout';
+import { portAt, cablePoints, cardHeight, cardWidth } from '@/nodes/layout';
 import type { PageMap } from '@/nodes/appearance';
 
 const pages = new Map() as PageMap;
@@ -25,13 +25,12 @@ describe('drop-on-wire splice targeting', () => {
         x: (a.x + 3 * (a.x + d) + 3 * (b.x - d) + b.x) / 8,
         y: (a.y + 3 * a.y + 3 * b.y + b.y) / 8,
       },
-      midNode = node('drawEraser'),
-      pos = { x: mid.x - WIDTH / 2, y: mid.y - 44 };
+      midNode = node('drawEraser');
     const hit = spliceForNode({
       links: graph.links,
       movedIds: new Set([midNode.id]),
       node: midNode,
-      pos,
+      point: mid,
       nodeOf: nodeOf(graph.nodes),
       pages,
     });
@@ -48,7 +47,7 @@ describe('drop-on-wire splice targeting', () => {
     const dst = node('drawEraser');
     dst.x = 620;
     dst.y = 0;
-    wire(src, 'image', dst, 'image');
+    const link = wire(src, 'image', dst, 'image');
     const a = portAt(src, { id: src.id, port: 'image', side: 'out' }, pages),
       b = portAt(dst, { id: dst.id, port: 'image', side: 'in' }, pages);
     const d = Math.min(230, Math.max(32, Math.abs(b.x - a.x) * 0.5 + (a.x > b.x ? 60 : 0)));
@@ -62,7 +61,7 @@ describe('drop-on-wire splice targeting', () => {
         links: graph.links,
         movedIds: new Set([srcOnly.id]),
         node: srcOnly,
-        pos: { x: mid.x - WIDTH / 2, y: mid.y - 44 },
+        point: mid,
         nodeOf: nodeOf(graph.nodes),
         pages,
       })
@@ -73,11 +72,34 @@ describe('drop-on-wire splice targeting', () => {
         links: graph.links,
         movedIds: new Set([midNode.id]),
         node: midNode,
-        pos: { x: 4000, y: 4000 },
+        point: { x: 4000, y: 4000 },
         nodeOf: nodeOf(graph.nodes),
         pages,
       })
     ).toBeUndefined();
+    // Only the cursor counts: a point offset from the wire misses even
+    // though the node itself sits over it, and a point a few units off
+    // the curve still splices.
+    expect(
+      spliceForNode({
+        links: graph.links,
+        movedIds: new Set([midNode.id]),
+        node: midNode,
+        point: { x: mid.x, y: mid.y + 25 },
+        nodeOf: nodeOf(graph.nodes),
+        pages,
+      })
+    ).toBeUndefined();
+    expect(
+      spliceForNode({
+        links: graph.links,
+        movedIds: new Set([midNode.id]),
+        node: midNode,
+        point: { x: mid.x, y: mid.y + 6 },
+        nodeOf: nodeOf(graph.nodes),
+        pages,
+      })?.wire
+    ).toBe(link);
   });
 
   it('frameAt finds the frame a drop would join', () => {
