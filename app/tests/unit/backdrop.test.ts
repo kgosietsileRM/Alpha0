@@ -185,8 +185,8 @@ describe('backdrop effects', () => {
       0,
       1
     );
-    // Blurred transparent backdrop: black at full shape alpha, fill gone.
-    expect(at(out, 12, 8)).toEqual([0, 0, 0, 255]);
+    // No backdrop behind the shape: pure refraction is transparent there.
+    expect(at(out, 12, 8)).toEqual([0, 0, 0, 0]);
     const half = backdrop();
     for (let i = 3; i < half.length; i += 4) half[i] = 128;
     const pure = applyBackdrop(
@@ -211,12 +211,15 @@ describe('backdrop effects', () => {
       at50 = applyBackdrop('avBackdropBlur', half, shape(), W, H, { radius: 0, stretch: 0, fillMix: 50 }, 0, 1),
       at0 = applyBackdrop('avBackdropBlur', half, shape(), W, H, { radius: 0, stretch: 0, fillMix: 0 }, 0, 1);
     // Radius 0: the refraction is the backdrop pixel itself. Fill mix 100
-    // keeps the object colour over it, 0 shows pure refraction, 50 halfway.
-    // The object's alpha is the shape's at every setting — never reduced.
+    // puts the object over it, 0 shows pure refraction, 50 blends the two
+    // composites in premultiplied space. Over an opaque backdrop the alpha
+    // is the shape's at every setting; here the backdrop is half-strength,
+    // so the combined coverage follows it.
+    const ba = 128 / 255;
     expect(at(at100, 12, 8)[0]).toBe(self[0]);
     expect(at(at0, 12, 8)[0]).toBe(raw[0]);
-    expect(at(at50, 12, 8)[0]).toBeCloseTo((raw[0] + self[0]) / 2, 0);
-    expect(at(at50, 12, 8)[3]).toBe(255);
+    expect(at(at50, 12, 8)[0]).toBeCloseTo((0.5 * raw[0] * ba + 0.5 * self[0]) / (0.5 * ba + 0.5), 0);
+    expect(Math.abs(at(at50, 12, 8)[3] - 255 * (0.5 * ba + 0.5))).toBeLessThanOrEqual(1);
   });
 
   it('background blur fades its strength at the edge without feathering the object', () => {

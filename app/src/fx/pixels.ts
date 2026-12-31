@@ -342,19 +342,29 @@ export type BackdropKind = (typeof backdropKinds)[number];
 export const isBackdropKind = (k: string): k is BackdropKind =>
   (backdropKinds as readonly string[]).includes(k);
 function throughShape(fx: Pixels, shape: Pixels, fillMix = 50): Pixels {
-  // The object's own colour stands over the refraction: Fill mix is the
-  // share of fill preserved (scaled by the shape's alpha, so antialiased
-  // edges stay honest). At 100 the object is fully itself over the blurred
-  // backdrop; at 0 nothing but the refraction shows. Alpha is always the
-  // shape's own — the effect never makes the object itself transparent.
-  // Edge fade is applied to the treatment before this merge
-  // (fadeTreatment), never to the object.
-  const fill = clamp(fillMix, 0, 100) / 100,
+  // Composite in premultiplied space: the refraction (the backdrop
+  // treatment, already edge-faded by fadeTreatment) gated by the
+  // silhouette, with the object's own pixels standing over it. Fill mix
+  // blends between pure refraction (0) and object-over-refraction (100).
+  // Because the object term is added over — never blended toward — the
+  // backdrop, edge fade can only change the refraction showing through
+  // the object, never the object itself; and over an opaque backdrop the
+  // result alpha is the shape's own silhouette alpha at every Fill mix.
+  const f = clamp(fillMix, 0, 100) / 100,
     out = new Uint8ClampedArray(fx.length);
   for (let i = 0; i < fx.length; i += 4) {
-    const cov = 1 - fill * (shape[i + 3] / 255);
-    for (let j = 0; j < 3; j++) out[i + j] = fx[i + j] * cov + shape[i + j] * (1 - cov);
-    out[i + 3] = shape[i + 3];
+    const sa = shape[i + 3] / 255,
+      ba = fx[i + 3] / 255,
+      rA = ba * sa,
+      oA = sa + rA * (1 - sa),
+      outA = rA * (1 - f) + oA * f;
+    if (outA <= 0) continue;
+    for (let j = 0; j < 3; j++) {
+      const refr = fx[i + j] * rA,
+        over = shape[i + j] * sa + refr * (1 - sa);
+      out[i + j] = (refr * (1 - f) + over * f) / outA;
+    }
+    out[i + 3] = outA * 255;
   }
   return out;
 }
@@ -576,7 +586,9 @@ export function applyBackdrop(
           const i = (y * w + x) * 4,
             dx = Math.sin((y / periodPx) * Math.PI * 2 + t0) * amp,
             dy = Math.cos((x / periodPx) * Math.PI * 2 - t0 * 0.7) * amp * 0.6;
-          read(src, w, h, fx, i, x + dx, y + dy, true);
+          // Plain displacement sampling (like warp): average=true would
+          // accumulate into fx and halve its alpha every sample.
+          read(src, w, h, fx, i, x + dx, y + dy, false);
         }
       return throughShape(fx, shape, fm);
     }
