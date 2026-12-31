@@ -1817,11 +1817,13 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       case 'pointsToPath':
         return { geometry: pointsToPath(path()) };
       case 'softenPaths':
-        return { geometry: softenGeometry(path(), x('amount'), x('tension') / 100) };
+        return { geometry: softenGeometry(path(), x('amount'), x('tension') / 100, x('corners') / 100) };
       case 'dropShadow':
         return { geometry: dropShadowGeometry(path(), x('x'), x('y'), x('blur'), x('opacity'), color('color'), x('spread')) };
       case 'glassFx':
-        return { geometry: glassGeometry(path(), x('size'), x('offset'), x('angle'), x('strength'), x('softness')) };
+        return {
+          geometry: glassGeometry(path(), x('size'), x('offset'), x('angle'), x('strength'), x('softness'), color('tint'), x('face'), x('rim')),
+        };
       case 'glowPaths':
         return { geometry: glowGeometry(path(), x('spread'), x('strength'), color('color'), x('mix'), x('soften')) };
       case 'contourPaths':

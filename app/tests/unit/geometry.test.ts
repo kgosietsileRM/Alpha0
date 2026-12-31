@@ -683,12 +683,47 @@ describe('vector fx blur/shadow/glass batch', () => {
     expect(out[0]).toBeGreaterThan(diagonal[0]);
     expect(out[1]).toBeLessThan(diagonal[1]);
   });
-  it('glass adds pale and dark backing layers', () => {
+  it('glass adds pale and dark backing layers, rims and a face wash', () => {
     const out = glassGeometry(square(), 26, 6);
-    expect(out.paths).toHaveLength(3);
+    // Halo, shade, rim light, rim shade, original, face wash.
+    expect(out.paths).toHaveLength(6);
     expect(out.paths[0].paint?.fill).toBe('#ffffff');
     expect(out.paths[1].paint?.fill).toBe('#000000');
+    expect(out.paths[2].paint?.stroke).toBe('#ffffff');
+    expect(out.paths[2].paint?.fill).toBeUndefined();
+    expect(out.paths[2].paint?.width).toBe(2);
+    expect(out.paths[3].paint?.stroke).toBe('#000000');
+    expect(out.paths[4].points[0]).toEqual([0, 0]);
+    expect(out.paths[5].paint?.fill).toBe('#ffffff');
+    expect(out.paths[5].paint?.opacity).toBeCloseTo(0.12);
+  });
+  it('glass rim 0 and face 0 reproduces the plain backing', () => {
+    const out = glassGeometry(square(), 26, 6, 45, 100, 2, '#ffffff', 0, 0);
+    expect(out.paths).toHaveLength(3);
     expect(out.paths[2].points[0]).toEqual([0, 0]);
+  });
+  it('glass tint recolours halo, rim and face wash', () => {
+    const out = glassGeometry(square(), 26, 6, 45, 100, 0, '#99ccff', 20, 3);
+    expect(out.paths[0].paint?.fill).toBe('#99ccff');
+    expect(out.paths[2].paint?.stroke).toBe('#99ccff');
+    expect(out.paths[2].paint?.width).toBe(3);
+    expect(out.paths[5].paint?.fill).toBe('#99ccff');
+    expect(out.paths[5].paint?.opacity).toBeCloseTo(0.2);
+  });
+  it('soften keep-corners spares a sharp turn while straight runs still relax', () => {
+    const pts: [number, number][] = [];
+    for (let x = 0; x <= 50; x += 10) pts.push([x, 0]);
+    for (let y = 10; y <= 50; y += 10) pts.push([50, y]);
+    for (let x = 60; x <= 100; x += 10) pts.push([x, 50]);
+    const src = geometry([{ points: pts, closed: false }]);
+    const corner = pts.findIndex(([x, y]) => x === 50 && y === 50);
+    const kept = softenGeometry(src, 6, 0.5, 1).paths[0].points[corner];
+    const melted = softenGeometry(src, 6, 0.5, 0).paths[0].points[corner];
+    const keptDist = Math.hypot(kept[0] - 50, kept[1] - 50);
+    const meltedDist = Math.hypot(melted[0] - 50, melted[1] - 50);
+    // The corner barely moves when preserved, and melts far more without.
+    expect(keptDist).toBeLessThan(6);
+    expect(meltedDist).toBeGreaterThan(keptDist + 4);
   });
   it('glow alpha rides on opacity alone and tints toward the mix colour', () => {
     const src = geometry([

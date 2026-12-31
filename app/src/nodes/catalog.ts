@@ -1844,6 +1844,8 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   avSolarize: 'Video FX',
   avDirectionalBlur: 'Video FX',
   avZoomBlur: 'Video FX',
+  avGaussianBlur: 'Video FX',
+  avFrostGlass: 'Video FX',
   avSharpen: 'Video FX',
   avRays: 'Video FX',
   avFlare: 'Video FX',

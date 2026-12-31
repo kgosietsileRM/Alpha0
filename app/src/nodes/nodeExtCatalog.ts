@@ -523,8 +523,8 @@ export const vectorFxNodes = {
   softenPaths: spec(
     'Vector FX',
     'Soften Paths',
-    'Blur the stream: every point is pulled toward its neighbours, pass by pass. Tension sets how far each pass pulls.',
-    fxPorts([num('amount', 'Blur', 6), num('tension', 'Tension', 50, '%')]),
+    'Blur the stream: every point is pulled toward its neighbours, pass by pass. Tension sets how far each pass pulls; Keep corners spares sharp turns from melting.',
+    fxPorts([num('amount', 'Blur', 6), num('tension', 'Tension', 50, '%'), num('corners', 'Keep corners', 100, '%')]),
     fxOut,
     [],
     'Wind'
@@ -541,8 +541,8 @@ export const vectorFxNodes = {
   glassFx: spec(
     'Vector FX',
     'Glassmorphism',
-    'Frosted backing layers: a pale halo toward the light, a dark shade away from it, original on top.',
-    fxPorts([num('size', 'Halo', 26, 'px'), num('offset', 'Offset', 6, 'px'), deg('angle', 'Light angle °', 45), num('strength', 'Strength', 100, '%'), int('softness', 'Softness', 2)]),
+    'Frosted glass: a tinted halo toward the light, a dark shade away from it, rim strokes on both edges, and a translucent face wash over the artwork.',
+    fxPorts([num('size', 'Halo', 26, 'px'), num('offset', 'Offset', 6, 'px'), deg('angle', 'Light angle °', 45), num('strength', 'Strength', 100, '%'), int('softness', 'Softness', 2), color('tint', 'Tint', '#ffffff'), num('face', 'Face wash', 12, '%'), num('rim', 'Rim', 2, 'px')]),
     fxOut,
     [],
     'Aperture'

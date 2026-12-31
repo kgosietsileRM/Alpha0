@@ -111,6 +111,208 @@ function trails(
   }
   if (src !== input) input.set(src);
 }
+// Bilinear sample in associated alpha: writes [r*a, g*a, b*a, a] with a
+// in 0..255, coordinates clamped to the edge (like read()).
+function samplePremult(src: Pixels, w: number, h: number, x: number, y: number, out: Float32Array) {
+  x = clamp(x, 0, w - 1);
+  y = clamp(y, 0, h - 1);
+  const u = Math.floor(x),
+    v = Math.floor(y),
+    dx = x - u,
+    dy = y - v;
+  const a = 4 * (u + v * w),
+    b = a + (u + 1 < w ? 4 : 0),
+    c = a + (v + 1 < h ? w * 4 : 0),
+    d = c + b - a;
+  let r = 0,
+    g = 0,
+    bl = 0,
+    al = 0;
+  const wa = (1 - dx) * (1 - dy),
+    wb = dx * (1 - dy),
+    wc = (1 - dx) * dy,
+    wd = dx * dy;
+  if (wa) {
+    const alpha = src[a + 3] * wa;
+    r += src[a] * alpha;
+    g += src[a + 1] * alpha;
+    bl += src[a + 2] * alpha;
+    al += alpha;
+  }
+  if (wb) {
+    const alpha = src[b + 3] * wb;
+    r += src[b] * alpha;
+    g += src[b + 1] * alpha;
+    bl += src[b + 2] * alpha;
+    al += alpha;
+  }
+  if (wc) {
+    const alpha = src[c + 3] * wc;
+    r += src[c] * alpha;
+    g += src[c + 1] * alpha;
+    bl += src[c + 2] * alpha;
+    al += alpha;
+  }
+  if (wd) {
+    const alpha = src[d + 3] * wd;
+    r += src[d] * alpha;
+    g += src[d + 1] * alpha;
+    bl += src[d + 2] * alpha;
+    al += alpha;
+  }
+  out[0] = r;
+  out[1] = g;
+  out[2] = bl;
+  out[3] = al;
+}
+/** Weighted-tap streak blur: directional blur samples along a line,
+ * zoom blur along the ray toward the centre. Falloff (0..100) shapes
+ * the tap weights — 0 is the old uniform box streak with hard ends,
+ * 50 a triangular taper, 100 a stronger gaussian-like falloff — so
+ * streaks fade out instead of ending in a clipped edge. Sampling is
+ * in associated alpha, so hidden RGB never bleeds into the streak. */
+function streakBlur(
+  input: Pixels,
+  w: number,
+  h: number,
+  length: number,
+  angle: number,
+  cx: number,
+  cy: number,
+  zoom: boolean,
+  falloff: number
+) {
+  if (!length) return;
+  const exp = clamp(falloff, 0, 100) / 50,
+    distance = zoom ? length * Math.max(w, h) : length,
+    taps = Math.max(3, Math.min(21, Math.round(Math.abs(distance) * 0.75))),
+    src: Pixels = new Uint8ClampedArray(input),
+    cos = Math.cos(angle),
+    sin = Math.sin(angle),
+    base = 1 - clamp(length, 0, 0.95),
+    sample = new Float32Array(4);
+  for (let y = 0, i = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, i += 4) {
+      let r = 0,
+        g = 0,
+        b = 0,
+        a = 0,
+        wsum = 0;
+      for (let j = 0; j < taps; j++) {
+        const u = -1 + (2 * j) / (taps - 1);
+        let sx: number, sy: number, wt: number;
+        if (zoom) {
+          const f = (u + 1) / 2,
+            s = Math.pow(base, f);
+          sx = cx + (x - cx) * s;
+          sy = cy + (y - cy) * s;
+          wt = exp ? Math.pow(1 - f, exp) : 1;
+        } else {
+          sx = x + cos * length * 0.5 * u;
+          sy = y + sin * length * 0.5 * u;
+          wt = exp ? Math.pow(Math.max(0, 1 - Math.abs(u)), exp) : 1;
+        }
+        samplePremult(src, w, h, sx, sy, sample);
+        r += sample[0] * wt;
+        g += sample[1] * wt;
+        b += sample[2] * wt;
+        a += sample[3] * wt;
+        wsum += wt;
+      }
+      if (a < 0.5 * wsum) {
+        input[i] = input[i + 1] = input[i + 2] = input[i + 3] = 0;
+        continue;
+      }
+      input[i] = r / a;
+      input[i + 1] = g / a;
+      input[i + 2] = b / a;
+      input[i + 3] = a / wsum;
+    }
+  }
+}
+/** Separable box blur over associated-alpha float pixels, edges
+ * replicated. One interchange direction per call set. */
+function boxBlurF(src: Float32Array, dst: Float32Array, w: number, h: number, rb: number, horizontal: boolean) {
+  const span = 2 * rb + 1;
+  if (horizontal) {
+    for (let y = 0; y < h; y++) {
+      const row = y * w * 4;
+      for (let ch = 0; ch < 4; ch++) {
+        let acc = 0;
+        for (let k = -rb; k <= rb; k++) acc += src[row + clamp(k, 0, w - 1) * 4 + ch];
+        for (let x = 0; x < w; x++) {
+          dst[row + x * 4 + ch] = acc / span;
+          acc += src[row + clamp(x + rb + 1, 0, w - 1) * 4 + ch] - src[row + clamp(x - rb, 0, w - 1) * 4 + ch];
+        }
+      }
+    }
+  } else {
+    for (let x = 0; x < w; x++) {
+      for (let ch = 0; ch < 4; ch++) {
+        let acc = 0;
+        for (let k = -rb; k <= rb; k++) acc += src[(clamp(k, 0, h - 1) * w + x) * 4 + ch];
+        for (let y = 0; y < h; y++) {
+          dst[(y * w + x) * 4 + ch] = acc / span;
+          acc +=
+            src[(clamp(y + rb + 1, 0, h - 1) * w + x) * 4 + ch] - src[(clamp(y - rb, 0, h - 1) * w + x) * 4 + ch];
+        }
+      }
+    }
+  }
+}
+/** Gaussian blur approximating a bell kernel with three box passes
+ * (σ ≈ radius). Works in associated alpha; pixels whose blurred alpha
+ * falls under half a unit become fully transparent. */
+export function gaussianBlur(data: Pixels, w: number, h: number, radius: number, stretch = 0) {
+  const r = Math.round(radius);
+  if (r < 1 || !w || !h) return;
+  const rb = clamp(Math.round(r * 0.58), 1, 64),
+    // Stretch (-90..90%) widens the kernel one way and narrows it the
+    // other, giving an elliptical blur; 0 is the round gaussian.
+    st = clamp(stretch, -90, 90) / 100,
+    rbX = clamp(Math.round(rb * (1 + st)), 0, 96),
+    rbY = clamp(Math.round(rb * (1 - st)), 0, 96);
+  let cur = new Float32Array(data.length),
+    nxt = new Float32Array(data.length);
+  for (let i = 0; i < data.length; i += 4) {
+    const a = data[i + 3];
+    cur[i] = data[i] * a;
+    cur[i + 1] = data[i + 1] * a;
+    cur[i + 2] = data[i + 2] * a;
+    cur[i + 3] = a;
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    boxBlurF(cur, nxt, w, h, rbX, true);
+    boxBlurF(nxt, cur, w, h, rbY, false);
+  }
+  for (let i = 0; i < data.length; i += 4) {
+    const a = cur[i + 3];
+    if (a < 0.5) {
+      data[i] = data[i + 1] = data[i + 2] = data[i + 3] = 0;
+      continue;
+    }
+    data[i] = cur[i] / a;
+    data[i + 1] = cur[i + 1] / a;
+    data[i + 2] = cur[i + 2] / a;
+    data[i + 3] = a;
+  }
+}
+/** Frosted glass for pictures: gaussian-blur what is behind the pane,
+ * lift its saturation, milk it toward a pale tint, then light the
+ * inner edges with a bevel relief so the pane reads as thick glass. */
+function frostGlass(data: Pixels, w: number, h: number, v: Settings, scale: number) {
+  gaussianBlur(data, w, h, v.radius * scale);
+  const tint = color(v.glassHue, v.glassSat / 100, v.glassLight / 100),
+    milkT = clamp(v.milk, 0, 100) / 100,
+    satF = 1 + clamp(v.saturation, -100, 100) / 100;
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue;
+    const lum = luma(data, i);
+    for (let j = 0; j < 3; j++) data[i + j] = mix(mix(data[i + j], lum + (data[i + j] - lum) * satF, 1), tint[j], milkT);
+  }
+  if (v.edge > 0)
+    relief(data, w, h, { width: 6, depth: clamp(v.edge * 2.2, 0, 200), angle: v.angle ?? 45, gloss: 70, feather: 0 }, scale, true, []);
+}
 /** One-sided, associated-alpha trail behind the unmodified current silhouette. */
 function smartSmear(input: Pixels, w: number, h: number, v: Settings, scale: number) {
   const angle = v.smearAngle * rad;
@@ -317,11 +519,9 @@ function outline(data: Pixels, w: number, h: number, radius: number, ink: number
       data[i + 3] = (a + b) * 255;
     }
 }
-function matte(data: Pixels, w: number, h: number, r: number) {
-  const a = new Uint8ClampedArray(w * h);
-  for (let i = 0; i < a.length; i++) a[i] = data[i * 4 + 3];
-  if (!r) return a;
-  const b = new Uint8ClampedArray(w * h),
+function boxMatte(aIn: Uint8ClampedArray, w: number, h: number, r: number) {
+  const a = aIn,
+    b = new Uint8ClampedArray(w * h),
     span = 2 * r + 1;
   // Separable running sums on alpha, treating samples outside the image as air.
   for (let y = 0; y < h; y++) {
@@ -341,6 +541,17 @@ function matte(data: Pixels, w: number, h: number, r: number) {
     }
   }
   return a;
+}
+/** Blurred alpha matte. Three smaller box passes approximate a gaussian
+ * bell (σ matched to the old single box), so inner-shadow and bevel
+ * feathers fall off smoothly instead of ending in a visible box edge. */
+function matte(data: Pixels, w: number, h: number, r: number) {
+  const a = new Uint8ClampedArray(w * h);
+  for (let i = 0; i < a.length; i++) a[i] = data[i * 4 + 3];
+  if (!r) return a;
+  if (r < 2) return boxMatte(a, w, h, r);
+  const rb = Math.max(1, Math.round(r * 0.58));
+  return boxMatte(boxMatte(boxMatte(a, w, h, rb), w, h, rb), w, h, rb);
 }
 /** Dilate (spread > 0) or erode (spread < 0) an alpha matte by up to a
  * dozen 3x3 passes, treating samples outside the image as air. */
@@ -562,10 +773,10 @@ export function processLens(
       radialSmear(data, w, h, v, scale);
       break;
     case 'avDirectionalBlur':
-      trails(data, w, h, v.length * scale, v.angle * rad, 0, 0, false);
+      streakBlur(data, w, h, v.length * scale, v.angle * rad, 0, 0, false, v.falloff ?? 50);
       break;
     case 'avZoomBlur':
-      trails(
+      streakBlur(
         data,
         w,
         h,
@@ -573,8 +784,15 @@ export function processLens(
         0,
         (v.centerX * (w - 1)) / 100,
         (v.centerY * (h - 1)) / 100,
-        true
+        true,
+        v.falloff ?? 50
       );
+      break;
+    case 'avGaussianBlur':
+      gaussianBlur(data, w, h, v.radius * scale, v.stretch);
+      break;
+    case 'avFrostGlass':
+      frostGlass(data, w, h, v, scale);
       break;
     case 'avSharpen':
       sharpen(data, w, h, v, scale);

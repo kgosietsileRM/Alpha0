@@ -989,9 +989,10 @@ const growPath = (path: Polyline, grow: number, dx: number, dy: number): Polylin
   };
 };
 /** Blur the vector stream: repeated Laplacian smoothing toward neighbours. */
-export function softenGeometry(src: Geometry, passes: number, tension = 0.5) {
+export function softenGeometry(src: Geometry, passes: number, tension = 0.5, corners = 0) {
   const rounds = Math.round(clamp(passes, 0, 40)),
-    t = clamp(tension, 0, 1);
+    t = clamp(tension, 0, 1),
+    keepCorners = clamp(corners, 0, 1);
   let out = src;
   for (let p = 0; p < rounds; p++) {
     out = geometry(
@@ -1005,7 +1006,25 @@ export function softenGeometry(src: Geometry, passes: number, tension = 0.5) {
             if (!path.closed && (i === 0 || i === m - 1)) return pt;
             const a = pts[(i - 1 + m) % m],
               b = pts[(i + 1) % m];
-            return [pt[0] * (1 - t) + (a[0] + b[0]) * 0.5 * t, pt[1] * (1 - t) + (a[1] + b[1]) * 0.5 * t];
+            // Corner preservation: the sharper the turn at this point,
+            // the less this pass pulls it, so authored corners survive
+            // rounds of smoothing that would otherwise melt them.
+            let pull = t;
+            if (keepCorners > 0) {
+              const v1x = pt[0] - a[0],
+                v1y = pt[1] - a[1],
+                v2x = b[0] - pt[0],
+                v2y = b[1] - pt[1],
+                l1 = Math.hypot(v1x, v1y),
+                l2 = Math.hypot(v2x, v2y);
+              if (l1 > 1e-9 && l2 > 1e-9) {
+                const cos = clamp((v1x * v2x + v1y * v2y) / (l1 * l2), -1, 1),
+                  turn = Math.acos(cos) * (180 / Math.PI),
+                  sharp = clamp((turn - 20) / 70, 0, 1);
+                pull = t * (1 - keepCorners * sharp * sharp * (3 - 2 * sharp));
+              }
+            }
+            return [pt[0] * (1 - pull) + (a[0] + b[0]) * 0.5 * pull, pt[1] * (1 - pull) + (a[1] + b[1]) * 0.5 * pull];
           }),
         };
       })
@@ -1070,22 +1089,56 @@ export function dropShadowGeometry(
   out.push(...layer(0, a, Math.round(b)));
   return geometry([...out, ...src.paths]);
 }
-/** Frosted-glass backing: a pale halo toward the light, a dark shade
- * away from it, edges frosted by softening passes, original on top.
- * The light angle steers both offsets; 45° is the classic diagonal. */
-export function glassGeometry(src: Geometry, size: number, offset: number, angle = 45, strength = 100, softness = 2) {
+/** Frosted-glass treatment of the stream. Bottom to top: a tinted halo
+ * grown toward the light and a dark shade grown away from it (both
+ * frosted by softening passes), bright/dark rim strokes peeking past
+ * the light/shadow edges, the original artwork, then a translucent
+ * tinted face wash — the milky pane that makes the shape read as glass
+ * rather than a sticker with a halo. The light angle steers every
+ * offset; 45° is the classic diagonal. Rim 0 / Face 0 reproduces the
+ * plain two-layer backing. */
+export function glassGeometry(
+  src: Geometry,
+  size: number,
+  offset: number,
+  angle = 45,
+  strength = 100,
+  softness = 2,
+  tint = '#ffffff',
+  face = 12,
+  rim = 2
+) {
   const s = clamp(strength, 0, 100) / 100,
     a = radians(angle),
     reach = offset * Math.SQRT2,
     ox = Math.cos(a) * reach,
-    oy = Math.sin(a) * reach;
-  const layer = (grow: number, tint: string, alpha: number, dx: number, dy: number) =>
+    oy = Math.sin(a) * reach,
+    rimW = clamp(rim, 0, 24),
+    faceA = (clamp(face, 0, 100) / 100) * s;
+  const layer = (grow: number, colour: string, alpha: number, dx: number, dy: number) =>
     src.paths.map((path) => ({
       ...growPath(path, grow, dx, dy),
-      paint: { ...path.paint, fill: tint, stroke: tint, opacity: (path.paint?.opacity ?? 1) * alpha * s },
+      paint: { ...path.paint, fill: colour, stroke: colour, opacity: (path.paint?.opacity ?? 1) * alpha * s },
     }));
-  const backing = geometry([...layer(size, '#ffffff', 0.16, -ox, -oy), ...layer(size * 0.55, '#000000', 0.07, ox, oy)]);
-  return geometry([...softenGeometry(backing, Math.round(clamp(softness, 0, 12))).paths, ...src.paths]);
+  const rimLayer = (colour: string, alpha: number, dx: number, dy: number) =>
+    src.paths.map((path) => {
+      const { fill: _fill, texture: _tex, pigment: _pigment, stroke: _stroke, opacity: own, ...rest } =
+        path.paint ?? {};
+      const moved = growPath(path, 0, dx, dy);
+      return { ...moved, paint: { ...rest, stroke: colour, width: rimW, opacity: (own ?? 1) * alpha * s } };
+    });
+  const backing: Polyline[] = [...layer(size, tint, 0.16, -ox, -oy), ...layer(size * 0.55, '#000000', 0.07, ox, oy)];
+  if (rimW > 0) {
+    // Rim strokes sit a fraction of the halo offset toward each side, so
+    // the inner half hides under the artwork and a bright/dark edge line
+    // remains visible past the silhouette.
+    const rox = Math.cos(a) * Math.max(rimW * 0.75, offset * 0.25),
+      roy = Math.sin(a) * Math.max(rimW * 0.75, offset * 0.25);
+    backing.push(...rimLayer(tint, 0.55, -rox, -roy), ...rimLayer('#000000', 0.3, rox, roy));
+  }
+  const frosted = softenGeometry(geometry(backing), Math.round(clamp(softness, 0, 12))).paths;
+  const wash = faceA > 0 ? src.paths.map((path) => ({ ...path, paint: shadowPaint(path, tint, faceA) })) : [];
+  return geometry([...frosted, ...src.paths, ...wash]);
 }
 /** Layered translucent expansions behind the stream: a soft halo. */
 export function glowGeometry(src: Geometry, spread: number, strength: number, color = '#ffb37a', mixTint = 0, soften = 2) {

@@ -335,10 +335,11 @@ export const pictureTools = {
     'Cinematic',
     'Directional blur',
     'MoveUpRight',
-    'Streak pixels along an angle in composition space.',
+    'Streak pixels along an angle in composition space, fading out at the ends.',
     {
       length: ['Distance', 0, 200, 28, 'px'],
       angle,
+      falloff: ['Falloff', 0, 100, 50, '%'],
     },
     { 'Speed lines': { length: 72, angle: 0 }, 'Falling rain': { length: 39, angle: 104, mix: 73 } }
   ),
@@ -350,9 +351,48 @@ export const pictureTools = {
     'Draw motion trails radiating out from an adjustable vanishing point.',
     {
       amount: ['Zoom', 0, 100, 26, '%'],
+      falloff: ['Falloff', 0, 100, 50, '%'],
       ...pivot,
     },
     { 'Push in': { amount: 14, centerY: 44 }, 'Warp speed': { amount: 76, centerY: 62 } }
+  ),
+  avGaussianBlur: picture(
+    'gaussianBlur',
+    'Cinematic',
+    'Gaussian blur',
+    'Blend',
+    'Soften the picture with a true gaussian falloff: three box passes approximate the bell curve in associated alpha.',
+    {
+      radius: ['Radius', 0, 120, 10, 'px'],
+      stretch: ['Stretch', -90, 90, 0, '%'],
+    },
+    {
+      'Gentle soften': { radius: 4 },
+      'Soft glow': { radius: 26 },
+      'Deep bokeh': { radius: 64 },
+    }
+  ),
+  avFrostGlass: picture(
+    'frostGlass',
+    'Cinematic',
+    'Frosted glass',
+    'Layers',
+    'Blur what is behind the pane, lift its colour, milk it toward a pale tint and light the inner edges like thick glass.',
+    {
+      radius: ['Frost', 0, 120, 16, 'px'],
+      milk: ['Milk', 0, 100, 26, '%'],
+      saturation: ['Saturation', -100, 100, 16, '%'],
+      edge: ['Edge light', 0, 100, 40, '%'],
+      angle,
+      glassHue: ['Tint hue', 0, 360, 212, '°'],
+      glassSat: ['Tint saturation', 0, 100, 22, '%'],
+      glassLight: ['Tint lightness', 0, 100, 86, '%'],
+    },
+    {
+      'Frosted pane': { radius: 24, milk: 30, saturation: 20, edge: 46 },
+      'Clear glaze': { radius: 7, milk: 10, saturation: 8, edge: 20 },
+      'Deep frost': { radius: 52, milk: 44, saturation: 10, edge: 60 },
+    }
   ),
   avSharpen: picture(
     'sharpen',

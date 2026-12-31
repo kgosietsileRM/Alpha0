@@ -54,12 +54,14 @@ function process(kind: SoundKind, signal: Float32Array, settings: Settings = {},
 
 describe('FX catalog and storage', () => {
   it('shares socket IDs, defaults, bounds and patches across the racks and graph', () => {
-    expect(pictures).toHaveLength(17);
+    expect(pictures).toHaveLength(19);
     expect(sounds).toHaveLength(13);
-    expect(Object.keys(FX)).toHaveLength(36);
-    expect(kinds.filter((k) => processors[k].type === 'image')).toHaveLength(38);
+    expect(Object.keys(FX)).toHaveLength(38);
+    expect(kinds.filter((k) => processors[k].type === 'image')).toHaveLength(40);
     expect(kinds.filter((k) => processors[k].type === 'audio')).toHaveLength(24);
-    expect(Object.keys(mediaNodes)).toHaveLength(64);
+    expect(Object.keys(mediaNodes)).toHaveLength(66);
+    expect(pictureTools.avGaussianBlur.layer).toBe('gaussianBlur');
+    expect(pictureTools.avFrostGlass.layer).toBe('frostGlass');
     for (const k of [...pictures, ...sounds]) {
       const spec = tools[k],
         params = spec.params;
@@ -195,6 +197,51 @@ describe('Picture kernels', () => {
     const border = frame('avOutline', { width: 4 });
     expect(border[(W * 26 + 10) * 4 + 3]).toBe(255);
     expect(border[(W * 26 + 7) * 4 + 3]).toBe(0);
+  });
+  it('gaussian blur spreads a hard edge smoothly and keeps hidden RGB hidden', () => {
+    const src = new Uint8ClampedArray(W * H * 4);
+    const at = (x: number, y: number) => (y * W + x) * 4;
+    // Opaque green block left, transparent (but green-carrying) right.
+    for (let y = 20; y < 40; y++)
+      for (let x = 10; x < 50; x++) src.set([0, 200, 0, 255], at(x, y));
+    for (let i = 0; i < src.length; i += 4) if (!src[i + 3]) src[i + 1] = 255; // hidden green everywhere else
+    const out = frame('avGaussianBlur', { radius: 6 }, 12, src);
+    // Far inside the block the colour is untouched...
+    expect(out[at(20, 30) + 1]).toBe(200);
+    // ...alpha from the block bleeds a little past the edge (blur)...
+    expect(out[at(52, 30) + 3]).toBeGreaterThan(0);
+    // ...but hidden green RGB contributes nothing: no green beyond reach.
+    expect(out[at(80, 30) + 1]).toBe(0);
+    expect(out[at(80, 30) + 3]).toBe(0);
+    // Radius 0 is the identity.
+    expect(frame('avGaussianBlur', { radius: 0 }, 12, new Uint8ClampedArray(src)).equals(Buffer.from(src))).toBe(true);
+  });
+  it('directional blur falloff tapers the streak ends', () => {
+    const src = new Uint8ClampedArray(W * H * 4);
+    const at = (x: number, y: number) => (y * W + x) * 4;
+    src.set([240, 0, 43, 255], at(50, 31));
+    const soft = frame('avDirectionalBlur', { angle: 0, length: 32, falloff: 100 }, 12, new Uint8ClampedArray(src));
+    const hard = frame('avDirectionalBlur', { angle: 0, length: 32, falloff: 0 }, 12, new Uint8ClampedArray(src));
+    // Near the source both streaks exist.
+    expect(soft[at(56, 31) + 3]).toBeGreaterThan(0);
+    expect(hard[at(56, 31) + 3]).toBeGreaterThan(0);
+    // At the far end the tapered streak has faded well below the box streak.
+    expect(soft[at(64, 31) + 3]).toBeLessThan(hard[at(64, 31) + 3] * 0.6);
+    // The source pixel itself is preserved either way.
+    expect(soft[at(50, 31)]).toBe(240);
+  });
+  it('frosted glass frosts, milks toward the tint and preserves the silhouette alpha', () => {
+    const src = picture();
+    // Milk/saturation alone (no frost, no edge light) never touch alpha.
+    const milked = frame('avFrostGlass', { radius: 0, milk: 100, saturation: 30, edge: 0, glassLight: 90, glassSat: 0 }, 12, new Uint8ClampedArray(src));
+    const at = (40 * W + 40) * 4;
+    expect(milked[at]).toBeGreaterThan(200); // driven toward pale tint
+    expect(milked.every((v, i) => i % 4 !== 3 || v === src[i])).toBe(true);
+    // Frost blurs the silhouette edge outward but leaves distant air clear.
+    const frosted = frame('avFrostGlass', { radius: 12, milk: 0, saturation: 0, edge: 0 }, 12, new Uint8ClampedArray(src));
+    expect(frosted[(30 * W + 92) * 4 + 3]).toBeGreaterThan(10);
+    expect(frosted[3]).toBeLessThan(10); // far corner stays essentially clear
+    expect(frosted[at + 3]).toBeGreaterThan(230); // deep inside stays essentially opaque
   });
   it('derives motion from frame, hold and seed; uses opposite sampling for pinch and bulge', () => {
     const clean = Buffer.from(picture());
