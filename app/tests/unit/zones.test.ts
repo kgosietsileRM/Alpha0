@@ -7,7 +7,8 @@
  * Closure halves are
  * one-way boundaries starting socket-less (Input: outputs only, named via
  * its text field; Output: inputs only); Evaluate Closure selects one by
- * name and mirrors its sockets (any-typed), all synced across edits.
+ * name and mirrors its sockets (adopted types included), all synced
+ * across edits.
  * Repeat/For Each carry a user-selected Payload (Geometry/Image/Volume/
  * Fluid/Field). Expansion consumes enclosed originals and copies them per
  * closure-evaluation location / Repeat pass; evaluation runs them through
@@ -19,6 +20,7 @@ import { specFor } from '@/nodes/catalog';
 import {
   connectionIssue,
   createNode,
+  growDynamicSocket,
   pruneZoneWires,
   removeNodes,
   syncClosureEvals,
@@ -90,6 +92,19 @@ describe('encapsule socket shapes', () => {
     delete left.dyn;
     syncClosureEvals(fx.graph);
     expect(ev.dyn).toBeUndefined();
+  });
+
+  it('grown zone sockets adopt types and Evaluate Closure mirrors them', () => {
+    const fx = fixture();
+    const { left, right } = pair(fx, 'closureIn', 'closureOut');
+    expect(growDynamicSocket(fx.graph, left.id, 'out', 'vec3', 'diamond')).toBe('out1');
+    expect(specFor(left).outputs[0]).toMatchObject({ type: 'vec3', shape: 'diamond' });
+    expect(growDynamicSocket(fx.graph, right.id, 'in', 'color', 'circle')).toBe('in1');
+    const ev = fx.node('closureEval');
+    ev.values.closureId = left.id;
+    syncClosureEvals(fx.graph);
+    expect(specFor(ev).inputs[0]).toMatchObject({ id: 'in1', type: 'vec3', shape: 'diamond' });
+    expect(specFor(ev).outputs[0]).toMatchObject({ id: 'res1', type: 'color' });
   });
 
   it('Repeat pair carries Iterations, a Payload main and an Iteration echo', () => {

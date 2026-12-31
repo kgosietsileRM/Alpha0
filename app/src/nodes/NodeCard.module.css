@@ -705,7 +705,8 @@
   color: #e9ebfc;
   background: #c6c9e711;
 }
-.socket[data-slot-new]:before {
+.socket[data-slot-new]:before,
+.socket[data-dyn-new]:before {
   width: 11px;
   height: 11px;
   background: #252833;

@@ -75,7 +75,7 @@ import { actionMenu, nodeGuide, nodeLibrary, presetMenu, describeChoice, type Ch
 import { MemberPanel, NodeBar, NodeFooter, NoGraph, type BarProps } from './NodePanels';
 import { activePaintPort, hasPaint, type PaintPage } from './appearance';
 import { bakedChannels } from './bake';
-import { isBoundary, specFor, portColors } from './catalog';
+import { dynamicInputs, isBoundary, specFor, portColors } from './catalog';
 import { cloneSubgraph, importNodeMedia, parseNodes, saveNodes, useAsset } from './files';
 import {
   activeGraph,
@@ -83,6 +83,7 @@ import {
   compatible,
   connect,
   connectionIssue,
+  growDynamicSocket,
   createNode,
   linkedNodes,
   MAX_NODES,
@@ -110,7 +111,7 @@ import {
   type View,
   type XY,
 } from './layout';
-import { mainRank } from './schema';
+import { mainRank, socketShapeOf } from './schema';
 import { recipe, recipes, type Recipe } from './recipes';
 import { profileNetwork, sceneFrame } from './runtime';
 import type { GraphNode, NodeGraph, PortType, Wire } from './types';
@@ -1637,6 +1638,56 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     }
     const [from, to] = a.side === 'out' ? [a, b] : [b, a];
     if (!from.port || !to.port) {
+      // Dropping on a dynamic node's open dotted socket grows a real
+      // socket that adopts the wire's type and shape, wired in the same
+      // gesture; a fresh open socket appears below it. Bundle Output is
+      // excluded (its outputs are generated) and boundary slots keep
+      // their own path below.
+      const phantom = !from.port && to.port ? from : !to.port && from.port ? to : undefined;
+      const pKind = phantom && byId.get(phantom.id)?.kind;
+      const pMeta = pKind && dynamicInputs[pKind];
+      if (
+        phantom &&
+        pKind &&
+        pMeta &&
+        pKind !== 'bundleOut' &&
+        !!pMeta.outputs === (phantom.side === 'out')
+      ) {
+        const real = phantom === from ? to : from;
+        const src = byId.get(real.id);
+        const port = src && findPort(src, real);
+        if (src && port) {
+          let issue: string | undefined;
+          edit((next) => {
+            const grown = growDynamicSocket(
+              next,
+              phantom.id,
+              phantom.side,
+              port.type,
+              socketShapeOf(port)
+            );
+            if (!grown) return;
+            const link =
+              phantom.side === 'out'
+                ? { from: phantom.id, output: grown, to: real.id, input: real.port! }
+                : { from: real.id, output: real.port!, to: phantom.id, input: grown };
+            issue = connect(next, link);
+            if (issue) {
+              // The wire was refused — roll the growth back.
+              const t = next.nodes.find((x) => x.id === phantom.id)!;
+              t.dyn = (t.dyn ?? 1) - 1;
+              if (!t.dyn) delete t.dyn;
+              if (t.dynTypes?.length) t.dynTypes.length -= 1;
+              if (t.dynTypes && !t.dynTypes.length) delete t.dynTypes;
+              if (t.dynShapes?.length) t.dynShapes.length -= 1;
+              if (t.dynShapes && !t.dynShapes.length) delete t.dynShapes;
+            }
+          });
+          if (issue) say(issue, 'CircleAlert');
+          else single([phantom.id]);
+          return;
+        }
+      }
       if (!slots || (!from.port && !to.port))
         return say('Choose an existing socket for one end of the wire', 'Info');
       if (!from.port && byId.get(from.id)?.kind === 'groupInput')
@@ -1672,14 +1723,11 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     if (t.kind === 'closureIn' && socket.side === 'in') {
       if (zoneOfNode(g, srcNode)?.id !== t.id) return false;
       if (g.links.some((l) => l.to === socket.id && l.input === socket.port)) return false;
+      const srcPort = findPort(srcNode, socket);
       edit((next) => {
-        next.nodes.find((x) => x.id === t.id)!.dyn = count + 1;
-        connect(next, {
-          from: t.id,
-          output: `out${count + 1}`,
-          to: socket.id,
-          input: socket.port!,
-        });
+        const grown = growDynamicSocket(next, t.id, 'out', srcPort.type, socketShapeOf(srcPort));
+        if (grown)
+          connect(next, { from: t.id, output: grown, to: socket.id, input: socket.port! });
       });
       single([t.id]);
       return true;
@@ -1687,14 +1735,11 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     if (t.kind === 'closureOut' && socket.side === 'out') {
       if (zoneOfNode(g, srcNode)?.id !== t.id) return false;
       if (g.links.some((l) => l.from === socket.id && l.output === socket.port)) return false;
+      const srcPort = findPort(srcNode, socket);
       edit((next) => {
-        next.nodes.find((x) => x.id === t.id)!.dyn = count + 1;
-        connect(next, {
-          from: socket.id,
-          output: socket.port!,
-          to: t.id,
-          input: `in${count + 1}`,
-        });
+        const grown = growDynamicSocket(next, t.id, 'in', srcPort.type, socketShapeOf(srcPort));
+        if (grown)
+          connect(next, { from: socket.id, output: socket.port!, to: t.id, input: grown });
       });
       single([t.id]);
       return true;
@@ -1745,7 +1790,8 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
         const relayEl = target?.closest<HTMLElement>('[data-relay-dot]');
         const el =
           target?.closest<HTMLElement>('[data-socket]') ??
-          target?.closest('[data-slot-drop]')?.querySelector<HTMLElement>('[data-slot-new]');
+          target?.closest('[data-slot-drop]')?.querySelector<HTMLElement>('[data-slot-new]') ??
+          target?.closest('[data-dyn-drop]')?.querySelector<HTMLElement>('[data-dyn-new]');
         if (relayEl)
           // A reroute dot accepts a wire from either side: the end that
           // fits the dragged socket becomes the connection.

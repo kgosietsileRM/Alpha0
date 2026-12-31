@@ -1952,32 +1952,38 @@ const zoneParamPorts = (n: GraphNode, kind: 'closureIn' | 'repeatIn') => {
   return Array.from({ length: params }, (_, i) =>
     i < 2
       ? socket(`in${i + 1}`, `Input ${i + 1}`, 'any')
-      : socket(dynamicExtraId(meta, i - 2), `Input ${i + 1}`, 'any')
+      : socket(
+          dynamicExtraId(meta, i - 2),
+          `Input ${i + 1}`,
+          n.dynTypes?.[i - 2] ?? 'any',
+          n.dynShapes?.[i - 2]
+        )
   );
 };
-const zoneEchoPorts = (params: Port[]) => params.map((p, i) => socket(`echo${i + 1}`, p.title, 'any'));
+const zoneEchoPorts = (params: Port[]) => params.map((p, i) => socket(`echo${i + 1}`, p.title, p.type, p.shape));
 const zoneHeight = int('zoneH', 'Height', 260);
 function closureInSpec(n: GraphNode): NodeSpec {
   // Outputs only, starting empty: enclosed nodes read the closure's
-  // parameters from these sockets (added with + or by dragging a member
-  // input onto this card). They become inputs on Evaluate Closure.
+  // parameters from these sockets (grown from the open dotted socket or
+  // by dragging a member input onto this card). They become inputs on
+  // Evaluate Closure.
   return {
     ...catalog.closureIn,
     inputs: [zoneHeight],
     outputs: Array.from({ length: dynExtraCount(n) }, (_, i) =>
-      socket(`out${i + 1}`, `Input ${i + 1}`, 'any')
+      socket(`out${i + 1}`, `Input ${i + 1}`, n.dynTypes?.[i] ?? 'any', n.dynShapes?.[i])
     ),
     controls: [field('name', 'Closure name', 'text')],
   };
 }
 function closureOutSpec(n: GraphNode): NodeSpec {
   // Inputs only, starting empty: enclosed nodes feed results into these
-  // sockets (added with + or by dragging a member output onto this card).
-  // They become outputs on Evaluate Closure.
+  // sockets (grown from the open dotted socket or by dragging a member
+  // output onto this card). They become outputs on Evaluate Closure.
   return {
     ...catalog.closureOut,
     inputs: Array.from({ length: dynExtraCount(n) }, (_, i) =>
-      socket(`in${i + 1}`, `Result ${i + 1}`, 'any')
+      socket(`in${i + 1}`, `Result ${i + 1}`, n.dynTypes?.[i] ?? 'any', n.dynShapes?.[i])
     ),
     outputs: [],
     controls: [],
@@ -1995,10 +2001,10 @@ function closureEvalSpec(n: GraphNode): NodeSpec {
   return {
     ...base,
     inputs: Array.from({ length: dynExtraCount(n) }, (_, i) =>
-      socket(`in${i + 1}`, `Input ${i + 1}`, 'any')
+      socket(`in${i + 1}`, `Input ${i + 1}`, n.dynTypes?.[i] ?? 'any', n.dynShapes?.[i])
     ),
     outputs: Array.from({ length: evalResultCount(n) }, (_, i) =>
-      socket(`res${i + 1}`, `Result ${i + 1}`, 'any')
+      socket(`res${i + 1}`, `Result ${i + 1}`, n.resTypes?.[i] ?? 'any', n.resShapes?.[i])
     ),
     controls: [field('closureId', 'Closure', 'text')],
   };
@@ -2088,8 +2094,21 @@ export function specFor(n: GraphNode): NodeSpec {
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      const ports = Array.from({ length: extra }, (_, i) =>
-        socket(dynamicExtraId(dyn, i), names[dyn.at + i] || `Value ${dyn.at + i + 1}`, dyn.type)
+      // Bundle Output has no add-socket operation: while wired, its
+      // outputs are generated from the connected Bundle Input's inputs
+      // (mirrored into dynTypes/dynShapes by syncBundleOuts); unwired it
+      // falls back to the legacy dyn count of wildcard outputs.
+      const count =
+        n.kind === 'bundleOut' && n.dynTypes
+          ? Math.min(MAX_DYNAMIC_INPUTS, n.dynTypes.length)
+          : extra;
+      const ports = Array.from({ length: count }, (_, i) =>
+        socket(
+          dynamicExtraId(dyn, i),
+          names[dyn.at + i] || `Value ${dyn.at + i + 1}`,
+          n.dynTypes?.[i] ?? dyn.type,
+          n.dynShapes?.[i]
+        )
       );
       const outputs = [...base.outputs.slice(0, dyn.at), ...ports, ...base.outputs.slice(dyn.at)].map(
         (p, i) => (names[i] ? { ...p, title: names[i] } : p)
@@ -2097,7 +2116,12 @@ export function specFor(n: GraphNode): NodeSpec {
       return { ...base, outputs };
     }
     const ports = Array.from({ length: extra }, (_, i) =>
-      socket(dynamicExtraId(dyn, i), `Input ${dyn.at + i + 1}`, dyn.type)
+      socket(
+        dynamicExtraId(dyn, i),
+        `Input ${dyn.at + i + 1}`,
+        n.dynTypes?.[i] ?? dyn.type,
+        n.dynShapes?.[i]
+      )
     );
     return {
       ...base,

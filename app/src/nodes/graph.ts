@@ -6,10 +6,12 @@ import {
   specFor,
   isBoundary,
   dynamicInputs,
+  dynamicExtraId,
   MAX_DYNAMIC_INPUTS,
   type NodeKind,
 } from './catalog';
-import type { GraphNode, NodeGraph, PortType, Wire } from './types';
+import { socketShapeOf } from './schema';
+import type { GraphNode, NodeGraph, PortType, SocketShape, Wire } from './types';
 import { inferredUnit } from './units';
 import { cardHeight, cardWidth } from './layout';
 
@@ -329,10 +331,73 @@ export const syncClosureEvals = (g: NodeGraph) => {
     const params = Math.max(0, Math.floor(zone.dyn ?? 0) || 0);
     if (params) ev.dyn = params;
     else delete ev.dyn;
+    // Adopted types/shapes ride along with the counts, so the mirror
+    // sockets look like the closure's own.
+    if (zone.dynTypes) ev.dynTypes = [...zone.dynTypes];
+    else delete ev.dynTypes;
+    if (zone.dynShapes) ev.dynShapes = [...zone.dynShapes];
+    else delete ev.dynShapes;
     const partner = zonePartner(g, zone);
     ev.values.results = partner ? Math.max(0, Math.floor(partner.dyn ?? 0) || 0) : 0;
+    if (partner?.dynTypes) ev.resTypes = [...partner.dynTypes];
+    else delete ev.resTypes;
+    if (partner?.dynShapes) ev.resShapes = [...partner.dynShapes];
+    else delete ev.resShapes;
   }
 };
+/** Grow a real socket from a dynamic node's open dotted socket: the new
+ * port adopts the type and shape of the wire being connected, so dynamic
+ * inputs (and bundle contents) take the look of what they carry.
+ * Returns the new port id, or undefined when the node cannot grow on
+ * that side — Bundle Output included: its outputs are generated from
+ * the bundle (see syncBundleOuts), never added by hand. */
+export function growDynamicSocket(
+  g: NodeGraph,
+  nodeId: string,
+  side: 'in' | 'out',
+  type: PortType,
+  shape?: SocketShape
+) {
+  const n = g.nodes.find((x) => x.id === nodeId);
+  const meta = n && dynamicInputs[n.kind];
+  if (!n || !meta || n.kind === 'bundleOut') return undefined;
+  if (!!meta.outputs !== (side === 'out')) return undefined;
+  const count = Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Math.floor(n.dyn ?? 0) || 0));
+  if (count >= MAX_DYNAMIC_INPUTS) return undefined;
+  n.dyn = count + 1;
+  (n.dynTypes ??= [])[count] = type;
+  if (shape) (n.dynShapes ??= [])[count] = shape;
+  return dynamicExtraId(meta, count);
+}
+/** Bundle Output generates its outputs from the connected Bundle
+ * Input's inputs — one output per packed slot, with that slot's type
+ * and shape — mirrored here after every edit. Unwired, the generated
+ * set stays behind as plain legacy wildcard outputs so existing wires
+ * keep their sockets. */
+export function syncBundleOuts(g: NodeGraph) {
+  for (const out of g.nodes) {
+    if (out.kind !== 'bundleOut') continue;
+    const wire = g.links.find((l) => l.to === out.id && l.input === 'bundle');
+    const src = wire && g.nodes.find((n) => n.id === wire.from);
+    if (src?.kind === 'bundleIn') {
+      const ports = specFor(src).inputs;
+      out.dynTypes = ports.map((p) => p.type);
+      out.dynShapes = ports.map((p) => socketShapeOf(p));
+      // A shrunk bundle retires its last outputs; drop wires that
+      // pointed at them rather than leaving them hanging.
+      g.links = g.links.filter((l) => {
+        if (l.from !== out.id) return true;
+        const m = /^out(\d+)$/.exec(l.output);
+        return !m || Number(m[1]) <= ports.length;
+      });
+    } else if (out.dynTypes) {
+      out.dyn = Math.min(MAX_DYNAMIC_INPUTS, out.dynTypes.length);
+      if (!out.dyn) delete out.dyn;
+      delete out.dynTypes;
+      delete out.dynShapes;
+    }
+  }
+}
 /** The effective type of a wildcard/bundle socket for display: follow the
  * wire (through bundle carriers if needed) to the first concrete port
  * type. Unconnected wildcards report their own type. */

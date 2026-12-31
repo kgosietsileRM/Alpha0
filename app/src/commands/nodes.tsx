@@ -12,6 +12,7 @@ import {
   members,
   moveLayers,
   ownerOf,
+  syncBundleOuts,
   syncClosureEvals,
   starterGraph,
   type GraphLayer,
@@ -45,6 +46,7 @@ export function graphEdit(
     mutate(() => {
       edit(layer.nodeGraph, layer);
       syncClosureEvals(layer.nodeGraph);
+      syncBundleOuts(layer.nodeGraph);
     }, message, redraw);
 }
 export function addNodeLayer() {

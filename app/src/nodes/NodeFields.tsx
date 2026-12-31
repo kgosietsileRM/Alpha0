@@ -545,6 +545,13 @@ export function nodeFields(props: FieldProps) {
       if (at === dynIds.length - 1) delete t.values[id];
       t.dyn = dynCount - 1;
       if (!t.dyn) delete t.dyn;
+      // Adopted types/shapes shift with the renumbered extras.
+      for (const key of ['dynTypes', 'dynShapes'] as const) {
+        const list = t[key] as unknown[] | undefined;
+        if (!list) continue;
+        list.splice(at, 1);
+        if (!list.length) delete t[key];
+      }
       if (dynMeta.outputs) {
         g.links = g.links
           .filter((w) => !(w.from === t.id && w.output === id))
