@@ -388,6 +388,7 @@ export const pictureTools = {
       glassSat: ['Tint saturation', 0, 100, 22, '%'],
       glassLight: ['Tint lightness', 0, 100, 86, '%'],
       fillMix: ['Fill mix', 0, 100, 0, '%'],
+      strokeKeep: ['Keep stroke', 0, 100, 100, '%'],
       edgeFade: ['Edge fade', 0, 100, 50, '%'],
     },
     {
@@ -402,11 +403,12 @@ export const pictureTools = {
     'Cinematic',
     'Background blur',
     'Droplets',
-    'Blur the composite behind this layer, seen through the layer shape itself: a backdrop filter rather than a blur of the layer pixels. Give a rectangle or shape this effect and everything behind it frosts through it. Fill mix blends the fill colour over the refraction and never thins the object itself — over an empty backdrop there is nothing to refract, so the object stays exactly as drawn. Edge fade fades the blur strength itself out at the silhouette edge — the object edge stays crisp while the blurred background settles back to sharp.',
+    'Blur the composite behind this layer, seen through the layer shape itself: a backdrop filter rather than a blur of the layer pixels. Give a rectangle or shape this effect and everything behind it frosts through it. Fill mix blends the fill colour over the refraction and never thins the object itself — over an empty backdrop there is nothing to refract, so the object stays exactly as drawn. Edge fade fades the blur strength itself out at the silhouette edge — the object edge stays crisp while the blurred background settles back to sharp. The object\u2019s own stroke is never redrawn by the effect unless Keep stroke is dialled down.',
     {
       radius: ['Blur radius', 0, 120, 16, 'px'],
       stretch: ['Stretch', -90, 90, 0, '%'],
       fillMix: ['Fill mix', 0, 100, 0, '%'],
+      strokeKeep: ['Keep stroke', 0, 100, 100, '%'],
       edgeFade: ['Edge fade', 0, 100, 50, '%'],
     },
     {
@@ -430,6 +432,7 @@ export const pictureTools = {
       stretch: ['Stretch', -90, 90, 0, '%'],
       edgeFade: ['Edge fade', 0, 100, 50, '%'],
       fillMix: ['Fill mix', 0, 100, 0, '%'],
+      strokeKeep: ['Keep stroke', 0, 100, 100, '%'],
     },
     {
       'Gentle haze': { radius: 16, soften: 55 },
@@ -454,6 +457,7 @@ export const pictureTools = {
       paneTintSat: ['Tint saturation', 0, 100, 26, '%'],
       paneTintLight: ['Tint lightness', 0, 100, 84, '%'],
       fillMix: ['Fill mix', 0, 100, 0, '%'],
+      strokeKeep: ['Keep stroke', 0, 100, 100, '%'],
       edgeFade: ['Edge fade', 0, 100, 50, '%'],
     },
     {
@@ -478,6 +482,7 @@ export const pictureTools = {
       washLight: ['Wash lightness', 0, 100, 62, '%'],
       tintRadius: ['Soften', 0, 80, 0, 'px'],
       fillMix: ['Fill mix', 0, 100, 0, '%'],
+      strokeKeep: ['Keep stroke', 0, 100, 100, '%'],
     },
     {
       'Warm wash': { amount: 40, washHue: 24, washSat: 70, washLight: 62, tintSaturation: 10 },
@@ -495,6 +500,7 @@ export const pictureTools = {
       cells: ['Cell size', 2, 120, 16, 'px'],
       pixelSoften: ['Soften', 0, 40, 0, 'px'],
       fillMix: ['Fill mix', 0, 100, 0, '%'],
+      strokeKeep: ['Keep stroke', 0, 100, 100, '%'],
     },
     {
       Coarse: { cells: 28 },
@@ -513,6 +519,7 @@ export const pictureTools = {
       monoRadius: ['Soften', 0, 80, 0, 'px'],
       monoContrast: ['Contrast', -100, 100, 0, '%'],
       fillMix: ['Fill mix', 0, 100, 0, '%'],
+      strokeKeep: ['Keep stroke', 0, 100, 100, '%'],
     },
     {
       'Mono backdrop': { amount: 100, monoContrast: 24 },
@@ -532,6 +539,7 @@ export const pictureTools = {
       waveFrequency: ['Speed', -300, 300, 60, '%'],
       waveSoften: ['Soften', 0, 40, 0, 'px'],
       fillMix: ['Fill mix', 0, 100, 0, '%'],
+      strokeKeep: ['Keep stroke', 0, 100, 100, '%'],
     },
     {
       'Heat shimmer': { amount: 14, wavePeriod: 60, waveFrequency: 120 },
@@ -549,6 +557,7 @@ export const pictureTools = {
       amount: ['Amount', 0, 300, 120, '%'],
       bgDetail: ['Detail radius', 1, 40, 6, 'px'],
       fillMix: ['Fill mix', 0, 100, 0, '%'],
+      strokeKeep: ['Keep stroke', 0, 100, 100, '%'],
     },
     {
       'Background clarity': { amount: 110, bgDetail: 6 },

@@ -67,6 +67,39 @@ describe('backdrop effects', () => {
     expect(at(back, 12, 8)).toEqual(at(backdrop(), 12, 8));
   });
 
+  it('keeps the object stroke out of the backdrop treatment', () => {
+    // Blue 4px stroke ring around a red fill (silhouette inset 2px from the
+    // path, as a centred canvas stroke paints it) over a white backdrop.
+    const back = new Uint8ClampedArray(W * H * 4).fill(255);
+    const sh = new Uint8ClampedArray(W * H * 4);
+    for (let y = 2; y < 14; y++)
+      for (let x = 3; x < 21; x++) sh.set([0, 0, 255, 255], (y * W + x) * 4);
+    for (let y = 6; y < 10; y++)
+      for (let x = 7; x < 17; x++) sh.set([255, 0, 0, 255], (y * W + x) * 4);
+    const v = { radius: 8, stretch: 0, fillMix: 0, edgeFade: 0, strokeWidth: 4, strokeKeep: 100 };
+    const out = applyBackdrop('avBackdropBlur', back, sh, W, H, v, 0, 1);
+    // Interior: the fill is replaced by the treated (white) backdrop.
+    expect(at(out, 12, 8)).toEqual([255, 255, 255, 255]);
+    expect(at(out, 7, 8)).toEqual([255, 255, 255, 255]);
+    // Stroke ring stays exactly as drawn, outer and inner halves alike.
+    expect(at(out, 4, 8)).toEqual([0, 0, 255, 255]);
+    expect(at(out, 6, 8)).toEqual([0, 0, 255, 255]);
+    expect(at(out, 12, 3)).toEqual([0, 0, 255, 255]);
+    // Keep stroke at 0 puts the ring back into the treatment.
+    const out0 = applyBackdrop('avBackdropBlur', back, sh, W, H, { ...v, strokeKeep: 0 }, 0, 1);
+    expect(at(out0, 4, 8)).toEqual([255, 255, 255, 255]);
+    // Halfway blends the ring between stroke colour and treatment.
+    const out50 = applyBackdrop('avBackdropBlur', back, sh, W, H, { ...v, strokeKeep: 50 }, 0, 1);
+    expect(at(out50, 4, 8)).toEqual([128, 128, 255, 255]);
+    // With no stroke width supplied (single-buffer contexts) the legacy
+    // whole-silhouette treatment is unchanged.
+    const legacy = applyBackdrop(
+      'avBackdropBlur', back, sh, W, H,
+      { radius: 8, stretch: 0, fillMix: 0, edgeFade: 0, strokeKeep: 100 }, 0, 1
+    );
+    expect(at(legacy, 4, 8)).toEqual([255, 255, 255, 255]);
+  });
+
   it('frosted glass frosts the backdrop through the shape', () => {
     const out = applyBackdrop('avFrostGlass', backdrop(), shape(), W, H, { ...defaults('avFrostGlass'), edgeFade: 0, fillMix: 0 }, 0, 1);
     const c = at(out, 12, 8);

@@ -937,6 +937,17 @@ interface BackdropOp {
   mix: number;
   blend?: string;
 }
+/** The layer's stroke width travels with each op's settings (transport,
+ * not a dial): backdrop effects keep the object's own outline out of the
+ * treatment. Ops are copied rather than mutated — rack ops share the
+ * node's values object. */
+function withStrokeWidth(ops: BackdropOp[], l: Layer, f: number, sc: Scene): BackdropOp[] {
+  const strokeWidth = Math.max(0, val(l, 'stroke', f, sc));
+  if (!strokeWidth) return ops;
+  return ops.map((op) =>
+    op.v.strokeWidth === undefined ? { ...op, v: { ...op.v, strokeWidth } } : op
+  );
+}
 /** Backdrop effects pending on one picture part, in paint order: the source
  * layer's own FX stack first, then graph operations / rack passes. */
 function pendingBackdropOps(
@@ -964,7 +975,7 @@ function pendingBackdropOps(
         mix: op.mix,
       });
     }
-  return ops;
+  return src ? withStrokeWidth(ops, src, f, sc) : ops;
 }
 /** Active backdrop effects from a layer's own FX stack, in stack order. */
 function fxStackBackdropOps(l: Layer, f: number, sc: Scene): BackdropOp[] {
@@ -1635,7 +1646,7 @@ function paintLayer(
   if (!backdropByCaller && !matte && !input) {
     // Everything already on dest is beneath this layer: refract it
     // through the finished layer buffer, then composite as usual.
-    const ops = [...fxStackBackdropOps(l, f, sc), ...rackBackdropOps(rack)];
+    const ops = withStrokeWidth([...fxStackBackdropOps(l, f, sc), ...rackBackdropOps(rack)], l, f, sc);
     if (ops.length) refractBackdrop(dest, layer, ops, f, s);
   }
   ctx.save();

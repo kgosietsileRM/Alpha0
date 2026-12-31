@@ -341,6 +341,53 @@ export const backdropKinds = [
 export type BackdropKind = (typeof backdropKinds)[number];
 export const isBackdropKind = (k: string): k is BackdropKind =>
   (backdropKinds as readonly string[]).includes(k);
+/** Sliding-window minimum of one line over [x - r, x + r] (edges clamped):
+ * the 1D erosion step behind strokeBand. */
+function erodeLine(vals: ArrayLike<number>, r: number): number[] {
+  const n = vals.length,
+    out = new Array<number>(n),
+    dq = new Array<number>(n);
+  let lo = 0,
+    hi = 0,
+    added = -1;
+  for (let x = 0; x < n; x++) {
+    const right = Math.min(n - 1, x + r);
+    while (added < right) {
+      added++;
+      while (hi > lo && vals[dq[hi - 1]!]! >= vals[added]!) hi--;
+      dq[hi++] = added;
+    }
+    while (dq[lo]! < x - r) lo++;
+    out[x] = vals[dq[lo]!];
+  }
+  return out;
+}
+/** The stroke band of a silhouette: every pixel within `radius` px of the
+ * alpha edge, as an alpha-only buffer (255 in the band, scaled by the edge
+ * coverage, 0 in the interior). A canvas stroke is centred on the path, so
+ * the painted stroke spans the full stroke width inward from the silhouette
+ * edge the stroke itself creates — eroding the alpha by the stroke width
+ * isolates exactly the pixels the stroke colour owns. */
+function strokeBand(shape: Pixels, w: number, h: number, radius: number): Pixels {
+  const r = Math.max(1, Math.round(radius)),
+    tmp = new Float32Array(w * h),
+    line = new Float32Array(Math.max(w, h)),
+    band = new Uint8ClampedArray(shape.length);
+  for (let y = 0; y < h; y++) {
+    const o = y * w;
+    for (let x = 0; x < w; x++) line[x] = shape[(o + x) * 4 + 3];
+    tmp.set(erodeLine(line.subarray(0, w), r), o);
+  }
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) line[y] = tmp[y * w + x];
+    const m = erodeLine(line.subarray(0, h), r);
+    for (let y = 0; y < h; y++) {
+      const p = y * w + x;
+      band[p * 4 + 3] = Math.max(0, shape[p * 4 + 3] - m[y]!);
+    }
+  }
+  return band;
+}
 /** Composite a treated backdrop under the layer's own pixels — the CSS
  * `backdrop-filter` model: filter the backdrop, then paint the layer over
  * it. `filtered` is the treated backdrop (already edge-faded by
@@ -354,9 +401,22 @@ export const isBackdropKind = (k: string): k is BackdropKind =>
  * layer-over-treatment silhouette alpha: where no backdrop stands behind
  * the shape there is no treatment alpha to show, so the layer's own
  * pixels are left exactly as drawn — the effect can soften what shows
- * through the layer, never make the layer itself transparent. */
-function compositeBackdrop(filtered: Pixels, shape: Pixels, fillMix = 0): Pixels {
+ * through the layer, never make the layer itself transparent.
+ *
+ * The stroke band (`band`, scaled by `strokeKeep`) is exempt from Fill
+ * mix: there the layer always stands over the treatment, so the object's
+ * own outline stays exactly as drawn while its fill shows the treated
+ * backdrop. Backdrop effects refract what is behind the object; they do
+ * not redraw the object. */
+function compositeBackdrop(
+  filtered: Pixels,
+  shape: Pixels,
+  fillMix = 0,
+  band?: Pixels,
+  strokeKeep = 1
+): Pixels {
   const f = clamp(fillMix, 0, 100) / 100,
+    keep = band ? clamp(strokeKeep, 0, 100) / 100 : 0,
     out = new Uint8ClampedArray(filtered.length);
   for (let i = 0; i < filtered.length; i += 4) {
     const sa = shape[i + 3] / 255,
@@ -364,12 +424,15 @@ function compositeBackdrop(filtered: Pixels, shape: Pixels, fillMix = 0): Pixels
       ga = fa * sa, // treatment gated by the silhouette
       oa = sa + ga * (1 - sa); // layer-over-treatment alpha
     if (oa <= 0) continue;
+    // In the stroke band the shape stands over the treatment whatever the
+    // Fill mix, so the outline is never redrawn by the effect.
+    const ff = band ? f + (1 - f) * keep * (band[i + 3] / 255) : f;
     for (let j = 0; j < 3; j++) {
       const gated = filtered[i + j] * ga, // premultiplied treatment
         over = shape[i + j] * sa + gated * (1 - sa); // CSS: layer over treatment
       // Pure treatment rescaled to the silhouette alpha, so the colour
       // crossfade cannot thin the layer where the backdrop is faint.
-      out[i + j] = ga > 0 ? (f * over + (1 - f) * gated * (oa / ga)) / oa : over / oa;
+      out[i + j] = ga > 0 ? (ff * over + (1 - ff) * gated * (oa / ga)) / oa : over / oa;
     }
     out[i + 3] = oa * 255;
   }
@@ -449,7 +512,9 @@ function glassPane(
   w: number,
   h: number,
   v: Settings,
-  scale: number
+  scale: number,
+  band?: Pixels,
+  keep = 1
 ): Pixels {
   const fx = backdropCopy(back, w, h, v.radius * scale);
   saturateBy(fx, v.paneSat);
@@ -476,7 +541,7 @@ function glassPane(
       }
   }
   const fr = v.radius * scale * (clamp(v.edgeFade ?? 0, 0, 100) / 100);
-  return compositeBackdrop(fadeTreatment(fx, back, shape, w, h, fr), shape, v.fillMix);
+  return compositeBackdrop(fadeTreatment(fx, back, shape, w, h, fr), shape, v.fillMix, band, keep);
 }
 /** Refract `back` (the composite beneath a layer) through `shape` (the
  * layer's own RGBA) with a backdrop picture tool. The result carries the
@@ -494,11 +559,20 @@ export function applyBackdrop(
   const fm = clamp(v.fillMix ?? 0, 0, 100),
     ef = clamp(v.edgeFade ?? 0, 0, 100) / 100,
     fadeR = (rPx: number) => (rPx > 0 && ef > 0 ? rPx * ef : 0);
+  // The object's own stroke (centred on the silhouette edge, spanning the
+  // layer's stroke width inward from it) is exempt from the treatment
+  // unless Keep stroke is dialled down. `strokeWidth` rides along in the
+  // settings from the compositor; single-buffer contexts leave it unset.
+  const keep = clamp(v.strokeKeep ?? 100, 0, 100),
+    band =
+      keep > 0 && (v.strokeWidth ?? 0) > 0
+        ? strokeBand(shape, w, h, v.strokeWidth * scale)
+        : undefined;
   switch (kind) {
     case 'avFrostGlass': {
       const fx = new Uint8ClampedArray(back);
       frostGlass(fx, w, h, v, scale);
-      return compositeBackdrop(fadeTreatment(fx, back, shape, w, h, fadeR(v.radius * scale)), shape, fm);
+      return compositeBackdrop(fadeTreatment(fx, back, shape, w, h, fadeR(v.radius * scale)), shape, fm, band, keep);
     }
     case 'avBackdropBlur':
       return compositeBackdrop(
@@ -511,7 +585,9 @@ export function applyBackdrop(
           fadeR(v.radius * scale)
         ),
         shape,
-        fm
+        fm,
+        band,
+        keep
       );
     case 'avBackdropSoften': {
       // Soft focus rather than a straight blur: mix the backdrop toward its
@@ -537,10 +613,10 @@ export function applyBackdrop(
         }
         fx[i + 3] = a * 255;
       }
-      return compositeBackdrop(fadeTreatment(fx, back, shape, w, h, fadeR(v.radius * scale)), shape, fm);
+      return compositeBackdrop(fadeTreatment(fx, back, shape, w, h, fadeR(v.radius * scale)), shape, fm, band, keep);
     }
     case 'avGlassPane':
-      return glassPane(back, shape, w, h, v, scale);
+      return glassPane(back, shape, w, h, v, scale, band, keep);
     case 'avBackdropTint': {
       const fx = backdropCopy(back, w, h, v.tintRadius * scale);
       saturateBy(fx, v.tintSaturation);
@@ -552,7 +628,7 @@ export function applyBackdrop(
           if (!fx[i + 3]) continue;
           for (let j = 0; j < 3; j++) fx[i + j] = mix(fx[i + j], tint[j], t);
         }
-      return compositeBackdrop(fx, shape, fm);
+      return compositeBackdrop(fx, shape, fm, band, keep);
     }
     case 'avBackdropPixel': {
       const src = backdropCopy(back, w, h, v.pixelSoften * scale),
@@ -569,7 +645,7 @@ export function applyBackdrop(
           fx[d + 2] = src[s24 + 2];
           fx[d + 3] = src[s24 + 3];
         }
-      return compositeBackdrop(fx, shape, fm);
+      return compositeBackdrop(fx, shape, fm, band, keep);
     }
     case 'avBackdropMono': {
       const fx = backdropCopy(back, w, h, v.monoRadius * scale),
@@ -580,7 +656,7 @@ export function applyBackdrop(
         const g = clamp((luma(fx, i) - 127.5) * cf + 127.5, 0, 255);
         for (let j = 0; j < 3; j++) fx[i + j] = mix(fx[i + j], g, t);
       }
-      return compositeBackdrop(fx, shape, fm);
+      return compositeBackdrop(fx, shape, fm, band, keep);
     }
     case 'avBackdropWave': {
       const src = backdropCopy(back, w, h, v.waveSoften * scale),
@@ -597,7 +673,7 @@ export function applyBackdrop(
           // accumulate into fx and halve its alpha every sample.
           read(src, w, h, fx, i, x + dx, y + dy, false);
         }
-      return compositeBackdrop(fx, shape, fm);
+      return compositeBackdrop(fx, shape, fm, band, keep);
     }
     case 'avBackdropSharpen': {
       const soft = backdropCopy(back, w, h, v.bgDetail * scale),
@@ -605,7 +681,7 @@ export function applyBackdrop(
         t = clamp(v.amount, 0, 300) / 100;
       for (let i = 0; i < back.length; i++)
         fx[i] = i % 4 === 3 ? back[i] : back[i] + (back[i] - soft[i]) * t;
-      return compositeBackdrop(fx, shape, fm);
+      return compositeBackdrop(fx, shape, fm, band, keep);
     }
   }
 }
