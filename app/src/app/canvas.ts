@@ -27,7 +27,7 @@ import { drawingOwner, lockedArt } from '@/flat/context';
 import { inkMode, makeDrawGroup, paintLayer, paintTarget, addArt, centerInk } from '@/flat/draw';
 import { scrollToLayer } from '@/timeline/viewport';
 import { cardProjection, stagePose } from '@/space/pose';
-import { ancestors, moveLayers, ownerOf } from '@/nodes/graph';
+import { ancestors, dropLayers, layerDropZone, ownerOf } from '@/nodes/graph';
 import { $, eventTarget, qa } from '@/app/dom';
 import { dragging, gesture } from '@/app/gesture';
 import { closePop, hideTip, say } from '@/app/overlays';
@@ -616,21 +616,33 @@ function dropFile(x: DataTransfer, el: HTMLElement, e: DragEvent) {
     if (target) selectLayer(target.id);
     run('fx-add', fx);
   }
-  if (src && target && target.id !== src) {
+  if (src && (target || lane)) {
     let l = L(src);
     if (!l) return;
-    if (e.altKey) {
+    if (target?.id === src) return;
+    if (target && e.altKey) {
       mutate(() => setParent(l, target.id));
       return;
     }
     const ids = readUI().sel.includes(src) ? readUI().sel : [src];
-    if (ids.includes(target.id) || ancestors(target, scene()).some((p) => ids.includes(p.id)))
+    if (target && (ids.includes(target.id) || ancestors(target, scene()).some((p) => ids.includes(p.id))))
       return say('Cannot drop a group into itself', 'Info');
-    const dest = ownerOf(scene(), target.id);
+    const dest = target ? ownerOf(scene(), target.id) : undefined;
     if (dest?.lock) return say('Unlock the graph to add layers', 'Lock');
+    // The pointer's height over the row picks the exact slot: top edge
+    // before the row, bottom edge after its subtree, a group row's middle
+    // into the group. Dropping on empty lane space lands after the last
+    // layer instead of doing nothing.
+    const rowEl = el.closest<HTMLElement>('[data-l]');
+    const rect = rowEl?.getBoundingClientRect();
+    const zone = target
+      ? layerDropZone(rect?.height ? (e.clientY - rect.top) / rect.height : 0, target.type === 'group')
+      : 'after';
+    const anchor = target ?? scene().layers[scene().layers.length - 1];
+    if (!anchor) return;
     mutate(
       () => {
-        moveLayers(scene(), ids, target);
+        dropLayers(scene(), ids, { kind: zone, id: anchor.id });
         if (dest) patchUI({ nodeOwner: dest.id });
         selectLayer(src);
       },
@@ -718,7 +730,10 @@ export function wireDrop(signal: AbortSignal) {
     },
     { signal }
   );
-  const clear = () => qa('.drop').forEach((el) => el.classList.remove('drop'));
+  const clear = () => {
+    qa('.drop').forEach((el) => el.classList.remove('drop'));
+    qa('[data-drop]', $('#tracks') ?? document).forEach((el) => el.removeAttribute('data-drop'));
+  };
   document.addEventListener(
     'dragover',
     (e) => {
@@ -727,6 +742,24 @@ export function wireDrop(signal: AbortSignal) {
       if (el && !el.classList.contains('drop')) {
         clear();
         el.classList.add('drop');
+      }
+      // Layer drags over timeline rows show the exact landing slot
+      // (before / into / after) on both the label and its lane.
+      const row = eventTarget(e).closest<HTMLElement>('.label-row[data-l],.lane[data-l]');
+      if (e.dataTransfer?.types.includes('kinetic/layer') && row && !row.hasAttribute('data-graph-layer')) {
+        const layer = L(row.dataset.l);
+        const rect = row.getBoundingClientRect();
+        const zone = layerDropZone(
+          rect.height ? (e.clientY - rect.top) / rect.height : 0,
+          layer?.type === 'group'
+        );
+        qa('[data-drop]', $('#tracks') ?? document).forEach((n) => {
+          if (n.dataset.l !== row.dataset.l) n.removeAttribute('data-drop');
+        });
+        qa(`[data-l="${row.dataset.l}"]`, $('#tracks') ?? document).forEach((n) =>
+          n.setAttribute('data-drop', zone)
+        );
+        e.dataTransfer.dropEffect = 'move';
       }
     },
     { signal }

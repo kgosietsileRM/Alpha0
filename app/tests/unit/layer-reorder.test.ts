@@ -1,12 +1,15 @@
-// Layer stack invariants under the panel's operations (drops, arranges,
-// creates): no layer is ever lost or duplicated, folder links stay valid
-// and acyclic, the flat array always matches the DFS display order, and a
-// drop lands its block exactly where the panel indicated (before / after
-// the target's subtree / into the group).
+// Layer reordering by gesture intent (Layers panel + timeline):
+// the pointer's height over a row picks the slot — top edge before the
+// row, bottom edge after its subtree, a group row's middle into the
+// group — and the folder follows the pointed-at row. So dropping below
+// a group's last child is the group bottom, below the group row itself
+// exits the group, and above its first child is the group top. The fuzz
+// asserts stack invariants plus that every drop lands exactly where the
+// gesture pointed; hand cases pin the reported group-edge failures.
 import { describe, it, expect } from 'vitest';
 import { makeLayer, makeScene } from '@/model/factory';
 import { visibleLayerRows } from '@/model/layerTree';
-import { arrangeLayers, moveLayers, withDescendants } from '@/nodes/graph';
+import { arrangeLayers, dropLayers, layerDropZone, withDescendants } from '@/nodes/graph';
 import type { Layer, Scene } from '@/model/types';
 
 let seed = 1234567;
@@ -16,6 +19,11 @@ const rnd = () => {
 };
 const ri = (n: number) => Math.floor(rnd() * n);
 const pick = <T,>(arr: T[]): T => arr[ri(arr.length)];
+
+/** One user gesture: drag `ids` onto `target` at pointer fraction `frac`. */
+function gestureDrop(sc: Scene, ids: string[], target: Layer, frac: number) {
+  return dropLayers(sc, ids, { kind: layerDropZone(frac, target.type === 'group'), id: target.id });
+}
 
 function randomForest(): Scene {
   const sc = makeScene('T', 100, 100, 24, 24);
@@ -40,6 +48,7 @@ function randomForest(): Scene {
 }
 
 const idsOf = (rows: ReturnType<typeof visibleLayerRows>) => rows.map((r) => r.layer.id);
+const namesOf = (sc: Scene) => sc.layers.map((l) => l.name);
 
 function checkInvariants(sc: Scene, ctx: string, expectedIds: Set<string>) {
   const problems: string[] = [];
@@ -75,27 +84,75 @@ function checkInvariants(sc: Scene, ctx: string, expectedIds: Set<string>) {
   return display;
 }
 
-// Verbatim replica of Workbench.tsx applyDrop (minus React state).
-function panelDrop(sc: Scene, ids: string[], target: Layer, zone: 'before' | 'after' | 'into') {
-  if (withDescendants(sc, ids).some((x) => x.id === target.id)) return 'guarded-self';
-  if (zone === 'into') return moveLayers(sc, ids, target, true) ? 'moved' : 'refused';
-  if (zone === 'before') return moveLayers(sc, ids, target, false) ? 'moved' : 'refused';
-  const subtree = new Set(withDescendants(sc, [target.id]).map((x) => x.id));
-  const at = sc.layers.indexOf(target);
-  const anchorLayer = sc.layers.slice(at + 1).find((x) => !subtree.has(x.id));
-  if (anchorLayer) return moveLayers(sc, ids, anchorLayer, false) ? 'moved' : 'refused';
-  const picked = new Set(ids);
-  const dest = target.folder;
-  for (const l of sc.layers)
-    if (picked.has(l.id) && !(l.folder && picked.has(l.folder))) {
-      if (dest) l.folder = dest;
-      else delete l.folder;
-    }
-  arrangeLayers(sc, ids, 'back');
-  return 'back-fallback';
+/** A(shape), G(group){G1,G2}, B(shape) — the reported failure shapes. */
+function fixture(groupsOpen = true) {
+  const sc = makeScene('T', 100, 100, 24, 24);
+  const A = makeLayer('shape', 'A', '', sc);
+  const G = makeLayer('group', 'G', '', sc);
+  G.open = groupsOpen;
+  const G1 = makeLayer('shape', 'G1', '', sc);
+  const G2 = makeLayer('shape', 'G2', '', sc);
+  const B = makeLayer('shape', 'B', '', sc);
+  G1.folder = G.id;
+  G2.folder = G.id;
+  sc.layers = [A, G, G1, G2, B];
+  return { sc, A, G, G1, G2, B };
 }
 
-describe('layer reordering', () => {
+describe('layer drop zones', () => {
+  it('maps pointer height to before / into / after', () => {
+    expect(layerDropZone(0.1, true)).toBe('before');
+    expect(layerDropZone(0.5, true)).toBe('into');
+    expect(layerDropZone(0.9, true)).toBe('after');
+    expect(layerDropZone(0.4, false)).toBe('before');
+    expect(layerDropZone(0.6, false)).toBe('after');
+  });
+
+  it('drags an item out of its group upward (above the group row)', () => {
+    const { sc, G, G1 } = fixture();
+    expect(gestureDrop(sc, [G1.id], G, 0.1)).toBe(true);
+    expect(namesOf(sc)).toEqual(['A', 'G1', 'G', 'G2', 'B']);
+    expect(G1.folder).toBeUndefined();
+  });
+
+  it('drags an item out of its group downward (below the group row)', () => {
+    const { sc, G, G1 } = fixture();
+    expect(gestureDrop(sc, [G1.id], G, 0.9)).toBe(true);
+    expect(namesOf(sc)).toEqual(['A', 'G', 'G2', 'G1', 'B']);
+    expect(G1.folder).toBeUndefined();
+  });
+
+  it('drops at the top of a group (above its first child)', () => {
+    const { sc, G, G1, B } = fixture();
+    expect(gestureDrop(sc, [B.id], G1, 0.1)).toBe(true);
+    expect(namesOf(sc)).toEqual(['A', 'G', 'B', 'G1', 'G2']);
+    expect(B.folder).toBe(G.id);
+  });
+
+  it('drops into a group from its middle band, opening it', () => {
+    const { sc, G, B } = fixture(false);
+    expect(gestureDrop(sc, [B.id], G, 0.5)).toBe(true);
+    expect(namesOf(sc)).toEqual(['A', 'G', 'B', 'G1', 'G2']);
+    expect(B.folder).toBe(G.id);
+    expect(G.open).toBe(true);
+  });
+
+  it('drops at the bottom of a group without leaving it (below last child)', () => {
+    const { sc, G, G2, A } = fixture();
+    expect(gestureDrop(sc, [A.id], G2, 0.9)).toBe(true);
+    expect(namesOf(sc)).toEqual(['G', 'G1', 'G2', 'A', 'B']);
+    expect(A.folder).toBe(G.id);
+  });
+
+  it('refuses to drop a group into itself', () => {
+    const { sc, G, G1 } = fixture();
+    expect(gestureDrop(sc, [G.id], G1, 0.1)).toBe(false);
+    expect(gestureDrop(sc, [G.id], G, 0.5)).toBe(false);
+    expect(namesOf(sc)).toEqual(['A', 'G', 'G1', 'G2', 'B']);
+  });
+});
+
+describe('layer reordering fuzz', () => {
   it('keeps drops, arranges and creates consistent with the display order', () => {
     for (const s0 of [1234567, 987654, 424242]) {
       seed = s0;
@@ -106,20 +163,19 @@ describe('layer reordering', () => {
         const op = ri(10);
         const layers = sc.layers;
         if (op <= 4) {
-          // panel drop
+          // panel/timeline gesture: drag onto a row at a pointer height
           const dragIds = [pick(layers).id];
           if (rnd() < 0.35) dragIds.push(pick(layers).id);
           const target = pick(layers);
-          const zone: 'before' | 'after' | 'into' =
-            target.type === 'group' && rnd() < 0.4 ? 'into' : rnd() < 0.5 ? 'before' : 'after';
+          const frac = pick([0.1, 0.5, 0.9]) + (rnd() - 0.5) * 0.08;
+          const zone = layerDropZone(frac, target.type === 'group');
           const preRows = idsOf(visibleLayerRows(sc.layers));
           const movingIds = new Set(withDescendants(sc, dragIds).map((l) => l.id));
           const movingBlock = preRows.filter((id) => movingIds.has(id));
-          const result = panelDrop(sc, dragIds, target, zone);
-          const ctx = `seed ${s0} step ${step} drop ${zone} drag=[${dragIds}] target=${target.name} -> ${result}`;
+          const moved = gestureDrop(sc, dragIds, target, frac);
+          const ctx = `seed ${s0} step ${step} drop ${zone}@{${frac.toFixed(2)}} drag=[${dragIds}] target=${target.name} -> ${moved}`;
           const postRows = checkInvariants(sc, ctx, expected);
-          if (result === 'moved' || result === 'back-fallback') {
-            // Moved block must be contiguous in display.
+          if (moved) {
             const first = postRows.indexOf(movingBlock[0]);
             const contiguous = movingBlock.every((id, i) => postRows[first + i] === id);
             if (!contiguous) throw new Error(`[${ctx}] moved block not contiguous/intact in display`);

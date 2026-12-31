@@ -162,6 +162,70 @@ export function moveLayers(sc: Scene, ids: string[], target: Layer, inside = tar
   }
   return true;
 }
+export type LayerDropZone = 'before' | 'after' | 'into';
+export interface LayerDropIntent {
+  kind: LayerDropZone;
+  id: string;
+}
+
+/** Pointer position over a row -> drop intent. On a group row the middle
+ * drops into the group (landing as its topmost member), the top edge is
+ * before the group and the bottom edge is after its whole subtree; on any
+ * other row the top half is before and the bottom half after. */
+export function layerDropZone(frac: number, isGroup: boolean): LayerDropZone {
+  if (isGroup) return frac <= 0.25 ? 'before' : frac >= 0.75 ? 'after' : 'into';
+  return frac < 0.5 ? 'before' : 'after';
+}
+
+/** Move picked subtrees to a drop intent: before a row, after a row's whole
+ * subtree, or into a group. The new folder follows the pointed-at row, so
+ * dropping below a group's last child stays in the group (its bottom),
+ * dropping below the group row itself exits it, and dropping above its
+ * first child lands at its top -- the pointer position is the position. */
+export function dropLayers(sc: Scene, ids: string[], intent: LayerDropIntent) {
+  const target = sc.layers.find((l) => l.id === intent.id);
+  if (!target) return false;
+  const picked = sc.layers.filter(
+    (l) => ids.includes(l.id) && !ancestors(l, sc).some((a) => ids.includes(a.id))
+  );
+  const moving = withDescendants(sc, ids);
+  if (!picked.length || moving.includes(target)) return false;
+  if (intent.kind === 'into' && target.type !== 'group') return false;
+  const dest = intent.kind === 'into' ? target.id : target.folder;
+  const rest = sc.layers.filter((l) => !moving.includes(l));
+  let index = -1;
+  if (intent.kind === 'into') {
+    index = rest.indexOf(target) + 1;
+    target.open = true;
+  } else if (intent.kind === 'before') {
+    index = rest.indexOf(target);
+  } else {
+    const subtree = new Set(
+      withDescendants(sc, [target.id])
+        .filter((l) => !moving.includes(l))
+        .map((l) => l.id)
+    );
+    for (let i = rest.length - 1; i >= 0; i--) {
+      if (subtree.has(rest[i]!.id)) {
+        index = i + 1;
+        break;
+      }
+    }
+  }
+  if (index < 0) return false;
+  for (const l of picked) {
+    if (dest) l.folder = dest;
+    else delete l.folder;
+  }
+  rest.splice(index, 0, ...moving);
+  sc.layers = rest;
+  const owner = ownerOf(sc, dest);
+  if (owner) {
+    bindFirstMember(sc, owner);
+    for (const parent of ancestors(owner, sc)) if (isGraph(parent)) bindFirstMember(sc, parent);
+  }
+  return true;
+}
 export function bindFirstMember(sc: Scene, owner: GraphLayer) {
   const g = owner.nodeGraph;
   const first = g.nodes.find((n) => n.kind === 'ref');

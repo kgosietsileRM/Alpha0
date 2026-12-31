@@ -13,7 +13,7 @@ import { scene } from '@/state/access';
 import { run } from '@/commands/registry';
 import { types } from '@/model/constants';
 import type { Layer } from '@/model/types';
-import { arrangeLayers, moveLayers, withDescendants } from '@/nodes/graph';
+import { arrangeLayers, dropLayers, layerDropZone, withDescendants } from '@/nodes/graph';
 import { visibleLayerRows } from '@/model/layerTree';
 import { bounded, asPosition } from '@/desk/layout';
 import { resetPanels } from '@/desk/prefs';
@@ -271,11 +271,8 @@ function LayersPanel() {
       if (t) t.name = v;
     }, 'Layer renamed');
   };
-  const dropZone = (l: Layer, clientY: number, rect: DOMRect): 'before' | 'after' | 'into' => {
-    const r = rect.height ? (clientY - rect.top) / rect.height : 0;
-    if (l.type === 'group' && r > 0.3 && r < 0.7) return 'into';
-    return r < 0.5 ? 'before' : 'after';
-  };
+  const dropZone = (l: Layer, clientY: number, rect: DOMRect): 'before' | 'after' | 'into' =>
+    layerDropZone(rect.height ? (clientY - rect.top) / rect.height : 0, l.type === 'group');
   const applyDrop = (target: Layer, zone: 'before' | 'after' | 'into') => {
     const ids = dragId ? (sel.includes(dragId) ? [...sel] : [dragId]) : [];
     setDragId(undefined);
@@ -283,22 +280,10 @@ function LayersPanel() {
     if (!ids.length) return;
     const s = scene();
     if (withDescendants(s, ids).some((x) => x.id === target.id)) return;
-    mutate(() => {
-      if (zone === 'into') return moveLayers(s, ids, target, true);
-      if (zone === 'before') return moveLayers(s, ids, target, false);
-      const subtree = new Set(withDescendants(s, [target.id]).map((x) => x.id));
-      const at = s.layers.indexOf(target);
-      const anchorLayer = s.layers.slice(at + 1).find((x) => !subtree.has(x.id));
-      if (anchorLayer) return moveLayers(s, ids, anchorLayer, false);
-      const picked = new Set(ids);
-      const dest = target.folder;
-      for (const l of s.layers)
-        if (picked.has(l.id) && !(l.folder && picked.has(l.folder))) {
-          if (dest) l.folder = dest;
-          else delete l.folder;
-        }
-      arrangeLayers(s, ids, 'back');
-    }, 'Layers reordered');
+    // The model resolves the exact slot from the pointed-at row, so the
+    // bottom of the group's last child is the group bottom while the
+    // bottom of the group row itself is just outside the group.
+    mutate(() => dropLayers(s, ids, { kind: zone, id: target.id }), 'Layers reordered');
   };
   return (
     <div className={s.selection}>

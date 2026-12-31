@@ -689,6 +689,19 @@
   outline: 1px solid #87ecc6;
   outline-offset: -1px;
 }
+.label-row[data-drop='before'],
+.lane[data-drop='before'] {
+  box-shadow: inset 0 2px 0 var(--accent, #6ea8ff);
+}
+.label-row[data-drop='after'],
+.lane[data-drop='after'] {
+  box-shadow: inset 0 -2px 0 var(--accent, #6ea8ff);
+}
+.label-row[data-drop='into'],
+.lane[data-drop='into'] {
+  background: color-mix(in srgb, var(--accent, #6ea8ff) 16%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent, #6ea8ff);
+}
 @media (max-width: 545px) {
   .graph-strip {
     gap: 4px;
