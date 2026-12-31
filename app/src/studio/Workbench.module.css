@@ -100,8 +100,19 @@
   background: var(--dock);
   border-inline-end: 1px solid var(--edge);
   overflow-y: auto;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff2e transparent;
   z-index: 3;
+}
+.nodeRail::-webkit-scrollbar {
+  width: 6px;
+}
+.nodeRail::-webkit-scrollbar-thumb {
+  background: #ffffff2e;
+  border-radius: 3px;
+}
+.nodeRail::-webkit-scrollbar-track {
+  background: transparent;
 }
 .nodeRail button {
   flex: none;

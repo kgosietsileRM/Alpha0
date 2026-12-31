@@ -369,6 +369,13 @@ export function wrangler({
       if (!count) throw Error('No blend or operation to cycle');
     });
   }
+  function selectSameType() {
+    single(
+      g.nodes
+        .filter((t) => t.kind === active?.kind && t.component?.id === active?.component?.id)
+        .map((n) => n.id)
+    );
+  }
   function unused(remove = false) {
     const spares = spareNodes(g);
     if (!spares.length) return say('No unused nodes', 'Info');
@@ -506,18 +513,7 @@ export function wrangler({
             action('Select immediate ' + k.toLowerCase(), 'GitBranch', () => linked(!j, false), '', !active),
             action('Select all ' + k.toLowerCase(), 'Workflow', () => linked(!j), '', !active),
           ]),
-          action(
-            'Select same type',
-            'Component',
-            () =>
-              single(
-                g.nodes
-                  .filter((t) => t.kind === active?.kind && t.component?.id === active?.component?.id)
-                  .map((n) => n.id)
-              ),
-            '',
-            !active
-          ),
+          action('Select same type', 'Component', () => selectSameType(), '', !active),
           action('Select unused', 'ScanSearch', () => unused()),
           action('Delete unused…', 'Trash2', () => unused(true), '', locked),
         ],
@@ -603,6 +599,9 @@ export function wrangler({
     reset,
     unused,
     linked,
+    setTool,
+    mixMenu,
+    selectSameType,
   };
 }
 function gestures() {

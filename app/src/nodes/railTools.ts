@@ -1,5 +1,5 @@
 /** Persistence key + sanitizer for the node-graph rail tool selection. */
-export const RAIL_TOOLS_KEY = 'alpha0.nodeRail.tools.v3';
+export const RAIL_TOOLS_KEY = 'alpha0.nodeRail.tools.v4';
 
 /**
  * The saved rail selection, reduced to known tool ids (deduped, order as

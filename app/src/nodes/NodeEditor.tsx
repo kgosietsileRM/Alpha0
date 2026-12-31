@@ -169,7 +169,18 @@ const RAIL_TOOL_IDS = [
   'wrColumn',
   'wrSelIn',
   'wrSelOut',
+  'wrSelAllIn',
+  'wrSelAllOut',
+  'wrSameType',
   'wrUnused',
+  'wrDelUnused',
+  'wrMixMenu',
+  'wrRerouteUnused',
+  'wrRerouteAll',
+  'wrCutStroke',
+  'wrRerouteStroke',
+  'wrTextures',
+  'wrTextureFiles',
   'wrDuplicate',
   'wrSwap',
   'wrArrange',
@@ -1319,6 +1330,17 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     { id: 'wrSelIn', group: 'Wrangler', icon: 'CornerUpLeft', tip: 'Select immediate inputs', disabled: !selected.length, run: () => wrangle.linked(true, false) },
     { id: 'wrSelOut', group: 'Wrangler', icon: 'CornerDownRight', tip: 'Select immediate outputs', disabled: !selected.length, run: () => wrangle.linked(false, false) },
     { id: 'wrUnused', group: 'Wrangler', icon: 'ScanSearch', tip: 'Select unused nodes', run: () => wrangle.unused() },
+    { id: 'wrSelAllIn', group: 'Wrangler', icon: 'Waypoints', tip: 'Select all inputs', disabled: !selected.length, run: () => wrangle.linked(true) },
+    { id: 'wrSelAllOut', group: 'Wrangler', icon: 'ListTree', tip: 'Select all outputs', disabled: !selected.length, run: () => wrangle.linked(false) },
+    { id: 'wrSameType', group: 'Wrangler', icon: 'Component', tip: 'Select same type', disabled: !selected.length, run: () => wrangle.selectSameType() },
+    { id: 'wrDelUnused', group: 'Wrangler', icon: 'Trash2', tip: 'Delete unused nodes…', disabled: !!group.lock, run: () => wrangle.unused(true) },
+    { id: 'wrMixMenu', group: 'Wrangler', icon: 'Combine', tip: 'Merge with…', disabled: selected.length < 2, run: (el) => wrangle.mixMenu(el) },
+    { id: 'wrRerouteUnused', group: 'Wrangler', icon: 'SplinePointer', tip: 'Insert reroutes on unused outputs', disabled: !selected.length, run: () => wrangle.reroute('Unused') },
+    { id: 'wrRerouteAll', group: 'Wrangler', icon: 'Spline', tip: 'Insert reroutes on all outputs', disabled: !selected.length, run: () => wrangle.reroute('All') },
+    { id: 'wrCutStroke', group: 'Wrangler', icon: 'Scissors', tip: 'Cut cables with a stroke|Ctrl RMB', pressed: tool === 'Cut', disabled: !!group.lock, run: () => wrangle.setTool('Cut') },
+    { id: 'wrRerouteStroke', group: 'Wrangler', icon: 'SplinePointer', tip: 'Reroute with a stroke', pressed: tool === 'Reroute', disabled: !!group.lock, run: () => wrangle.setTool('Reroute') },
+    { id: 'wrTextures', group: 'Wrangler', icon: 'Grid2x2', tip: 'Texture setup|Ctrl T', disabled: !!group.lock, run: () => wrangle.textures() },
+    { id: 'wrTextureFiles', group: 'Wrangler', icon: 'Images', tip: 'Import PBR textures…|Ctrl Shift T', disabled: !!group.lock, run: () => wrangle.textureFiles() },
     { id: 'wrDuplicate', group: 'Wrangler', icon: 'CopyPlus', tip: 'Duplicate with inputs|Alt D', disabled: !selected.length, run: () => wrangle.duplicate() },
     { id: 'wrSwap', group: 'Wrangler', icon: 'ArrowLeftRight', tip: 'Swap links|Alt S', disabled: selected.length !== 2, run: () => wrangle.swapLinks() },
     { id: 'wrArrange', group: 'Wrangler', icon: 'Workflow', tip: 'Arrange by flow|Shift L', disabled: !selected.length, run: () => wrangle.layout() },
@@ -1359,7 +1381,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
   }
   railEls.push(<i key="gap-gear" />);
   railEls.push(
-    <button key="customize" type="button" {...tip('Customize rail tools')} onClick={customizeRail}>
+    <button key="customize" type="button" className={s.railGear} {...tip('Customize rail tools')} onClick={customizeRail}>
       <Icon name="Settings2" size={15} />
     </button>
   );

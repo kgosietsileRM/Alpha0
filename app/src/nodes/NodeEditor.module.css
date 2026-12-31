@@ -1041,3 +1041,10 @@
   cursor: grab;
   flex: none;
 }
+.railGear {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  background: var(--dock);
+  box-shadow: 0 -10px 10px -8px #000a;
+}
