@@ -227,7 +227,7 @@ describe('backdrop effects', () => {
     const clear = new Uint8ClampedArray(W * H * 4);
     for (const kind of ['avBackdropBlur', 'avBackdropSoften'] as const) {
       const out = applyBackdrop(kind, clear, shape(), W, H, defaults(kind), 0, 1);
-      // Defaults (Fill mix 50) over nothing: the solid shape stands as drawn.
+      // Defaults (Fill mix 0) over nothing: the solid shape stands as drawn.
       expect(at(out, 12, 8), kind).toEqual([230, 230, 230, 255]);
       const pure = applyBackdrop(kind, clear, shape(), W, H, { ...defaults(kind), fillMix: 0 }, 0, 1);
       expect(at(pure, 12, 8), kind).toEqual([230, 230, 230, 255]);

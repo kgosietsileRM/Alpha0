@@ -341,33 +341,37 @@ export const backdropKinds = [
 export type BackdropKind = (typeof backdropKinds)[number];
 export const isBackdropKind = (k: string): k is BackdropKind =>
   (backdropKinds as readonly string[]).includes(k);
-function throughShape(fx: Pixels, shape: Pixels, fillMix = 50): Pixels {
-  // Composite in premultiplied space under the object's own pixels.
-  // Fill mix crossfades the COLOUR between the object standing over the
-  // refraction (100) and the pure refraction (0), but the alpha is
-  // always the object-over-refraction silhouette alpha — at every Fill
-  // mix and over any backdrop. A backdrop effect softens what shows
-  // through the object; it can never make the object itself transparent,
-  // and where nothing stands behind the shape there is no refraction to
-  // show, so the object is left exactly as drawn. Edge fade is applied
-  // to the treatment before this merge (fadeTreatment), never to the
-  // object.
+/** Composite a treated backdrop under the layer's own pixels — the CSS
+ * `backdrop-filter` model: filter the backdrop, then paint the layer over
+ * it. `filtered` is the treated backdrop (already edge-faded by
+ * fadeTreatment where applicable); this is the only place treatment and
+ * shape meet.
+ *
+ * Fill mix crossfades the colour between the layer standing over the
+ * treatment (100, the plain CSS composite) and the pure treatment (0);
+ * the default 0 makes the shape a window of treated backdrop, which is
+ * the background-blur look. The alpha is always the
+ * layer-over-treatment silhouette alpha: where no backdrop stands behind
+ * the shape there is no treatment alpha to show, so the layer's own
+ * pixels are left exactly as drawn — the effect can soften what shows
+ * through the layer, never make the layer itself transparent. */
+function compositeBackdrop(filtered: Pixels, shape: Pixels, fillMix = 0): Pixels {
   const f = clamp(fillMix, 0, 100) / 100,
-    out = new Uint8ClampedArray(fx.length);
-  for (let i = 0; i < fx.length; i += 4) {
+    out = new Uint8ClampedArray(filtered.length);
+  for (let i = 0; i < filtered.length; i += 4) {
     const sa = shape[i + 3] / 255,
-      ba = fx[i + 3] / 255,
-      rA = ba * sa,
-      oA = sa + rA * (1 - sa);
-    if (oA <= 0) continue;
+      fa = filtered[i + 3] / 255,
+      ga = fa * sa, // treatment gated by the silhouette
+      oa = sa + ga * (1 - sa); // layer-over-treatment alpha
+    if (oa <= 0) continue;
     for (let j = 0; j < 3; j++) {
-      const refr = fx[i + j] * rA,
-        over = shape[i + j] * sa + refr * (1 - sa);
-      // Pure refraction rescaled to the silhouette alpha, so the colour
-      // crossfade cannot thin the object where the backdrop is faint.
-      out[i + j] = rA > 0 ? (f * over + (1 - f) * refr * (oA / rA)) / oA : over / oA;
+      const gated = filtered[i + j] * ga, // premultiplied treatment
+        over = shape[i + j] * sa + gated * (1 - sa); // CSS: layer over treatment
+      // Pure treatment rescaled to the silhouette alpha, so the colour
+      // crossfade cannot thin the layer where the backdrop is faint.
+      out[i + j] = ga > 0 ? (f * over + (1 - f) * gated * (oa / ga)) / oa : over / oa;
     }
-    out[i + 3] = oA * 255;
+    out[i + 3] = oa * 255;
   }
   return out;
 }
@@ -472,7 +476,7 @@ function glassPane(
       }
   }
   const fr = v.radius * scale * (clamp(v.edgeFade ?? 0, 0, 100) / 100);
-  return throughShape(fadeTreatment(fx, back, shape, w, h, fr), shape, v.fillMix);
+  return compositeBackdrop(fadeTreatment(fx, back, shape, w, h, fr), shape, v.fillMix);
 }
 /** Refract `back` (the composite beneath a layer) through `shape` (the
  * layer's own RGBA) with a backdrop picture tool. The result carries the
@@ -487,17 +491,17 @@ export function applyBackdrop(
   frame = 0,
   scale = 1
 ): Pixels {
-  const fm = clamp(v.fillMix ?? 50, 0, 100),
+  const fm = clamp(v.fillMix ?? 0, 0, 100),
     ef = clamp(v.edgeFade ?? 0, 0, 100) / 100,
     fadeR = (rPx: number) => (rPx > 0 && ef > 0 ? rPx * ef : 0);
   switch (kind) {
     case 'avFrostGlass': {
       const fx = new Uint8ClampedArray(back);
       frostGlass(fx, w, h, v, scale);
-      return throughShape(fadeTreatment(fx, back, shape, w, h, fadeR(v.radius * scale)), shape, fm);
+      return compositeBackdrop(fadeTreatment(fx, back, shape, w, h, fadeR(v.radius * scale)), shape, fm);
     }
     case 'avBackdropBlur':
-      return throughShape(
+      return compositeBackdrop(
         fadeTreatment(
           backdropCopy(back, w, h, v.radius * scale, v.stretch),
           back,
@@ -533,7 +537,7 @@ export function applyBackdrop(
         }
         fx[i + 3] = a * 255;
       }
-      return throughShape(fadeTreatment(fx, back, shape, w, h, fadeR(v.radius * scale)), shape, fm);
+      return compositeBackdrop(fadeTreatment(fx, back, shape, w, h, fadeR(v.radius * scale)), shape, fm);
     }
     case 'avGlassPane':
       return glassPane(back, shape, w, h, v, scale);
@@ -548,7 +552,7 @@ export function applyBackdrop(
           if (!fx[i + 3]) continue;
           for (let j = 0; j < 3; j++) fx[i + j] = mix(fx[i + j], tint[j], t);
         }
-      return throughShape(fx, shape, fm);
+      return compositeBackdrop(fx, shape, fm);
     }
     case 'avBackdropPixel': {
       const src = backdropCopy(back, w, h, v.pixelSoften * scale),
@@ -565,7 +569,7 @@ export function applyBackdrop(
           fx[d + 2] = src[s24 + 2];
           fx[d + 3] = src[s24 + 3];
         }
-      return throughShape(fx, shape, fm);
+      return compositeBackdrop(fx, shape, fm);
     }
     case 'avBackdropMono': {
       const fx = backdropCopy(back, w, h, v.monoRadius * scale),
@@ -576,7 +580,7 @@ export function applyBackdrop(
         const g = clamp((luma(fx, i) - 127.5) * cf + 127.5, 0, 255);
         for (let j = 0; j < 3; j++) fx[i + j] = mix(fx[i + j], g, t);
       }
-      return throughShape(fx, shape, fm);
+      return compositeBackdrop(fx, shape, fm);
     }
     case 'avBackdropWave': {
       const src = backdropCopy(back, w, h, v.waveSoften * scale),
@@ -593,7 +597,7 @@ export function applyBackdrop(
           // accumulate into fx and halve its alpha every sample.
           read(src, w, h, fx, i, x + dx, y + dy, false);
         }
-      return throughShape(fx, shape, fm);
+      return compositeBackdrop(fx, shape, fm);
     }
     case 'avBackdropSharpen': {
       const soft = backdropCopy(back, w, h, v.bgDetail * scale),
@@ -601,7 +605,7 @@ export function applyBackdrop(
         t = clamp(v.amount, 0, 300) / 100;
       for (let i = 0; i < back.length; i++)
         fx[i] = i % 4 === 3 ? back[i] : back[i] + (back[i] - soft[i]) * t;
-      return throughShape(fx, shape, fm);
+      return compositeBackdrop(fx, shape, fm);
     }
   }
 }
