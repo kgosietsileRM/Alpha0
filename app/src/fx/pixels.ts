@@ -332,8 +332,15 @@ export type BackdropKind = (typeof backdropKinds)[number];
 export const isBackdropKind = (k: string): k is BackdropKind =>
   (backdropKinds as readonly string[]).includes(k);
 function throughShape(fx: Pixels, shape: Pixels): Pixels {
-  const out = new Uint8ClampedArray(fx);
-  for (let i = 3; i < out.length; i += 4) out[i] = shape[i];
+  // The refraction shows only where backdrop actually exists: over a fully
+  // transparent backdrop the shape's own pixels stay untouched, so a pane
+  // over an empty canvas does not turn black. Alpha is the shape's.
+  const out = new Uint8ClampedArray(fx.length);
+  for (let i = 0; i < fx.length; i += 4) {
+    const ba = fx[i + 3] / 255;
+    for (let j = 0; j < 3; j++) out[i + j] = fx[i + j] * ba + shape[i + j] * (1 - ba);
+    out[i + 3] = shape[i + 3];
+  }
   return out;
 }
 function backdropCopy(src: Pixels, w: number, h: number, radius: number, stretch = 0): Pixels {
