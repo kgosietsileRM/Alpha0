@@ -394,6 +394,132 @@ export const pictureTools = {
       'Deep frost': { radius: 52, milk: 44, saturation: 10, edge: 60 },
     }
   ),
+  avBackdropBlur: picture(
+    'backdropBlur',
+    'Cinematic',
+    'Background blur',
+    'Droplets',
+    'Blur the composite behind this layer, seen through the layer shape itself: a backdrop filter rather than a blur of the layer pixels. Give a rectangle or shape this effect and everything behind it frosts through it.',
+    {
+      radius: ['Blur radius', 0, 120, 24, 'px'],
+      stretch: ['Stretch', -90, 90, 0, '%'],
+    },
+    {
+      'Soft backdrop': { radius: 18 },
+      'Deep frost': { radius: 52 },
+      'Studio bokeh': { radius: 84 },
+    }
+  ),
+  avGlassPane: picture(
+    'glassPane',
+    'Cinematic',
+    'Glass pane',
+    'Layers',
+    'A frosted pane over the backdrop: blur and milk whatever is behind the shape, lift its colour, then light the shape edges so the pane reads as thick glass.',
+    {
+      radius: ['Frost', 0, 120, 20, 'px'],
+      paneMilk: ['Milk', 0, 100, 34, '%'],
+      paneSat: ['Saturation', -100, 100, 18, '%'],
+      paneEdge: ['Edge light', 0, 100, 55, '%'],
+      angle,
+      paneHue: ['Tint hue', 0, 360, 205, '°'],
+      paneTintSat: ['Tint saturation', 0, 100, 26, '%'],
+      paneTintLight: ['Tint lightness', 0, 100, 84, '%'],
+    },
+    {
+      'Frosted pane': { radius: 26, paneMilk: 38, paneSat: 22, paneEdge: 60 },
+      'Clear glaze': { radius: 8, paneMilk: 12, paneSat: 10, paneEdge: 24 },
+      'Deep frost': { radius: 56, paneMilk: 48, paneSat: 12, paneEdge: 70 },
+    }
+  ),
+  avBackdropTint: picture(
+    'backdropTint',
+    'Cinematic',
+    'Backdrop tint',
+    'PaintBucket',
+    'Grade only what is behind the shape: soften, saturate and hue-shift the backdrop, then wash it toward a tint colour, all contained by the layer alpha.',
+    {
+      amount: ['Tint', 0, 100, 45, '%'],
+      tintSaturation: ['Saturation', -100, 100, 0, '%'],
+      tintHueShift: ['Hue shift', -180, 180, 0, '°'],
+      washHue: ['Wash hue', 0, 360, 24, '°'],
+      washSat: ['Wash saturation', 0, 100, 70, '%'],
+      washLight: ['Wash lightness', 0, 100, 62, '%'],
+      tintRadius: ['Soften', 0, 80, 0, 'px'],
+    },
+    {
+      'Warm wash': { amount: 40, washHue: 24, washSat: 70, washLight: 62, tintSaturation: 10 },
+      'Cool grade': { amount: 35, washHue: 210, washSat: 45, washLight: 55, tintHueShift: -18 },
+      'Neon backdrop': { amount: 55, washHue: 300, washSat: 85, washLight: 58, tintSaturation: 35 },
+    }
+  ),
+  avBackdropPixel: picture(
+    'backdropPixel',
+    'Cinematic',
+    'Backdrop pixelate',
+    'Grid2X2',
+    'Pixelate the backdrop behind the shape while the shape itself stays crisp: coarse cells sampled from the composite beneath.',
+    {
+      cells: ['Cell size', 2, 120, 16, 'px'],
+      pixelSoften: ['Soften', 0, 40, 0, 'px'],
+    },
+    {
+      Coarse: { cells: 28 },
+      'Fine mosaic': { cells: 10 },
+      'Soft mosaic': { cells: 18, pixelSoften: 8 },
+    }
+  ),
+  avBackdropMono: picture(
+    'backdropMono',
+    'Cinematic',
+    'Backdrop mono',
+    'CircleDashed',
+    'Turn the backdrop behind the shape black and white, with optional softening and contrast, while the shape colour stays untouched.',
+    {
+      amount: ['Amount', 0, 100, 100, '%'],
+      monoRadius: ['Soften', 0, 80, 0, 'px'],
+      monoContrast: ['Contrast', -100, 100, 0, '%'],
+    },
+    {
+      'Mono backdrop': { amount: 100, monoContrast: 24 },
+      'Faded mono': { amount: 70, monoContrast: -18, monoRadius: 6 },
+      'Hard mono': { amount: 100, monoContrast: 32 },
+    }
+  ),
+  avBackdropWave: picture(
+    'backdropWave',
+    'Cinematic',
+    'Backdrop wave',
+    'Waves',
+    'Displace the backdrop behind the shape with a travelling sine wave, like heat shimmer or water seen through glass; speed animates with the frame.',
+    {
+      amount: ['Amplitude', 0, 90, 20, 'px'],
+      wavePeriod: ['Wavelength', 5, 400, 100, '%'],
+      waveFrequency: ['Speed', -300, 300, 60, '%'],
+      waveSoften: ['Soften', 0, 40, 0, 'px'],
+    },
+    {
+      'Heat shimmer': { amount: 14, wavePeriod: 60, waveFrequency: 120 },
+      'Water ripple': { amount: 26, wavePeriod: 140, waveFrequency: 55 },
+      'Glass warp': { amount: 44, wavePeriod: 220, waveFrequency: 24, waveSoften: 4 },
+    }
+  ),
+  avBackdropSharpen: picture(
+    'backdropSharpen',
+    'Cinematic',
+    'Backdrop sharpen',
+    'Aperture',
+    'Sharpen the composite behind the shape: unsharp masking applied through the layer alpha, so a soft shape can punch up the background detail.',
+    {
+      amount: ['Amount', 0, 300, 120, '%'],
+      bgDetail: ['Detail radius', 1, 40, 6, 'px'],
+    },
+    {
+      'Background clarity': { amount: 110, bgDetail: 6 },
+      'Punchy backdrop': { amount: 190, bgDetail: 9 },
+      'Gentle lift': { amount: 65, bgDetail: 4 },
+    }
+  ),
   avSharpen: picture(
     'sharpen',
     'Cinematic',

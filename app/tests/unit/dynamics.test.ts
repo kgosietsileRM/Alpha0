@@ -47,7 +47,7 @@ const alpha = (pixels: Uint8ClampedArray) => pixels.reduce((v, p, i) => (i % 4 =
 describe('field nodes, sockets and document data', () => {
   it('registers distinct nodes with complete icons, controls, socket colors and bindings', () => {
     const count = (name: string) => nodeKinds.filter((k) => catalog[k].category === name).length;
-    expect(nodeKinds.length).toBe(641);
+    expect(nodeKinds.length).toBe(648);
     // Exact-duplicate aliases stay evaluable for saved projects but leave
     // the library: their canonical twins (text, ref, constColor, member3D)
     // are the ones offered in Add Node.
@@ -88,7 +88,7 @@ describe('field nodes, sockets and document data', () => {
     expect(outputSectionOf('measure3D', 'scale')).toBe('Scale');
     expect(outputSectionOf('measure3D', 'x')).toBe('Position');
     expect(count('Material')).toBe(66);
-    expect([count('Audio'), count('Video & Image')]).toEqual([33, 49]);
+    expect([count('Audio'), count('Video & Image')]).toEqual([33, 56]);
     expect(count('Rig')).toBe(32);
     expect(count('Create')).toBe(168);
     expect(Object.keys(categories)).toHaveLength(13);

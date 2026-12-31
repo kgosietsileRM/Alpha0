@@ -13,7 +13,8 @@ const bool = (...arr: unknown[]) => arr.every((a) => a === undefined || typeof a
 const amount = (v: number) => Number.isInteger(v) && ok(v, 0, 3600);
 export function validRack(rack: Unit[] | undefined, layer?: Layer) {
   if (rack === undefined) return true;
-  if (!Array.isArray(rack) || rack.length > 32) return false;
+  // Mixer strips have 32 slots; a layer rack may hold every processor kind.
+  if (!Array.isArray(rack) || rack.length > (layer ? 64 : 32)) return false;
   const ids = new Set<string>();
   let last = -1;
   for (const u of rack) {

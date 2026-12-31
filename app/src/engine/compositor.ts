@@ -1,4 +1,4 @@
-import type { Pass } from '@/reel/types';
+import type { Pass, Settings } from '@/reel/types';
 import { maximized } from '@/timeline/maximized';
 import { surfacePaint } from '@/surface/shade';
 import type { Maps3 } from '@/surface/model';
@@ -9,6 +9,7 @@ import { asPicture } from '@/nodes/evaluate';
 import { pathPaint } from '@/nodes/appearance';
 import { previewSample } from '@/reel/players';
 import { lensFor, pictureTools } from '@/fx/catalog';
+import { applyBackdrop, isBackdropKind, type BackdropKind } from '@/fx/pixels';
 import { chain, pass } from '@/reel/specs';
 import { mediaActive, cutsFor } from '@/reel/timing';
 import { colorPass, reveal, processPixels } from '@/reel/grade';
@@ -59,7 +60,7 @@ import {
   paintDraft,
   sceneFrame,
 } from '@/nodes/runtime';
-import type { Picture } from '@/nodes/types';
+import type { ImageOperation, Picture } from '@/nodes/types';
 import { $, makeCanvas } from '@/app/dom';
 import { say } from '@/app/overlays';
 import { fillMonitor } from '@/engine/audio';
@@ -896,6 +897,88 @@ function filterCanvas(src: HTMLCanvasElement, fx: Effect, l: Layer, f: number, s
   const wet = renderEffect(src, fx, l, f, sc, param);
   return combineEffect(src, wet, amount, fx.blend);
 }
+/** Values for a backdrop-capable picture tool, whether it came from a layer
+ * FX stack (tracked channels via `get`) or a graph operation (socket values
+ * already carry catalog defaults, so `get` may return undefined). */
+function backdropValues(kind: string, get: (k: string) => number | undefined): Settings {
+  const spec = pictureTools[kind as keyof typeof pictureTools],
+    v: Settings = {};
+  if (!spec) return v;
+  for (const [k, dial] of Object.entries(spec.params)) {
+    if (k === 'mix') continue;
+    v[k] = get(k) ?? dial[3];
+  }
+  return v;
+}
+function backdropKindOf(fx: Effect): BackdropKind | undefined {
+  const kind = lensFor(fx.type) ?? fx.type;
+  return isBackdropKind(kind) ? kind : undefined;
+}
+function backdropFxActive(l: Layer, f: number, sc: Scene) {
+  return (
+    !l.bypass &&
+    l.fx.some((fx) => !fx.off && backdropKindOf(fx) && val(l, fxKey(fx.id, 'mix'), f, sc) > 0)
+  );
+}
+interface BackdropOp {
+  kind: BackdropKind;
+  v: Settings;
+  mix: number;
+  blend?: string;
+}
+/** Backdrop effects pending on one picture part, in paint order: the source
+ * layer's own FX stack first, then graph operations / rack passes. */
+function pendingBackdropOps(
+  part: { operations?: readonly ImageOperation[]; rack?: readonly Pass[] },
+  src: Layer | undefined,
+  f: number,
+  sc: Scene
+): BackdropOp[] {
+  const ops: BackdropOp[] = [];
+  if (src && !src.bypass)
+    for (const fx of src.fx) {
+      if (fx.off) continue;
+      const kind = backdropKindOf(fx);
+      if (!kind) continue;
+      const param = (k: string) => val(src, fxKey(fx.id, k), f, sc),
+        mixAmt = clamp(param('mix') / 100, 0, 1);
+      if (!mixAmt) continue;
+      ops.push({
+        kind,
+        v: backdropValues(kind, (k) =>
+          k === pictureTools[kind].primary ? val(src, fx.id, f, sc) : param(k)
+        ),
+        mix: mixAmt,
+        blend: fx.blend,
+      });
+    }
+  const passes: Pass[] = [];
+  if (part.operations?.length) {
+    for (const op of part.operations) if (op.kind === 'processor') passes.push(op.pass);
+  } else if (part.rack) passes.push(...part.rack);
+  for (const pass of passes) {
+    if (!isBackdropKind(pass.kind)) continue;
+    ops.push({
+      kind: pass.kind,
+      v: pass.values,
+      mix: clamp((pass.values.mix ?? 100) / 100, 0, 1),
+    });
+  }
+  if (part.operations?.length)
+    for (const op of part.operations) {
+      if (op.kind !== 'layerEffect') continue;
+      const kind = backdropKindOf(op.effect);
+      if (!kind) continue;
+      ops.push({
+        kind,
+        v: backdropValues(kind, (k) =>
+          k === pictureTools[kind].primary ? op.amount : op.details[k]
+        ),
+        mix: op.mix,
+      });
+    }
+  return ops;
+}
 export function combineEffect(
   src: HTMLCanvasElement,
   wet: HTMLCanvasElement,
@@ -931,6 +1014,19 @@ function renderEffect(
     a = overrideAmount ?? val(l, fx.id, f, sc),
     s = w / sc.w;
   const kind = lensFor(fx.type);
+  const backdrop = kind && isBackdropKind(kind) ? kind : backdropKindOf(fx);
+  if (backdrop) {
+    // No composite beneath this buffer on this path (rack, thumbnail, local
+    // group): the picture stands in for the backdrop. The main composite
+    // re-runs the effect against the layers below in paintParts.
+    const image = src.getContext('2d')!.getImageData(0, 0, w, he);
+    const v = backdropValues(backdrop, (k) =>
+      k === pictureTools[backdrop].primary ? a : param(k)
+    );
+    image.data.set(applyBackdrop(backdrop, image.data, image.data, w, he, v, f, s));
+    ctx.putImageData(image, 0, 0);
+    return c;
+  }
   if (kind) {
     const image = src.getContext('2d')!.getImageData(0, 0, w, he);
     const unit = pass(fx.id, kind, (k) =>
@@ -1493,7 +1589,8 @@ function paintParts(
       !part.y &&
       !part.rotation &&
       (part.scale ?? 1) === 1 &&
-      (!part.blend || part.blend === 'Normal');
+      (!part.blend || part.blend === 'Normal') &&
+      !(src && backdropFxActive(src, f, sc));
     if (src && direct && src.type !== 'adjust' && layerAt(src, sc, f).blend === 'Normal') {
       paintLayer(dest, src, sc, f, layerOptions, false, local ? group : undefined, part.dry);
       continue;
@@ -1574,6 +1671,22 @@ function paintParts(
     if (part.warps) {
       const warpMatrix = new DOMMatrix().scale(w / sc.w, h / sc.h).multiply(matrix());
       for (const warp of part.warps) displace(frame, warp, warpMatrix);
+    }
+    const backdropOps = pendingBackdropOps(part, src, f, sc);
+    if (backdropOps.length && !compare) {
+      // Sample the composite painted so far: backdrop effects refract what
+      // is beneath this part through the part's own alpha, like CSS
+      // backdrop-filter. The snapshot precedes this part's draw; several
+      // pending effects chain through the part, not through each other.
+      const back = ctx.getImageData(0, 0, w, h).data;
+      for (const op of backdropOps) {
+        const fctx = frame.getContext('2d')!,
+          img = fctx.createImageData(w, h);
+        img.data.set(applyBackdrop(op.kind, back, fctx.getImageData(0, 0, w, h).data, w, h, op.v, f, scale));
+        const wet = makeCanvas(w, h);
+        wet.getContext('2d')!.putImageData(img, 0, 0);
+        frame = combineEffect(frame, wet, op.mix, op.blend);
+      }
     }
     ctx.save();
     ctx.globalAlpha = opacity;

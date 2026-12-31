@@ -313,6 +313,190 @@ function frostGlass(data: Pixels, w: number, h: number, v: Settings, scale: numb
   if (v.edge > 0)
     relief(data, w, h, { width: 6, depth: clamp(v.edge * 2.2, 0, 200), angle: v.angle ?? 45, gloss: 70, feather: 0 }, scale, true, []);
 }
+/** Picture tools that sample the composite *behind* the layer (a CSS
+ * backdrop-filter) instead of the layer's own pixels. `applyBackdrop`
+ * refracts the backdrop through the shape's alpha. In single-buffer
+ * contexts (rack modules, thumbnails) the backdrop is the buffer itself,
+ * so the effect degrades to processing the shape's own picture. */
+export const backdropKinds = [
+  'avFrostGlass',
+  'avBackdropBlur',
+  'avGlassPane',
+  'avBackdropTint',
+  'avBackdropPixel',
+  'avBackdropMono',
+  'avBackdropWave',
+  'avBackdropSharpen',
+] as const;
+export type BackdropKind = (typeof backdropKinds)[number];
+export const isBackdropKind = (k: string): k is BackdropKind =>
+  (backdropKinds as readonly string[]).includes(k);
+function throughShape(fx: Pixels, shape: Pixels): Pixels {
+  const out = new Uint8ClampedArray(fx);
+  for (let i = 3; i < out.length; i += 4) out[i] = shape[i];
+  return out;
+}
+function backdropCopy(src: Pixels, w: number, h: number, radius: number, stretch = 0): Pixels {
+  const c = new Uint8ClampedArray(src);
+  if (radius > 0) gaussianBlur(c, w, h, radius, stretch);
+  return c;
+}
+function saturateBy(data: Pixels, pct: number) {
+  const f = 1 + clamp(pct, -100, 100) / 100;
+  if (f === 1) return;
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue;
+    const lum = luma(data, i);
+    for (let j = 0; j < 3; j++) data[i + j] = lum + (data[i + j] - lum) * f;
+  }
+}
+function hueRotate(data: Pixels, deg: number) {
+  if (!deg) return;
+  const a = deg * rad,
+    c = Math.cos(a),
+    s = Math.sin(a);
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue;
+    const r = data[i],
+      g = data[i + 1],
+      b = data[i + 2];
+    data[i] =
+      r * (0.213 + c * 0.787 - s * 0.213) +
+      g * (0.715 - c * 0.715 - s * 0.715) +
+      b * (0.072 - c * 0.072 + s * 0.928);
+    data[i + 1] =
+      r * (0.213 - c * 0.213 + s * 0.143) +
+      g * (0.715 + c * 0.285 + s * 0.14) +
+      b * (0.072 - c * 0.072 - s * 0.283);
+    data[i + 2] =
+      r * (0.213 - c * 0.213 - s * 0.787) +
+      g * (0.715 - c * 0.715 + s * 0.715) +
+      b * (0.072 + c * 0.928 + s * 0.072);
+  }
+}
+function glassPane(
+  back: Pixels,
+  shape: Pixels,
+  w: number,
+  h: number,
+  v: Settings,
+  scale: number
+): Pixels {
+  const fx = backdropCopy(back, w, h, v.radius * scale);
+  saturateBy(fx, v.paneSat);
+  const tint = color(v.paneHue, v.paneTintSat / 100, v.paneTintLight / 100),
+    milkT = clamp(v.paneMilk, 0, 100) / 100;
+  for (let i = 0; i < fx.length; i += 4) {
+    if (!fx[i + 3]) continue;
+    for (let j = 0; j < 3; j++) fx[i + j] = mix(fx[i + j], tint[j], milkT);
+  }
+  const edgeAmt = clamp(v.paneEdge, 0, 100) / 100;
+  if (edgeAmt) {
+    const alphaAt = (x: number, y: number) =>
+      shape[(clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)) * 4 + 3];
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const grad =
+          (Math.abs(alphaAt(x + 1, y) - alphaAt(x - 1, y)) +
+            Math.abs(alphaAt(x, y + 1) - alphaAt(x, y - 1))) /
+          510;
+        if (!grad) continue;
+        const i = (y * w + x) * 4,
+          boost = grad * edgeAmt * 110;
+        for (let j = 0; j < 3; j++) fx[i + j] += boost;
+      }
+  }
+  return throughShape(fx, shape);
+}
+/** Refract `back` (the composite beneath a layer) through `shape` (the
+ * layer's own RGBA) with a backdrop picture tool. The result carries the
+ * shape's alpha: outside the shape nothing shows. Neither input is mutated. */
+export function applyBackdrop(
+  kind: BackdropKind,
+  back: Pixels,
+  shape: Pixels,
+  w: number,
+  h: number,
+  v: Settings,
+  frame = 0,
+  scale = 1
+): Pixels {
+  switch (kind) {
+    case 'avFrostGlass': {
+      const fx = new Uint8ClampedArray(back);
+      frostGlass(fx, w, h, v, scale);
+      return throughShape(fx, shape);
+    }
+    case 'avBackdropBlur':
+      return throughShape(backdropCopy(back, w, h, v.radius * scale, v.stretch), shape);
+    case 'avGlassPane':
+      return glassPane(back, shape, w, h, v, scale);
+    case 'avBackdropTint': {
+      const fx = backdropCopy(back, w, h, v.tintRadius * scale);
+      saturateBy(fx, v.tintSaturation);
+      hueRotate(fx, v.tintHueShift);
+      const tint = color(v.washHue, v.washSat / 100, v.washLight / 100),
+        t = clamp(v.amount, 0, 100) / 100;
+      if (t)
+        for (let i = 0; i < fx.length; i += 4) {
+          if (!fx[i + 3]) continue;
+          for (let j = 0; j < 3; j++) fx[i + j] = mix(fx[i + j], tint[j], t);
+        }
+      return throughShape(fx, shape);
+    }
+    case 'avBackdropPixel': {
+      const src = backdropCopy(back, w, h, v.pixelSoften * scale),
+        cell = Math.max(1, Math.round(v.cells * scale)),
+        fx = new Uint8ClampedArray(src.length);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const sx = clamp(Math.floor(x / cell) * cell + (cell >> 1), 0, w - 1),
+            sy = clamp(Math.floor(y / cell) * cell + (cell >> 1), 0, h - 1),
+            s24 = (sy * w + sx) * 4,
+            d = (y * w + x) * 4;
+          fx[d] = src[s24];
+          fx[d + 1] = src[s24 + 1];
+          fx[d + 2] = src[s24 + 2];
+          fx[d + 3] = src[s24 + 3];
+        }
+      return throughShape(fx, shape);
+    }
+    case 'avBackdropMono': {
+      const fx = backdropCopy(back, w, h, v.monoRadius * scale),
+        t = clamp(v.amount, 0, 100) / 100,
+        cf = 1 + clamp(v.monoContrast, -100, 100) / 100;
+      for (let i = 0; i < fx.length; i += 4) {
+        if (!fx[i + 3]) continue;
+        const g = clamp((luma(fx, i) - 127.5) * cf + 127.5, 0, 255);
+        for (let j = 0; j < 3; j++) fx[i + j] = mix(fx[i + j], g, t);
+      }
+      return throughShape(fx, shape);
+    }
+    case 'avBackdropWave': {
+      const src = backdropCopy(back, w, h, v.waveSoften * scale),
+        fx = new Uint8ClampedArray(src.length),
+        amp = clamp(v.amount, 0, 90) * scale,
+        periodPx = Math.max(4, (clamp(v.wavePeriod, 5, 400) / 100) * h),
+        t0 = frame * 0.02 * (v.waveFrequency / 100);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4,
+            dx = Math.sin((y / periodPx) * Math.PI * 2 + t0) * amp,
+            dy = Math.cos((x / periodPx) * Math.PI * 2 - t0 * 0.7) * amp * 0.6;
+          read(src, w, h, fx, i, x + dx, y + dy, true);
+        }
+      return throughShape(fx, shape);
+    }
+    case 'avBackdropSharpen': {
+      const soft = backdropCopy(back, w, h, v.bgDetail * scale),
+        fx = new Uint8ClampedArray(back.length),
+        t = clamp(v.amount, 0, 300) / 100;
+      for (let i = 0; i < back.length; i++)
+        fx[i] = i % 4 === 3 ? back[i] : back[i] + (back[i] - soft[i]) * t;
+      return throughShape(fx, shape);
+    }
+  }
+}
 /** One-sided, associated-alpha trail behind the unmodified current silhouette. */
 function smartSmear(input: Pixels, w: number, h: number, v: Settings, scale: number) {
   const angle = v.smearAngle * rad;
@@ -793,6 +977,16 @@ export function processLens(
       break;
     case 'avFrostGlass':
       frostGlass(data, w, h, v, scale);
+      break;
+    case 'avBackdropBlur':
+    case 'avGlassPane':
+    case 'avBackdropTint':
+    case 'avBackdropPixel':
+    case 'avBackdropMono':
+    case 'avBackdropWave':
+    case 'avBackdropSharpen':
+      // Single-buffer context: the backdrop is the picture itself.
+      data.set(applyBackdrop(k as BackdropKind, data, data, w, h, v, frame, scale));
       break;
     case 'avSharpen':
       sharpen(data, w, h, v, scale);

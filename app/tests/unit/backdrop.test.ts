@@ -1,0 +1,160 @@
+import { describe, it, expect } from 'vitest';
+import { applyBackdrop, backdropKinds, isBackdropKind } from '@/fx/pixels';
+import { lensFor, pictureTools } from '@/fx/catalog';
+import { FX } from '@/model/constants';
+import { classicEffects } from '@/nodes/layerEffects';
+
+const W = 24,
+  H = 16;
+/** Opaque, smoothly varying composite standing in for the layers below. */
+function backdrop() {
+  const p = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      p.set([(x * 11 + y * 3) % 256, (x * 5 + y * 17) % 256, 120, 255], i);
+    }
+  return p;
+}
+/** A white shape (x 6..17, y 4..11) on transparency, like a rectangle layer. */
+function shape() {
+  const p = new Uint8ClampedArray(W * H * 4);
+  for (let y = 4; y < 12; y++)
+    for (let x = 6; x < 18; x++) {
+      const i = (y * W + x) * 4;
+      p.set([230, 230, 230, 255], i);
+    }
+  return p;
+}
+const at = (p: Uint8ClampedArray, x: number, y: number) => {
+  const i = (y * W + x) * 4;
+  return [p[i], p[i + 1], p[i + 2], p[i + 3]];
+};
+const defaults = (kind: string) => {
+  const v: Record<string, number> = {};
+  for (const [k, d] of Object.entries(pictureTools[kind as keyof typeof pictureTools].params))
+    v[k] = d[3];
+  return v;
+};
+
+describe('backdrop effects', () => {
+  it('register through the shared catalog as layer FX and graph tools', () => {
+    for (const k of backdropKinds) {
+      const tool = pictureTools[k];
+      expect(tool, k).toBeTruthy();
+      expect(lensFor(tool.layer)).toBe(k);
+      expect(FX[tool.layer], tool.layer).toBeTruthy();
+      // Lens-backed kinds are reached through their own graph nodes, not the
+      // classic Layer Effect dropdown.
+      expect(classicEffects).not.toContain(tool.layer);
+    }
+    expect(isBackdropKind('avBackdropBlur')).toBe(true);
+    expect(isBackdropKind('avGlassPane')).toBe(true);
+    expect(isBackdropKind('avGaussianBlur')).toBe(false);
+  });
+
+  it('background blur refracts the backdrop through the shape, not the shape pixels', () => {
+    const back = backdrop();
+    const out = applyBackdrop('avBackdropBlur', back, shape(), W, H, { radius: 6, stretch: 0 }, 0, 1);
+    // Inside the shape: blurred backdrop shows, not the white shape colour.
+    const c = at(out, 12, 8);
+    expect(c[3]).toBe(255);
+    expect(c[0]).toBeLessThan(230);
+    // Outside the shape the backdrop is hidden behind transparency.
+    expect(at(out, 0, 0)[3]).toBe(0);
+    expect(at(out, 23, 15)[3]).toBe(0);
+    // The backdrop input itself is never mutated (later effects reuse it).
+    expect(at(back, 12, 8)).toEqual(at(backdrop(), 12, 8));
+  });
+
+  it('frosted glass frosts the backdrop through the shape', () => {
+    const out = applyBackdrop('avFrostGlass', backdrop(), shape(), W, H, defaults('avFrostGlass'), 0, 1);
+    const c = at(out, 12, 8);
+    expect(c[3]).toBe(255);
+    expect(c[0]).not.toBe(230);
+    expect(at(out, 2, 2)[3]).toBe(0);
+  });
+
+  it('glass pane milks the backdrop and lights the shape edges', () => {
+    const v = { ...defaults('avGlassPane'), radius: 4, paneMilk: 60, paneEdge: 80 };
+    const out = applyBackdrop('avGlassPane', backdrop(), shape(), W, H, v, 0, 1);
+    const plain = applyBackdrop('avGlassPane', backdrop(), shape(), W, H, { ...v, paneEdge: 0 }, 0, 1);
+    const unmilked = applyBackdrop('avGlassPane', backdrop(), shape(), W, H, { ...v, paneMilk: 0, paneEdge: 0 }, 0, 1);
+    // Edge light: the shape border pixel is brighter with paneEdge on.
+    expect(at(out, 6, 8)[0]).toBeGreaterThan(at(plain, 6, 8)[0]);
+    // Milk: the centre moves toward the pale tint (brighter red channel here).
+    expect(at(out, 12, 8)[0]).toBeGreaterThan(at(unmilked, 12, 8)[0]);
+  });
+
+  it('pixelate quantises the backdrop into cells inside the shape', () => {
+    const out = applyBackdrop('avBackdropPixel', backdrop(), shape(), W, H, { cells: 8, pixelSoften: 0 }, 0, 1);
+    // (8,6) and (13,7) fall in the same 8px cell and share its backdrop sample.
+    expect(at(out, 8, 6)).toEqual(at(out, 13, 7));
+    expect(at(out, 8, 6)[3]).toBe(255);
+  });
+
+  it('mono desaturates only the backdrop', () => {
+    const out = applyBackdrop(
+      'avBackdropMono',
+      backdrop(),
+      shape(),
+      W,
+      H,
+      { amount: 100, monoRadius: 0, monoContrast: 0 },
+      0,
+      1
+    );
+    const c = at(out, 12, 8);
+    expect(c[0]).toBe(c[1]);
+    expect(c[1]).toBe(c[2]);
+  });
+
+  it('tint washes the backdrop toward the tint colour', () => {
+    const out = applyBackdrop(
+      'avBackdropTint',
+      backdrop(),
+      shape(),
+      W,
+      H,
+      { amount: 100, tintSaturation: 0, tintHueShift: 0, washHue: 0, washSat: 100, washLight: 50, tintRadius: 0 },
+      0,
+      1
+    );
+    const c = at(out, 12, 8);
+    expect(c[0]).toBe(255);
+    expect(c[1]).toBe(0);
+    expect(c[2]).toBe(0);
+  });
+
+  it('wave displaces the backdrop', () => {
+    const v = { amount: 10, wavePeriod: 50, waveFrequency: 0, waveSoften: 0 };
+    const out = applyBackdrop('avBackdropWave', backdrop(), shape(), W, H, v, 0, 1);
+    const still = applyBackdrop('avBackdropWave', backdrop(), shape(), W, H, { ...v, amount: 0 }, 0, 1);
+    expect(at(out, 12, 8)).not.toEqual(at(still, 12, 8));
+    expect(at(out, 12, 8)[3]).toBe(255);
+  });
+
+  it('sharpen lifts backdrop detail further than blur softens it', () => {
+    const back = backdrop();
+    const sharp = applyBackdrop('avBackdropSharpen', back, shape(), W, H, { amount: 200, bgDetail: 4 }, 0, 1);
+    const soft = applyBackdrop('avBackdropBlur', back, shape(), W, H, { radius: 4, stretch: 0 }, 0, 1);
+    let sd = 0,
+      bd = 0;
+    for (let y = 5; y < 11; y++)
+      for (let x = 7; x < 17; x++) {
+        sd += Math.abs(at(sharp, x, y)[0] - at(back, x, y)[0]);
+        bd += Math.abs(at(soft, x, y)[0] - at(back, x, y)[0]);
+      }
+    expect(sd).toBeGreaterThan(bd);
+  });
+
+  it('every backdrop tool runs at catalog defaults and stays finite', () => {
+    const back = backdrop(),
+      sh = shape();
+    for (const k of backdropKinds) {
+      const out = applyBackdrop(k, back, sh, W, H, defaults(k), 3, 1);
+      expect(out.length, k).toBe(W * H * 4);
+      for (const n of out) expect(Number.isFinite(n), k).toBe(true);
+    }
+  });
+});
