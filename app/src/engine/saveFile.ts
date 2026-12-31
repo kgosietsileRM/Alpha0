@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { readFile, writeFile } from '@tauri-apps/plugin-fs';
+import { BaseDirectory, mkdir, readFile, writeFile } from '@tauri-apps/plugin-fs';
 import { requireBlob } from './blobGuard';
 import { openMobileFileSaveSheet, type MobileFileSaveResult } from '@/app/overlays';
 
@@ -22,7 +22,11 @@ type SavePicker = (options: {
 export type Destination =
   | { kind: 'desktop'; path: string }
   | { kind: 'browser'; handle: BrowserHandle }
-  | { kind: 'download'; name: string };
+  | { kind: 'download'; name: string }
+  /** Tauri mobile shells: the destination was chosen by the Rust-side
+   * native picker (SAF create-document on Android, document picker on
+   * iOS) and is written from Rust — never a webview download. */
+  | { kind: 'native'; destination: string; name: string };
 export type DestinationWriteResult = 'saved' | MobileFileSaveResult;
 export interface DestinationWriteOptions {
   /** Optional app-local copy action, shown in the mobile save sheet. */
@@ -35,6 +39,22 @@ type ShareNavigator = Navigator & {
   userAgentData?: { mobile?: boolean };
 };
 
+/** The Tauri mobile shells save through Rust commands (native picker +
+ * cache-staged copy) instead of webview downloads. Probed per pick so
+ * older binaries without the commands fall back to the desktop dialog. */
+async function isNativeMobile(): Promise<boolean> {
+  if (!isTauri()) return false;
+  try {
+    const os = await invoke<string>('save_platform');
+    return os === 'android' || os === 'ios';
+  } catch {
+    return false;
+  }
+}
+function saveFileName(name: string) {
+  return name.split(/[\\/]/).pop() || 'file';
+}
+
 export async function chooseDestination(
   name: string,
   extension: string,
@@ -42,6 +62,10 @@ export async function chooseDestination(
   description: string
 ): Promise<Destination | null> {
   if (isTauri()) {
+    if (await isNativeMobile()) {
+      const destination = await invoke<string | null>('pick_save_destination', { name });
+      return destination ? { kind: 'native', destination, name } : null;
+    }
     const path = await save({
       title: `Save ${description}`,
       defaultPath: name,
@@ -136,6 +160,22 @@ export async function writeDestination(
     return 'saved';
   }
 
+  if (target.kind === 'native') {
+    // Stage the bytes in the app cache; Rust copies them to the
+    // destination its picker chose (SAF document on Android).
+    const stage = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    await mkdir(`alpha0-save-out/${stage}`, { baseDir: BaseDirectory.AppCache, recursive: true });
+    await writeFile(`alpha0-save-out/${stage}/${saveFileName(target.name)}`, new Uint8Array(await blob.arrayBuffer()), {
+      baseDir: BaseDirectory.AppCache,
+    });
+    await invoke('write_save_destination', {
+      destination: target.destination,
+      name: target.name,
+      stage,
+    });
+    return 'saved';
+  }
+
   const shareTarget = shareableFile(blob, target.name);
   if (isMobileBrowser()) {
     return openMobileFileSaveSheet({
@@ -189,10 +229,17 @@ export function destinationResultMessage(
 export async function readProjectAt(
   path: string
 ): Promise<{ name: string; data: Uint8Array; target: Destination }> {
+  const segment = path.split(/[\\/]/).pop() || path;
+  let name = segment;
+  try {
+    name = decodeURIComponent(segment);
+  } catch {}
   return {
-    name: path.split(/[\\/]/).pop() || path,
+    name,
     data: await readFile(path),
-    target: { kind: 'desktop', path },
+    // On mobile shells an opened document is re-saved through the same
+    // Rust native writer instead of the desktop atomic path writer.
+    target: (await isNativeMobile()) ? { kind: 'native', destination: path, name } : { kind: 'desktop', path },
   };
 }
 

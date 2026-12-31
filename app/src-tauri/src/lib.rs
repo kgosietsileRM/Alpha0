@@ -15,6 +15,7 @@ mod image;
 mod mixer;
 mod motion;
 mod regions;
+mod save_destination;
 mod timeline;
 mod project_file;
 
@@ -758,6 +759,9 @@ pub fn run() {
             take_open_files,
             device::device_identity,
             save_project_atomic,
+            save_destination::save_platform,
+            save_destination::pick_save_destination,
+            save_destination::write_save_destination,
             process_grade_pixels,
             process_lens_pixels,
             process_geometry,

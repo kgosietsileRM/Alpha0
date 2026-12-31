@@ -5,11 +5,18 @@ const native = vi.hoisted(() => ({
   write: vi.fn(),
   open: vi.fn(),
   read: vi.fn(),
+  mkdir: vi.fn(),
+  invoke: vi.fn(),
   mobileSave: vi.fn(),
 }));
-vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => native.enabled }));
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => native.enabled, invoke: native.invoke }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: native.save, open: native.open }));
-vi.mock('@tauri-apps/plugin-fs', () => ({ writeFile: native.write, readFile: native.read }));
+vi.mock('@tauri-apps/plugin-fs', () => ({
+  writeFile: native.write,
+  readFile: native.read,
+  mkdir: native.mkdir,
+  BaseDirectory: { AppCache: 'APP_CACHE' },
+}));
 vi.mock('@/app/overlays', () => ({ openMobileFileSaveSheet: native.mobileSave }));
 import {
   chooseDestination,
@@ -26,6 +33,10 @@ describe('choosing and writing output files', () => {
     native.open.mockReset();
     native.read.mockReset();
     native.mobileSave.mockReset();
+    native.mkdir.mockReset();
+    native.invoke.mockReset();
+    // Default: no Rust native-save commands -> desktop dialog path.
+    native.invoke.mockResolvedValue(undefined);
     vi.stubGlobal('window', {});
     vi.stubGlobal('navigator', { userAgent: 'Vitest', maxTouchPoints: 0 });
   });
@@ -45,6 +56,45 @@ describe('choosing and writing output files', () => {
     await writeDestination(target!, new Blob(['abc']));
     expect(native.write).toHaveBeenCalledWith('/home/user/Videos/scene.webm', new Uint8Array([97, 98, 99]));
     expect(destinationMessage(target!)).toBe('/home/user/Videos/scene.webm');
+  });
+  it('saves through the Rust native picker and writer on mobile shells', async () => {
+    native.enabled = true;
+    native.invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'save_platform') return 'android';
+      if (cmd === 'pick_save_destination') return 'content://media/external/file/42';
+      return undefined;
+    });
+    const target = await chooseDestination('scene.webm', 'webm', 'video/webm', 'WebM video');
+    expect(target).toEqual({
+      kind: 'native',
+      destination: 'content://media/external/file/42',
+      name: 'scene.webm',
+    });
+    // The JS dialog (and any download) is bypassed entirely on mobile.
+    expect(native.save).not.toHaveBeenCalled();
+    const result = await writeDestination(target!, new Blob(['abc']));
+    expect(result).toBe('saved');
+    expect(native.mkdir).toHaveBeenCalledWith(expect.stringMatching(/^alpha0-save-out\//), {
+      baseDir: 'APP_CACHE',
+      recursive: true,
+    });
+    expect(native.write).toHaveBeenCalledWith(
+      expect.stringMatching(/^alpha0-save-out\/[^/]+\/scene\.webm$/),
+      new Uint8Array([97, 98, 99]),
+      { baseDir: 'APP_CACHE' }
+    );
+    expect(native.invoke).toHaveBeenCalledWith('write_save_destination', {
+      destination: 'content://media/external/file/42',
+      name: 'scene.webm',
+      stage: expect.any(String),
+    });
+    expect(destinationMessage(target!)).toBe('scene.webm');
+  });
+  it('treats a cancelled Rust native pick as cancellation', async () => {
+    native.enabled = true;
+    native.invoke.mockImplementation(async (cmd: string) => (cmd === 'save_platform' ? 'ios' : null));
+    expect(await chooseDestination('project.a0', 'a0', 'application/zip', 'Alpha0 project')).toBeNull();
+    expect(native.write).not.toHaveBeenCalled();
   });
   it('does not write after cancel and propagates desktop failures', async () => {
     native.enabled = true;
