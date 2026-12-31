@@ -342,29 +342,32 @@ export type BackdropKind = (typeof backdropKinds)[number];
 export const isBackdropKind = (k: string): k is BackdropKind =>
   (backdropKinds as readonly string[]).includes(k);
 function throughShape(fx: Pixels, shape: Pixels, fillMix = 50): Pixels {
-  // Composite in premultiplied space: the refraction (the backdrop
-  // treatment, already edge-faded by fadeTreatment) gated by the
-  // silhouette, with the object's own pixels standing over it. Fill mix
-  // blends between pure refraction (0) and object-over-refraction (100).
-  // Because the object term is added over — never blended toward — the
-  // backdrop, edge fade can only change the refraction showing through
-  // the object, never the object itself; and over an opaque backdrop the
-  // result alpha is the shape's own silhouette alpha at every Fill mix.
+  // Composite in premultiplied space under the object's own pixels.
+  // Fill mix crossfades the COLOUR between the object standing over the
+  // refraction (100) and the pure refraction (0), but the alpha is
+  // always the object-over-refraction silhouette alpha — at every Fill
+  // mix and over any backdrop. A backdrop effect softens what shows
+  // through the object; it can never make the object itself transparent,
+  // and where nothing stands behind the shape there is no refraction to
+  // show, so the object is left exactly as drawn. Edge fade is applied
+  // to the treatment before this merge (fadeTreatment), never to the
+  // object.
   const f = clamp(fillMix, 0, 100) / 100,
     out = new Uint8ClampedArray(fx.length);
   for (let i = 0; i < fx.length; i += 4) {
     const sa = shape[i + 3] / 255,
       ba = fx[i + 3] / 255,
       rA = ba * sa,
-      oA = sa + rA * (1 - sa),
-      outA = rA * (1 - f) + oA * f;
-    if (outA <= 0) continue;
+      oA = sa + rA * (1 - sa);
+    if (oA <= 0) continue;
     for (let j = 0; j < 3; j++) {
       const refr = fx[i + j] * rA,
         over = shape[i + j] * sa + refr * (1 - sa);
-      out[i + j] = (refr * (1 - f) + over * f) / outA;
+      // Pure refraction rescaled to the silhouette alpha, so the colour
+      // crossfade cannot thin the object where the backdrop is faint.
+      out[i + j] = rA > 0 ? (f * over + (1 - f) * refr * (oA / rA)) / oA : over / oA;
     }
-    out[i + 3] = outA * 255;
+    out[i + 3] = oA * 255;
   }
   return out;
 }

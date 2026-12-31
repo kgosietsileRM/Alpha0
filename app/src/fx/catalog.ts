@@ -377,7 +377,7 @@ export const pictureTools = {
     'Cinematic',
     'Frosted glass',
     'Layers',
-    'Blur what is behind the pane, lift its colour, milk it toward a pale tint and light the inner edges like thick glass.',
+    'Blur what is behind the pane, lift its colour, milk it toward a pale tint and light the inner edges like thick glass. The pane itself always stays solid — the effect only changes what shows through it.',
     {
       radius: ['Frost', 0, 120, 16, 'px'],
       milk: ['Milk', 0, 100, 26, '%'],
@@ -402,7 +402,7 @@ export const pictureTools = {
     'Cinematic',
     'Background blur',
     'Droplets',
-    'Blur the composite behind this layer, seen through the layer shape itself: a backdrop filter rather than a blur of the layer pixels. Give a rectangle or shape this effect and everything behind it frosts through it. Edge fade fades the blur strength itself out at the silhouette edge — the object edge stays crisp while the blurred background settles back to sharp.',
+    'Blur the composite behind this layer, seen through the layer shape itself: a backdrop filter rather than a blur of the layer pixels. Give a rectangle or shape this effect and everything behind it frosts through it. Fill mix blends the fill colour over the refraction and never thins the object itself — over an empty backdrop there is nothing to refract, so the object stays exactly as drawn. Edge fade fades the blur strength itself out at the silhouette edge — the object edge stays crisp while the blurred background settles back to sharp.',
     {
       radius: ['Blur radius', 0, 120, 16, 'px'],
       stretch: ['Stretch', -90, 90, 0, '%'],
@@ -444,7 +444,7 @@ export const pictureTools = {
     'Cinematic',
     'Glass pane',
     'Layers',
-    'A frosted pane over the backdrop: blur and milk whatever is behind the shape, lift its colour, then light the shape edges so the pane reads as thick glass.',
+    'A frosted pane over the backdrop: blur and milk whatever is behind the shape, lift its colour, then light the shape edges so the pane reads as thick glass. The pane itself always stays solid — the effect only changes what shows through it.',
     {
       radius: ['Frost', 0, 120, 20, 'px'],
       paneMilk: ['Milk', 0, 100, 34, '%'],

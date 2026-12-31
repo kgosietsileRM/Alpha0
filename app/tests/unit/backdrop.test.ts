@@ -173,7 +173,7 @@ describe('backdrop effects', () => {
     expect(at(out, 12, 8)).toEqual(at(shape(), 12, 8));
   });
 
-  it('shows only the refraction, no fill, at Fill mix 0', () => {
+  it('Fill mix 0 shows pure refraction where a backdrop exists, and leaves the object intact where none does', () => {
     const clear = new Uint8ClampedArray(W * H * 4);
     const out = applyBackdrop(
       'avBackdropBlur',
@@ -185,8 +185,9 @@ describe('backdrop effects', () => {
       0,
       1
     );
-    // No backdrop behind the shape: pure refraction is transparent there.
-    expect(at(out, 12, 8)).toEqual([0, 0, 0, 0]);
+    // No backdrop behind the shape: nothing to refract, so the object
+    // is left exactly as drawn instead of vanishing.
+    expect(at(out, 12, 8)).toEqual([230, 230, 230, 255]);
     const half = backdrop();
     for (let i = 3; i < half.length; i += 4) half[i] = 128;
     const pure = applyBackdrop(
@@ -211,15 +212,35 @@ describe('backdrop effects', () => {
       at50 = applyBackdrop('avBackdropBlur', half, shape(), W, H, { radius: 0, stretch: 0, fillMix: 50 }, 0, 1),
       at0 = applyBackdrop('avBackdropBlur', half, shape(), W, H, { radius: 0, stretch: 0, fillMix: 0 }, 0, 1);
     // Radius 0: the refraction is the backdrop pixel itself. Fill mix 100
-    // puts the object over it, 0 shows pure refraction, 50 blends the two
-    // composites in premultiplied space. Over an opaque backdrop the alpha
-    // is the shape's at every setting; here the backdrop is half-strength,
-    // so the combined coverage follows it.
-    const ba = 128 / 255;
+    // puts the object over it, 0 shows pure refraction, 50 crossfades the
+    // colour between them. The alpha is the shape's own at every setting,
+    // even over this half-strength backdrop: the effect never thins the
+    // object.
     expect(at(at100, 12, 8)[0]).toBe(self[0]);
     expect(at(at0, 12, 8)[0]).toBe(raw[0]);
-    expect(at(at50, 12, 8)[0]).toBeCloseTo((0.5 * raw[0] * ba + 0.5 * self[0]) / (0.5 * ba + 0.5), 0);
-    expect(Math.abs(at(at50, 12, 8)[3] - 255 * (0.5 * ba + 0.5))).toBeLessThanOrEqual(1);
+    expect(at(at50, 12, 8)[0]).toBeCloseTo((self[0] + raw[0]) / 2, 0);
+    expect(at(at50, 12, 8)[3]).toBe(255);
+    expect(at(at0, 12, 8)[3]).toBe(255);
+  });
+
+  it('never makes the object transparent, even over a clear or faint backdrop', () => {
+    const clear = new Uint8ClampedArray(W * H * 4);
+    for (const kind of ['avBackdropBlur', 'avBackdropSoften'] as const) {
+      const out = applyBackdrop(kind, clear, shape(), W, H, defaults(kind), 0, 1);
+      // Defaults (Fill mix 50) over nothing: the solid shape stands as drawn.
+      expect(at(out, 12, 8), kind).toEqual([230, 230, 230, 255]);
+      const pure = applyBackdrop(kind, clear, shape(), W, H, { ...defaults(kind), fillMix: 0 }, 0, 1);
+      expect(at(pure, 12, 8), kind).toEqual([230, 230, 230, 255]);
+    }
+    for (const kind of ['avFrostGlass', 'avGlassPane'] as const) {
+      const out = applyBackdrop(kind, clear, shape(), W, H, defaults(kind), 0, 1);
+      expect(at(out, 12, 8)[3], kind).toBe(255);
+    }
+    // A faint backdrop (ink on air) at the default Fill mix: still solid.
+    const faint = backdrop();
+    for (let i = 3; i < faint.length; i += 4) faint[i] = 40;
+    const out = applyBackdrop('avBackdropBlur', faint, shape(), W, H, { radius: 6, stretch: 0 }, 0, 1);
+    expect(at(out, 12, 8)[3]).toBe(255);
   });
 
   it('background blur fades its strength at the edge without feathering the object', () => {

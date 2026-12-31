@@ -1951,7 +1951,7 @@ function cardTexture(e: Entry, sc: Scene, f: number, opt: PaintOptions) {
   ctx.resetTransform();
   const local = { ...sc, w, h };
   if (l.masks.length) applyMasks(c, l, mat(-x, -y), f, local);
-  for (const fx of l.fx) if (!fx.off && !l.bypass) c = filterCanvas(c, fx, l, f, local);
+  for (const fx of l.fx) if (!fx.off && !l.bypass) c = filterCanvas(c, fx, l, f, local, true);
   if (l.reel?.rack)
     colorPass(
       c,
@@ -2319,7 +2319,7 @@ export function paintEffectInput(
     let buffer = dest;
     for (const fx of target.fx) {
       if (fx.id === source.unit) break;
-      if (!fx.off && !target.bypass) buffer = filterCanvas(buffer, fx, target, f, sc);
+      if (!fx.off && !target.bypass) buffer = filterCanvas(buffer, fx, target, f, sc, true);
     }
     if (buffer !== dest) {
       const ctx = dest.getContext('2d')!;
