@@ -213,7 +213,7 @@ describe('backdrop effects', () => {
     expect(c[3]).toBe(255);
   });
 
-  it('background blur fades across a feathered edge instead of cutting at the silhouette', () => {
+  it('background blur fades its strength at the edge without feathering the object', () => {
     const back = backdrop();
     const faded = applyBackdrop(
       'avBackdropBlur',
@@ -235,14 +235,18 @@ describe('backdrop effects', () => {
       0,
       1
     );
-    // Hard edge: nothing outside the silhouette, full alpha on its border.
-    expect(at(hard, 5, 8)[3]).toBe(0);
-    expect(at(hard, 6, 8)[3]).toBe(255);
-    // Feathered: alpha spills past the border and ramps through it.
-    expect(at(faded, 5, 8)[3]).toBeGreaterThan(0);
-    expect(at(faded, 5, 8)[3]).toBeLessThan(255);
-    expect(at(faded, 6, 8)[3]).toBeLessThan(255);
-    expect(at(faded, 0, 0)[3]).toBeLessThan(25);
+    // The object's own silhouette is untouched either way: nothing outside
+    // it, full alpha on its border. Edge fade must not soften the object.
+    expect(at(faded, 5, 8)[3]).toBe(0);
+    expect(at(faded, 6, 8)[3]).toBe(255);
+    expect(at(faded, 0, 0)[3]).toBe(0);
+    // At the border pixel the faded treatment sits between the sharp
+    // backdrop and the hard-blurred result: the blur itself falls off.
+    const b = at(back, 6, 8)[0],
+      f = at(faded, 6, 8)[0],
+      hd = at(hard, 6, 8)[0];
+    expect(Math.abs(f - b)).toBeLessThan(Math.abs(hd - b));
+    expect(Math.abs(f - hd)).toBeGreaterThan(0);
   });
 
   it('soft focus keeps backdrop detail at large radii instead of flattening to mud', () => {

@@ -402,7 +402,7 @@ export const pictureTools = {
     'Cinematic',
     'Background blur',
     'Droplets',
-    'Blur the composite behind this layer, seen through the layer shape itself: a backdrop filter rather than a blur of the layer pixels. Give a rectangle or shape this effect and everything behind it frosts through it. Edge fade feathers the silhouette so the blur falls off instead of ending in a hard cut.',
+    'Blur the composite behind this layer, seen through the layer shape itself: a backdrop filter rather than a blur of the layer pixels. Give a rectangle or shape this effect and everything behind it frosts through it. Edge fade fades the blur strength itself out at the silhouette edge — the object edge stays crisp while the blurred background settles back to sharp.',
     {
       radius: ['Blur radius', 0, 120, 16, 'px'],
       stretch: ['Stretch', -90, 90, 0, '%'],
@@ -422,7 +422,7 @@ export const pictureTools = {
     'Cinematic',
     'Backdrop soft focus',
     'Sparkles',
-    'Soften the composite behind the shape without flattening it: the backdrop is mixed toward a blurred copy so detail survives at large radii instead of turning to mud, and the treatment fades out across a feathered edge.',
+    'Soften the composite behind the shape without flattening it: the backdrop is mixed toward a blurred copy so detail survives at large radii instead of turning to mud, and the treatment strength fades out at the shape edge instead of ending in a hard cut.',
     {
       radius: ['Blur radius', 0, 120, 28, 'px'],
       soften: ['Soften', 0, 100, 75, '%'],

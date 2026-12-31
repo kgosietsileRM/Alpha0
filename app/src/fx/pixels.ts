@@ -341,22 +341,21 @@ export const backdropKinds = [
 export type BackdropKind = (typeof backdropKinds)[number];
 export const isBackdropKind = (k: string): k is BackdropKind =>
   (backdropKinds as readonly string[]).includes(k);
-function throughShape(fx: Pixels, shape: Pixels, fillMix = 100, mask?: Pixels): Pixels {
+function throughShape(fx: Pixels, shape: Pixels, fillMix = 100): Pixels {
   // Coverage-weighted merge of the refracted backdrop over the shape's own
   // pixels: at Fill mix 100 only backdrop-covered areas refract (a pane
   // over an empty canvas keeps its fill); at 0 the shape shows nothing but
   // the refraction, with no fill colour mixed in. The fill contribution is
   // scaled by the shape's own alpha, so outside the silhouette (where the
-  // stored RGB is meaningless) a feathered mask shows pure refraction.
-  // Alpha is the shape's, or the feathered mask when supplied: the mask
-  // blurs across the silhouette edge, giving blur-like effects a falloff
-  // halo instead of a razor cut between treated and untreated backdrop.
+  // stored RGB is meaningless) the refraction stands alone. Alpha is
+  // always the shape's own — edge fade is applied to the treatment before
+  // this merge (fadeTreatment), never to the object itself.
   const fill = clamp(fillMix, 0, 100) / 100,
     out = new Uint8ClampedArray(fx.length);
   for (let i = 0; i < fx.length; i += 4) {
     const cov = 1 - (1 - fx[i + 3] / 255) * fill * (shape[i + 3] / 255);
     for (let j = 0; j < 3; j++) out[i + j] = fx[i + j] * cov + shape[i + j] * (1 - cov);
-    out[i + 3] = mask ? mask[i + 3] : shape[i + 3];
+    out[i + 3] = shape[i + 3];
   }
   return out;
 }
@@ -367,6 +366,28 @@ function featheredAlpha(shape: Pixels, w: number, h: number, radius: number): Pi
   for (let i = 3; i < shape.length; i += 4) a[i] = shape[i];
   if (radius > 0) gaussianBlur(a, w, h, radius, 0, 5);
   return a;
+}
+/** Fade a treated backdrop back toward the sharp original near the shape
+ * edge, by a feathered silhouette mask. Only the treatment strength falls
+ * off — the object's own alpha/silhouette is left exactly as drawn, so the
+ * blurred background settles into the surrounding sharp backdrop while the
+ * object edge stays crisp. */
+function fadeTreatment(
+  fx: Pixels,
+  back: Pixels,
+  shape: Pixels,
+  w: number,
+  h: number,
+  radius: number
+): Pixels {
+  if (radius <= 0) return fx;
+  const mask = featheredAlpha(shape, w, h, radius);
+  for (let i = 0; i < fx.length; i += 4) {
+    const f = mask[i + 3] / 255;
+    if (f >= 1) continue;
+    for (let j = 0; j < 4; j++) fx[i + j] = back[i + j] * (1 - f) + fx[i + j] * f;
+  }
+  return fx;
 }
 function backdropCopy(src: Pixels, w: number, h: number, radius: number, stretch = 0): Pixels {
   const c = new Uint8ClampedArray(src);
@@ -439,7 +460,7 @@ function glassPane(
       }
   }
   const fr = v.radius * scale * (clamp(v.edgeFade ?? 0, 0, 100) / 100);
-  return throughShape(fx, shape, v.fillMix, fr > 0 ? featheredAlpha(shape, w, h, fr) : undefined);
+  return throughShape(fadeTreatment(fx, back, shape, w, h, fr), shape, v.fillMix);
 }
 /** Refract `back` (the composite beneath a layer) through `shape` (the
  * layer's own RGBA) with a backdrop picture tool. The result carries the
@@ -456,20 +477,25 @@ export function applyBackdrop(
 ): Pixels {
   const fm = clamp(v.fillMix ?? 100, 0, 100),
     ef = clamp(v.edgeFade ?? 0, 0, 100) / 100,
-    maskFor = (rPx: number) =>
-      rPx > 0 && ef > 0 ? featheredAlpha(shape, w, h, rPx * ef) : undefined;
+    fadeR = (rPx: number) => (rPx > 0 && ef > 0 ? rPx * ef : 0);
   switch (kind) {
     case 'avFrostGlass': {
       const fx = new Uint8ClampedArray(back);
       frostGlass(fx, w, h, v, scale);
-      return throughShape(fx, shape, fm, maskFor(v.radius * scale));
+      return throughShape(fadeTreatment(fx, back, shape, w, h, fadeR(v.radius * scale)), shape, fm);
     }
     case 'avBackdropBlur':
       return throughShape(
-        backdropCopy(back, w, h, v.radius * scale, v.stretch),
+        fadeTreatment(
+          backdropCopy(back, w, h, v.radius * scale, v.stretch),
+          back,
+          shape,
+          w,
+          h,
+          fadeR(v.radius * scale)
+        ),
         shape,
-        fm,
-        maskFor(v.radius * scale)
+        fm
       );
     case 'avBackdropSoften': {
       // Soft focus rather than a straight blur: mix the backdrop toward its
@@ -495,7 +521,7 @@ export function applyBackdrop(
         }
         fx[i + 3] = a * 255;
       }
-      return throughShape(fx, shape, fm, maskFor(v.radius * scale));
+      return throughShape(fadeTreatment(fx, back, shape, w, h, fadeR(v.radius * scale)), shape, fm);
     }
     case 'avGlassPane':
       return glassPane(back, shape, w, h, v, scale);
