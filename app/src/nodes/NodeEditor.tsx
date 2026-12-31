@@ -55,7 +55,7 @@ import { Btn } from '@/components/controls';
 import { drawingSpec, isDrawing } from './draw/catalog';
 import { isInk } from '@/ink/tools';
 import { gesture, swallowed, dragging } from '@/app/gesture';
-import { closePop, overlays, say, modal } from '@/app/overlays';
+import { closePop, overlays, pop, say, modal } from '@/app/overlays';
 import { setWorkspace } from '@/app/workspace';
 import { pause } from '@/engine/transport';
 import { graphEdit, restoreBakes, showBake } from '@/commands/nodes';
@@ -104,7 +104,9 @@ import {
   similarNodes,
   pruneZoneWires,
   resolvedPortType,
+  zoneLeftKind,
   zoneOfNode,
+  zoneRect,
   type GraphLayer,
 } from './graph';
 import {
@@ -147,8 +149,6 @@ const RAIL_TOOL_IDS = [
   'markers',
   'notes',
   'release',
-  'snapGrid',
-  'snapAlign',
   'wrangler',
   'wrLink',
   'wrLinkNames',
@@ -191,6 +191,67 @@ const RAIL_TOOL_IDS = [
   'membersToggle',
   'inspectorToggle',
 ] as const;
+/** Snapping algorithms offered in the header magnet menu. Ids are the
+ * persisted snapAlgos set; each gates one candidate/line family in the
+ * node-move snapper. */
+const SNAP_ALGO_DEFS = [
+  { id: 'grid', label: 'Grid', hint: 'Absolute spacing below; Ctrl forces it for one drag' },
+  { id: 'edges', label: 'Node edges & centres', hint: 'Align to other cards' },
+  { id: 'frames', label: 'Frames & zones', hint: 'Frame and zone borders/centres' },
+  { id: 'rows', label: 'Socket rows', hint: 'Line up port rows with other cards' },
+  { id: 'spacing', label: 'Equal spacing', hint: 'Centre between neighbouring cards' },
+  { id: 'origin', label: 'Graph origin', hint: 'Snap to 0, 0' },
+];
+/** Multi-select snapping-algorithm dropdown for the graph header.
+ * Changes apply instantly; the popover stays open for several picks. */
+function SnapMenu(props: {
+  algos: string[];
+  grid: number;
+  toggle: (id: string) => void;
+  setGrid: (n: number) => void;
+}) {
+  const [on, setOn] = useState(props.algos);
+  const [grid, setGrid] = useState(props.grid);
+  const toggle = (id: string) => {
+    const next = on.includes(id) ? on.filter((x) => x !== id) : [...on, id];
+    setOn(next);
+    props.toggle(id);
+  };
+  return (
+    <div className={s.snapMenu}>
+      {SNAP_ALGO_DEFS.map((a) => (
+        <button
+          key={a.id}
+          type="button"
+          className={s.snapMenuRow}
+          aria-pressed={on.includes(a.id)}
+          title={a.hint}
+          onClick={() => toggle(a.id)}
+        >
+          <span>{a.label}</span>
+          {on.includes(a.id) && <Icon name="Check" size={13} className={s.snapMenuCheck} />}
+        </button>
+      ))}
+      <div className={s.snapMenuGrid}>
+        <span>Grid spacing</span>
+        {[10, 20, 40].map((n) => (
+          <button
+            key={n}
+            type="button"
+            aria-pressed={grid === n}
+            disabled={!on.includes('grid')}
+            onClick={() => {
+              setGrid(n);
+              props.setGrid(n);
+            }}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 /** Rail customization: live toggles grouped by area, with search and
  * up/down reordering. Changes apply instantly — closing the dialog is
  * not a submit. */
@@ -461,8 +522,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
   const [railToolsOn, setRailToolsOn] = useState<string[]>(() =>
     sanitizeRailTools(readLocal(RAIL_TOOLS_KEY), RAIL_TOOL_IDS, RAIL_TOOL_IDS)
   );
-  const nodeSnapOn = useConfig((s) => s.values.nodeSnap);
-  const nodeAlignOn = useConfig((s) => s.values.nodeAlign);
+  const snapOn = useConfig((s) => s.values.snapping);
   const setSetting = (patch: Partial<Settings>) => {
     const data = normalize({ ...settings(), ...patch });
     useConfig.setState({ values: data });
@@ -1307,8 +1367,6 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     { id: 'markers', group: 'Canvas', icon: 'BookmarkPlus', tip: 'Graph markers|Shift M', run: (el) => board.markers(el) },
     { id: 'notes', group: 'Canvas', icon: 'StickyNote', tip: 'Annotations|Shift N', run: (el) => board.annotations(el) },
     { id: 'release', group: 'Canvas', icon: 'Ungroup', tip: 'Release selected from frames|Alt J', disabled: !selected.length, run: () => board.releaseSelected() },
-    { id: 'snapGrid', group: 'Snapping', icon: 'LayoutGrid', tip: 'Snap to grid|Ctrl while dragging', pressed: !!nodeSnapOn, run: () => setSetting({ nodeSnap: !nodeSnapOn }) },
-    { id: 'snapAlign', group: 'Snapping', icon: 'Magnet', tip: 'Snap to edges & centres|Alignment guides', pressed: !!nodeAlignOn, run: () => setSetting({ nodeAlign: !nodeAlignOn }) },
     { id: 'wrangler', group: 'Wrangler', icon: 'WandSparkles', tip: 'Node Wrangler|Shift W', gap: true, run: (el) => wrangle.menu(el) },
     { id: 'wrLink', group: 'Wrangler', icon: 'Cable', tip: 'Link active to selected|K', disabled: selected.length < 2, run: () => wrangle.link() },
     { id: 'wrLinkNames', group: 'Wrangler', icon: 'Link2', tip: 'Link by socket name|Shift K', disabled: selected.length < 2, run: () => wrangle.link('names') },
@@ -1386,19 +1444,42 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     </button>
   );
   const railTools = <>{railEls}</>;
+  const snapAlgosNow = () =>
+    String(settings().snapAlgos ?? '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean);
+  const openSnapMenu = (el: HTMLElement) =>
+    pop(
+      el,
+      <SnapMenu
+        algos={snapAlgosNow()}
+        grid={Number(settings().nodeGridSize ?? 20) || 20}
+        toggle={(id) => {
+          const cur = snapAlgosNow();
+          setSetting({
+            snapAlgos: SNAP_ALGO_DEFS.filter((a) =>
+              a.id === id ? !cur.includes(id) : cur.includes(id)
+            )
+              .map((a) => a.id)
+              .join(','),
+          });
+        }}
+        setGrid={(n) => setSetting({ nodeGridSize: n })}
+      />,
+      252
+    );
   const tools = (
     <NetworkToolbar
       lens={lens}
       setLens={setLens}
       tool={tool}
       cancel={() => setTool('Navigate')}
-      groups={board.groups}
-      custom={custom.menu}
-      markers={board.markers}
-      notes={board.annotations}
-      wrangle={wrangle.menu}
-      menu={networkMenu}
-      studio={lens === 'Material' ? openStudio : undefined}
+      snap={{
+        on: !!snapOn,
+        onToggle: () => setSetting({ snapping: !snapOn }),
+        openMenu: openSnapMenu,
+      }}
     />
   );
   function packageCreative() {
@@ -1711,28 +1792,81 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
           h: Math.max(...home.map((b) => b.y + b.h)) - Math.min(...home.map((b) => b.y)),
         }
       : { x: 0, y: 0, w: 0, h: 0 };
+    const cfg = settings();
+    const master = !!cfg.snapping;
+    const algos = new Set(
+      String(cfg.snapAlgos ?? '')
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean)
+    );
+    const gridSize = Number(cfg.nodeGridSize ?? 20) || 20;
     const candX: number[] = [],
       candY: number[] = [];
-    if (!frame) {
-      for (const b of nodes) {
-        if (ids.includes(b.id)) continue;
-        const w = cardWidth(b),
-          h = cardHeight(b, pages);
-        candX.push(b.x, b.x + w / 2, b.x + w);
-        candY.push(b.y, b.y + h / 2, b.y + h);
+    const rowOffsetsY: number[] = [];
+    if (!frame && master) {
+      const others = nodes.filter((b) => !ids.includes(b.id));
+      if (algos.has('edges'))
+        for (const b of others) {
+          const w = cardWidth(b),
+            h = cardHeight(b, pages);
+          candX.push(b.x, b.x + w / 2, b.x + w);
+          candY.push(b.y, b.y + h / 2, b.y + h);
+        }
+      if (algos.has('frames')) {
+        for (const { rect } of frames.groups) {
+          candX.push(rect.x, rect.x + rect.width / 2, rect.x + rect.width);
+          candY.push(rect.y, rect.y + rect.height / 2, rect.y + rect.height);
+        }
+        for (const z of nodes)
+          if (zoneLeftKind(z.kind)) {
+            const r = zoneRect(g, z);
+            candX.push(r.x, r.x + r.w / 2, r.x + r.w);
+            candY.push(r.y, r.y + r.h / 2, r.y + r.h);
+          }
       }
-      // Frame borders and the graph origin are alignment targets too.
-      for (const { rect } of frames.groups) {
-        candX.push(rect.x, rect.x + rect.width / 2, rect.x + rect.width);
-        candY.push(rect.y, rect.y + rect.height / 2, rect.y + rect.height);
+      if (algos.has('origin')) {
+        candX.push(0);
+        candY.push(0);
       }
-      candX.push(0);
-      candY.push(0);
+      if (algos.has('spacing')) {
+        // Midpoints between neighbouring cards (sorted neighbours):
+        // snapping a centre line there equalizes the gaps.
+        const byX = [...others].sort((a, b) => a.x - b.x);
+        for (let i = 1; i < byX.length; i++)
+          candX.push((byX[i - 1]!.x + cardWidth(byX[i - 1]!) + byX[i]!.x) / 2);
+        const byY = [...others].sort((a, b) => a.y - b.y);
+        for (let i = 1; i < byY.length; i++)
+          candY.push((byY[i - 1]!.y + cardHeight(byY[i - 1]!, pages) + byY[i]!.y) / 2);
+      }
+      if (algos.has('rows')) {
+        // Candidate lines: every other card's socket-row centres.
+        // Moving lines: the selection's own row offsets from the box top.
+        const rowY = (b: GraphNode, port: string, side: 'in' | 'out') =>
+          portAt(b, { id: b.id, port, side }, pages).y;
+        for (const b of others) {
+          const sp = specFor(b);
+          for (const p of sp.inputs) candY.push(rowY(b, p.id, 'in'));
+          for (const p of sp.outputs) candY.push(rowY(b, p.id, 'out'));
+        }
+        const seen = new Set<number>();
+        for (const b of nodes) {
+          if (!ids.includes(b.id)) continue;
+          const sp = specFor(b);
+          for (const p of sp.inputs) seen.add(Math.round((rowY(b, p.id, 'in') - box.y) * 2) / 2);
+          for (const p of sp.outputs) seen.add(Math.round((rowY(b, p.id, 'out') - box.y) * 2) / 2);
+        }
+        rowOffsetsY.push(...[...seen].slice(0, 64));
+      }
     }
     const snapMove = (dx: number, dy: number, ev: { ctrlKey?: boolean }) =>
       snapMoveDelta(box, candX, candY, { x: Math.round(dx / view.zoom), y: Math.round(dy / view.zoom) }, {
-        grid: !!settings().nodeSnap || !!ev.ctrlKey,
-        align: !!settings().nodeAlign,
+        grid: master && (algos.has('grid') || ev.ctrlKey) ? gridSize : 0,
+        align:
+          master &&
+          (algos.has('edges') || algos.has('frames') || algos.has('rows') || algos.has('spacing') || algos.has('origin')),
+        boxLines: algos.has('edges') || algos.has('spacing') || algos.has('frames') || algos.has('origin'),
+        offsetsY: rowOffsetsY.length ? rowOffsetsY : undefined,
         thresh: Math.min(10, Math.max(3, 6 / view.zoom)),
       });
     const start = { x: e.clientX, y: e.clientY };

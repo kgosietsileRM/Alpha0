@@ -63,6 +63,11 @@
   padding: 0 6px;
   color: #babcca;
 }
+.bar .tools button[aria-pressed='true'] {
+  color: var(--mode-fg);
+  background: color-mix(in srgb, var(--mode-fg) 13%, var(--dock));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mode-fg) 12%, transparent);
+}
 .bar .tools button:hover {
   color: #fffe;
 }

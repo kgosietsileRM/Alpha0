@@ -235,7 +235,18 @@ export function snapMoveDelta(
   candX: readonly number[],
   candY: readonly number[],
   delta: XY,
-  opts: { grid: boolean; align: boolean; thresh: number }
+  opts: {
+    /** Grid spacing in graph units; 0 disables grid snapping. */
+    grid: number;
+    align: boolean;
+    thresh: number;
+    /** Also try the box's own edge/centre lines (default true). */
+    boxLines?: boolean;
+    /** Extra moving lines as offsets from the box's top-left — e.g.
+     * socket-row offsets for row alignment. */
+    offsetsX?: readonly number[];
+    offsetsY?: readonly number[];
+  }
 ) {
   const guides = { x: [] as number[], y: [] as number[] };
   const axis = (which: 'x' | 'y', lines: number[], cands: readonly number[]) => {
@@ -256,17 +267,24 @@ export function snapMoveDelta(
           return;
         }
       }
-    if (opts.grid) {
+    if (opts.grid > 0) {
       const anchor = (which === 'x' ? box.x : box.y) + delta[which],
-        snapped = Math.round(anchor / 20) * 20;
+        snapped = Math.round(anchor / opts.grid) * opts.grid;
       delta[which] += snapped - anchor;
       if (snapped !== anchor) guides[which].push(snapped);
     }
   };
   const midX = box.x + box.w / 2,
     midY = box.y + box.h / 2;
-  axis('x', [box.x + delta.x, midX + delta.x, box.x + box.w + delta.x], candX);
-  axis('y', [box.y + delta.y, midY + delta.y, box.y + box.h + delta.y], candY);
+  const lines = (which: 'x' | 'y', edge: number, mid: number, far: number, offsets?: readonly number[]) => {
+    const base = which === 'x' ? box.x : box.y;
+    return [
+      ...(opts.boxLines === false ? [] : [edge + delta[which], mid + delta[which], far + delta[which]]),
+      ...(offsets ?? []).map((o) => base + delta[which] + o),
+    ];
+  };
+  axis('x', lines('x', box.x, midX, box.x + box.w, opts.offsetsX), candX);
+  axis('y', lines('y', box.y, midY, box.y + box.h, opts.offsetsY), candY);
   return { delta, guides };
 }
 export function insertRelay(g: NodeGraph, wire: Wire, center: XY) {

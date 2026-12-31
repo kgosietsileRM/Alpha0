@@ -1048,3 +1048,61 @@
   background: var(--dock);
   box-shadow: 0 -10px 10px -8px #000a;
 }
+
+/* Snapping algorithms dropdown (graph header) */
+.snapMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+}
+.snapMenuRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--hot);
+  font-size: 12px;
+  text-align: left;
+}
+.snapMenuRow:hover {
+  background: #ffffff0d;
+}
+.snapMenuRow[aria-pressed='false'] {
+  opacity: 0.45;
+}
+.snapMenuCheck {
+  margin-left: auto;
+  color: #ff5c8a;
+}
+.snapMenuGrid {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 2px;
+  color: var(--dim);
+  font-size: 11px;
+}
+.snapMenuGrid span {
+  margin-right: auto;
+}
+.snapMenuGrid button {
+  min-width: 30px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  color: var(--dim);
+  font-size: 11px;
+}
+.snapMenuGrid button:hover:not(:disabled) {
+  background: #ffffff0d;
+  color: var(--hot);
+}
+.snapMenuGrid button[aria-pressed='true'] {
+  background: #ffffff14;
+  color: var(--hot);
+}
+.snapMenuGrid button:disabled {
+  opacity: 0.35;
+}
