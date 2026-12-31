@@ -94,6 +94,15 @@
 .topbar .status[data-state='failed']:global(.btn) {
   color: var(--accent-light);
 }
+.topbar .status[data-state='saving']:global(.btn) svg,
+.topbar .status[data-state='loading']:global(.btn) svg {
+  animation: a0-spin 0.9s linear infinite;
+}
+@keyframes a0-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .saveBadge {
   width: 8px;
   height: 8px;

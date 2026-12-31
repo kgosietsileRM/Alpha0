@@ -69,6 +69,8 @@ function isMobileBrowser() {
   const nav = navigator as ShareNavigator;
   if (nav.userAgentData?.mobile === true) return true;
   if (/Android|iPhone|iPad|iPod|Mobile/i.test(nav.userAgent || '')) return true;
+  // iPadOS Safari sends a desktop (Macintosh) user agent.
+  if (/Macintosh/i.test(nav.userAgent || '') && nav.maxTouchPoints > 1) return true;
   if (nav.maxTouchPoints <= 1) return false;
   if (!window.matchMedia) return true;
   return window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(any-pointer: coarse)').matches;
@@ -85,12 +87,21 @@ function shareableFile(blob: Blob, name: string) {
   }
 }
 
+function iosBrowser() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+}
+
 function browserDownload(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
   link.rel = 'noopener';
+  // iOS Safari ignores the download attribute and opens the file in a
+  // tab instead; make that explicit so its Share button can save it.
+  if (iosBrowser()) link.target = '_blank';
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -158,7 +169,10 @@ export function destinationResultMessage(
       : 'Saved in Alpha0 on this device. Find it under Recent projects.';
   }
   if (result === 'shared') return `Shared ${name} · choose Save to Files or another app on your phone.`;
-  if (result === 'downloaded') return `Download started: ${name} · check Downloads or Files on your device.`;
+  if (result === 'downloaded')
+    return iosBrowser()
+      ? `Opened ${name} in a new tab — use its Share button to save to Files.`
+      : `Download started: ${name} · check Downloads or Files on your device.`;
   return `${savedLabel}: ${destinationMessage(target)}`;
 }
 

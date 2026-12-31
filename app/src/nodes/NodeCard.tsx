@@ -6,6 +6,7 @@ import { SketchEditor } from './draw/SketchEditor';
 import { Icon, cx, styleVars, tip } from '@/components/controls';
 import { Select, TextInput } from '@/components/FormControls';
 import { LiveNumber } from '@/components/LiveFields';
+import { useEditor } from '@/state/editor';
 import { surface } from '@/engine/fieldImages';
 import type { Layer } from '@/model/types';
 import { memo, useLayoutEffect, useRef, type PointerEvent, type MouseEvent } from 'react';
@@ -132,11 +133,17 @@ function NodeCardView(props: CardProps) {
   const face = boundarySide(n),
     entry = face === 'inputs',
     name = entry ? 'input' : 'output';
+  // Resolve the tint from the live definition, not only the face snapshot
+  // copied onto the instance: editing the definition color must repaint
+  // existing headers even though their cards are memoized.
+  const defColor = useEditor(
+    (st) => st.project.nodeTypes?.find((t) => t.id === n.component?.id)?.color,
+  );
   const header = boundary
     ? entry
       ? '#306759'
       : '#65508d'
-    : n.component?.color || categories[spec.category as keyof typeof categories][1];
+    : defColor || n.component?.color || categories[spec.category as keyof typeof categories][1];
   function socket(p: Port, side: 'in' | 'out') {
     const address = { id: n.id, port: p.id, side };
     const empty = boundary && !p.id;

@@ -638,6 +638,33 @@ export function wheelStage(e: WheelEvent) {
   e.preventDefault();
   if (!dragging) scrollZoom(e);
 }
+let stagePinch: number | null = null;
+/** Safari trackpad pinch on the stage, fed to scrollZoom as ctrl-wheel. */
+export function gestureStage(e: Event) {
+  const scale = (e as Event & { scale?: number }).scale;
+  if (e.type === 'gesturestart') {
+    e.preventDefault();
+    stagePinch = scale || 1;
+    return;
+  }
+  if (e.type === 'gestureend') {
+    stagePinch = null;
+    return;
+  }
+  e.preventDefault();
+  if (!scale || !stagePinch) return;
+  const ratio = scale / stagePinch;
+  stagePinch = scale;
+  if (ratio === 1 || dragging) return;
+  const me = e as MouseEvent;
+  scrollZoom({
+    clientX: me.clientX,
+    clientY: me.clientY,
+    deltaY: -Math.log(ratio) * 110,
+    deltaMode: 0,
+    ctrlKey: true,
+  } as WheelEvent);
+}
 
 export function stageDoubleClick(e: MouseEvent) {
   if (readUI().rigLayer && readUI().rigLayer === cur()?.id) return;

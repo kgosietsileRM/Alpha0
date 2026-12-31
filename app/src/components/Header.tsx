@@ -45,19 +45,20 @@ export function Header({ timeline }: { timeline: boolean }) {
   const writerTab = useAlpha((state) => state.writerTab);
   const setWriterTab = useAlpha((state) => state.setWriterTab);
   const editing = useEditor((st) => st.ui.mode === 'edit' && timelineVisible(st.ui));
-  const { name, profile, dirty, failed, savedAt, canUndo, canRedo, shotCount } = useEditor(
+  const { name, profile, dirty, failed, savedAt, fileBusy, canUndo, canRedo, shotCount } = useEditor(
     useShallow((state) => ({
       name: state.project.name,
       profile: state.ui.profile,
       dirty: state.dirty,
       failed: state.ui.saveFailed,
       savedAt: state.savedAt,
+      fileBusy: state.fileBusy,
       canUndo: state.undoStack.length > 0,
       canRedo: state.redoStack.length > 0,
       shotCount: state.project.story?.shots.length ?? 0,
     }))
   );
-  const words = saveStatusWords(dirty, !!failed, savedAt);
+  const words = saveStatusWords(dirty, !!failed, savedAt, undefined, fileBusy);
   useEffect(() => {
     document.title = `${dirty ? '• ' : ''}${name} — Alpha0`;
   }, [name, dirty]);
@@ -101,7 +102,7 @@ export function Header({ timeline }: { timeline: boolean }) {
         <div className={s.homeActions}>
           <Btn
             act="save-status"
-            icon={failed ? 'CloudOff' : dirty ? 'CloudUpload' : 'CloudCheck'}
+            icon={fileBusy ? 'LoaderCircle' : failed ? 'CloudOff' : dirty ? 'CloudUpload' : 'CloudCheck'}
             label={words.tip}
             hidden={!prefs.showStatus}
             className={s.status}
@@ -285,7 +286,7 @@ export function Header({ timeline }: { timeline: boolean }) {
         )}
         <Btn
           act="save-status"
-          icon={failed ? 'CloudOff' : dirty ? 'CloudUpload' : 'CloudCheck'}
+          icon={fileBusy ? 'LoaderCircle' : failed ? 'CloudOff' : dirty ? 'CloudUpload' : 'CloudCheck'}
           label={words.tip}
           hidden={!prefs.showStatus}
           className={s.status}

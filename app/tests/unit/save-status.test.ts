@@ -40,4 +40,12 @@ describe('saveStatusWords', () => {
     expect(w.tip).toContain('3 min ago');
     expect(saveStatusWords(false, false, undefined, now).tip).toBe('All changes saved');
   });
+  it('busy states win over dirty and failed while a file operation runs', () => {
+    const saving = saveStatusWords(true, false, undefined, now, 'save');
+    expect(saving.state).toBe('saving');
+    expect(saving.button).toBe('Saving…');
+    const loading = saveStatusWords(false, true, undefined, now, 'load');
+    expect(loading.state).toBe('loading');
+    expect(loading.button).toBe('Loading…');
+  });
 });

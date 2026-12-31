@@ -236,13 +236,50 @@
 .layer[data-sel='true'] {
   background: #ff804713;
 }
-.layer button:nth-child(2) {
+.layerName {
   flex: 1;
   min-width: 0;
   justify-content: flex-start;
 }
-.layer button:nth-child(2) svg {
+.layerName svg {
   color: var(--color);
+}
+.chev {
+  display: flex;
+  flex: none;
+  color: #9ea5b5;
+  padding: 2px 1px;
+}
+.colorDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+  margin: 0 2px;
+  padding: 0;
+}
+.fx {
+  flex: none;
+  font: 600 9px var(--mono);
+  color: #9ea5b5;
+  padding: 2px 4px;
+}
+.propRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px 0 34px;
+  font-size: 11px;
+  color: #b9becb;
+  border-left: 3px solid transparent;
+}
+.propName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 @container (min-width:330px) {
   .assets[data-grid='true'] {

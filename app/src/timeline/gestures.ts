@@ -598,7 +598,11 @@ export function wheelTimeline(e: WheelEvent) {
   ) {
     e.preventDefault();
     let x = e.clientX - $('lanes').getBoundingClientRect().left;
-    zoomTo(readUI().zoom * (e.deltaY > 0 ? 0.83 : 1.22), x >= 0 ? x : null);
+    // Trackpad pinch arrives as a stream of small ctrl+wheel deltas:
+    // zoom proportionally to the delta (normalized for line/page modes)
+    // instead of a fixed step per event, which slams to the limit.
+    const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 800 : 1);
+    zoomTo(readUI().zoom * clamp(Math.exp(-dy * 0.0016), 0.72, 1.4), x >= 0 ? x : null);
     return;
   }
   if (eventTarget(e).closest<HTMLElement>('#layers') && readUI().mode === 'graph') return;
@@ -609,6 +613,25 @@ export function wheelTimeline(e: WheelEvent) {
     e.preventDefault();
     $('lanes').scrollTop += e.deltaY;
   }
+}
+let timelinePinch: { zoom: number; scale: number } | null = null;
+/** Safari reports trackpad pinch as gesture events, never as wheel events,
+ * so the timeline needs its own pinch path anchored at the pointer. */
+export function gestureTimeline(e: Event) {
+  const scale = (e as Event & { scale?: number }).scale;
+  if (e.type === 'gesturestart') {
+    e.preventDefault();
+    timelinePinch = { zoom: readUI().zoom, scale: scale || 1 };
+    return;
+  }
+  if (e.type === 'gestureend') {
+    timelinePinch = null;
+    return;
+  }
+  e.preventDefault();
+  if (!timelinePinch || !scale) return;
+  const x = (e as MouseEvent).clientX - $('lanes').getBoundingClientRect().left;
+  zoomTo(timelinePinch.zoom * (scale / timelinePinch.scale), x >= 0 ? x : null);
 }
 
 function parentWhip(e: PointerEvent, id: string) {

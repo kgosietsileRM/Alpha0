@@ -632,3 +632,31 @@
   border: 1px solid #ffffff1f;
   color: #8c8f9c;
 }
+
+.manyPicked {
+  box-shadow: inset 0 0 0 1.5px #ff8d56;
+}
+.manyBar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid #c26d48;
+  border-radius: 6px;
+  background: #ff8d5614;
+  font-size: 11.5px;
+  color: #f5f6fe;
+}
+.manyBar span {
+  font-weight: 600;
+}
+.manyBar button {
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: #34363e;
+  color: #e8eaf2;
+}
+.manyBar button:hover {
+  background: #41434d;
+}

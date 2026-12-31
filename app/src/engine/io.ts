@@ -705,6 +705,7 @@ export async function saveProject(saveAs = false): Promise<boolean> {
     return false;
   }
   projectSavePending = true;
+  useEditor.setState({ fileBusy: 'save' });
   try {
     const issue = rigError(workingProject()) ?? reelIssue(workingProject()) ?? surfaceIssue(workingProject());
     if (issue) {
@@ -762,7 +763,10 @@ export async function saveProject(saveAs = false): Promise<boolean> {
             keepInAppLabel: 'Keep in Alpha0',
           })
         : await writeProjectDestination(target, packaged.blob);
-    if (result === 'cancelled') return false;
+    if (result === 'cancelled') {
+      say('Project was not saved.', 'Info');
+      return false;
+    }
     const unchanged =
       workingProject().uid === projectId && editor().revision === revision && !editor().pending;
     if (result === 'kept') {
@@ -792,6 +796,7 @@ export async function saveProject(saveAs = false): Promise<boolean> {
     say('Could not save project: ' + (error instanceof Error ? error.message : String(error)), 'CircleAlert');
     return false;
   } finally {
+    useEditor.setState({ fileBusy: undefined });
     projectSavePending = false;
   }
 }
@@ -1371,6 +1376,7 @@ async function openProjectData(
   name: string,
   target?: Destination
 ): Promise<OpenResult> {
+  useEditor.setState({ fileBusy: 'load' });
   try {
     const data = await decodeProjectArchive(bytes);
     const template = name.toLowerCase().endsWith('.a0t');
@@ -1390,6 +1396,8 @@ async function openProjectData(
   } catch {
     say('Open a valid .a0 project or .a0t template', 'CircleAlert');
     return { opened: false };
+  } finally {
+    useEditor.setState({ fileBusy: undefined });
   }
 }
 export async function openFileDetailed(f?: File): Promise<OpenResult> {

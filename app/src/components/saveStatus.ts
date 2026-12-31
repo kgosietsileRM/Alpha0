@@ -16,7 +16,7 @@ export function savedTimeText(savedAt: number | undefined, now = Date.now()): st
 }
 
 export interface SaveStatusWords {
-  state: 'saved' | 'dirty' | 'failed';
+  state: 'saved' | 'dirty' | 'failed' | 'saving' | 'loading';
   /** Short visible label on the status button. */
   button: string;
   /** Tooltip explaining the state. */
@@ -27,8 +27,13 @@ export function saveStatusWords(
   dirty: boolean,
   failed: boolean,
   savedAt?: number,
-  now = Date.now()
+  now = Date.now(),
+  busy?: 'save' | 'load'
 ): SaveStatusWords {
+  if (busy === 'save')
+    return { state: 'saving', button: 'Saving…', tip: 'Saving project file…' };
+  if (busy === 'load')
+    return { state: 'loading', button: 'Loading…', tip: 'Loading project…' };
   if (failed)
     return {
       state: 'failed',
