@@ -45,7 +45,16 @@ import {
   frameAt,
   snapMoveDelta,
 } from './network';
-import { RAIL_TOOLS_KEY, sanitizeRailTools } from './railTools';
+import {
+  RAIL_GAPS_KEY,
+  RAIL_TOOLS_KEY,
+  moveRailTool,
+  moveRailToolTo,
+  sanitizeRailGaps,
+  sanitizeRailTools,
+  setRailTools,
+  toggleRailTool,
+} from './railTools';
 import type { GraphMode, GuideMark, NodeType } from './types';
 import { guideSpan } from './types';
 import { normalize, readLocal, settings, settingsKey, storeLocal, useConfig, type Settings } from '@/studio/settings';
@@ -76,6 +85,7 @@ import {
   useState,
   type MouseEvent,
   type PointerEvent,
+  type ReactNode,
 } from 'react';
 import { ClothPins } from './ClothPins';
 import { NodeProperties } from './NodeProperties';
@@ -191,6 +201,9 @@ const RAIL_TOOL_IDS = [
   'membersToggle',
   'inspectorToggle',
 ] as const;
+/** Ids before which the rail draws a separator by default. Editable from
+ * the rail customizer and persisted separately from the tool selection. */
+const RAIL_DEFAULT_GAPS = ['zoomIn', 'groupFrame', 'wrangler', 'membersToggle'] as const;
 /** Snapping algorithms offered in the header magnet menu. Ids are the
  * persisted snapAlgos set; each gates one candidate/line family in the
  * node-move snapper. */
@@ -253,143 +266,433 @@ function SnapMenu(props: {
   );
 }
 /** Rail customization: live toggles grouped by area, with search and
- * up/down reordering. Changes apply instantly — closing the dialog is
- * not a submit. */
+ * visibility filtering, collapsible groups, editable separators, a live
+ * rail preview, and drag + keyboard reordering. Changes apply instantly
+ * — closing the dialog is not a submit. */
 function RailCustomizer(props: {
   catalog: RailToolDef[];
   on: string[];
+  gaps: string[];
+  defaults: string[];
+  defaultGaps: string[];
   apply: (ids: string[]) => void;
+  applyGaps: (ids: string[]) => void;
 }) {
   const [on, setOn] = useState(props.on);
+  const [gaps, setGaps] = useState(props.gaps);
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<'all' | 'on' | 'off'>('all');
+  const [collapsed, setCollapsed] = useState<string[]>([]);
   const [dragId, setDragId] = useState<string>();
-  const [overId, setOverId] = useState<string>();
+  const [over, setOver] = useState<{ id: string; after: boolean }>();
+  const [highlight, setHighlight] = useState<string>();
+  const listRef = useRef<HTMLDivElement>(null);
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const order = props.catalog.map((t) => t.id);
+  const byId = new Map(props.catalog.map((t) => [t.id, t]));
   const apply = (ids: string[]) => {
     setOn(ids);
     props.apply(ids);
   };
-  const toggle = (id: string) =>
-    apply(
-      on.includes(id)
-        ? on.filter((x) => x !== id)
-        : [...on, id].sort((a, b) => order.indexOf(a) - order.indexOf(b))
-    );
-  const dropOn = (id: string) => {
-    setOverId(undefined);
+  const applyGaps = (ids: string[]) => {
+    setGaps(ids);
+    props.applyGaps(ids);
+  };
+  const toggle = (id: string) => apply(toggleRailTool(on, id, order));
+  const toggleGap = (id: string) =>
+    applyGaps(gaps.includes(id) ? gaps.filter((x) => x !== id) : [...gaps, id]);
+  const move = (id: string, dir: 1 | -1) => apply(moveRailTool(on, id, dir));
+  const sameList = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && a.every((x, i) => x === b[i]);
+  const sameSet = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && a.every((x) => b.includes(x));
+  const isDefault = sameList(on, props.defaults) && sameSet(gaps, props.defaultGaps);
+  const essentials = props.catalog
+    .filter((t) => t.group !== 'Wrangler' || t.id === 'wrangler')
+    .map((t) => t.id);
+  const reset = () => {
+    apply([...props.defaults]);
+    applyGaps([...props.defaultGaps]);
+  };
+  const endDrag = () => {
     setDragId(undefined);
-    if (!dragId || dragId === id) return;
-    const next = [...on],
-      from = next.indexOf(dragId),
-      to = next.indexOf(id);
-    if (from < 0 || to < 0) return;
-    next.splice(from, 1);
-    next.splice(to, 0, dragId);
-    apply(next);
+    setOver(undefined);
   };
-  const move = (id: string, dir: 1 | -1) => {
-    const next = [...on],
-      i = next.indexOf(id),
-      j = i + dir;
-    if (i < 0 || j < 0 || j >= next.length) return;
-    [next[i], next[j]] = [next[j]!, next[i]!];
-    apply(next);
+  const dropOn = (targetId: string, after: boolean) => {
+    const drag = dragId;
+    endDrag();
+    if (!drag || drag === targetId) return;
+    const without = on.filter((x) => x !== drag);
+    const at = without.indexOf(targetId);
+    if (at < 0) return;
+    apply(moveRailToolTo(on, drag, after ? at + 1 : at));
   };
-  const q = query.trim().toLowerCase();
-  const groups: { name: string; tools: RailToolDef[] }[] = [];
+  const locate = (id: string) => {
+    const t = byId.get(id);
+    setQuery('');
+    setFilter('all');
+    if (t?.group) setCollapsed((c) => c.filter((x) => x !== t.group));
+    setHighlight(id);
+    window.setTimeout(() => setHighlight((v) => (v === id ? undefined : v)), 1800);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        rowRefs.current.get(id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      )
+    );
+  };
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const filtering = tokens.length > 0 || filter !== 'all';
+  const matches = (t: RailToolDef) => {
+    const active = on.includes(t.id);
+    if (filter === 'on' && !active) return false;
+    if (filter === 'off' && active) return false;
+    if (!tokens.length) return true;
+    const [label, shortcut] = t.tip.split('|');
+    const hay = `${label} ${shortcut ?? ''} ${t.group ?? ''} ${t.id}`.toLowerCase();
+    return tokens.every((tok) => hay.includes(tok));
+  };
+  const groups: { name: string; all: RailToolDef[]; tools: RailToolDef[] }[] = [];
   for (const t of props.catalog) {
-    if (q && !t.tip.toLowerCase().includes(q) && !t.id.toLowerCase().includes(q)) continue;
     const name = t.group ?? 'Tools';
     let g = groups.find((x) => x.name === name);
     if (!g) {
-      g = { name, tools: [] };
+      g = { name, all: [], tools: [] };
       groups.push(g);
     }
-    g.tools.push(t);
+    g.all.push(t);
+    if (matches(t)) g.tools.push(t);
+  }
+  const visibleCount = groups.reduce((n, g) => n + g.tools.length, 0);
+  const setGroup = (tools: RailToolDef[], shown: boolean) =>
+    apply(setRailTools(on, tools.map((t) => t.id), shown, order));
+  const clearFilter = () => {
+    setQuery('');
+    setFilter('all');
+  };
+  const preview: ReactNode[] = [];
+  let seenTool = false;
+  for (const id of on) {
+    const t = byId.get(id);
+    if (!t || t.show === false) continue;
+    const [label] = t.tip.split('|');
+    if (gaps.includes(id) && seenTool) preview.push(<i key={'pgap-' + id} />);
+    seenTool = true;
+    preview.push(
+      <button
+        key={t.id}
+        type="button"
+        {...tip(t.tip)}
+        data-highlight={highlight === t.id || undefined}
+        aria-label={`Find ${label} in the list`}
+        onMouseEnter={() => setHighlight(t.id)}
+        onMouseLeave={() => setHighlight((v) => (v === t.id ? undefined : v))}
+        onClick={() => locate(t.id)}
+      >
+        <Icon name={t.icon} size={14} />
+      </button>
+    );
   }
   return (
     <div className={s.railCust}>
-      <TextInput
-        value={query}
-        onChange={setQuery}
-        ariaLabel="Filter rail tools"
-        placeholder="Filter tools…"
-      />
-      {groups.map((g) => (
-        <div key={g.name} className={s.railCustGroup}>
-          <h4>{g.name}</h4>
-          {g.tools.map((t) => {
-            const [label, shortcut] = t.tip.split('|');
-            const active = on.includes(t.id),
-              at = on.indexOf(t.id);
+      <div className={s.railCustHead}>
+        <div className={s.railCustSearch}>
+          <Icon name="Search" size={14} className={s.railCustSearchIcon} />
+          <TextInput
+            value={query}
+            onChange={setQuery}
+            ariaLabel="Filter rail tools"
+            placeholder="Filter tools…"
+            autoFocus
+            className={s.railCustSearchInput}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && query) setQuery('');
+            }}
+          />
+          {query && (
+            <button
+              type="button"
+              className={s.railCustClear}
+              aria-label="Clear filter"
+              title="Clear filter"
+              onClick={() => setQuery('')}
+            >
+              <Icon name="X" size={13} />
+            </button>
+          )}
+        </div>
+        <div className={s.railCustFilters} role="group" aria-label="Filter by visibility">
+          {(
+            [
+              ['all', 'All'],
+              ['on', 'Shown'],
+              ['off', 'Hidden'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={filter === value}
+              onClick={() => setFilter(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className={s.railCustMain}>
+        <div className={s.railCustList} ref={listRef}>
+          {groups.map((g) => {
+            if (filtering && !g.tools.length) return null;
+            const shown = g.all.filter((t) => on.includes(t.id)).length;
+            const open = filtering || !collapsed.includes(g.name);
             return (
-              <div
-                key={t.id}
-                className={s.railCustRow}
-                draggable
-                data-dragging={dragId === t.id || undefined}
-                data-over={overId === t.id && dragId !== t.id ? true : undefined}
-                onDragStart={(e) => {
-                  setDragId(t.id);
-                  e.dataTransfer.effectAllowed = 'move';
-                  e.dataTransfer.setData('text/plain', t.id);
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  if (overId !== t.id) setOverId(t.id);
-                }}
-                onDragLeave={() => setOverId((v) => (v === t.id ? undefined : v))}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  dropOn(t.id);
-                }}
-                onDragEnd={() => {
-                  setDragId(undefined);
-                  setOverId(undefined);
-                }}
-              >
-                <span className={s.railCustGrip} title="Drag to reorder">
-                  <Icon name="GripVertical" size={13} />
-                </span>
-                <button
-                  type="button"
-                  className={s.railCustToggle}
-                  aria-pressed={active}
-                  title={`${active ? 'Hide' : 'Show'} ${label}`}
-                  onClick={() => toggle(t.id)}
-                >
-                  <Icon name={t.icon} size={14} />
-                  <span>{label}</span>
-                  {shortcut && <small>{shortcut}</small>}
-                </button>
-                <button
-                  type="button"
-                  className={s.railCustMove}
-                  disabled={!active || at <= 0}
-                  title="Move up"
-                  onClick={() => move(t.id, -1)}
-                >
-                  <Icon name="ChevronUp" size={12} />
-                </button>
-                <button
-                  type="button"
-                  className={s.railCustMove}
-                  disabled={!active || at < 0 || at >= on.length - 1}
-                  title="Move down"
-                  onClick={() => move(t.id, 1)}
-                >
-                  <Icon name="ChevronDown" size={12} />
-                </button>
-              </div>
+              <section key={g.name} className={s.railCustGroup}>
+                <div className={s.railCustGroupHead}>
+                  <button
+                    type="button"
+                    className={s.railCustGroupToggle}
+                    aria-expanded={open}
+                    disabled={filtering}
+                    title={
+                      filtering
+                        ? 'Clear the filter to collapse groups'
+                        : open
+                          ? `Collapse ${g.name}`
+                          : `Expand ${g.name}`
+                    }
+                    onClick={() =>
+                      setCollapsed((c) =>
+                        open ? [...c, g.name] : c.filter((x) => x !== g.name)
+                      )
+                    }
+                  >
+                    <Icon name={open ? 'ChevronDown' : 'ChevronRight'} size={13} />
+                    <span>{g.name}</span>
+                  </button>
+                  <span className={s.railCustCount}>
+                    {shown} / {g.all.length} shown
+                  </span>
+                  <button
+                    type="button"
+                    className={s.railCustGroupBtn}
+                    disabled={shown === 0}
+                    title={`Hide all ${g.name} tools`}
+                    onClick={() => setGroup(g.all, false)}
+                  >
+                    Hide all
+                  </button>
+                  <button
+                    type="button"
+                    className={s.railCustGroupBtn}
+                    disabled={shown === g.all.length}
+                    title={`Show all ${g.name} tools`}
+                    onClick={() => setGroup(g.all, true)}
+                  >
+                    Show all
+                  </button>
+                </div>
+                {open &&
+                  g.tools.map((t) => {
+                    const [label, shortcut] = t.tip.split('|');
+                    const active = on.includes(t.id),
+                      at = on.indexOf(t.id),
+                      hasGap = gaps.includes(t.id);
+                    return (
+                      <div
+                        key={t.id}
+                        ref={(el) => {
+                          if (el) rowRefs.current.set(t.id, el);
+                          else rowRefs.current.delete(t.id);
+                        }}
+                        className={s.railCustRow}
+                        data-highlight={highlight === t.id || undefined}
+                        data-over-before={
+                          over?.id === t.id && !over.after ? true : undefined
+                        }
+                        data-over-after={over?.id === t.id && over.after ? true : undefined}
+                        onKeyDown={(e) => {
+                          if (!e.altKey || !active) return;
+                          if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            move(t.id, -1);
+                          } else if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            move(t.id, 1);
+                          } else if (e.key === 'Home') {
+                            e.preventDefault();
+                            apply(moveRailToolTo(on, t.id, 0));
+                          } else if (e.key === 'End') {
+                            e.preventDefault();
+                            apply(moveRailToolTo(on, t.id, on.length - 1));
+                          }
+                        }}
+                        onDragOver={(e) => {
+                          if (!dragId || !active || dragId === t.id) return;
+                          e.preventDefault();
+                          const r = e.currentTarget.getBoundingClientRect();
+                          const after = e.clientY > r.top + r.height / 2;
+                          if (over?.id !== t.id || over.after !== after)
+                            setOver({ id: t.id, after });
+                          const list = listRef.current;
+                          if (list) {
+                            const lr = list.getBoundingClientRect();
+                            if (e.clientY < lr.top + 28) list.scrollBy(0, -12);
+                            else if (e.clientY > lr.bottom - 28) list.scrollBy(0, 12);
+                          }
+                        }}
+                        onDragLeave={(e) => {
+                          if (
+                            !(e.relatedTarget instanceof Node) ||
+                            !e.currentTarget.contains(e.relatedTarget)
+                          )
+                            setOver((v) => (v?.id === t.id ? undefined : v));
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const r = e.currentTarget.getBoundingClientRect();
+                          dropOn(t.id, e.clientY > r.top + r.height / 2);
+                        }}
+                      >
+                        <span
+                          className={s.railCustGrip}
+                          draggable={active}
+                          title={active ? 'Drag to reorder' : 'Show the tool to reorder it'}
+                          onDragStart={(e) => {
+                            setDragId(t.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', t.id);
+                            try {
+                              e.dataTransfer.setDragImage(
+                                e.currentTarget.parentElement!,
+                                18,
+                                13
+                              );
+                            } catch {
+                              /* fall back to the default drag ghost */
+                            }
+                          }}
+                          onDragEnd={endDrag}
+                        >
+                          <Icon name="GripVertical" size={14} />
+                        </span>
+                        <span className={s.railCustPos}>{active ? at + 1 : '—'}</span>
+                        <button
+                          type="button"
+                          className={s.railCustToggle}
+                          aria-pressed={active}
+                          aria-label={`${active ? 'Hide' : 'Show'} ${label}`}
+                          title={`${active ? 'Hide' : 'Show'} ${label}`}
+                          onClick={() => toggle(t.id)}
+                        >
+                          <span className={s.railCustIcon}>
+                            <Icon name={t.icon} size={14} />
+                          </span>
+                          <span className={s.railCustLabel}>{label}</span>
+                          {shortcut && <small>{shortcut}</small>}
+                          <span
+                            className={s.railCustSwitch}
+                            data-on={active || undefined}
+                            aria-hidden="true"
+                          >
+                            <span />
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className={s.railCustGap}
+                          aria-pressed={hasGap}
+                          aria-label={`Separator above ${label}`}
+                          disabled={!active || at === 0}
+                          title={
+                            !active
+                              ? 'Show the tool first'
+                              : at === 0
+                                ? 'The first tool has no separator above it'
+                                : hasGap
+                                  ? 'Remove the separator above this tool'
+                                  : 'Add a separator above this tool'
+                          }
+                          onClick={() => toggleGap(t.id)}
+                        >
+                          <Icon name="GripHorizontal" size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className={s.railCustMove}
+                          disabled={!active || at <= 0}
+                          aria-label={`Move ${label} up`}
+                          title="Move up"
+                          onClick={() => move(t.id, -1)}
+                        >
+                          <Icon name="ChevronUp" size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className={s.railCustMove}
+                          disabled={!active || at < 0 || at >= on.length - 1}
+                          aria-label={`Move ${label} down`}
+                          title="Move down"
+                          onClick={() => move(t.id, 1)}
+                        >
+                          <Icon name="ChevronDown" size={13} />
+                        </button>
+                      </div>
+                    );
+                  })}
+              </section>
             );
           })}
+          {visibleCount === 0 && (
+            <div className={s.railCustEmpty}>
+              <Icon name="Search" size={20} />
+              <p>No tools match the current filter.</p>
+              <button type="button" className={s.railCustAction} onClick={clearFilter}>
+                Clear filter
+              </button>
+            </div>
+          )}
         </div>
-      ))}
+        <aside className={s.railCustPreview} aria-label="Rail preview">
+          <h5>
+            <Icon name="LayoutGrid" size={12} /> Rail
+          </h5>
+          <div className={s.railCustPreviewRail}>
+            {preview}
+            {preview.length === 0 && (
+              <span className={s.railCustPreviewEmpty}>No tools shown</span>
+            )}
+            <span className={s.railCustPreviewGear} title="Customize rail tools">
+              <Icon name="Settings2" size={14} />
+            </span>
+          </div>
+        </aside>
+      </div>
       <div className={s.railCustFoot}>
         <span>
           {on.length} of {props.catalog.length} shown
+          {isDefault ? ' · defaults' : ''}
         </span>
-        <button type="button" className={s.railCustReset} onClick={() => apply([...order])}>
+        <span className={s.railCustHint}>
+          <Icon name="GripVertical" size={12} /> drag, or focus a tool and press{' '}
+          <kbd>Alt</kbd>+<kbd>↑</kbd>
+          <kbd>↓</kbd>
+        </span>
+        <button
+          type="button"
+          className={s.railCustAction}
+          disabled={sameList(on, essentials)}
+          title="Canvas, view and panel tools, plus the Wrangler menu"
+          onClick={() => apply([...essentials])}
+        >
+          Essentials
+        </button>
+        <button
+          type="button"
+          className={s.railCustAction}
+          disabled={isDefault}
+          title="Restore the default tools, order and separators"
+          onClick={reset}
+        >
           Reset to defaults
         </button>
       </div>
@@ -405,7 +708,6 @@ interface RailToolDef {
   disabled?: boolean;
   pressed?: boolean;
   show?: boolean;
-  gap?: boolean;
 }
 /** Persisted widths for the graph's side panels (members left, inspector
  * right), dragged from their inner edges. */
@@ -528,9 +830,16 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     useConfig.setState({ values: data });
     storeLocal(settingsKey, data);
   };
+  const [railGaps, setRailGaps] = useState<string[]>(() =>
+    sanitizeRailGaps(readLocal(RAIL_GAPS_KEY), RAIL_TOOL_IDS, RAIL_DEFAULT_GAPS)
+  );
   const applyRail = (ids: string[]) => {
     setRailToolsOn(ids);
     storeLocal(RAIL_TOOLS_KEY, ids);
+  };
+  const applyRailGaps = (ids: string[]) => {
+    setRailGaps(ids);
+    storeLocal(RAIL_GAPS_KEY, ids);
   };
   const [membersW, setMembersW] = useState<number | null>(() =>
     savedPanelWidth(readLocal(PANEL_W_KEYS.members))
@@ -1359,15 +1668,15 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     { id: 'add', group: 'Canvas', icon: 'Plus', tip: 'Add node|Shift A', run: (el) => addMenu(el) },
     { id: 'frameSel', group: 'View', icon: 'Scan', tip: 'Frame selection|Shift F', disabled: !selected.length, run: () => focus(selected) },
     { id: 'fitAll', group: 'View', icon: 'Maximize', tip: 'Fit all nodes|F', run: () => fitAll() },
-    { id: 'zoomIn', group: 'View', icon: 'ZoomIn', tip: 'Zoom in|Ctrl +', gap: true, run: () => zoom(1) },
+    { id: 'zoomIn', group: 'View', icon: 'ZoomIn', tip: 'Zoom in|Ctrl +', run: () => zoom(1) },
     { id: 'zoomOut', group: 'View', icon: 'ZoomOut', tip: 'Zoom out|Ctrl −', run: () => zoom(-1) },
     { id: 'zoom100', group: 'View', icon: 'Crosshair', tip: 'Zoom 100%', run: () => zoom(0) },
-    { id: 'groupFrame', group: 'Canvas', icon: 'Group', tip: 'Group in frame|Ctrl J', gap: true, run: (el) => board.groups(el) },
+    { id: 'groupFrame', group: 'Canvas', icon: 'Group', tip: 'Group in frame|Ctrl J', run: (el) => board.groups(el) },
     { id: 'customNodes', group: 'Canvas', icon: 'Component', tip: 'Custom nodes|Ctrl G', run: (el) => custom.menu(el) },
     { id: 'markers', group: 'Canvas', icon: 'BookmarkPlus', tip: 'Graph markers|Shift M', run: (el) => board.markers(el) },
     { id: 'notes', group: 'Canvas', icon: 'StickyNote', tip: 'Annotations|Shift N', run: (el) => board.annotations(el) },
     { id: 'release', group: 'Canvas', icon: 'Ungroup', tip: 'Release selected from frames|Alt J', disabled: !selected.length, run: () => board.releaseSelected() },
-    { id: 'wrangler', group: 'Wrangler', icon: 'WandSparkles', tip: 'Node Wrangler|Shift W', gap: true, run: (el) => wrangle.menu(el) },
+    { id: 'wrangler', group: 'Wrangler', icon: 'WandSparkles', tip: 'Node Wrangler|Shift W', run: (el) => wrangle.menu(el) },
     { id: 'wrLink', group: 'Wrangler', icon: 'Cable', tip: 'Link active to selected|K', disabled: selected.length < 2, run: () => wrangle.link() },
     { id: 'wrLinkNames', group: 'Wrangler', icon: 'Link2', tip: 'Link by socket name|Shift K', disabled: selected.length < 2, run: () => wrangle.link('names') },
     { id: 'wrLinkAll', group: 'Wrangler', icon: 'GitBranch', tip: 'Link matching types', disabled: selected.length < 2, run: () => wrangle.link('all') },
@@ -1406,14 +1715,22 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     { id: 'wrOutput', group: 'Wrangler', icon: 'ArrowUpRight', tip: 'Connect to output|O', disabled: !selected.length, run: () => wrangle.output() },
     { id: 'wrReconnect', group: 'Wrangler', icon: 'Unplug', tip: 'Delete & reconnect|Ctrl Backspace', disabled: !selected.length, run: () => wrangle.reconnect() },
     { id: 'studio', group: 'Panels', icon: 'SwatchBook', tip: 'Material Studio', show: lens === 'Material', run: () => openStudio() },
-    { id: 'membersToggle', group: 'Panels', icon: 'BookOpenText', tip: 'Members panel', gap: true, pressed: panel, run: () => setPanel(!panel) },
+    { id: 'membersToggle', group: 'Panels', icon: 'BookOpenText', tip: 'Members panel', pressed: panel, run: () => setPanel(!panel) },
     { id: 'inspectorToggle', group: 'Panels', icon: 'SlidersHorizontal', tip: 'Inspector panel', pressed: properties, run: () => setProperties(!properties) },
   ];
   function customizeRail() {
     modal(
       'Customize node rail',
-      <RailCustomizer catalog={railCatalog} on={railToolsOn} apply={applyRail} />,
-      { icon: 'Settings2', ok: 'Done', nocancel: true }
+      <RailCustomizer
+        catalog={railCatalog}
+        on={railToolsOn}
+        gaps={railGaps}
+        defaults={[...RAIL_TOOL_IDS]}
+        defaultGaps={[...RAIL_DEFAULT_GAPS]}
+        apply={applyRail}
+        applyGaps={applyRailGaps}
+      />,
+      { icon: 'Settings2', ok: 'Done', nocancel: true, width: 620, minWidth: 470 }
     );
   }
   const railById = new Map(railCatalog.map((t) => [t.id, t]));
@@ -1422,7 +1739,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
   for (const id of railToolsOn) {
     const t = railById.get(id);
     if (!t || t.show === false) continue;
-    if (t.gap && seenTool) railEls.push(<i key={'gap-' + t.id} />);
+    if (railGaps.includes(t.id) && seenTool) railEls.push(<i key={'gap-' + t.id} />);
     seenTool = true;
     railEls.push(
       <button
