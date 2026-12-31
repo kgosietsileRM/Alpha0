@@ -341,19 +341,18 @@ export const backdropKinds = [
 export type BackdropKind = (typeof backdropKinds)[number];
 export const isBackdropKind = (k: string): k is BackdropKind =>
   (backdropKinds as readonly string[]).includes(k);
-function throughShape(fx: Pixels, shape: Pixels, fillMix = 100): Pixels {
-  // Coverage-weighted merge of the refracted backdrop over the shape's own
-  // pixels: at Fill mix 100 only backdrop-covered areas refract (a pane
-  // over an empty canvas keeps its fill); at 0 the shape shows nothing but
-  // the refraction, with no fill colour mixed in. The fill contribution is
-  // scaled by the shape's own alpha, so outside the silhouette (where the
-  // stored RGB is meaningless) the refraction stands alone. Alpha is
-  // always the shape's own — edge fade is applied to the treatment before
-  // this merge (fadeTreatment), never to the object itself.
+function throughShape(fx: Pixels, shape: Pixels, fillMix = 50): Pixels {
+  // The object's own colour stands over the refraction: Fill mix is the
+  // share of fill preserved (scaled by the shape's alpha, so antialiased
+  // edges stay honest). At 100 the object is fully itself over the blurred
+  // backdrop; at 0 nothing but the refraction shows. Alpha is always the
+  // shape's own — the effect never makes the object itself transparent.
+  // Edge fade is applied to the treatment before this merge
+  // (fadeTreatment), never to the object.
   const fill = clamp(fillMix, 0, 100) / 100,
     out = new Uint8ClampedArray(fx.length);
   for (let i = 0; i < fx.length; i += 4) {
-    const cov = 1 - (1 - fx[i + 3] / 255) * fill * (shape[i + 3] / 255);
+    const cov = 1 - fill * (shape[i + 3] / 255);
     for (let j = 0; j < 3; j++) out[i + j] = fx[i + j] * cov + shape[i + j] * (1 - cov);
     out[i + 3] = shape[i + 3];
   }
@@ -475,7 +474,7 @@ export function applyBackdrop(
   frame = 0,
   scale = 1
 ): Pixels {
-  const fm = clamp(v.fillMix ?? 100, 0, 100),
+  const fm = clamp(v.fillMix ?? 50, 0, 100),
     ef = clamp(v.edgeFade ?? 0, 0, 100) / 100,
     fadeR = (rPx: number) => (rPx > 0 && ef > 0 ? rPx * ef : 0);
   switch (kind) {

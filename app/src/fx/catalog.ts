@@ -387,14 +387,14 @@ export const pictureTools = {
       glassHue: ['Tint hue', 0, 360, 212, '°'],
       glassSat: ['Tint saturation', 0, 100, 22, '%'],
       glassLight: ['Tint lightness', 0, 100, 86, '%'],
-      fillMix: ['Fill mix', 0, 100, 0, '%'],
+      fillMix: ['Fill mix', 0, 100, 50, '%'],
       edgeFade: ['Edge fade', 0, 100, 50, '%'],
     },
     {
       'Frosted pane': { radius: 24, milk: 30, saturation: 20, edge: 46 },
       'Clear glaze': { radius: 7, milk: 10, saturation: 8, edge: 20 },
       'Deep frost': { radius: 52, milk: 44, saturation: 10, edge: 60 },
-      'Fill at edges': { radius: 24, milk: 30, saturation: 20, edge: 46, fillMix: 100 },
+      'Full fill': { radius: 24, milk: 30, saturation: 20, edge: 46, fillMix: 100 },
     }
   ),
   avBackdropBlur: picture(
@@ -406,7 +406,7 @@ export const pictureTools = {
     {
       radius: ['Blur radius', 0, 120, 16, 'px'],
       stretch: ['Stretch', -90, 90, 0, '%'],
-      fillMix: ['Fill mix', 0, 100, 0, '%'],
+      fillMix: ['Fill mix', 0, 100, 50, '%'],
       edgeFade: ['Edge fade', 0, 100, 50, '%'],
     },
     {
@@ -415,6 +415,7 @@ export const pictureTools = {
       'Studio bokeh': { radius: 64, edgeFade: 75 },
       'Fill shows through': { radius: 24, fillMix: 100 },
       'Silky falloff': { radius: 28, edgeFade: 90 },
+      'Pure backdrop': { radius: 24, fillMix: 0 },
     }
   ),
   avBackdropSoften: picture(
@@ -429,7 +430,7 @@ export const pictureTools = {
       softDetail: ['Detail', 0, 100, 0, '%'],
       stretch: ['Stretch', -90, 90, 0, '%'],
       edgeFade: ['Edge fade', 0, 100, 50, '%'],
-      fillMix: ['Fill mix', 0, 100, 0, '%'],
+      fillMix: ['Fill mix', 0, 100, 50, '%'],
     },
     {
       'Gentle haze': { radius: 16, soften: 55 },
@@ -453,14 +454,14 @@ export const pictureTools = {
       paneHue: ['Tint hue', 0, 360, 205, '°'],
       paneTintSat: ['Tint saturation', 0, 100, 26, '%'],
       paneTintLight: ['Tint lightness', 0, 100, 84, '%'],
-      fillMix: ['Fill mix', 0, 100, 0, '%'],
+      fillMix: ['Fill mix', 0, 100, 50, '%'],
       edgeFade: ['Edge fade', 0, 100, 50, '%'],
     },
     {
       'Frosted pane': { radius: 26, paneMilk: 38, paneSat: 22, paneEdge: 60 },
       'Clear glaze': { radius: 8, paneMilk: 12, paneSat: 10, paneEdge: 24 },
       'Deep frost': { radius: 56, paneMilk: 48, paneSat: 12, paneEdge: 70 },
-      'Fill at edges': { radius: 26, paneMilk: 38, paneSat: 22, paneEdge: 60, fillMix: 100 },
+      'Full fill': { radius: 26, paneMilk: 38, paneSat: 22, paneEdge: 60, fillMix: 100 },
     }
   ),
   avBackdropTint: picture(
@@ -477,7 +478,7 @@ export const pictureTools = {
       washSat: ['Wash saturation', 0, 100, 70, '%'],
       washLight: ['Wash lightness', 0, 100, 62, '%'],
       tintRadius: ['Soften', 0, 80, 0, 'px'],
-      fillMix: ['Fill mix', 0, 100, 0, '%'],
+      fillMix: ['Fill mix', 0, 100, 50, '%'],
     },
     {
       'Warm wash': { amount: 40, washHue: 24, washSat: 70, washLight: 62, tintSaturation: 10 },
@@ -494,7 +495,7 @@ export const pictureTools = {
     {
       cells: ['Cell size', 2, 120, 16, 'px'],
       pixelSoften: ['Soften', 0, 40, 0, 'px'],
-      fillMix: ['Fill mix', 0, 100, 0, '%'],
+      fillMix: ['Fill mix', 0, 100, 50, '%'],
     },
     {
       Coarse: { cells: 28 },
@@ -512,7 +513,7 @@ export const pictureTools = {
       amount: ['Amount', 0, 100, 100, '%'],
       monoRadius: ['Soften', 0, 80, 0, 'px'],
       monoContrast: ['Contrast', -100, 100, 0, '%'],
-      fillMix: ['Fill mix', 0, 100, 0, '%'],
+      fillMix: ['Fill mix', 0, 100, 50, '%'],
     },
     {
       'Mono backdrop': { amount: 100, monoContrast: 24 },
@@ -531,7 +532,7 @@ export const pictureTools = {
       wavePeriod: ['Wavelength', 5, 400, 100, '%'],
       waveFrequency: ['Speed', -300, 300, 60, '%'],
       waveSoften: ['Soften', 0, 40, 0, 'px'],
-      fillMix: ['Fill mix', 0, 100, 0, '%'],
+      fillMix: ['Fill mix', 0, 100, 50, '%'],
     },
     {
       'Heat shimmer': { amount: 14, wavePeriod: 60, waveFrequency: 120 },
@@ -548,7 +549,7 @@ export const pictureTools = {
     {
       amount: ['Amount', 0, 300, 120, '%'],
       bgDetail: ['Detail radius', 1, 40, 6, 'px'],
-      fillMix: ['Fill mix', 0, 100, 0, '%'],
+      fillMix: ['Fill mix', 0, 100, 50, '%'],
     },
     {
       'Background clarity': { amount: 110, bgDetail: 6 },

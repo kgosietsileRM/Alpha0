@@ -55,7 +55,7 @@ describe('backdrop effects', () => {
 
   it('background blur refracts the backdrop through the shape, not the shape pixels', () => {
     const back = backdrop();
-    const out = applyBackdrop('avBackdropBlur', back, shape(), W, H, { radius: 6, stretch: 0 }, 0, 1);
+    const out = applyBackdrop('avBackdropBlur', back, shape(), W, H, { radius: 6, stretch: 0, fillMix: 0 }, 0, 1);
     // Inside the shape: blurred backdrop shows, not the white shape colour.
     const c = at(out, 12, 8);
     expect(c[3]).toBe(255);
@@ -68,7 +68,7 @@ describe('backdrop effects', () => {
   });
 
   it('frosted glass frosts the backdrop through the shape', () => {
-    const out = applyBackdrop('avFrostGlass', backdrop(), shape(), W, H, { ...defaults('avFrostGlass'), edgeFade: 0 }, 0, 1);
+    const out = applyBackdrop('avFrostGlass', backdrop(), shape(), W, H, { ...defaults('avFrostGlass'), edgeFade: 0, fillMix: 0 }, 0, 1);
     const c = at(out, 12, 8);
     expect(c[3]).toBe(255);
     expect(c[0]).not.toBe(230);
@@ -87,7 +87,7 @@ describe('backdrop effects', () => {
   });
 
   it('pixelate quantises the backdrop into cells inside the shape', () => {
-    const out = applyBackdrop('avBackdropPixel', backdrop(), shape(), W, H, { cells: 8, pixelSoften: 0 }, 0, 1);
+    const out = applyBackdrop('avBackdropPixel', backdrop(), shape(), W, H, { cells: 8, pixelSoften: 0, fillMix: 0 }, 0, 1);
     // (8,6) and (13,7) fall in the same 8px cell and share its backdrop sample.
     expect(at(out, 8, 6)).toEqual(at(out, 13, 7));
     expect(at(out, 8, 6)[3]).toBe(255);
@@ -100,7 +100,7 @@ describe('backdrop effects', () => {
       shape(),
       W,
       H,
-      { amount: 100, monoRadius: 0, monoContrast: 0 },
+      { amount: 100, monoRadius: 0, monoContrast: 0, fillMix: 0 },
       0,
       1
     );
@@ -116,7 +116,7 @@ describe('backdrop effects', () => {
       shape(),
       W,
       H,
-      { amount: 100, tintSaturation: 0, tintHueShift: 0, washHue: 0, washSat: 100, washLight: 50, tintRadius: 0 },
+      { amount: 100, tintSaturation: 0, tintHueShift: 0, washHue: 0, washSat: 100, washLight: 50, tintRadius: 0, fillMix: 0 },
       0,
       1
     );
@@ -127,7 +127,7 @@ describe('backdrop effects', () => {
   });
 
   it('wave displaces the backdrop', () => {
-    const v = { amount: 10, wavePeriod: 50, waveFrequency: 0, waveSoften: 0 };
+    const v = { amount: 10, wavePeriod: 50, waveFrequency: 0, waveSoften: 0, fillMix: 0 };
     const out = applyBackdrop('avBackdropWave', backdrop(), shape(), W, H, v, 0, 1);
     const still = applyBackdrop('avBackdropWave', backdrop(), shape(), W, H, { ...v, amount: 0 }, 0, 1);
     expect(at(out, 12, 8)).not.toEqual(at(still, 12, 8));
@@ -136,8 +136,8 @@ describe('backdrop effects', () => {
 
   it('sharpen lifts backdrop detail further than blur softens it', () => {
     const back = backdrop();
-    const sharp = applyBackdrop('avBackdropSharpen', back, shape(), W, H, { amount: 200, bgDetail: 4 }, 0, 1);
-    const soft = applyBackdrop('avBackdropBlur', back, shape(), W, H, { radius: 4, stretch: 0 }, 0, 1);
+    const sharp = applyBackdrop('avBackdropSharpen', back, shape(), W, H, { amount: 200, bgDetail: 4, fillMix: 0 }, 0, 1);
+    const soft = applyBackdrop('avBackdropBlur', back, shape(), W, H, { radius: 4, stretch: 0, fillMix: 0 }, 0, 1);
     let sd = 0,
       bd = 0;
     for (let y = 5; y < 11; y++)
@@ -202,15 +202,21 @@ describe('backdrop effects', () => {
     expect(at(pure, 12, 8)[0]).toBe(at(half, 12, 8)[0]);
   });
 
-  it('blends the refraction by backdrop coverage at partial alpha', () => {
+  it('Fill mix blends the fill over the refraction regardless of backdrop alpha', () => {
     const half = backdrop();
     for (let i = 3; i < half.length; i += 4) half[i] = 128;
-    const out = applyBackdrop('avBackdropBlur', half, shape(), W, H, { radius: 0, stretch: 0 }, 0, 1);
     const raw = at(half, 12, 8),
       self = at(shape(), 12, 8),
-      c = at(out, 12, 8);
-    expect(c[0]).toBeCloseTo((raw[0] * 128 + self[0] * 127) / 255, 0);
-    expect(c[3]).toBe(255);
+      at100 = applyBackdrop('avBackdropBlur', half, shape(), W, H, { radius: 0, stretch: 0, fillMix: 100 }, 0, 1),
+      at50 = applyBackdrop('avBackdropBlur', half, shape(), W, H, { radius: 0, stretch: 0, fillMix: 50 }, 0, 1),
+      at0 = applyBackdrop('avBackdropBlur', half, shape(), W, H, { radius: 0, stretch: 0, fillMix: 0 }, 0, 1);
+    // Radius 0: the refraction is the backdrop pixel itself. Fill mix 100
+    // keeps the object colour over it, 0 shows pure refraction, 50 halfway.
+    // The object's alpha is the shape's at every setting — never reduced.
+    expect(at(at100, 12, 8)[0]).toBe(self[0]);
+    expect(at(at0, 12, 8)[0]).toBe(raw[0]);
+    expect(at(at50, 12, 8)[0]).toBeCloseTo((raw[0] + self[0]) / 2, 0);
+    expect(at(at50, 12, 8)[3]).toBe(255);
   });
 
   it('background blur fades its strength at the edge without feathering the object', () => {
@@ -221,7 +227,7 @@ describe('backdrop effects', () => {
       shape(),
       W,
       H,
-      { radius: 6, stretch: 0, edgeFade: 100 },
+      { radius: 6, stretch: 0, edgeFade: 100, fillMix: 0 },
       0,
       1
     );
@@ -231,7 +237,7 @@ describe('backdrop effects', () => {
       shape(),
       W,
       H,
-      { radius: 6, stretch: 0, edgeFade: 0 },
+      { radius: 6, stretch: 0, edgeFade: 0, fillMix: 0 },
       0,
       1
     );
