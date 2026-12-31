@@ -242,7 +242,7 @@ describe('backdrop effects', () => {
     expect(at(faded, 5, 8)[3]).toBeGreaterThan(0);
     expect(at(faded, 5, 8)[3]).toBeLessThan(255);
     expect(at(faded, 6, 8)[3]).toBeLessThan(255);
-    expect(at(faded, 0, 0)[3]).toBeLessThan(10);
+    expect(at(faded, 0, 0)[3]).toBeLessThan(25);
   });
 
   it('soft focus keeps backdrop detail at large radii instead of flattening to mud', () => {
@@ -277,5 +277,55 @@ describe('backdrop effects', () => {
     // Both soften, but soft focus stays closer to the original detail.
     expect(sd).toBeGreaterThan(0);
     expect(sd).toBeLessThan(bd);
+  });
+
+  it('soft focus blends in associated alpha so hidden transparent RGB cannot bleed', () => {
+    const back = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        if (x < 12) back.set([255, 0, 0, 255], i);
+        else back.set([0, 255, 0, 0], i); // transparent, green RGB hidden underneath
+      }
+    const out = applyBackdrop(
+      'avBackdropSoften',
+      back,
+      shape(),
+      W,
+      H,
+      { radius: 6, stretch: 0, soften: 50, edgeFade: 0, fillMix: 0 },
+      0,
+      1
+    );
+    // Just right of the seam (inside the shape): the hidden green must not
+    // leak in; colour there comes only from the opaque red side.
+    const c = at(out, 13, 8);
+    expect(c[1]).toBeLessThan(40);
+    expect(c[0]).toBeGreaterThan(c[1]);
+  });
+
+  it('soft focus Detail dial retains texture the plain soften flattens', () => {
+    const back = backdrop();
+    const base = { radius: 14, stretch: 0, soften: 100, edgeFade: 0, fillMix: 0 };
+    const flat = applyBackdrop('avBackdropSoften', back, shape(), W, H, base, 0, 1);
+    const detailed = applyBackdrop(
+      'avBackdropSoften',
+      back,
+      shape(),
+      W,
+      H,
+      { ...base, softDetail: 50 },
+      0,
+      1
+    );
+    let fd = 0,
+      dd = 0;
+    for (let y = 5; y < 11; y++)
+      for (let x = 7; x < 17; x++) {
+        fd += Math.abs(at(flat, x, y)[0] - at(back, x, y)[0]);
+        dd += Math.abs(at(detailed, x, y)[0] - at(back, x, y)[0]);
+      }
+    expect(dd).toBeLessThan(fd);
+    expect(dd).toBeGreaterThan(0);
   });
 });

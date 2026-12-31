@@ -263,10 +263,19 @@ function boxBlurF(src: Float32Array, dst: Float32Array, w: number, h: number, rb
 /** Gaussian blur approximating a bell kernel with three box passes
  * (σ ≈ radius). Works in associated alpha; pixels whose blurred alpha
  * falls under half a unit become fully transparent. */
-export function gaussianBlur(data: Pixels, w: number, h: number, radius: number, stretch = 0) {
+export function gaussianBlur(
+  data: Pixels,
+  w: number,
+  h: number,
+  radius: number,
+  stretch = 0,
+  passes = 3
+) {
   const r = Math.round(radius);
   if (r < 1 || !w || !h) return;
-  const rb = clamp(Math.round(r * 0.58), 1, 64),
+  // More box passes approximate the bell more closely; shrink the box so
+  // the total variance (and therefore the visible blur) stays constant.
+  const rb = clamp(Math.round(r * 0.58 * Math.sqrt(3 / passes)), 1, 64),
     // Stretch (-90..90%) widens the kernel one way and narrows it the
     // other, giving an elliptical blur; 0 is the round gaussian.
     st = clamp(stretch, -90, 90) / 100,
@@ -281,7 +290,7 @@ export function gaussianBlur(data: Pixels, w: number, h: number, radius: number,
     cur[i + 2] = data[i + 2] * a;
     cur[i + 3] = a;
   }
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < passes; pass++) {
     boxBlurF(cur, nxt, w, h, rbX, true);
     boxBlurF(nxt, cur, w, h, rbY, false);
   }
@@ -301,7 +310,7 @@ export function gaussianBlur(data: Pixels, w: number, h: number, radius: number,
  * lift its saturation, milk it toward a pale tint, then light the
  * inner edges with a bevel relief so the pane reads as thick glass. */
 function frostGlass(data: Pixels, w: number, h: number, v: Settings, scale: number) {
-  gaussianBlur(data, w, h, v.radius * scale);
+  gaussianBlur(data, w, h, v.radius * scale, 0, 5);
   const tint = color(v.glassHue, v.glassSat / 100, v.glassLight / 100),
     milkT = clamp(v.milk, 0, 100) / 100,
     satF = 1 + clamp(v.saturation, -100, 100) / 100;
@@ -356,12 +365,12 @@ function throughShape(fx: Pixels, shape: Pixels, fillMix = 100, mask?: Pixels): 
 function featheredAlpha(shape: Pixels, w: number, h: number, radius: number): Pixels {
   const a = new Uint8ClampedArray(shape.length);
   for (let i = 3; i < shape.length; i += 4) a[i] = shape[i];
-  if (radius > 0) gaussianBlur(a, w, h, radius);
+  if (radius > 0) gaussianBlur(a, w, h, radius, 0, 5);
   return a;
 }
 function backdropCopy(src: Pixels, w: number, h: number, radius: number, stretch = 0): Pixels {
   const c = new Uint8ClampedArray(src);
-  if (radius > 0) gaussianBlur(c, w, h, radius, stretch);
+  if (radius > 0) gaussianBlur(c, w, h, radius, stretch, 5);
   return c;
 }
 function saturateBy(data: Pixels, pct: number) {
@@ -469,8 +478,23 @@ export function applyBackdrop(
       // feathered silhouette edge instead of ending it in a hard cut.
       const soft = backdropCopy(back, w, h, v.radius * scale, v.stretch),
         t = clamp(v.soften ?? 75, 0, 100) / 100,
+        detail = clamp(v.softDetail ?? 0, 0, 100) / 100,
         fx = new Uint8ClampedArray(back.length);
-      for (let i = 0; i < back.length; i++) fx[i] = back[i] * (1 - t) + soft[i] * t;
+      // Blend in associated alpha: straight blending would let RGB hidden
+      // under transparent backdrop pixels bleed into the result. `detail`
+      // adds back a share of the original-vs-blurred residual, so texture
+      // can be retained even at full Soften.
+      for (let i = 0; i < back.length; i += 4) {
+        const ba = back[i + 3] / 255,
+          sa = soft[i + 3] / 255,
+          a = ba * (1 - t) + sa * t;
+        for (let j = 0; j < 3; j++) {
+          const bp = back[i + j] * ba,
+            sp = soft[i + j] * sa;
+          fx[i + j] = a > 0 ? (bp * (1 - t) + sp * t + (bp - sp) * detail) / a : 0;
+        }
+        fx[i + 3] = a * 255;
+      }
       return throughShape(fx, shape, fm, maskFor(v.radius * scale));
     }
     case 'avGlassPane':

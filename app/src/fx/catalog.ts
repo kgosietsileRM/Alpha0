@@ -414,6 +414,7 @@ export const pictureTools = {
       'Deep frost': { radius: 36, edgeFade: 60 },
       'Studio bokeh': { radius: 64, edgeFade: 75 },
       'Fill shows through': { radius: 24, fillMix: 100 },
+      'Silky falloff': { radius: 28, edgeFade: 90 },
     }
   ),
   avBackdropSoften: picture(
@@ -425,6 +426,7 @@ export const pictureTools = {
     {
       radius: ['Blur radius', 0, 120, 28, 'px'],
       soften: ['Soften', 0, 100, 75, '%'],
+      softDetail: ['Detail', 0, 100, 0, '%'],
       stretch: ['Stretch', -90, 90, 0, '%'],
       edgeFade: ['Edge fade', 0, 100, 50, '%'],
       fillMix: ['Fill mix', 0, 100, 0, '%'],
@@ -433,6 +435,7 @@ export const pictureTools = {
       'Gentle haze': { radius: 16, soften: 55 },
       'Soft focus': { radius: 30, soften: 75 },
       'Dreamy backdrop': { radius: 52, soften: 90, edgeFade: 75 },
+      'Detail soft focus': { radius: 44, soften: 85, softDetail: 35, edgeFade: 70 },
     }
   ),
   avGlassPane: picture(
