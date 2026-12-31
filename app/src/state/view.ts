@@ -75,6 +75,8 @@ export interface EditorUI extends Selection {
   layout: 'grid' | 'list';
   assetTab: 'project' | 'drawing' | '3d' | 'audio' | 'items' | 'leftover' | 'files';
   asset?: string;
+  /** Ids multi-selected in the asset browser (Ctrl/Cmd-click, Shift ranges). */
+  assetMany: string[];
   assetQ: string;
   favOnly?: boolean;
   layerQ: string;
@@ -203,6 +205,7 @@ export const defaults: EditorUI = {
   layout: 'list',
   assetTab: 'project',
   assetQ: '',
+  assetMany: [],
   layerQ: '',
   layerFilter: 'all',
   searching: false,

@@ -105,7 +105,13 @@ function browserDownload(blob: Blob, name: string) {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  // Keep the blob alive long enough for a slow trip through the new
+  // tab's Share menu on iOS (and while that tab sits hidden).
+  const release = () => {
+    if (document.visibilityState === 'hidden') setTimeout(release, 30000);
+    else URL.revokeObjectURL(url);
+  };
+  setTimeout(release, iosBrowser() ? 600000 : 60000);
 }
 
 export async function writeDestination(
@@ -135,6 +141,10 @@ export async function writeDestination(
     return openMobileFileSaveSheet({
       name: target.name,
       size: blob.size,
+      hint:
+        !shareTarget && iosBrowser()
+          ? ' On iPhone and iPad the download opens in a new tab — tap its Share button, then Save to Files.'
+          : undefined,
       share: shareTarget
         ? () =>
             shareTarget.nav.share!.call(shareTarget.nav, { files: [shareTarget.file], title: target.name })

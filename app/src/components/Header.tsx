@@ -59,6 +59,7 @@ export function Header({ timeline }: { timeline: boolean }) {
     }))
   );
   const words = saveStatusWords(dirty, !!failed, savedAt, undefined, fileBusy);
+  const statusTip = fileBusy ? `${fileBusy === 'save' ? 'Saving' : 'Loading'} ${name}…` : words.tip;
   useEffect(() => {
     document.title = `${dirty ? '• ' : ''}${name} — Alpha0`;
   }, [name, dirty]);
@@ -74,6 +75,7 @@ export function Header({ timeline }: { timeline: boolean }) {
     }
     return (
       <header id="topbar" className={`${s.topbar} ${s.homebar}`} data-tauri-drag-region>
+        <span className={fileBusy ? `${s.busyBar} ${s.on}` : s.busyBar} aria-hidden="true" />
         <button
           className={`${s.brand} ${s.homeBrand}`}
           data-act="brand"
@@ -103,11 +105,11 @@ export function Header({ timeline }: { timeline: boolean }) {
           <Btn
             act="save-status"
             icon={fileBusy ? 'LoaderCircle' : failed ? 'CloudOff' : dirty ? 'CloudUpload' : 'CloudCheck'}
-            label={words.tip}
+            label={statusTip}
             hidden={!prefs.showStatus}
             className={s.status}
             data-state={words.state}
-            aria-label={words.tip}
+            aria-label={statusTip}
           />
           <Btn
             act="palette"
@@ -159,6 +161,7 @@ export function Header({ timeline }: { timeline: boolean }) {
   }
   return (
     <header id="topbar" className={cx(s.topbar, page === 'Artist' && s.artistbar)} data-tauri-drag-region>
+      <span className={fileBusy ? `${s.busyBar} ${s.on}` : s.busyBar} aria-hidden="true" />
       <button
         className={s.brand}
         data-act="brand"
@@ -287,11 +290,11 @@ export function Header({ timeline }: { timeline: boolean }) {
         <Btn
           act="save-status"
           icon={fileBusy ? 'LoaderCircle' : failed ? 'CloudOff' : dirty ? 'CloudUpload' : 'CloudCheck'}
-          label={words.tip}
+          label={statusTip}
           hidden={!prefs.showStatus}
           className={s.status}
           data-state={words.state}
-          aria-label={words.tip}
+          aria-label={statusTip}
         />
       </div>
       <div id="appbuttons" className={s.actions} data-tauri-drag-region>

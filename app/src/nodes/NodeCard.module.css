@@ -6,7 +6,7 @@
   box-shadow:
     0 4px 12px #0005,
     0 0 0 1px #090b0f,
-    0 0 0 2px #42464d;
+    0 0 0 2px var(--node-color, #42464d);
   isolation: isolate;
   font-size: 12px;
   line-height: 1.25;

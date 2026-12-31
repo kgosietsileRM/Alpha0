@@ -694,6 +694,8 @@ export function download(blob: Blob, name: string) {
 }
 
 let projectSavePending = false;
+/** Let the busy indicator paint before synchronous serialization blocks the thread. */
+const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 let projectFile: { uid: string; target: Exclude<Destination, { kind: 'download' }> } | undefined;
 // Native dialog grants are session-scoped; never trust a path restored from storage.
 const desktopRecent = new Map<string, Extract<Destination, { kind: 'desktop' }>>();
@@ -712,14 +714,17 @@ export async function saveProject(saveAs = false): Promise<boolean> {
       say(issue, 'CircleAlert');
       return false;
     }
-    const doc = bundle(),
-      revision = editor().revision,
+    // Capture the revision synchronously at click time (before any await):
+    // edits made while the picker is open must trip the stale guard below.
+    // The busy spinner paints during the picker wait; the archive itself
+    // is packaged afterwards, so no yield is needed before this point.
+    const revision = editor().revision,
       projectId = workingProject().uid;
     const target =
       !saveAs && projectFile?.uid === projectId
         ? projectFile.target
         : await chooseDestination(
-            safeName(doc.project.name) + '.a0',
+            safeName(workingProject().name) + '.a0',
             'a0',
             'application/zip',
             'Alpha0 project'
@@ -1378,6 +1383,7 @@ async function openProjectData(
 ): Promise<OpenResult> {
   useEditor.setState({ fileBusy: 'load' });
   try {
+    await tick();
     const data = await decodeProjectArchive(bytes);
     const template = name.toLowerCase().endsWith('.a0t');
     if (template && data?.project) data.project.uid = uid();

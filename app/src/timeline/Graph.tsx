@@ -1,6 +1,7 @@
 import { gesture } from '@/app/gesture';
 import { Icon, KeyButton, cmd, cx, styleVars, tip } from '@/components/controls';
 import { paintPreview } from '@/engine/compositor';
+import { go } from '@/engine/transport';
 import { baseValue, curve, keyValue } from '@/model/interpolate';
 import { clamp, mix, rnd } from '@/model/math';
 import { trackLabel } from '@/model/tracks';
@@ -69,6 +70,37 @@ function GizmoReadout({ layer: l, ref: c }: { layer: Layer; ref: GizmoChannel })
     <b data-graph-value={gizmoKey(c)} className="mono">
       {value}
     </b>
+  );
+}
+export const GIZMO_EASINGS = ['Ease In Out', 'Ease In', 'Ease Out', 'Linear', 'Overshoot', 'Bounce', 'Hold'];
+export function nextEasing(current: string | undefined): string {
+  const i = GIZMO_EASINGS.indexOf(current ?? 'Ease In Out');
+  return GIZMO_EASINGS[(i + 1) % GIZMO_EASINGS.length];
+}
+function GizmoJump({ layer: l, ref: c, dir }: { layer: Layer; ref: GizmoChannel; dir: 1 | -1 }) {
+  const has = useEditor((state) => {
+    const n = l.nodeGraph?.nodes.find((x) => x.id === c.node);
+    const f = state.ui.frame;
+    return (n?.keys?.[c.port] ?? []).some((q) => (dir < 0 ? q.f < f : q.f > f));
+  });
+  const jump = () => {
+    const n = gizmoNode(L(l.id)!, c.node);
+    if (!n) return;
+    const frames = (n.keys?.[c.port] ?? []).map((q) => q.f).sort((x, y) => x - y);
+    const f = readUI().frame;
+    const target = dir < 0 ? frames.filter((x) => x < f).at(-1) : frames.find((x) => x > f);
+    if (target !== undefined) go(target, false);
+  };
+  return (
+    <button
+      type="button"
+      className={s.gizmoKey}
+      disabled={!has}
+      {...tip(dir < 0 ? 'Previous keyframe' : 'Next keyframe')}
+      onClick={jump}
+    >
+      <Icon name={dir < 0 ? 'ChevronLeft' : 'ChevronRight'} size={12} />
+    </button>
   );
 }
 function GizmoKeyButton({ layer: l, ref: c }: { layer: Layer; ref: GizmoChannel }) {
@@ -178,6 +210,8 @@ export function GraphChannels() {
             </button>
             <span>{c.label}</span>
             <GizmoReadout layer={l} ref={c} />
+            <GizmoJump layer={l} ref={c} dir={-1} />
+            <GizmoJump layer={l} ref={c} dir={1} />
             <GizmoKeyButton layer={l} ref={c} />
           </div>
         );
@@ -416,10 +450,21 @@ export function Graph() {
             transform={`translate(${x},${clamp(yy, 4, height - 4)})`}
             data-key={q.f}
             data-props={k}
-            {...tip(`${c.label} · ${rnd(q.v)} · ${clock(q.f, sc)} · Drag to move · Double-click to delete`)}
+            {...tip(`${c.label} · ${rnd(q.v)} · ${clock(q.f, sc)} · Drag to move · Double-click to delete · Right-click cycles easing`)}
             className={s.graphKey}
             onPointerDown={(e) => dragKey(e, q)}
             onDoubleClick={() => deleteKey(q.f)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              mutate(() => {
+                const node = editNode();
+                const key = node?.keys?.[c.port]?.find((t) => t.f === q.f);
+                if (!key) return;
+                key.e = nextEasing(key.e);
+                delete key.b;
+              }, `${c.label} easing`);
+            }}
             style={{ cursor: 'var(--cur-move,move)' }}
           >
             <rect

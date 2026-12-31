@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gizmoChannels, gizmoKey, parseGizmoKey } from '@/timeline/Graph';
+import { GIZMO_EASINGS, gizmoChannels, gizmoKey, nextEasing, parseGizmoKey } from '@/timeline/Graph';
 import type { Layer } from '@/model/types';
 
 const layer = (extra: Partial<Layer> = {}): Layer =>
@@ -33,6 +33,13 @@ describe('gizmo channels in the timeline graph editor', () => {
   });
   it('is empty without a node graph', () => {
     expect(gizmoChannels(layer({ nodeGraph: undefined }))).toEqual([]);
+  });
+  it('cycles easings with wraparound', () => {
+    expect(nextEasing(undefined)).toBe('Ease In');
+    expect(nextEasing('Ease In Out')).toBe('Ease In');
+    expect(nextEasing('Hold')).toBe('Ease In Out');
+    expect(nextEasing('Custom')).toBe('Ease In Out');
+    for (const e of GIZMO_EASINGS) expect(GIZMO_EASINGS).toContain(nextEasing(e));
   });
   it('round-trips channel keys', () => {
     const c = { node: 'n1', port: 'value', label: 'x' };

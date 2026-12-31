@@ -31,6 +31,7 @@ import { dragTangent, graphDrag } from '@/timeline/geometry';
 import { growScene, heldFrames, includeTime, MAX_FRAMES, resizeScene } from './duration';
 import { timeDrag } from './timeDrag';
 import {
+  maxZoom,
   measureTimeline,
   pointerFrame,
   pxAt,
@@ -588,6 +589,46 @@ export function overviewDown(e: PointerEvent) {
   );
 }
 
+/*
+ * Pinch streams arrive far faster than the timeline can re-measure:
+ * accumulate the target zoom and apply it once per animation frame,
+ * anchored at the latest pointer position. This coalesces the storm
+ * of ctrl-wheel deltas into a single smooth zoomTo per frame instead
+ * of thrashing measureTimeline on every event.
+ */
+let pinchRaf = 0,
+  pinchTarget: number | null = null,
+  pinchX: number | null = null;
+function clampZoom(z: number) {
+  return readUI().mode === 'sheet' ? clamp(z, 0.7, 2.3) : clamp(z, 1, maxZoom());
+}
+function schedulePinch() {
+  if (pinchRaf) return;
+  pinchRaf = requestAnimationFrame(() => {
+    pinchRaf = 0;
+    const z = pinchTarget;
+    pinchTarget = null;
+    if (z !== null) zoomTo(z, pinchX);
+  });
+}
+function pinchBy(factor: number, x: number | null) {
+  pinchTarget = clampZoom((pinchTarget ?? readUI().zoom) * factor);
+  pinchX = x;
+  schedulePinch();
+}
+function pinchTo(z: number, x: number | null) {
+  pinchTarget = clampZoom(z);
+  pinchX = x;
+  schedulePinch();
+}
+function flushPinch() {
+  if (pinchRaf) cancelAnimationFrame(pinchRaf);
+  pinchRaf = 0;
+  const z = pinchTarget;
+  pinchTarget = null;
+  if (z !== null) zoomTo(z, pinchX);
+}
+
 export function wheelTimeline(e: WheelEvent) {
   if (
     settings().wheel ||
@@ -602,7 +643,7 @@ export function wheelTimeline(e: WheelEvent) {
     // zoom proportionally to the delta (normalized for line/page modes)
     // instead of a fixed step per event, which slams to the limit.
     const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 800 : 1);
-    zoomTo(readUI().zoom * clamp(Math.exp(-dy * 0.0016), 0.72, 1.4), x >= 0 ? x : null);
+    pinchBy(clamp(Math.exp(-dy * 0.0016), 0.72, 1.4), x >= 0 ? x : null);
     return;
   }
   if (eventTarget(e).closest<HTMLElement>('#layers') && readUI().mode === 'graph') return;
@@ -625,13 +666,14 @@ export function gestureTimeline(e: Event) {
     return;
   }
   if (e.type === 'gestureend') {
+    flushPinch();
     timelinePinch = null;
     return;
   }
   e.preventDefault();
   if (!timelinePinch || !scale) return;
   const x = (e as MouseEvent).clientX - $('lanes').getBoundingClientRect().left;
-  zoomTo(timelinePinch.zoom * (scale / timelinePinch.scale), x >= 0 ? x : null);
+  pinchTo(timelinePinch.zoom * (scale / timelinePinch.scale), x >= 0 ? x : null);
 }
 
 function parentWhip(e: PointerEvent, id: string) {

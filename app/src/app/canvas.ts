@@ -606,6 +606,12 @@ function dropFile(x: DataTransfer, el: HTMLElement, e: DragEvent) {
     const found = findExternalAsset(external);
     if (found) void insertExternalAsset(found, { frame: f, at: target?.id });
   }
+  const assets = x.getData('kinetic/assets');
+  if (assets) {
+    try {
+      (JSON.parse(assets) as string[]).forEach((id) => media(id) && insertAsset(id, f, target?.id));
+    } catch {}
+  }
   if (fx && FX[fx]) {
     if (target) selectLayer(target.id);
     run('fx-add', fx);
@@ -703,6 +709,11 @@ export function wireDrop(signal: AbortSignal) {
       let d = t.dataset;
       let kind = d.asset ? 'asset' : d.effect ? 'effect' : 'layer';
       e.dataTransfer!.setData('kinetic/' + kind, d.asset || d.effect || d.l || '');
+      if (kind === 'asset') {
+        const many = readUI().assetMany ?? [];
+        if (many.length > 1 && many.includes(d.asset!))
+          e.dataTransfer!.setData('kinetic/assets', JSON.stringify(many));
+      }
       e.dataTransfer!.effectAllowed = 'copyMove';
     },
     { signal }

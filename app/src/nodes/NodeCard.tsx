@@ -238,6 +238,7 @@ function NodeCardView(props: CardProps) {
       width: props.wHint ?? cardWidth(n),
       height,
       '--heading': header,
+      '--node-color': n.component ? header : '#42464d',
       '--row': ROW + 'px',
       '--header': HEADER + 'px',
       '--pad': PAD + 'px',

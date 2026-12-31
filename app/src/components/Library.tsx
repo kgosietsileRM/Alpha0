@@ -43,6 +43,7 @@ import {
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import AssetPreview, { useAssetPreview, type PreviewTarget } from './AssetPreview';
 import { AudioFileRow, MediaSoundRow, SoundsBrowser, SoundDesignFloat } from '@/reel/Sounds';
@@ -961,18 +962,26 @@ export function Library({ embedded = false }: { embedded?: boolean }) {
   const fx = lib === 'fx',
     grid = layout === 'grid',
     search = assetQ.trim().toLowerCase();
-  const [many, setMany] = useState<ReadonlySet<string>>(new Set());
+  const manyList = useEditor((s) => s.ui.assetMany);
+  const many = useMemo(() => new Set(manyList ?? []), [manyList]);
+  const setMany = (next: Iterable<string>) => patchUI({ assetMany: [...next] });
   const anchor = useRef<string | null>(null);
   const media = useEditor((st) => st.project.media);
   const projectIds = useMemo(() => new Set(media.map((m) => m.id)), [media]);
   const effective = useMemo(() => [...many].filter((id) => projectIds.has(id)), [many, projectIds]);
   const pickMany = (e: ReactMouseEvent) => {
-    const row = (e.target as HTMLElement).closest<HTMLElement>('[data-asset]');
-    if (!row) return;
+    const target = e.target as HTMLElement;
+    const row = target.closest<HTMLElement>('[data-asset]');
+    const modifier = e.metaKey || e.ctrlKey || e.shiftKey;
+    if (!row) {
+      // Clicking empty browser space clears the multi-selection.
+      if (!modifier && !target.closest('button')) setMany([]);
+      return;
+    }
     const id = row.dataset.asset!;
-    if (!e.metaKey && !e.ctrlKey && !e.shiftKey) {
+    if (!modifier) {
       anchor.current = id;
-      if (many.size) setMany(new Set());
+      if (many.size) setMany([]);
       return;
     }
     e.preventDefault();
@@ -985,17 +994,26 @@ export function Library({ embedded = false }: { embedded?: boolean }) {
         b = ordered.indexOf(id);
       if (a >= 0 && b >= 0) {
         const [lo, hi] = a < b ? [a, b] : [b, a];
-        setMany((prev) => new Set([...prev, ...ordered.slice(lo, hi + 1)]));
+        setMany(new Set([...many, ...ordered.slice(lo, hi + 1)]));
         return;
       }
     }
     anchor.current = id;
-    setMany((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const next = new Set(many);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setMany(next);
+  };
+  const pickKeys = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+      const ids = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-asset]')]
+        .map((r) => r.dataset.asset!)
+        .filter(Boolean);
+      if (ids.length) {
+        e.preventDefault();
+        setMany(ids);
+      }
+    } else if (e.key === 'Escape' && many.size) setMany([]);
   };
   // 'sounds' was merged into 'audio'; keep stale saved state working.
   const tab: AssetTabId =
@@ -1081,7 +1099,7 @@ export function Library({ embedded = false }: { embedded?: boolean }) {
         <Outliner search={search} />
       ) : (
         <AssetManyContext.Provider value={many}>
-        <div id="assets" className={cx(s.assets, 'scroll', !fx && tab === 'project' && grid && s.grid)} onClickCapture={pickMany}>
+        <div id="assets" className={cx(s.assets, 'scroll', !fx && tab === 'project' && grid && s.grid)} onClickCapture={pickMany} onKeyDownCapture={pickKeys}>
           {effective.length > 1 && (
             <div className={s.manyBar}>
               <span>{effective.length} selected</span>
@@ -1092,12 +1110,12 @@ export function Library({ embedded = false }: { embedded?: boolean }) {
                 type="button"
                 onClick={() => {
                   effective.forEach((id) => run('asset-remove', id));
-                  setMany(new Set());
+                  setMany([]);
                 }}
               >
                 Remove
               </button>
-              <button type="button" onClick={() => setMany(new Set())}>
+              <button type="button" onClick={() => setMany([])}>
                 Clear
               </button>
             </div>

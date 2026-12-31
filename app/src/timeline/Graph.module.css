@@ -104,3 +104,8 @@
   color: #ffb38a;
   background: #ffffff14;
 }
+
+.gizmoKey:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
