@@ -68,7 +68,7 @@ describe('backdrop effects', () => {
   });
 
   it('frosted glass frosts the backdrop through the shape', () => {
-    const out = applyBackdrop('avFrostGlass', backdrop(), shape(), W, H, defaults('avFrostGlass'), 0, 1);
+    const out = applyBackdrop('avFrostGlass', backdrop(), shape(), W, H, { ...defaults('avFrostGlass'), edgeFade: 0 }, 0, 1);
     const c = at(out, 12, 8);
     expect(c[3]).toBe(255);
     expect(c[0]).not.toBe(230);
@@ -211,5 +211,71 @@ describe('backdrop effects', () => {
       c = at(out, 12, 8);
     expect(c[0]).toBeCloseTo((raw[0] * 128 + self[0] * 127) / 255, 0);
     expect(c[3]).toBe(255);
+  });
+
+  it('background blur fades across a feathered edge instead of cutting at the silhouette', () => {
+    const back = backdrop();
+    const faded = applyBackdrop(
+      'avBackdropBlur',
+      back,
+      shape(),
+      W,
+      H,
+      { radius: 6, stretch: 0, edgeFade: 100 },
+      0,
+      1
+    );
+    const hard = applyBackdrop(
+      'avBackdropBlur',
+      back,
+      shape(),
+      W,
+      H,
+      { radius: 6, stretch: 0, edgeFade: 0 },
+      0,
+      1
+    );
+    // Hard edge: nothing outside the silhouette, full alpha on its border.
+    expect(at(hard, 5, 8)[3]).toBe(0);
+    expect(at(hard, 6, 8)[3]).toBe(255);
+    // Feathered: alpha spills past the border and ramps through it.
+    expect(at(faded, 5, 8)[3]).toBeGreaterThan(0);
+    expect(at(faded, 5, 8)[3]).toBeLessThan(255);
+    expect(at(faded, 6, 8)[3]).toBeLessThan(255);
+    expect(at(faded, 0, 0)[3]).toBeLessThan(10);
+  });
+
+  it('soft focus keeps backdrop detail at large radii instead of flattening to mud', () => {
+    const back = backdrop();
+    const soft = applyBackdrop(
+      'avBackdropSoften',
+      back,
+      shape(),
+      W,
+      H,
+      { radius: 14, stretch: 0, soften: 75, edgeFade: 0, fillMix: 0 },
+      0,
+      1
+    );
+    const blur = applyBackdrop(
+      'avBackdropBlur',
+      back,
+      shape(),
+      W,
+      H,
+      { radius: 14, stretch: 0, edgeFade: 0, fillMix: 0 },
+      0,
+      1
+    );
+    let sd = 0,
+      bd = 0;
+    for (let y = 5; y < 11; y++)
+      for (let x = 7; x < 17; x++) {
+        sd += Math.abs(at(soft, x, y)[0] - at(back, x, y)[0]);
+        bd += Math.abs(at(blur, x, y)[0] - at(back, x, y)[0]);
+      }
+    // Both soften, but soft focus stays closer to the original detail.
+    expect(sd).toBeGreaterThan(0);
+    expect(sd).toBeLessThan(bd);
   });
 });

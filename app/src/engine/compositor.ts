@@ -1014,6 +1014,7 @@ function backdropPad(kind: BackdropKind, v: Settings, scale: number): number {
   const r = (x: number) => Math.max(0, (x || 0) * scale);
   switch (kind) {
     case 'avBackdropBlur':
+    case 'avBackdropSoften':
     case 'avGlassPane':
     case 'avFrostGlass':
       return Math.ceil(r(v.radius) * 2 + 2);
@@ -1084,8 +1085,11 @@ function refractBackdrop(
             .getContext('2d')!
             .getImageData(0, 0, rw, rh).data;
   }
+  // Replace (not composite over) the cropped rect: feathered masks lower
+  // the alpha near the silhouette edge, which source-over would undo.
   lctx.save();
   lctx.resetTransform();
+  lctx.clearRect(rx, ry, rw, rh);
   lctx.drawImage(canvasOf(shape, rw, rh), rx, ry);
   lctx.restore();
 }

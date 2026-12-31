@@ -1860,6 +1860,7 @@ export const nodeSubcategory: Partial<Record<NodeKind, string>> = {
   avScanlines: 'Video FX',
   avGlitch: 'Video FX',
   avBackdropBlur: 'Video FX',
+  avBackdropSoften: 'Video FX',
   avGlassPane: 'Video FX',
   avBackdropTint: 'Video FX',
   avBackdropPixel: 'Video FX',

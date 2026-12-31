@@ -321,6 +321,7 @@ function frostGlass(data: Pixels, w: number, h: number, v: Settings, scale: numb
 export const backdropKinds = [
   'avFrostGlass',
   'avBackdropBlur',
+  'avBackdropSoften',
   'avGlassPane',
   'avBackdropTint',
   'avBackdropPixel',
@@ -331,19 +332,32 @@ export const backdropKinds = [
 export type BackdropKind = (typeof backdropKinds)[number];
 export const isBackdropKind = (k: string): k is BackdropKind =>
   (backdropKinds as readonly string[]).includes(k);
-function throughShape(fx: Pixels, shape: Pixels, fillMix = 100): Pixels {
+function throughShape(fx: Pixels, shape: Pixels, fillMix = 100, mask?: Pixels): Pixels {
   // Coverage-weighted merge of the refracted backdrop over the shape's own
   // pixels: at Fill mix 100 only backdrop-covered areas refract (a pane
   // over an empty canvas keeps its fill); at 0 the shape shows nothing but
-  // the refraction, with no fill colour mixed in. Alpha is the shape's.
+  // the refraction, with no fill colour mixed in. The fill contribution is
+  // scaled by the shape's own alpha, so outside the silhouette (where the
+  // stored RGB is meaningless) a feathered mask shows pure refraction.
+  // Alpha is the shape's, or the feathered mask when supplied: the mask
+  // blurs across the silhouette edge, giving blur-like effects a falloff
+  // halo instead of a razor cut between treated and untreated backdrop.
   const fill = clamp(fillMix, 0, 100) / 100,
     out = new Uint8ClampedArray(fx.length);
   for (let i = 0; i < fx.length; i += 4) {
-    const cov = 1 - (1 - fx[i + 3] / 255) * fill;
+    const cov = 1 - (1 - fx[i + 3] / 255) * fill * (shape[i + 3] / 255);
     for (let j = 0; j < 3; j++) out[i + j] = fx[i + j] * cov + shape[i + j] * (1 - cov);
-    out[i + 3] = shape[i + 3];
+    out[i + 3] = mask ? mask[i + 3] : shape[i + 3];
   }
   return out;
+}
+/** The shape's alpha blurred by `radius` px: a soft-edged version of the
+ * silhouette, used as the falloff mask for blur-like backdrop effects. */
+function featheredAlpha(shape: Pixels, w: number, h: number, radius: number): Pixels {
+  const a = new Uint8ClampedArray(shape.length);
+  for (let i = 3; i < shape.length; i += 4) a[i] = shape[i];
+  if (radius > 0) gaussianBlur(a, w, h, radius);
+  return a;
 }
 function backdropCopy(src: Pixels, w: number, h: number, radius: number, stretch = 0): Pixels {
   const c = new Uint8ClampedArray(src);
@@ -415,7 +429,8 @@ function glassPane(
         for (let j = 0; j < 3; j++) fx[i + j] += boost;
       }
   }
-  return throughShape(fx, shape, v.fillMix);
+  const fr = v.radius * scale * (clamp(v.edgeFade ?? 0, 0, 100) / 100);
+  return throughShape(fx, shape, v.fillMix, fr > 0 ? featheredAlpha(shape, w, h, fr) : undefined);
 }
 /** Refract `back` (the composite beneath a layer) through `shape` (the
  * layer's own RGBA) with a backdrop picture tool. The result carries the
@@ -430,15 +445,34 @@ export function applyBackdrop(
   frame = 0,
   scale = 1
 ): Pixels {
-  const fm = clamp(v.fillMix ?? 100, 0, 100);
+  const fm = clamp(v.fillMix ?? 100, 0, 100),
+    ef = clamp(v.edgeFade ?? 0, 0, 100) / 100,
+    maskFor = (rPx: number) =>
+      rPx > 0 && ef > 0 ? featheredAlpha(shape, w, h, rPx * ef) : undefined;
   switch (kind) {
     case 'avFrostGlass': {
       const fx = new Uint8ClampedArray(back);
       frostGlass(fx, w, h, v, scale);
-      return throughShape(fx, shape, fm);
+      return throughShape(fx, shape, fm, maskFor(v.radius * scale));
     }
     case 'avBackdropBlur':
-      return throughShape(backdropCopy(back, w, h, v.radius * scale, v.stretch), shape, fm);
+      return throughShape(
+        backdropCopy(back, w, h, v.radius * scale, v.stretch),
+        shape,
+        fm,
+        maskFor(v.radius * scale)
+      );
+    case 'avBackdropSoften': {
+      // Soft focus rather than a straight blur: mix the backdrop toward its
+      // blurred self by `soften`, so detail survives at large radii instead
+      // of flattening into mud, and fade the treatment out across a
+      // feathered silhouette edge instead of ending it in a hard cut.
+      const soft = backdropCopy(back, w, h, v.radius * scale, v.stretch),
+        t = clamp(v.soften ?? 75, 0, 100) / 100,
+        fx = new Uint8ClampedArray(back.length);
+      for (let i = 0; i < back.length; i++) fx[i] = back[i] * (1 - t) + soft[i] * t;
+      return throughShape(fx, shape, fm, maskFor(v.radius * scale));
+    }
     case 'avGlassPane':
       return glassPane(back, shape, w, h, v, scale);
     case 'avBackdropTint': {
@@ -989,6 +1023,7 @@ export function processLens(
       frostGlass(data, w, h, v, scale);
       break;
     case 'avBackdropBlur':
+    case 'avBackdropSoften':
     case 'avGlassPane':
     case 'avBackdropTint':
     case 'avBackdropPixel':

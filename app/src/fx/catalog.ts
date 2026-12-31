@@ -388,6 +388,7 @@ export const pictureTools = {
       glassSat: ['Tint saturation', 0, 100, 22, '%'],
       glassLight: ['Tint lightness', 0, 100, 86, '%'],
       fillMix: ['Fill mix', 0, 100, 0, '%'],
+      edgeFade: ['Edge fade', 0, 100, 50, '%'],
     },
     {
       'Frosted pane': { radius: 24, milk: 30, saturation: 20, edge: 46 },
@@ -401,17 +402,37 @@ export const pictureTools = {
     'Cinematic',
     'Background blur',
     'Droplets',
-    'Blur the composite behind this layer, seen through the layer shape itself: a backdrop filter rather than a blur of the layer pixels. Give a rectangle or shape this effect and everything behind it frosts through it.',
+    'Blur the composite behind this layer, seen through the layer shape itself: a backdrop filter rather than a blur of the layer pixels. Give a rectangle or shape this effect and everything behind it frosts through it. Edge fade feathers the silhouette so the blur falls off instead of ending in a hard cut.',
     {
-      radius: ['Blur radius', 0, 120, 24, 'px'],
+      radius: ['Blur radius', 0, 120, 16, 'px'],
       stretch: ['Stretch', -90, 90, 0, '%'],
+      fillMix: ['Fill mix', 0, 100, 0, '%'],
+      edgeFade: ['Edge fade', 0, 100, 50, '%'],
+    },
+    {
+      'Soft backdrop': { radius: 10, edgeFade: 45 },
+      'Deep frost': { radius: 36, edgeFade: 60 },
+      'Studio bokeh': { radius: 64, edgeFade: 75 },
+      'Fill shows through': { radius: 24, fillMix: 100 },
+    }
+  ),
+  avBackdropSoften: picture(
+    'backdropSoftFocus',
+    'Cinematic',
+    'Backdrop soft focus',
+    'Sparkles',
+    'Soften the composite behind the shape without flattening it: the backdrop is mixed toward a blurred copy so detail survives at large radii instead of turning to mud, and the treatment fades out across a feathered edge.',
+    {
+      radius: ['Blur radius', 0, 120, 28, 'px'],
+      soften: ['Soften', 0, 100, 75, '%'],
+      stretch: ['Stretch', -90, 90, 0, '%'],
+      edgeFade: ['Edge fade', 0, 100, 50, '%'],
       fillMix: ['Fill mix', 0, 100, 0, '%'],
     },
     {
-      'Soft backdrop': { radius: 18 },
-      'Deep frost': { radius: 52 },
-      'Studio bokeh': { radius: 84 },
-      'Fill shows through': { radius: 24, fillMix: 100 },
+      'Gentle haze': { radius: 16, soften: 55 },
+      'Soft focus': { radius: 30, soften: 75 },
+      'Dreamy backdrop': { radius: 52, soften: 90, edgeFade: 75 },
     }
   ),
   avGlassPane: picture(
@@ -430,6 +451,7 @@ export const pictureTools = {
       paneTintSat: ['Tint saturation', 0, 100, 26, '%'],
       paneTintLight: ['Tint lightness', 0, 100, 84, '%'],
       fillMix: ['Fill mix', 0, 100, 0, '%'],
+      edgeFade: ['Edge fade', 0, 100, 50, '%'],
     },
     {
       'Frosted pane': { radius: 26, paneMilk: 38, paneSat: 22, paneEdge: 60 },

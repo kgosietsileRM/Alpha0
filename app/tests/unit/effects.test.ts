@@ -54,12 +54,12 @@ function process(kind: SoundKind, signal: Float32Array, settings: Settings = {},
 
 describe('FX catalog and storage', () => {
   it('shares socket IDs, defaults, bounds and patches across the racks and graph', () => {
-    expect(pictures).toHaveLength(26);
+    expect(pictures).toHaveLength(27);
     expect(sounds).toHaveLength(13);
-    expect(Object.keys(FX)).toHaveLength(45);
-    expect(kinds.filter((k) => processors[k].type === 'image')).toHaveLength(47);
+    expect(Object.keys(FX)).toHaveLength(46);
+    expect(kinds.filter((k) => processors[k].type === 'image')).toHaveLength(48);
     expect(kinds.filter((k) => processors[k].type === 'audio')).toHaveLength(24);
-    expect(Object.keys(mediaNodes)).toHaveLength(73);
+    expect(Object.keys(mediaNodes)).toHaveLength(74);
     expect(pictureTools.avGaussianBlur.layer).toBe('gaussianBlur');
     expect(pictureTools.avFrostGlass.layer).toBe('frostGlass');
     for (const k of [...pictures, ...sounds]) {
