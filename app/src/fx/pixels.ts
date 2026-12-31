@@ -342,6 +342,33 @@ function matte(data: Pixels, w: number, h: number, r: number) {
   }
   return a;
 }
+/** Dilate (spread > 0) or erode (spread < 0) an alpha matte by up to a
+ * dozen 3x3 passes, treating samples outside the image as air. */
+export function spreadMatte<T extends ArrayBufferLike>(aIn: Uint8ClampedArray<T>, w: number, h: number, spread: number) {
+  const rounds = Math.min(12, Math.abs(Math.round(spread)));
+  if (!rounds) return aIn;
+  const grow = spread > 0;
+  let cur: Uint8ClampedArray<T> = aIn;
+  for (let i = 0; i < rounds; i++) {
+    const next = new Uint8ClampedArray(w * h) as Uint8ClampedArray<T>;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let v = grow ? 0 : 255;
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = y + dy;
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx,
+              s = nx < 0 || ny < 0 || nx >= w || ny >= h ? 0 : cur[ny * w + nx];
+            v = grow ? Math.max(v, s) : Math.min(v, s);
+          }
+        }
+        next[y * w + x] = v;
+      }
+    }
+    cur = next;
+  }
+  return cur;
+}
 function relief(
   data: Pixels,
   w: number,
@@ -353,8 +380,11 @@ function relief(
 ) {
   const distance = (bevel ? v.width : v.distance) * scale,
     angle = v.angle * rad;
-  const r = Math.round(bevel ? distance * 0.52 : v.feather * scale),
-    a = matte(data, w, h, r);
+  const r = Math.round(bevel ? distance * 0.52 : v.feather * scale);
+  // Spread chokes (+) or erodes (−) the blurred matte before the shift,
+  // tightening or loosening how far the shadow reaches into the shape.
+  let a = matte(data, w, h, r);
+  if (!bevel) a = spreadMatte(a, w, h, (v.spread || 0) * scale);
   let dx = Math.round(Math.cos(angle) * distance),
     dy = Math.round(Math.sin(angle) * distance);
   if (!dx && !dy && distance > 0) {

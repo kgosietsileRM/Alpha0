@@ -532,8 +532,8 @@ export const vectorFxNodes = {
   dropShadow: spec(
     'Vector FX',
     'Drop Shadow',
-    'A softened black copy offset behind the stream.',
-    fxPorts([socket('position', 'Offset', 'vec2'), num('x', 'Offset X', 10, 'px'), num('y', 'Offset Y', 12, 'px'), int('blur', 'Blur', 4), num('opacity', 'Opacity', 40, '%')]),
+    'A softened coloured copy offset behind the stream, with a layered penumbra falloff.',
+    fxPorts([socket('position', 'Offset', 'vec2'), num('x', 'Offset X', 10, 'px'), num('y', 'Offset Y', 12, 'px'), color('color', 'Color', '#000000'), num('spread', 'Spread', 0, 'px'), int('blur', 'Blur', 4), num('opacity', 'Opacity', 40, '%')]),
     fxOut,
     [],
     'Layers3'
@@ -685,8 +685,8 @@ export const vectorFxNodes = {
   longShadow: spec(
     'Vector FX',
     'Long Shadow',
-    'A long extruded shadow reaching from the stream to the offset.',
-    fxPorts([socket('position', 'Offset', 'vec2'), num('x', 'Offset X', 60, 'px'), num('y', 'Offset Y', 30, 'px'), int('steps', 'Steps', 24), num('opacity', 'Opacity', 30, '%')]),
+    'A long extruded shadow reaching from the stream to the offset, fading along its length.',
+    fxPorts([socket('position', 'Offset', 'vec2'), num('x', 'Offset X', 60, 'px'), num('y', 'Offset Y', 30, 'px'), color('color', 'Color', '#000000'), int('steps', 'Steps', 24), int('blur', 'Blur', 1), num('fade', 'End fade', 0, '%'), num('opacity', 'Opacity', 30, '%')]),
     fxOut,
     [],
     'Copy'

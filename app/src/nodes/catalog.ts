@@ -1503,7 +1503,7 @@ const sectionGroups: Partial<Record<NodeKind, [string, string[]][]>> = {
   ],
   avInnerShadow: [
     ['Source', ['image']],
-    ['Shadow', ['opacity', 'distance', 'angle', 'feather', 'mix']],
+    ['Shadow', ['opacity', 'distance', 'angle', 'feather', 'spread', 'mix']],
     ['Ink', ['inkHue', 'inkSat', 'inkLight']],
   ],
   avInk: [

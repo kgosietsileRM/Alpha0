@@ -428,6 +428,7 @@ export const pictureTools = {
       distance: ['Distance', 0, 80, 9, 'px'],
       angle,
       feather: ['Feather', 0, 48, 6, 'px'],
+      spread: ['Spread', -24, 24, 0, 'px'],
       ...ink,
     },
     {

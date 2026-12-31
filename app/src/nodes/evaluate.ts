@@ -1819,7 +1819,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       case 'softenPaths':
         return { geometry: softenGeometry(path(), x('amount')) };
       case 'dropShadow':
-        return { geometry: dropShadowGeometry(path(), x('x'), x('y'), x('blur'), x('opacity')) };
+        return { geometry: dropShadowGeometry(path(), x('x'), x('y'), x('blur'), x('opacity'), color('color'), x('spread')) };
       case 'glassFx':
         return { geometry: glassGeometry(path(), x('size'), x('offset')) };
       case 'glowPaths':
@@ -1857,7 +1857,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       case 'gradientStroke':
         return { geometry: gradientStrokeGeometry(path(), color('from'), color('to'), x('segments')) };
       case 'longShadow':
-        return { geometry: longShadowGeometry(path(), x('x'), x('y'), x('steps'), x('opacity')) };
+        return { geometry: longShadowGeometry(path(), x('x'), x('y'), x('steps'), x('opacity'), color('color'), x('fade'), x('blur')) };
       case 'convexHull':
         return { geometry: convexHullGeometry(path(), config.scope === 'Each path') };
       case 'surfaceFill':

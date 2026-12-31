@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { spreadMatte } from '@/fx/pixels';
 import { copy } from '@/model/math';
 import { insertKey, prop } from '@/model/tracks';
 import { activePaintPort, pathPaint, upgradePaint, type PaintPage } from '@/nodes/appearance';
@@ -644,6 +645,32 @@ describe('vector fx blur/shadow/glass batch', () => {
     expect(out.paths[0].points[0]).toEqual([10, 12]);
     expect(out.paths[1].points[0]).toEqual([0, 0]);
   });
+  it('drop shadow takes a colour and spread, and keeps alpha exact', () => {
+    const out = dropShadowGeometry(square(), 10, 12, 0, 40, '#3b82f6', 20);
+    expect(out.paths[0].paint?.fill).toBe('#3b82f6');
+    // Alpha rides on opacity alone (no fillOpacity squaring).
+    expect(out.paths[0].paint?.opacity).toBeCloseTo(0.4);
+    expect(out.paths[0].paint?.fillOpacity).toBeUndefined();
+    // Spread grows the shape away from its centre.
+    expect(out.paths[0].points[0][0]).toBeLessThan(10);
+  });
+  it('drop shadow blur builds a penumbra under a solid core', () => {
+    const out = dropShadowGeometry(square(), 10, 12, 8, 40);
+    expect(out.paths).toHaveLength(5);
+    expect(out.paths[0].paint?.opacity ?? 1).toBeLessThan(out.paths[3].paint?.opacity ?? 0);
+    expect(out.paths[3].paint?.opacity).toBeCloseTo(0.4);
+    expect(out.paths[4].points[0]).toEqual([0, 0]);
+  });
+  it('drop shadow preserves stroke-only paint structure', () => {
+    const src = geometry([
+      { points: [[0, 0], [100, 0]], closed: false, paint: { stroke: '#ff0000', width: 4, strokeOpacity: 0.8 } },
+    ]);
+    const out = dropShadowGeometry(src, 5, 5, 0, 50);
+    expect(out.paths[0].paint?.stroke).toBe('#000000');
+    expect(out.paths[0].paint?.fill).toBeUndefined();
+    expect(out.paths[0].paint?.strokeOpacity).toBeCloseTo(0.8);
+    expect(out.paths[0].paint?.opacity).toBeCloseTo(0.5);
+  });
   it('glass adds pale and dark backing layers', () => {
     const out = glassGeometry(square(), 26, 6);
     expect(out.paths).toHaveLength(3);
@@ -776,6 +803,14 @@ describe('vector fx blur/gradient/glass batch two', () => {
     expect(out.paths[0].paint?.fill).toBe('#000000');
     expect(out.paths[5].points[0]).toEqual([0, 0]);
   });
+  it('long shadow fades along its length and can stay crisp', () => {
+    const out = longShadowGeometry(square(), 50, 0, 5, 30, '#112233', 100, 0);
+    expect(out.paths).toHaveLength(6);
+    expect(out.paths[0].paint?.fill).toBe('#112233');
+    expect(out.paths[0].paint?.opacity).toBeCloseTo(0);
+    expect(out.paths[4].paint?.opacity).toBeCloseTo(0.24);
+    expect(out.paths[0].points[0]).toEqual([50, 0]);
+  });
   it('convex hull wraps the whole stream or each path', () => {
     const two = geometry([...square().paths, ...square(300, 0).paths]);
     const whole = convexHullGeometry(two, false);
@@ -783,6 +818,29 @@ describe('vector fx blur/gradient/glass batch two', () => {
     expect(whole.paths[0].closed).toBe(true);
     const each = convexHullGeometry(two, true);
     expect(each.paths).toHaveLength(2);
+  });
+});
+
+describe('inner shadow matte spread', () => {
+  it('dilates a single pixel into a 3x3 block', () => {
+    const a = new Uint8ClampedArray(25);
+    a[12] = 255;
+    const out = spreadMatte(a, 5, 5, 1);
+    expect(out[12]).toBe(255);
+    expect(out[6]).toBe(255);
+    expect(out[18]).toBe(255);
+    expect(out[0]).toBe(0);
+  });
+  it('erodes a solid matte from the edges', () => {
+    const a = new Uint8ClampedArray(25).fill(255);
+    const out = spreadMatte(a, 5, 5, -1);
+    expect(out[12]).toBe(255);
+    expect(out[0]).toBe(0);
+    expect(out[2]).toBe(0);
+  });
+  it('spread of zero is a no-op', () => {
+    const a = new Uint8ClampedArray([1, 2, 3, 4]);
+    expect(spreadMatte(a, 2, 2, 0)).toBe(a);
   });
 });
 

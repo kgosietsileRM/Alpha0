@@ -1012,17 +1012,62 @@ export function softenGeometry(src: Geometry, passes: number) {
   }
   return out;
 }
-/** A softened black copy offset behind the stream: a cast shadow. */
-export function dropShadowGeometry(src: Geometry, dx: number, dy: number, blur: number, opacity: number) {
-  const a = clamp(opacity, 0, 100) / 100;
-  const shadow = geometry(
-    src.paths.map((path) => ({
-      ...path,
-      paint: { fill: '#000000', fillOpacity: a, stroke: '#000000', strokeOpacity: a, opacity: a },
-      points: path.points.map(([x, y]): Point => [x + dx, y + dy]),
-    }))
-  );
-  return geometry([...softenGeometry(shadow, blur).paths, ...src.paths]);
+/**
+ * Paint for a shadow copy of `path`: recoloured to `color` at `alpha` of
+ * the path's own opacity, preserving its fill/stroke structure (a
+ * stroke-only path casts a stroke shadow) and stroke styling. Texture
+ * and pigment fills become flat colour. Alpha rides on `opacity` alone —
+ * the channel opacities keep the source values, so the shadow lands at
+ * exactly the requested opacity instead of its square.
+ */
+const shadowPaint = (path: Polyline, color: string, alpha: number): PathPaint => {
+  const src: PathPaint = path.paint ?? {};
+  const tex = src.texture;
+  const hasFill = (!!src.fill || (!!tex && tex.on !== 'Stroke')) && (src.fillOpacity ?? 1) > 0;
+  const hasStroke =
+    (!!src.stroke || (!!tex && tex.on === 'Stroke')) && (src.strokeOpacity ?? 1) > 0 && (src.width ?? 2) > 0;
+  const { texture: _tex, pigment: _pigment, fill: _fill, stroke: _stroke, opacity: ownOpacity, ...rest } = src;
+  return {
+    ...rest,
+    opacity: (ownOpacity ?? 1) * alpha,
+    ...(hasFill || !hasStroke ? { fill: color } : {}),
+    ...(hasStroke ? { stroke: color } : {}),
+  };
+};
+/** A softened coloured copy offset behind the stream: a cast shadow.
+ * Blur builds a layered penumbra (grown, fading copies under a solid
+ * core) so the edge falls off softly instead of ending at a hard,
+ * corner-rounded silhouette. Spread grows (+)/contracts (−) the shadow
+ * shape before the falloff. */
+export function dropShadowGeometry(
+  src: Geometry,
+  dx: number,
+  dy: number,
+  blur: number,
+  opacity: number,
+  color = '#000000',
+  spread = 0
+) {
+  const a = clamp(opacity, 0, 100) / 100,
+    b = clamp(blur, 0, 200),
+    growBase = clamp(spread, -100, 200);
+  const layer = (grow: number, alpha: number, softenPasses: number): Polyline[] => {
+    const moved = geometry(
+      src.paths.map((path) => ({
+        ...growPath(path, Math.max(growBase + grow, -meanRadius(path) * 0.85), dx, dy),
+        paint: shadowPaint(path, color, alpha),
+      }))
+    );
+    return softenGeometry(moved, softenPasses).paths;
+  };
+  const out: Polyline[] = [];
+  if (b > 0) {
+    out.push(...layer(b * 1.1, a * 0.1, Math.round(b / 2)));
+    out.push(...layer(b * 0.65, a * 0.24, Math.round(b / 3)));
+    out.push(...layer(b * 0.3, a * 0.5, Math.round(b / 4)));
+  }
+  out.push(...layer(0, a, Math.round(b)));
+  return geometry([...out, ...src.paths]);
 }
 /** Frosted-glass backing: a pale halo shifted one way, a dark shade the other. */
 export function glassGeometry(src: Geometry, size: number, offset: number) {
@@ -1386,19 +1431,33 @@ export function gradientStrokeGeometry(src: Geometry, from: string, to: string, 
   return geometry(out.length ? out : src.paths);
 }
 /** A long extruded shadow: many softened black steps reaching to the offset. */
-export function longShadowGeometry(src: Geometry, dx: number, dy: number, steps: number, opacity: number) {
+export function longShadowGeometry(
+  src: Geometry,
+  dx: number,
+  dy: number,
+  steps: number,
+  opacity: number,
+  color = '#000000',
+  fade = 0,
+  blur = 1
+) {
   const n = Math.round(clamp(steps, 1, 64)),
-    a = clamp(opacity, 0, 100) / 100;
+    a = clamp(opacity, 0, 100) / 100,
+    f = clamp(fade, 0, 100) / 100,
+    passes = Math.round(clamp(blur, 0, 12));
   const out: Polyline[] = [];
   for (let i = n; i >= 1; i--) {
+    // Fade runs linearly along the extrusion: full strength at the
+    // source, `fade`% weaker at the far end. Blur softens each step.
+    const alpha = a * (1 - f * (i / n));
     const moved = geometry(
       src.paths.map((path) => ({
         ...path,
-        paint: { fill: '#000000', fillOpacity: a, stroke: '#000000', strokeOpacity: a, opacity: a },
+        paint: shadowPaint(path, color, alpha),
         points: path.points.map(([x, y]): Point => [x + (dx * i) / n, y + (dy * i) / n]),
       }))
     );
-    out.push(...softenGeometry(moved, 1).paths);
+    out.push(...softenGeometry(moved, passes).paths);
   }
   return geometry([...out, ...src.paths]);
 }
