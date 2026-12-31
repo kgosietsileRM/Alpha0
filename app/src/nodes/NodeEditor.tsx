@@ -55,6 +55,14 @@ import {
   setRailTools,
   toggleRailTool,
 } from './railTools';
+import {
+  SNAP_ALGO_DEFS,
+  readSnapSelection,
+  snapAlgosForMasterOn,
+  toggleSnapAlgo,
+  writeSnapSelection,
+  type SnapSelection,
+} from './snapSelection';
 import type { GraphMode, GuideMark, NodeType } from './types';
 import { guideSpan } from './types';
 import { normalize, readLocal, settings, settingsKey, storeLocal, useConfig, type Settings } from '@/studio/settings';
@@ -204,17 +212,6 @@ const RAIL_TOOL_IDS = [
 /** Ids before which the rail draws a separator by default. Editable from
  * the rail customizer and persisted separately from the tool selection. */
 const RAIL_DEFAULT_GAPS = ['zoomIn', 'groupFrame', 'wrangler', 'membersToggle'] as const;
-/** Snapping algorithms offered in the header magnet menu. Ids are the
- * persisted snapAlgos set; each gates one candidate/line family in the
- * node-move snapper. */
-const SNAP_ALGO_DEFS = [
-  { id: 'grid', label: 'Grid', hint: 'Absolute spacing below; Ctrl forces it for one drag' },
-  { id: 'edges', label: 'Node edges & centres', hint: 'Align to other cards' },
-  { id: 'frames', label: 'Frames & zones', hint: 'Frame and zone borders/centres' },
-  { id: 'rows', label: 'Socket rows', hint: 'Line up port rows with other cards' },
-  { id: 'spacing', label: 'Equal spacing', hint: 'Centre between neighbouring cards' },
-  { id: 'origin', label: 'Graph origin', hint: 'Snap to 0, 0' },
-];
 /** Multi-select snapping-algorithm dropdown for the graph header.
  * Changes apply instantly; the popover stays open for several picks. */
 function SnapMenu(props: {
@@ -829,6 +826,21 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     const data = normalize({ ...settings(), ...patch });
     useConfig.setState({ values: data });
     storeLocal(settingsKey, data);
+  };
+  const [snapSel, setSnapSel] = useState<SnapSelection>(() =>
+    readSnapSelection(
+      String(settings().snapAlgos ?? '')
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean)
+    )
+  );
+  const snapSelRef = useRef(snapSel);
+  snapSelRef.current = snapSel;
+  const applySnapSel = (next: SnapSelection) => {
+    snapSelRef.current = next;
+    setSnapSel(next);
+    writeSnapSelection(next);
   };
   const [railGaps, setRailGaps] = useState<string[]>(() =>
     sanitizeRailGaps(readLocal(RAIL_GAPS_KEY), RAIL_TOOL_IDS, RAIL_DEFAULT_GAPS)
@@ -1761,31 +1773,30 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     </button>
   );
   const railTools = <>{railEls}</>;
-  const snapAlgosNow = () =>
-    String(settings().snapAlgos ?? '')
-      .split(',')
-      .map((x) => x.trim())
-      .filter(Boolean);
   const openSnapMenu = (el: HTMLElement) =>
     pop(
       el,
       <SnapMenu
-        algos={snapAlgosNow()}
+        algos={snapSelRef.current.algos}
         grid={Number(settings().nodeGridSize ?? 20) || 20}
-        toggle={(id) => {
-          const cur = snapAlgosNow();
-          setSetting({
-            snapAlgos: SNAP_ALGO_DEFS.filter((a) =>
-              a.id === id ? !cur.includes(id) : cur.includes(id)
-            )
-              .map((a) => a.id)
-              .join(','),
-          });
-        }}
+        toggle={(id) => applySnapSel(toggleSnapAlgo(snapSelRef.current, id))}
         setGrid={(n) => setSetting({ nodeGridSize: n })}
       />,
       252
     );
+  /** Master switch: turning snapping on restores the remembered
+   * algorithm selection when none is currently chosen, so an off/on
+   * cycle never loses the user's algorithms. */
+  const toggleSnapping = () => {
+    const next = !snapOn;
+    if (next) {
+      const restored = snapAlgosForMasterOn(snapSelRef.current);
+      const cur = snapSelRef.current.algos;
+      if (restored.length !== cur.length || restored.some((x, i) => x !== cur[i]))
+        applySnapSel({ ...snapSelRef.current, algos: restored });
+    }
+    setSetting({ snapping: next });
+  };
   const tools = (
     <NetworkToolbar
       lens={lens}
@@ -1794,7 +1805,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       cancel={() => setTool('Navigate')}
       snap={{
         on: !!snapOn,
-        onToggle: () => setSetting({ snapping: !snapOn }),
+        onToggle: toggleSnapping,
         openMenu: openSnapMenu,
       }}
     />
@@ -2111,12 +2122,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       : { x: 0, y: 0, w: 0, h: 0 };
     const cfg = settings();
     const master = !!cfg.snapping;
-    const algos = new Set(
-      String(cfg.snapAlgos ?? '')
-        .split(',')
-        .map((x) => x.trim())
-        .filter(Boolean)
-    );
+    const algos = new Set(snapSelRef.current.algos);
     const gridSize = Number(cfg.nodeGridSize ?? 20) || 20;
     const candX: number[] = [],
       candY: number[] = [];

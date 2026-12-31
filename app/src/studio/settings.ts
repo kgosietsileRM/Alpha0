@@ -529,8 +529,10 @@ export function resolvePageId(page: string): string {
 export const fields = sections.flatMap((t) => t.fields);
 export const factory: Settings = {
   ...Object.fromEntries(fields.map((f) => [f.id, f.init])),
-  // Snapping algorithm set (comma-separated ids), owned by the graph
-  // header dropdown rather than a Settings-page field.
+  // Legacy snapping-algorithm seed (comma-separated ids). The live
+  // selection is owned by the graph header's dedicated store
+  // (nodes/snapSelection.ts) so settings save round-trips cannot reset
+  // it; this value only seeds that store on first load.
   snapAlgos: 'grid,edges,frames,rows,spacing,origin',
 };
 export const palette: Record<string, string> = {
