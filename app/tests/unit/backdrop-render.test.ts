@@ -567,14 +567,15 @@ describe('backdrop effects through the compositor', () => {
     expect(build('avBackdropBlur', { fillMix: 0, edgeFade: 0 }, false, 24).center).toEqual([255, 0, 0, 255]);
     expect(build('avFrostGlass', null, false).center[3]).toBe(255);
 
-    // Ink layer: solid stroke over clear air; blurred seam inside the stroke
-    // over an opaque backdrop.
+    // Ink layer: the drawn strokes are the object's outline, so the
+    // backdrop effect leaves them exactly as drawn — over clear air and
+    // over an opaque backdrop alike, even at Fill mix 0.
     expect(inkVariant(null, false).center).toEqual([0, 255, 0, 255]);
-    const inkPure = inkVariant({ fillMix: 0, edgeFade: 0 }, true, 24).center;
-    expect(inkPure[3]).toBe(255);
-    expect(grey(inkPure)).toBe(true);
-    expect(inkPure[0]).toBeGreaterThan(100);
-    expect(inkPure[0]).toBeLessThan(170);
+    expect(inkVariant({ fillMix: 0, edgeFade: 0 }, true, 24).center).toEqual([0, 255, 0, 255]);
+    // Keep stroke dialled to 0 puts the ink back into the treatment.
+    const inkTreated = inkVariant({ fillMix: 0, edgeFade: 0, strokeKeep: 0 }, true, 24).center;
+    expect(inkTreated).not.toEqual([0, 255, 0, 255]);
+    expect(inkTreated[3]).toBe(255);
 
     // Group-owner FX: Background blur on the group refracts the composite
     // beneath the whole subtree through the subtree's combined silhouette.
@@ -596,6 +597,31 @@ describe('backdrop effects through the compositor', () => {
       expect(grey(c)).toBe(true);
       expect(c[0]).toBeGreaterThan(100);
       expect(c[0]).toBeLessThan(170);
+    }
+
+    // Group-owner FX: a member's stroke at the subtree edge stays as drawn
+    // while the group interior still refracts.
+    {
+      const sc = factory.makeScene('T', 200, 150, 24, 48);
+      const group = factory.makeLayer('group', 'G', '', sc);
+      const fg = shapeLayer(sc, 'FG', '#ff0000', 100, 75, 120, 90);
+      prop(fg, 'stroke').v = 8;
+      fg.strokeColor = '#0000ff';
+      fg.folder = group.id;
+      sc.layers.push(group, fg);
+      sc.layers.push(shapeLayer(sc, 'BG white', '#ffffff', 150, 75, 100, 150));
+      sc.layers.push(shapeLayer(sc, 'BG black', '#000000', 50, 75, 100, 150));
+      const tool = pictureTools.avBackdropBlur;
+      const id = addFx(group, tool.layer);
+      group.props[id].v = 24;
+      drive(group, id, 'fillMix', 0);
+      drive(group, id, 'edgeFade', 0);
+      const at = render(sc);
+      expect(at(38, 75)).toEqual([0, 0, 255, 255]);
+      expect(at(42, 75)).toEqual([0, 0, 255, 255]);
+      const c = at(100, 75);
+      expect(c[3]).toBe(255);
+      expect(grey(c)).toBe(true);
     }
 
     // Picture path (Video FX processor and layer-effect ops) refracts too.
