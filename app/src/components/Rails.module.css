@@ -157,6 +157,23 @@
   margin-block: 2px;
 }
 
+/* Standalone scrolling rail (node-graph quick tools). Unlike the
+   canvas rails it is not a grid item, so `strip` sizes it to the same
+   configured rail width instead of the grid column. */
+.rail.scroll {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #52545c transparent;
+}
+.rail.scroll::-webkit-scrollbar {
+  width: 3px;
+}
+.rail.strip {
+  flex: none;
+  width: calc(var(--strip, 44px) + var(--sbw, 0px));
+}
+
 .mobilePanelTabs {
   display: none;
 }

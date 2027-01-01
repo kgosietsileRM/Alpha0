@@ -2,7 +2,7 @@ import { invokeNative } from './native';
 import type { Settings } from '@/reel/types';
 
 const HEADER = 28;
-const SETTINGS = 44;
+const SETTINGS = 52;
 const MAX_BYTES = 64 * 1024 * 1024;
 
 const KIND: Record<string, number> = {
@@ -21,6 +21,8 @@ const KIND: Record<string, number> = {
   avKaleidoscope: 12,
   avScanlines: 13,
   avGlitch: 14,
+  avGaussianBlur: 15,
+  avFrostGlass: 16,
 };
 
 // Slot order must match src-tauri/src/lens.rs exactly.
@@ -74,6 +76,14 @@ function settingsToF64(values: Settings): Float64Array {
   s[41] = g('hold');
   s[42] = g('strength');
   s[43] = g('mix');
+  s[44] = g('radius');
+  s[45] = g('falloff') + g('stretch'); // falloff (streak kinds) or stretch (gaussian)
+  s[46] = g('milk');
+  s[47] = g('saturation');
+  s[48] = g('edge');
+  s[49] = g('glassHue');
+  s[50] = g('glassSat');
+  s[51] = g('glassLight');
   return s;
 }
 

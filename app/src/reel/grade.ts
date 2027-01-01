@@ -158,21 +158,26 @@ export function processPixels(
         s2 = (v.mix ?? 70) / 100,
         x = p % w,
         y = Math.floor(p / w);
+      // Associated-alpha average: fully transparent neighbours
+      // contribute nothing, so hidden RGB cannot bleed into the soften.
       let sr = 0,
         sg = 0,
         sb = 0,
-        cnt = 0;
+        sa = 0;
       for (let j = -rad; j <= rad; j++)
         for (let ii = -rad; ii <= rad; ii++) {
-          const o = (clamp(y + j, 0, h - 1) * w + clamp(x + ii, 0, w - 1)) * 4;
-          sr += px[o];
-          sg += px[o + 1];
-          sb += px[o + 2];
-          cnt++;
+          const o = (clamp(y + j, 0, h - 1) * w + clamp(x + ii, 0, w - 1)) * 4,
+            a = px[o + 3];
+          sr += px[o] * a;
+          sg += px[o + 1] * a;
+          sb += px[o + 2] * a;
+          sa += a;
         }
-      data[i] = mix(r, sr / cnt, s2);
-      data[i + 1] = mix(g, sg / cnt, s2);
-      data[i + 2] = mix(b0, sb / cnt, s2);
+      if (sa > 0) {
+        data[i] = mix(r, sr / sa, s2);
+        data[i + 1] = mix(g, sg / sa, s2);
+        data[i + 2] = mix(b0, sb / sa, s2);
+      }
     } else if (k === 'avChromaSplit' && px) {
       const off = Math.round((v.shift ?? 6) * scale),
         s2 = (v.mix ?? 100) / 100,

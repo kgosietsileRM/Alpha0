@@ -1,7 +1,8 @@
 import { useState, useLayoutEffect, useEffect, useRef, type ReactNode, type PointerEvent } from 'react';
 import { Library } from '@/components/Library';
 import { Inspector } from '@/components/Inspector';
-import { Icon, tip, cx } from '@/components/controls';
+import { Icon, tip, cx, cmd } from '@/components/controls';
+import { IconRail } from '@/components/Rails';
 import { sceneSize, paintPreview } from '@/engine/compositor';
 import { workLayout, refresh, openDrawer } from '@/app/workspace';
 import { gesture } from '@/app/gesture';
@@ -9,6 +10,11 @@ import { pop, closePop, modal, closeDialog, say } from '@/app/overlays';
 import { readUI, patchUI, useEditor, selectLayer, selectScene, editor } from '@/state/editor';
 import { mutate } from '@/state/history';
 import { scene } from '@/state/access';
+import { run } from '@/commands/registry';
+import { types } from '@/model/constants';
+import type { Layer } from '@/model/types';
+import { arrangeLayers, dropLayers, layerDropZone, withDescendants } from '@/nodes/graph';
+import { visibleLayerRows } from '@/model/layerTree';
 import { bounded, asPosition } from '@/desk/layout';
 import { resetPanels } from '@/desk/prefs';
 import { safeName } from '@/engine/io';
@@ -199,52 +205,411 @@ function drag(e: PointerEvent, p: Panel, resizing = false) {
     done
   );
 }
-function Selection() {
-  const sc = useEditor(selectScene),
-    id = useEditor((st) => st.ui.sel[0]);
-  const [q, set] = useState('');
+/**
+ * The Layers panel: the scene's layer stack as a tree. Folders nest and
+ * collapse with the timeline's `open` state, rows multi-select (click,
+ * Ctrl/Cmd-click, Shift-range over visible rows), drag to reorder or
+ * drop into a folder, double-click renames inline, arrow keys navigate
+ * and Alt+arrows reorder, and every row carries visibility/solo/lock
+ * flags plus the full layer menu. The footer adds layers.
+ */
+function LayersPanel() {
+  const sc = useEditor(selectScene);
+  const sel = useEditor((s) => s.ui.sel);
+  const activeId = sel[0];
+  const [q, setQ] = useState('');
+  const [editing, setEditing] = useState<string>();
+  const [draft, setDraft] = useState('');
+  const [dragId, setDragId] = useState<string>();
+  const [armed, setArmed] = useState<string>();
+  const [over, setOver] = useState<{ id: string; zone: 'before' | 'after' | 'into' }>();
+  const anchor = useRef<string | undefined>(undefined);
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  const rows = visibleLayerRows(sc.layers, q);
+  const rowIds = rows.map((r) => r.layer.id);
+
+  useEffect(() => {
+    if (activeId) rowRefs.current.get(activeId)?.scrollIntoView({ block: 'nearest' });
+  }, [activeId]);
+
+  const flagAll = (k: 'hidden' | 'lock') => {
+    const targets = scene().layers.filter((x) => sel.includes(x.id));
+    if (!targets.length) return;
+    const value = !targets.every((x) => x[k]);
+    mutate(
+      () => targets.forEach((x) => (x[k] = value)),
+      `${targets.length} layers ${k === 'hidden' ? (value ? 'hidden' : 'shown') : value ? 'locked' : 'unlocked'}`
+    );
+  };
+  const pick = (l: Layer, e: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) => {
+    if (e.metaKey || e.ctrlKey) {
+      anchor.current = l.id;
+      patchUI({ sel: sel.includes(l.id) ? sel.filter((x) => x !== l.id) : [l.id, ...sel] });
+    } else if (e.shiftKey && anchor.current) {
+      const a = rowIds.indexOf(anchor.current as string);
+      const b = rowIds.indexOf(l.id);
+      if (a >= 0 && b >= 0) {
+        const [lo, hi] = a < b ? [a, b] : [b, a];
+        patchUI({ sel: [...new Set([...sel, ...rowIds.slice(lo, hi + 1)])] });
+      } else selectLayer(l.id);
+    } else {
+      anchor.current = l.id;
+      selectLayer(l.id);
+      refresh();
+    }
+  };
+  const startRename = (l: Layer) => {
+    setEditing(l.id);
+    setDraft(l.name);
+  };
+  const commitRename = (l: Layer) => {
+    const v = draft.trim();
+    setEditing(undefined);
+    if (!v || v === l.name) return;
+    mutate(() => {
+      const t = scene().layers.find((x) => x.id === l.id);
+      if (t) t.name = v;
+    }, 'Layer renamed');
+  };
+  const dropZone = (l: Layer, clientY: number, rect: DOMRect): 'before' | 'after' | 'into' =>
+    layerDropZone(rect.height ? (clientY - rect.top) / rect.height : 0, l.type === 'group');
+  const applyDrop = (target: Layer, zone: 'before' | 'after' | 'into') => {
+    const ids = dragId ? (sel.includes(dragId) ? [...sel] : [dragId]) : [];
+    setDragId(undefined);
+    setOver(undefined);
+    if (!ids.length) return;
+    const s = scene();
+    if (withDescendants(s, ids).some((x) => x.id === target.id)) return;
+    // The model resolves the exact slot from the pointed-at row, so the
+    // bottom of the group's last child is the group bottom while the
+    // bottom of the group row itself is just outside the group.
+    mutate(() => dropLayers(s, ids, { kind: zone, id: target.id }), 'Layers reordered');
+  };
   return (
     <div className={s.selection}>
-      <TextInput
-        ariaLabel="Find a scene layer"
-        placeholder="Filter layers"
-        value={q}
-        onChange={set}
-      />
-      {sc.layers
-        .filter((l) => l.name.toLowerCase().includes(q.toLowerCase()))
-        .map((l) => (
-          <div key={l.id} data-on={l.id === id}>
-            <i style={{ background: l.color }} />
+      <div className={s.layersHead}>
+        <label className={s.layersSearch}>
+          <Icon name="Search" size={14} />
+          <TextInput
+            ariaLabel="Find a scene layer"
+            placeholder="Filter layers"
+            value={q}
+            onChange={setQ}
+          />
+          {q && (
             <button
               type="button"
-              onClick={() => {
-                selectLayer(l.id);
-                refresh();
+              className={s.layersSearchClear}
+              aria-label="Clear filter"
+              title="Clear filter"
+              onClick={() => setQ('')}
+            >
+              <Icon name="X" size={13} />
+            </button>
+          )}
+        </label>
+        {q && (
+          <span className={s.layersCount}>
+            {rows.length} match{rows.length === 1 ? '' : 'es'}
+          </span>
+        )}
+      </div>
+      {sel.length > 1 && (
+        <div className={s.bulkBar}>
+          <span>{sel.length} selected</span>
+          <button
+            type="button"
+            {...tip('Show or hide all selected layers')}
+            onClick={() => flagAll('hidden')}
+          >
+            <Icon name="Eye" size={13} /> Visibility
+          </button>
+          <button
+            type="button"
+            {...tip('Lock or unlock all selected layers')}
+            onClick={() => flagAll('lock')}
+          >
+            <Icon name="Lock" size={13} /> Lock
+          </button>
+          <button type="button" {...tip('Group selected layers')} onClick={() => run('group')}>
+            <Icon name="Group" size={13} /> Group
+          </button>
+          <button type="button" {...tip('Delete selected layers')} onClick={() => run('delete')}>
+            <Icon name="Trash2" size={13} /> Delete
+          </button>
+          <button
+            type="button"
+            {...tip('Clear selection')}
+            aria-label="Clear selection"
+            onClick={() => patchUI({ sel: [] })}
+          >
+            <Icon name="X" size={13} />
+          </button>
+        </div>
+      )}
+      <div
+        className={s.layersList}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+          if ((e.target as Element).closest('input')) return;
+          const focused = (
+            document.activeElement as HTMLElement | null
+          )?.closest<HTMLElement>('[data-layer]')?.dataset.layer;
+          const current = focused ?? activeId;
+          if (!current) return;
+          e.preventDefault();
+          const dir = e.key === 'ArrowDown' ? 1 : -1;
+          if (e.altKey) {
+            const ids = sel.includes(current) ? [...sel] : [current];
+            mutate(() => arrangeLayers(scene(), ids, dir > 0 ? 'down' : 'up'), 'Layer moved');
+            return;
+          }
+          const i = rowIds.indexOf(current);
+          const next = rowIds[Math.max(0, Math.min(rowIds.length - 1, i + dir))];
+          if (!next) return;
+          anchor.current = next;
+          selectLayer(next);
+          requestAnimationFrame(() =>
+            rowRefs.current.get(next)?.querySelector<HTMLElement>('[data-layer-name]')?.focus()
+          );
+        }}
+      >
+        {rows.map((r) => {
+          const l = r.layer;
+          const selected = sel.includes(l.id);
+          return (
+            <div
+              key={l.id}
+              ref={(el) => {
+                if (el) rowRefs.current.set(l.id, el);
+                else rowRefs.current.delete(l.id);
+              }}
+              className={s.layerRow}
+              data-layer={l.id}
+              data-sel={selected || undefined}
+              data-active={l.id === activeId || undefined}
+              data-hidden={l.hidden || undefined}
+              data-drop={over?.id === l.id ? over.zone : undefined}
+              style={{ paddingLeft: 2 + r.depth * 14 }}
+              draggable={armed === l.id}
+              onMouseDown={(e) =>
+                // Arm whole-row dragging on any press that doesn't start in
+                // a text field (rename selection must win); a press that
+                // doesn't turn into a drag still clicks as before.
+                setArmed((e.target as Element).closest('input, textarea, select') ? undefined : l.id)
+              }
+              onMouseUp={() => setArmed(undefined)}
+              onDragStart={(e) => {
+                if (!sel.includes(l.id)) {
+                  anchor.current = l.id;
+                  selectLayer(l.id);
+                }
+                setDragId(l.id);
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', l.id);
+                try {
+                  e.dataTransfer.setDragImage(e.currentTarget, 18, 13);
+                } catch {
+                  /* fall back to the default drag ghost */
+                }
+              }}
+              onDragEnd={() => {
+                setDragId(undefined);
+                setOver(undefined);
+                setArmed(undefined);
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                if (!sel.includes(l.id)) {
+                  anchor.current = l.id;
+                  selectLayer(l.id);
+                }
+                run('layer-menu', l.id, e.currentTarget);
+              }}
+              onDragOver={(e) => {
+                if (!dragId || dragId === l.id) return;
+                e.preventDefault();
+                const zone = dropZone(l, e.clientY, e.currentTarget.getBoundingClientRect());
+                if (over?.id !== l.id || over.zone !== zone) setOver({ id: l.id, zone });
+              }}
+              onDragLeave={(e) => {
+                if (
+                  !(e.relatedTarget instanceof Node) ||
+                  !e.currentTarget.contains(e.relatedTarget)
+                )
+                  setOver((v) => (v?.id === l.id ? undefined : v));
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                applyDrop(l, dropZone(l, e.clientY, e.currentTarget.getBoundingClientRect()));
               }}
             >
-              {l.name}
-            </button>
-            {(['hidden', 'lock'] as const).map((k) => (
+              <span className={s.layerGrip} title="Drag to reorder" aria-hidden="true">
+                <Icon name="GripVertical" size={13} />
+              </span>
+              {r.folder ? (
+                <button
+                  type="button"
+                  className={s.layerChev}
+                  aria-expanded={!!l.open}
+                  aria-label={(l.open ? 'Collapse ' : 'Expand ') + l.name}
+                  title={(l.open ? 'Collapse ' : 'Expand ') + l.name}
+                  onClick={() => run('expand-layer', l.id)}
+                >
+                  <Icon name={l.open ? 'ChevronDown' : 'ChevronRight'} size={13} />
+                </button>
+              ) : (
+                <span className={s.layerChev} aria-hidden="true" />
+              )}
               <button
-                key={k}
                 type="button"
-                {...tip((k === 'lock' ? 'Lock ' : 'Visibility · ') + l.name)}
-                onClick={() =>
-                  mutate(() => {
-                    const a = scene().layers.find((t) => t.id === l.id);
-                    if (a) a[k] = !a[k];
-                  })
-                }
-              >
-                <Icon
-                  name={k === 'lock' ? (l.lock ? 'Lock' : 'LockOpen') : l.hidden ? 'EyeOff' : 'Eye'}
-                  size={14}
+                className={s.layerColor}
+                style={{ background: l.color }}
+                {...cmd('label-color', l.id)}
+                {...tip('Layer color · ' + l.name)}
+                aria-label={'Layer color for ' + l.name}
+              />
+              {editing === l.id ? (
+                <input
+                  className={s.layerRename}
+                  value={draft}
+                  autoFocus
+                  aria-label="Layer name"
+                  onFocus={(e) => e.currentTarget.select()}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onClick={(e) => e.stopPropagation()}
+                  onBlur={() => commitRename(l)}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter') commitRename(l);
+                    else if (e.key === 'Escape') setEditing(undefined);
+                  }}
                 />
+              ) : (
+                <button
+                  type="button"
+                  className={s.layerNameBtn}
+                  data-layer-name=""
+                  {...tip(
+                    l.name +
+                      '|' +
+                      types[l.type][0] +
+                      ' · ' +
+                      l.in +
+                      '–' +
+                      l.out +
+                      'f · Double-click to ' +
+                      (l.nodeGraph ? 'edit nodes' : 'rename')
+                  )}
+                  onClick={(e) => pick(l, e)}
+                  onDoubleClick={() => {
+                    if (l.nodeGraph) {
+                      selectLayer(l.id);
+                      run('open-nodes', l.id);
+                    } else startRename(l);
+                  }}
+                >
+                  <Icon name={l.icon || types[l.type][1]} size={13} className={s.layerTypeIcon} />
+                  <span>{l.name}</span>
+                </button>
+              )}
+              {r.folder && r.descendants > 0 && (
+                <span className={s.layerCount}>{r.descendants}</span>
+              )}
+              {!!l.fx.length && (
+                <button
+                  type="button"
+                  className={s.layerFx}
+                  {...cmd('layer-fx', l.id)}
+                  {...tip('Layer effects')}
+                  aria-label="Layer effects"
+                >
+                  fx
+                </button>
+              )}
+              {l.nodeGraph && (
+                <button
+                  type="button"
+                  className={s.layerIconBtn}
+                  {...cmd('open-nodes', l.id)}
+                  {...tip('Open Node Graph|6')}
+                  aria-label="Open Node Graph"
+                >
+                  <Icon name="ArrowUpRight" size={13} />
+                </button>
+              )}
+              <button
+                type="button"
+                className={s.layerIconBtn}
+                {...tip((l.hidden ? 'Show ' : 'Hide ') + l.name)}
+                aria-label={(l.hidden ? 'Show ' : 'Hide ') + l.name}
+                aria-pressed={!!l.hidden}
+                onClick={() => run('layer-flag', l.id + ':hidden')}
+              >
+                <Icon name={l.hidden ? 'EyeOff' : 'Eye'} size={14} />
               </button>
-            ))}
+              <button
+                type="button"
+                className={s.layerIconBtn}
+                data-on={l.solo || undefined}
+                {...tip('Solo ' + l.name)}
+                aria-label={'Solo ' + l.name}
+                aria-pressed={!!l.solo}
+                onClick={() => run('layer-flag', l.id + ':solo')}
+              >
+                <Icon name={l.solo ? 'CircleDot' : 'Circle'} size={12} />
+              </button>
+              <button
+                type="button"
+                className={s.layerIconBtn}
+                {...tip((l.lock ? 'Unlock ' : 'Lock ') + l.name)}
+                aria-label={(l.lock ? 'Unlock ' : 'Lock ') + l.name}
+                aria-pressed={!!l.lock}
+                onClick={() => run('layer-flag', l.id + ':lock')}
+              >
+                <Icon name={l.lock ? 'Lock' : 'LockOpen'} size={13} />
+              </button>
+              <button
+                type="button"
+                className={s.layerIconBtn}
+                {...cmd('layer-menu', l.id)}
+                {...tip('Layer options · ' + l.name)}
+                aria-label={'Layer options for ' + l.name}
+              >
+                <Icon name="Ellipsis" size={15} />
+              </button>
+            </div>
+          );
+        })}
+        {rows.length === 0 && (
+          <div className={s.layersEmpty}>
+            {q ? (
+              <>
+                <span>No layers match “{q}”.</span>
+                <button type="button" onClick={() => setQ('')}>
+                  Clear filter
+                </button>
+              </>
+            ) : (
+              <span>No layers yet.</span>
+            )}
           </div>
-        ))}
+        )}
+      </div>
+      <div className={s.layersFoot}>
+        <span>
+          {sc.layers.length} layer{sc.layers.length === 1 ? '' : 's'}
+          {sel.length > 1 ? ` · ${sel.length} selected` : ''}
+        </span>
+        <button
+          type="button"
+          {...tip('Add layer')}
+          aria-label="Add layer"
+          onClick={(e) => run('add-menu', '', e.currentTarget)}
+        >
+          <Icon name="Plus" size={14} />
+        </button>
+      </div>
     </div>
   );
 }
@@ -267,9 +632,9 @@ export function NodeDock({
   open?: boolean;
 }) {
   const rail = tools ? (
-    <div className={s.nodeRail} data-node-rail={id}>
+    <IconRail label="Node tools" strip nodeRailId={id}>
       {tools}
-    </div>
+    </IconRail>
   ) : null;
   if (!open) return rail;
   return (
@@ -447,7 +812,7 @@ export function BenchDocks() {
     <>
       {panel('library', <Library />)}
       {panel('inspector', <Inspector />)}
-      {panel('layers', <Selection />)}
+      {panel('layers', <LayersPanel />)}
       {panel('materials', <Materials />)}
       {panel('members', null)}
       {panel('sockets', null)}

@@ -480,6 +480,21 @@ register({
   'asset-more': (v, el) => {
     let m = media(v);
     if (!m) return;
+    const many = readUI().assetMany ?? [];
+    if (many.includes(v) && many.length > 1) {
+      const ids = many.filter((id) => media(id));
+      pop(
+        at(el),
+        [
+          `${ids.length} assets selected`,
+          ['Insert all at playhead', 'assets-insert', 'Plus', '', ids.join(',')],
+          ['Insert all at start', 'assets-insert-start', 'ArrowLeftToLine', '', ids.join(',')],
+          ['Remove all from assets', 'assets-remove', 'Trash2', '', ids.join(',')],
+        ],
+        211
+      );
+      return;
+    }
     pop(
       at(el),
       [
@@ -540,6 +555,14 @@ register({
       return;
     }
     mutate(() => (workingProject().media = workingProject().media.filter((m) => m.id !== v)));
+    patchUI({ assetMany: (readUI().assetMany ?? []).filter((id) => id !== v) });
+  },
+  'assets-insert': (v) => v.split(',').forEach((id) => insertAsset(id)),
+  'assets-insert-start': (v) => v.split(',').forEach((id) => insertAsset(id, 0)),
+  'assets-remove': (v) => {
+    const ids = v.split(',');
+    ids.forEach((id) => run('asset-remove', id));
+    patchUI({ assetMany: (readUI().assetMany ?? []).filter((id) => !ids.includes(id)) });
   },
   relink: (v) => {
     setRelink(v);

@@ -3,7 +3,7 @@ import { drawingSpec, isDrawing } from './draw/catalog';
 import { SKETCH_HEIGHTS, sketchKinds } from './draw/sketch';
 import { clamp } from '@/model/math';
 import { activePaintPort, hasPaint, propertyPages, type PageMap, type PropertyPage } from './appearance';
-import { dynamicInputs, isBoundary, specFor } from './catalog';
+import { dynamicExtraId, dynamicInputs, isBoundary, MAX_DYNAMIC_INPUTS, specFor } from './catalog';
 import type { Control, GraphNode, NodeGraph, Port } from './types';
 
 export interface XY {
@@ -146,10 +146,25 @@ function cardRowsOpen(n: GraphNode, pages?: PageMap): FieldRow[] {
     ...inputs.filter((r) => r.part === 'section' || (r.part === 'input' && r.port.type === 'layer')),
     ...controls,
     ...inputs.filter((r) => r.part === 'input' && r.port.type !== 'layer'),
-    ...(dynMeta && !dynMeta.outputs ? [{ part: 'dynamic' as const }] : []),
     ...outputs,
-    ...(dynMeta?.outputs ? [{ part: 'dynamic' as const }] : []),
   ] as FieldRow[];
+  // The open dotted socket row: it sits below the last dynamic extra
+  // until that side is full. Bundle Output never gets one — its outputs
+  // are generated from the bundle.
+  const dynCount = Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Math.floor(n.dyn ?? 0) || 0));
+  if (dynMeta && n.kind !== 'bundleOut' && dynCount < MAX_DYNAMIC_INPUTS) {
+    if (dynMeta.outputs) rows.push({ part: 'dynamic' });
+    else {
+      const anchor =
+        dynCount > 0 ? dynamicExtraId(dynMeta, dynCount - 1) : spec.inputs[dynMeta.at - 1]?.id;
+      const at = anchor ? rows.findIndex((r) => r.part === 'input' && r.port.id === anchor) : -1;
+      if (at >= 0) rows.splice(at + 1, 0, { part: 'dynamic' });
+      else {
+        const first = rows.findIndex((r) => r.part === 'input');
+        rows.splice(first >= 0 ? first : rows.length, 0, { part: 'dynamic' });
+      }
+    }
+  }
   if (n.kind === 'cloth') rows.splice(2, 0, { part: 'pins' });
   if (['data', 'media', 'file'].includes(n.kind)) rows.push({ part: 'action' });
   // Field operations on any node whose main output is geometry or volume.

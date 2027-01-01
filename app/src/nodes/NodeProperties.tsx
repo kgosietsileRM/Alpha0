@@ -138,11 +138,7 @@ function Inspector(props: Props & { n: GraphNode }) {
     issue,
     edit,
     ink,
-    dynMeta,
-    dynCount,
-    dynMax,
     isDynamicExtra,
-    addDynamicInput,
     removeDynamicInput,
   } = nodeFields(props);
   const { nodes, links } = group.nodeGraph;
@@ -545,20 +541,6 @@ function Inspector(props: Props & { n: GraphNode }) {
               'Settings'
             )}
             {grouped(spec.inputs, input, 'Inputs')}
-            {dynMeta &&
-              section('Inputs', [
-                <button
-                  key="dyn-add"
-                  type="button"
-                  className={s.pick}
-                  disabled={group.lock || dynCount >= dynMax}
-                  onClick={() => addDynamicInput()}
-                  {...tip('Add another input')}
-                >
-                  <Icon name="Plus" size={13} />
-                  Add input
-                </button>,
-              ])}
           </>
         )}
         {['data', 'media', 'file'].includes(n.kind) && (

@@ -9,7 +9,7 @@ import { activeTrace } from '@/ink/edit';
 import { isInk } from '@/ink/tools';
 import { useWork, update as updateSpace } from '@/space/work';
 import { watchCanvas } from '@/draw/devices';
-import { drawingPoint, wheelStage } from '@/app/canvas';
+import { drawingPoint, gestureStage, wheelStage } from '@/app/canvas';
 import { $, eventTarget, qa } from '@/app/dom';
 import { dragging, swallowed } from '@/app/gesture';
 import { closePop, hideTip, hoverTip, overlays, pop, say } from '@/app/overlays';
@@ -24,7 +24,7 @@ import { go, pause } from '@/engine/transport';
 import { mod } from '@/model/math';
 import { L, celAt, cur } from '@/state/access';
 import { editor, patchUI, readUI, resetSelection, selectLayer } from '@/state/editor';
-import { quickSelection, wheelTimeline } from '@/timeline/gestures';
+import { gestureTimeline, quickSelection, wheelTimeline } from '@/timeline/gestures';
 import { pointerFrame } from '@/timeline/viewport';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 
@@ -445,6 +445,21 @@ export function wireApp(signal: AbortSignal) {
   document.addEventListener('wheel', hideTip, { signal, passive: true });
   $('timebody').addEventListener('wheel', wheelTimeline, { signal, passive: false });
   $('stage').addEventListener('wheel', wheelStage, { signal, passive: false });
+  // Safari sends trackpad pinch as gesture events rather than wheel events.
+  const gesturable = (el: HTMLElement) =>
+    el as unknown as EventTarget & {
+      addEventListener(t: string, fn: (e: Event) => void, o?: AddEventListenerOptions): void;
+    };
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+    gesturable($('timebody')).addEventListener(type, gestureTimeline, {
+      signal,
+      passive: type === 'gestureend' ? undefined : false,
+    });
+    gesturable($('stage')).addEventListener(type, gestureStage, {
+      signal,
+      passive: type === 'gestureend' ? undefined : false,
+    });
+  }
   document.addEventListener(
     'pointerdown',
     (e) => {

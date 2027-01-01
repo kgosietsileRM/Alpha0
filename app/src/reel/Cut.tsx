@@ -89,6 +89,33 @@ export function dropInto(e: DragEvent<HTMLElement>, lane: string, frame: number)
   }
   const material = data.getData('kinetic/synth');
   if (material) return dropBuiltIn(material, lane, frame);
+  const manyRaw = data.getData('kinetic/assets');
+  if (manyRaw) {
+    try {
+      const items = (JSON.parse(manyRaw) as string[]).flatMap((id) => {
+        const m = media(id);
+        return m ? [m] : [];
+      });
+      let at = frame,
+        placed = false;
+      for (const m of items) {
+        if (m.type !== 'audio') continue;
+        at = insertClip(m, { mode: 'Sound only', lane, frame: at }).out;
+        placed = true;
+      }
+      const videos = items.filter((m) => m.type === 'video');
+      if (videos.length) {
+        requestAnimationFrame(() =>
+          placeVideo({ asset: videos[0].id, frame, lane, next: videos.slice(1).map((m) => m.id) })
+        );
+        placed = true;
+      }
+      if (placed) {
+        desk({ lane });
+        return;
+      }
+    } catch {}
+  }
   const m = media(data.getData('kinetic/asset'));
   if (m?.type === 'video') return placeVideo({ asset: m.id, frame, lane });
   if (m?.type === 'audio')

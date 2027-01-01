@@ -33,23 +33,51 @@ import { NetworkToolbar, wrangler, type Preview } from './Wrangler';
 import { SignalProof } from './SignalProof';
 import { Trail, useDirectory, customCommands, type Directory, CustomControls } from './Subgraph';
 import { instance, innerSignals, nodeName } from './modules';
-import { shownIn, modes, modeIcons, shiftNotes, chain, bounds, release, spliceForNode, frameAt } from './network';
-import { RAIL_TOOLS_KEY, sanitizeRailTools } from './railTools';
+import {
+  shownIn,
+  modes,
+  modeIcons,
+  shiftNotes,
+  chain,
+  bounds,
+  release,
+  spliceForNode,
+  frameAt,
+  snapMoveDelta,
+} from './network';
+import {
+  RAIL_GAPS_KEY,
+  RAIL_TOOLS_KEY,
+  moveRailTool,
+  moveRailToolTo,
+  sanitizeRailGaps,
+  sanitizeRailTools,
+  setRailTools,
+  toggleRailTool,
+} from './railTools';
+import {
+  SNAP_ALGO_DEFS,
+  readSnapSelection,
+  snapAlgosForMasterOn,
+  toggleSnapAlgo,
+  writeSnapSelection,
+  type SnapSelection,
+} from './snapSelection';
 import type { GraphMode, GuideMark, NodeType } from './types';
 import { guideSpan } from './types';
-import { readLocal, settings, storeLocal, useConfig } from '@/studio/settings';
+import { normalize, readLocal, settings, settingsKey, storeLocal, useConfig, type Settings } from '@/studio/settings';
 import { NodeDock } from '@/studio/Workbench';
 import { createPortal } from 'react-dom';
 import { Btn } from '@/components/controls';
 import { drawingSpec, isDrawing } from './draw/catalog';
 import { isInk } from '@/ink/tools';
 import { gesture, swallowed, dragging } from '@/app/gesture';
-import { closePop, overlays, say, modal } from '@/app/overlays';
+import { closePop, overlays, pop, say, modal } from '@/app/overlays';
 import { setWorkspace } from '@/app/workspace';
 import { pause } from '@/engine/transport';
 import { graphEdit, restoreBakes, showBake } from '@/commands/nodes';
 import { run } from '@/commands/registry';
-import { confirmDialog, inputDialog, field, help, toggleField } from '@/components/Fields';
+import { confirmDialog, inputDialog, field, help } from '@/components/Fields';
 import { Icon, cx, styleVars, tip } from '@/components/controls';
 import { clamp, uid } from '@/model/math';
 import { isIn } from '@/model/tracks';
@@ -65,6 +93,7 @@ import {
   useState,
   type MouseEvent,
   type PointerEvent,
+  type ReactNode,
 } from 'react';
 import { ClothPins } from './ClothPins';
 import { NodeProperties } from './NodeProperties';
@@ -75,22 +104,27 @@ import { actionMenu, nodeGuide, nodeLibrary, presetMenu, describeChoice, type Ch
 import { MemberPanel, NodeBar, NodeFooter, NoGraph, type BarProps } from './NodePanels';
 import { activePaintPort, hasPaint, type PaintPage } from './appearance';
 import { bakedChannels } from './bake';
-import { isBoundary, specFor, portColors } from './catalog';
+import { dynamicInputs, isBoundary, specFor, portColors } from './catalog';
 import { cloneSubgraph, importNodeMedia, parseNodes, saveNodes, useAsset } from './files';
 import {
   activeGraph,
   blankGraph,
   compatible,
+  adoptExtraTitle,
   connect,
   connectionIssue,
+  growDynamicSocket,
   createNode,
   linkedNodes,
   MAX_NODES,
   members,
   removeNodes,
   similarNodes,
+  pruneZoneWires,
   resolvedPortType,
+  zoneLeftKind,
   zoneOfNode,
+  zoneRect,
   type GraphLayer,
 } from './graph';
 import {
@@ -109,7 +143,7 @@ import {
   type View,
   type XY,
 } from './layout';
-import { mainRank } from './schema';
+import { mainRank, socketShapeOf } from './schema';
 import { recipe, recipes, type Recipe } from './recipes';
 import { profileNetwork, sceneFrame } from './runtime';
 import type { GraphNode, NodeGraph, PortType, Wire } from './types';
@@ -135,6 +169,36 @@ const RAIL_TOOL_IDS = [
   'release',
   'wrangler',
   'wrLink',
+  'wrLinkNames',
+  'wrLinkAll',
+  'wrLinkReplace',
+  'wrChain',
+  'wrReroute',
+  'wrMix',
+  'wrPreview',
+  'wrSwitch',
+  'wrCycle',
+  'wrCyclePrev',
+  'wrFactor',
+  'wrLabels',
+  'wrCopySettings',
+  'wrReset',
+  'wrRow',
+  'wrColumn',
+  'wrSelIn',
+  'wrSelOut',
+  'wrSelAllIn',
+  'wrSelAllOut',
+  'wrSameType',
+  'wrUnused',
+  'wrDelUnused',
+  'wrMixMenu',
+  'wrRerouteUnused',
+  'wrRerouteAll',
+  'wrCutStroke',
+  'wrRerouteStroke',
+  'wrTextures',
+  'wrTextureFiles',
   'wrDuplicate',
   'wrSwap',
   'wrArrange',
@@ -145,15 +209,516 @@ const RAIL_TOOL_IDS = [
   'membersToggle',
   'inspectorToggle',
 ] as const;
+/** Ids before which the rail draws a separator by default. Editable from
+ * the rail customizer and persisted separately from the tool selection. */
+const RAIL_DEFAULT_GAPS = ['zoomIn', 'groupFrame', 'wrangler', 'membersToggle'] as const;
+/** Multi-select snapping-algorithm dropdown for the graph header.
+ * Changes apply instantly; the popover stays open for several picks. */
+function SnapMenu(props: {
+  algos: string[];
+  grid: number;
+  toggle: (id: string) => void;
+  setGrid: (n: number) => void;
+}) {
+  const [on, setOn] = useState(props.algos);
+  const [grid, setGrid] = useState(props.grid);
+  const toggle = (id: string) => {
+    const next = on.includes(id) ? on.filter((x) => x !== id) : [...on, id];
+    setOn(next);
+    props.toggle(id);
+  };
+  return (
+    <div className={s.snapMenu}>
+      {SNAP_ALGO_DEFS.map((a) => (
+        <button
+          key={a.id}
+          type="button"
+          className={s.snapMenuRow}
+          aria-pressed={on.includes(a.id)}
+          title={a.hint}
+          onClick={() => toggle(a.id)}
+        >
+          <span>{a.label}</span>
+          {on.includes(a.id) && <Icon name="Check" size={13} className={s.snapMenuCheck} />}
+        </button>
+      ))}
+      <div className={s.snapMenuGrid}>
+        <span>Grid spacing</span>
+        {[10, 20, 40].map((n) => (
+          <button
+            key={n}
+            type="button"
+            aria-pressed={grid === n}
+            disabled={!on.includes('grid')}
+            onClick={() => {
+              setGrid(n);
+              props.setGrid(n);
+            }}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+/** Rail customization: live toggles grouped by area, with search and
+ * visibility filtering, collapsible groups, editable separators, a live
+ * rail preview, and drag + keyboard reordering. Changes apply instantly
+ * — closing the dialog is not a submit. */
+function RailCustomizer(props: {
+  catalog: RailToolDef[];
+  on: string[];
+  gaps: string[];
+  defaults: string[];
+  defaultGaps: string[];
+  apply: (ids: string[]) => void;
+  applyGaps: (ids: string[]) => void;
+}) {
+  const [on, setOn] = useState(props.on);
+  const [gaps, setGaps] = useState(props.gaps);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<'all' | 'on' | 'off'>('all');
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [dragId, setDragId] = useState<string>();
+  const [over, setOver] = useState<{ id: string; after: boolean }>();
+  const [highlight, setHighlight] = useState<string>();
+  const listRef = useRef<HTMLDivElement>(null);
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  const order = props.catalog.map((t) => t.id);
+  const byId = new Map(props.catalog.map((t) => [t.id, t]));
+  const apply = (ids: string[]) => {
+    setOn(ids);
+    props.apply(ids);
+  };
+  const applyGaps = (ids: string[]) => {
+    setGaps(ids);
+    props.applyGaps(ids);
+  };
+  const toggle = (id: string) => apply(toggleRailTool(on, id, order));
+  const toggleGap = (id: string) =>
+    applyGaps(gaps.includes(id) ? gaps.filter((x) => x !== id) : [...gaps, id]);
+  const move = (id: string, dir: 1 | -1) => apply(moveRailTool(on, id, dir));
+  const sameList = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && a.every((x, i) => x === b[i]);
+  const sameSet = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && a.every((x) => b.includes(x));
+  const isDefault = sameList(on, props.defaults) && sameSet(gaps, props.defaultGaps);
+  const essentials = props.catalog
+    .filter((t) => t.group !== 'Wrangler' || t.id === 'wrangler')
+    .map((t) => t.id);
+  const reset = () => {
+    apply([...props.defaults]);
+    applyGaps([...props.defaultGaps]);
+  };
+  const endDrag = () => {
+    setDragId(undefined);
+    setOver(undefined);
+  };
+  const dropOn = (targetId: string, after: boolean) => {
+    const drag = dragId;
+    endDrag();
+    if (!drag || drag === targetId) return;
+    const without = on.filter((x) => x !== drag);
+    const at = without.indexOf(targetId);
+    if (at < 0) return;
+    apply(moveRailToolTo(on, drag, after ? at + 1 : at));
+  };
+  const locate = (id: string) => {
+    const t = byId.get(id);
+    setQuery('');
+    setFilter('all');
+    if (t?.group) setCollapsed((c) => c.filter((x) => x !== t.group));
+    setHighlight(id);
+    window.setTimeout(() => setHighlight((v) => (v === id ? undefined : v)), 1800);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        rowRefs.current.get(id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      )
+    );
+  };
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const filtering = tokens.length > 0 || filter !== 'all';
+  const matches = (t: RailToolDef) => {
+    const active = on.includes(t.id);
+    if (filter === 'on' && !active) return false;
+    if (filter === 'off' && active) return false;
+    if (!tokens.length) return true;
+    const [label, shortcut] = t.tip.split('|');
+    const hay = `${label} ${shortcut ?? ''} ${t.group ?? ''} ${t.id}`.toLowerCase();
+    return tokens.every((tok) => hay.includes(tok));
+  };
+  const groups: { name: string; all: RailToolDef[]; tools: RailToolDef[] }[] = [];
+  for (const t of props.catalog) {
+    const name = t.group ?? 'Tools';
+    let g = groups.find((x) => x.name === name);
+    if (!g) {
+      g = { name, all: [], tools: [] };
+      groups.push(g);
+    }
+    g.all.push(t);
+    if (matches(t)) g.tools.push(t);
+  }
+  const visibleCount = groups.reduce((n, g) => n + g.tools.length, 0);
+  const setGroup = (tools: RailToolDef[], shown: boolean) =>
+    apply(setRailTools(on, tools.map((t) => t.id), shown, order));
+  const clearFilter = () => {
+    setQuery('');
+    setFilter('all');
+  };
+  const preview: ReactNode[] = [];
+  let seenTool = false;
+  let prevGroup = '';
+  for (const id of on) {
+    const t = byId.get(id);
+    if (!t || t.show === false) continue;
+    const [label] = t.tip.split('|');
+    const grp = t.group ?? 'Tools';
+    if (seenTool && (gaps.includes(id) || grp !== prevGroup))
+      preview.push(<i key={'pgap-' + id} />);
+    seenTool = true;
+    prevGroup = grp;
+    preview.push(
+      <button
+        key={t.id}
+        type="button"
+        {...tip(t.tip)}
+        data-highlight={highlight === t.id || undefined}
+        aria-label={`Find ${label} in the list`}
+        onMouseEnter={() => setHighlight(t.id)}
+        onMouseLeave={() => setHighlight((v) => (v === t.id ? undefined : v))}
+        onClick={() => locate(t.id)}
+      >
+        <Icon name={t.icon} size={14} />
+      </button>
+    );
+  }
+  return (
+    <div className={s.railCust}>
+      <div className={s.railCustHead}>
+        <div className={s.railCustSearch}>
+          <Icon name="Search" size={14} className={s.railCustSearchIcon} />
+          <TextInput
+            value={query}
+            onChange={setQuery}
+            ariaLabel="Filter rail tools"
+            placeholder="Filter tools…"
+            autoFocus
+            className={s.railCustSearchInput}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && query) setQuery('');
+            }}
+          />
+          {query && (
+            <button
+              type="button"
+              className={s.railCustClear}
+              aria-label="Clear filter"
+              title="Clear filter"
+              onClick={() => setQuery('')}
+            >
+              <Icon name="X" size={13} />
+            </button>
+          )}
+        </div>
+        <div className={s.railCustFilters} role="group" aria-label="Filter by visibility">
+          {(
+            [
+              ['all', 'All'],
+              ['on', 'Shown'],
+              ['off', 'Hidden'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={filter === value}
+              onClick={() => setFilter(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className={s.railCustMain}>
+        <div className={s.railCustList} ref={listRef}>
+          {groups.map((g) => {
+            if (filtering && !g.tools.length) return null;
+            const shown = g.all.filter((t) => on.includes(t.id)).length;
+            const open = filtering || !collapsed.includes(g.name);
+            return (
+              <section key={g.name} className={s.railCustGroup}>
+                <div className={s.railCustGroupHead}>
+                  <button
+                    type="button"
+                    className={s.railCustGroupToggle}
+                    aria-expanded={open}
+                    disabled={filtering}
+                    title={
+                      filtering
+                        ? 'Clear the filter to collapse groups'
+                        : open
+                          ? `Collapse ${g.name}`
+                          : `Expand ${g.name}`
+                    }
+                    onClick={() =>
+                      setCollapsed((c) =>
+                        open ? [...c, g.name] : c.filter((x) => x !== g.name)
+                      )
+                    }
+                  >
+                    <Icon name={open ? 'ChevronDown' : 'ChevronRight'} size={13} />
+                    <span>{g.name}</span>
+                  </button>
+                  <span className={s.railCustCount}>
+                    {shown} / {g.all.length} shown
+                  </span>
+                  <button
+                    type="button"
+                    className={s.railCustGroupBtn}
+                    disabled={shown === 0}
+                    title={`Hide all ${g.name} tools`}
+                    onClick={() => setGroup(g.all, false)}
+                  >
+                    Hide all
+                  </button>
+                  <button
+                    type="button"
+                    className={s.railCustGroupBtn}
+                    disabled={shown === g.all.length}
+                    title={`Show all ${g.name} tools`}
+                    onClick={() => setGroup(g.all, true)}
+                  >
+                    Show all
+                  </button>
+                </div>
+                {open &&
+                  g.tools.map((t) => {
+                    const [label, shortcut] = t.tip.split('|');
+                    const active = on.includes(t.id),
+                      at = on.indexOf(t.id),
+                      hasGap = gaps.includes(t.id);
+                    let boundary = false;
+                    if (active)
+                      for (let i = at - 1; i >= 0; i--) {
+                        const p = byId.get(on[i]!);
+                        if (!p || p.show === false) continue;
+                        boundary = (p.group ?? 'Tools') !== (t.group ?? 'Tools');
+                        break;
+                      }
+                    return (
+                      <div
+                        key={t.id}
+                        ref={(el) => {
+                          if (el) rowRefs.current.set(t.id, el);
+                          else rowRefs.current.delete(t.id);
+                        }}
+                        className={s.railCustRow}
+                        data-highlight={highlight === t.id || undefined}
+                        data-over-before={
+                          over?.id === t.id && !over.after ? true : undefined
+                        }
+                        data-over-after={over?.id === t.id && over.after ? true : undefined}
+                        onKeyDown={(e) => {
+                          if (!e.altKey || !active) return;
+                          if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            move(t.id, -1);
+                          } else if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            move(t.id, 1);
+                          } else if (e.key === 'Home') {
+                            e.preventDefault();
+                            apply(moveRailToolTo(on, t.id, 0));
+                          } else if (e.key === 'End') {
+                            e.preventDefault();
+                            apply(moveRailToolTo(on, t.id, on.length - 1));
+                          }
+                        }}
+                        onDragOver={(e) => {
+                          if (!dragId || !active || dragId === t.id) return;
+                          e.preventDefault();
+                          const r = e.currentTarget.getBoundingClientRect();
+                          const after = e.clientY > r.top + r.height / 2;
+                          if (over?.id !== t.id || over.after !== after)
+                            setOver({ id: t.id, after });
+                          const list = listRef.current;
+                          if (list) {
+                            const lr = list.getBoundingClientRect();
+                            if (e.clientY < lr.top + 28) list.scrollBy(0, -12);
+                            else if (e.clientY > lr.bottom - 28) list.scrollBy(0, 12);
+                          }
+                        }}
+                        onDragLeave={(e) => {
+                          if (
+                            !(e.relatedTarget instanceof Node) ||
+                            !e.currentTarget.contains(e.relatedTarget)
+                          )
+                            setOver((v) => (v?.id === t.id ? undefined : v));
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const r = e.currentTarget.getBoundingClientRect();
+                          dropOn(t.id, e.clientY > r.top + r.height / 2);
+                        }}
+                      >
+                        <span
+                          className={s.railCustGrip}
+                          draggable={active}
+                          title={active ? 'Drag to reorder' : 'Show the tool to reorder it'}
+                          onDragStart={(e) => {
+                            setDragId(t.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', t.id);
+                            try {
+                              e.dataTransfer.setDragImage(
+                                e.currentTarget.parentElement!,
+                                18,
+                                13
+                              );
+                            } catch {
+                              /* fall back to the default drag ghost */
+                            }
+                          }}
+                          onDragEnd={endDrag}
+                        >
+                          <Icon name="GripVertical" size={14} />
+                        </span>
+                        <span className={s.railCustPos}>{active ? at + 1 : '—'}</span>
+                        <button
+                          type="button"
+                          className={s.railCustToggle}
+                          aria-pressed={active}
+                          aria-label={`${active ? 'Hide' : 'Show'} ${label}`}
+                          title={`${active ? 'Hide' : 'Show'} ${label}`}
+                          onClick={() => toggle(t.id)}
+                        >
+                          <span className={s.railCustIcon}>
+                            <Icon name={t.icon} size={14} />
+                          </span>
+                          <span className={s.railCustLabel}>{label}</span>
+                          {shortcut && <small>{shortcut}</small>}
+                          <span
+                            className={s.railCustSwitch}
+                            data-on={active || undefined}
+                            aria-hidden="true"
+                          >
+                            <span />
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className={s.railCustGap}
+                          aria-pressed={hasGap || boundary}
+                          aria-label={`Separator above ${label}`}
+                          disabled={!active || at === 0 || boundary}
+                          title={
+                            !active
+                              ? 'Show the tool first'
+                              : boundary
+                                ? 'A group separator already appears above this tool'
+                                : at === 0
+                                  ? 'The first tool has no separator above it'
+                                  : hasGap
+                                    ? 'Remove the separator above this tool'
+                                    : 'Add a separator above this tool'
+                          }
+                          onClick={() => toggleGap(t.id)}
+                        >
+                          <Icon name="GripHorizontal" size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className={s.railCustMove}
+                          disabled={!active || at <= 0}
+                          aria-label={`Move ${label} up`}
+                          title="Move up"
+                          onClick={() => move(t.id, -1)}
+                        >
+                          <Icon name="ChevronUp" size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className={s.railCustMove}
+                          disabled={!active || at < 0 || at >= on.length - 1}
+                          aria-label={`Move ${label} down`}
+                          title="Move down"
+                          onClick={() => move(t.id, 1)}
+                        >
+                          <Icon name="ChevronDown" size={13} />
+                        </button>
+                      </div>
+                    );
+                  })}
+              </section>
+            );
+          })}
+          {visibleCount === 0 && (
+            <div className={s.railCustEmpty}>
+              <Icon name="Search" size={20} />
+              <p>No tools match the current filter.</p>
+              <button type="button" className={s.railCustAction} onClick={clearFilter}>
+                Clear filter
+              </button>
+            </div>
+          )}
+        </div>
+        <aside className={s.railCustPreview} aria-label="Rail preview">
+          <h5>
+            <Icon name="LayoutGrid" size={12} /> Rail
+          </h5>
+          <div className={s.railCustPreviewRail}>
+            {preview}
+            {preview.length === 0 && (
+              <span className={s.railCustPreviewEmpty}>No tools shown</span>
+            )}
+            <span className={s.railCustPreviewGear} title="Customize rail tools">
+              <Icon name="Settings2" size={14} />
+            </span>
+          </div>
+        </aside>
+      </div>
+      <div className={s.railCustFoot}>
+        <span>
+          {on.length} of {props.catalog.length} shown
+          {isDefault ? ' · defaults' : ''}
+        </span>
+        <span className={s.railCustHint}>
+          <Icon name="GripVertical" size={12} /> drag, or focus a tool and press{' '}
+          <kbd>Alt</kbd>+<kbd>↑</kbd>
+          <kbd>↓</kbd>
+        </span>
+        <button
+          type="button"
+          className={s.railCustAction}
+          disabled={sameList(on, essentials)}
+          title="Canvas, view and panel tools, plus the Wrangler menu"
+          onClick={() => apply([...essentials])}
+        >
+          Essentials
+        </button>
+        <button
+          type="button"
+          className={s.railCustAction}
+          disabled={isDefault}
+          title="Restore the default tools, order and separators"
+          onClick={reset}
+        >
+          Reset to defaults
+        </button>
+      </div>
+    </div>
+  );
+}
 interface RailToolDef {
   id: string;
+  group?: string;
   icon: string;
   tip: string;
   run: (el: HTMLElement) => void;
   disabled?: boolean;
   pressed?: boolean;
   show?: boolean;
-  gap?: boolean;
 }
 /** Persisted widths for the graph's side panels (members left, inspector
  * right), dragged from their inner edges. */
@@ -263,12 +828,45 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     [drag?.socket, drag?.type]
   );
   const [move, setMove] = useState<{ ids: string[]; delta: XY }>();
+  const [snapGuides, setSnapGuides] = useState<{ x: number[]; y: number[] }>();
   /** Live drop feedback while dragging cards: the wire that would splice in
    * (keyed from:output>to:input) and the frame that would adopt the node. */
   const [drop, setDrop] = useState<{ wire?: string; frame?: string }>();
   const [railToolsOn, setRailToolsOn] = useState<string[]>(() =>
     sanitizeRailTools(readLocal(RAIL_TOOLS_KEY), RAIL_TOOL_IDS, RAIL_TOOL_IDS)
   );
+  const snapOn = useConfig((s) => s.values.snapping);
+  const setSetting = (patch: Partial<Settings>) => {
+    const data = normalize({ ...settings(), ...patch });
+    useConfig.setState({ values: data });
+    storeLocal(settingsKey, data);
+  };
+  const [snapSel, setSnapSel] = useState<SnapSelection>(() =>
+    readSnapSelection(
+      String(settings().snapAlgos ?? '')
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean)
+    )
+  );
+  const snapSelRef = useRef(snapSel);
+  snapSelRef.current = snapSel;
+  const applySnapSel = (next: SnapSelection) => {
+    snapSelRef.current = next;
+    setSnapSel(next);
+    writeSnapSelection(next);
+  };
+  const [railGaps, setRailGaps] = useState<string[]>(() =>
+    sanitizeRailGaps(readLocal(RAIL_GAPS_KEY), RAIL_TOOL_IDS, RAIL_DEFAULT_GAPS)
+  );
+  const applyRail = (ids: string[]) => {
+    setRailToolsOn(ids);
+    storeLocal(RAIL_TOOLS_KEY, ids);
+  };
+  const applyRailGaps = (ids: string[]) => {
+    setRailGaps(ids);
+    storeLocal(RAIL_GAPS_KEY, ids);
+  };
   const [membersW, setMembersW] = useState<number | null>(() =>
     savedPanelWidth(readLocal(PANEL_W_KEYS.members))
   );
@@ -1093,88 +1691,142 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     );
   }
   const railCatalog: RailToolDef[] = [
-    { id: 'add', icon: 'Plus', tip: 'Add node|Shift A', run: (el) => addMenu(el) },
-    { id: 'frameSel', icon: 'Scan', tip: 'Frame selection|Shift F', disabled: !selected.length, run: () => focus(selected) },
-    { id: 'fitAll', icon: 'Maximize', tip: 'Fit all nodes|F', run: () => fitAll() },
-    { id: 'zoomIn', icon: 'ZoomIn', tip: 'Zoom in|Ctrl +', gap: true, run: () => zoom(1) },
-    { id: 'zoomOut', icon: 'ZoomOut', tip: 'Zoom out|Ctrl −', run: () => zoom(-1) },
-    { id: 'zoom100', icon: 'Crosshair', tip: 'Zoom 100%', run: () => zoom(0) },
-    { id: 'groupFrame', icon: 'Group', tip: 'Group in frame|Ctrl J', gap: true, run: (el) => board.groups(el) },
-    { id: 'customNodes', icon: 'Component', tip: 'Custom nodes|Ctrl G', run: (el) => custom.menu(el) },
-    { id: 'markers', icon: 'BookmarkPlus', tip: 'Graph markers|Shift M', run: (el) => board.markers(el) },
-    { id: 'notes', icon: 'StickyNote', tip: 'Annotations|Shift N', run: (el) => board.annotations(el) },
-    { id: 'release', icon: 'Ungroup', tip: 'Release selected from frames|Alt J', disabled: !selected.length, run: () => board.releaseSelected() },
-    { id: 'wrangler', icon: 'WandSparkles', tip: 'Node Wrangler|Shift W', gap: true, run: (el) => wrangle.menu(el) },
-    { id: 'wrLink', icon: 'Cable', tip: 'Link active to selected|K', disabled: selected.length < 2, run: () => wrangle.link() },
-    { id: 'wrDuplicate', icon: 'CopyPlus', tip: 'Duplicate with inputs|Alt D', disabled: !selected.length, run: () => wrangle.duplicate() },
-    { id: 'wrSwap', icon: 'ArrowLeftRight', tip: 'Swap links|Alt S', disabled: selected.length !== 2, run: () => wrangle.swapLinks() },
-    { id: 'wrArrange', icon: 'Workflow', tip: 'Arrange by flow|Shift L', disabled: !selected.length, run: () => wrangle.layout() },
-    { id: 'wrAlign', icon: 'AlignHorizontalJustifyCenter', tip: 'Align nodes|Shift =', disabled: !selected.length, run: () => wrangle.layout('Align') },
-    { id: 'wrOutput', icon: 'ArrowUpRight', tip: 'Connect to output|O', disabled: !selected.length, run: () => wrangle.output() },
-    { id: 'wrReconnect', icon: 'Unplug', tip: 'Delete & reconnect|Ctrl Backspace', disabled: !selected.length, run: () => wrangle.reconnect() },
-    { id: 'studio', icon: 'SwatchBook', tip: 'Material Studio', show: lens === 'Material', run: () => openStudio() },
-    { id: 'membersToggle', icon: 'BookOpenText', tip: 'Members panel', gap: true, pressed: panel, run: () => setPanel(!panel) },
-    { id: 'inspectorToggle', icon: 'SlidersHorizontal', tip: 'Inspector panel', pressed: properties, run: () => setProperties(!properties) },
+    { id: 'add', group: 'Canvas', icon: 'Plus', tip: 'Add node|Shift A', run: (el) => addMenu(el) },
+    { id: 'frameSel', group: 'View', icon: 'Scan', tip: 'Frame selection|Shift F', disabled: !selected.length, run: () => focus(selected) },
+    { id: 'fitAll', group: 'View', icon: 'Maximize', tip: 'Fit all nodes|F', run: () => fitAll() },
+    { id: 'zoomIn', group: 'View', icon: 'ZoomIn', tip: 'Zoom in|Ctrl +', run: () => zoom(1) },
+    { id: 'zoomOut', group: 'View', icon: 'ZoomOut', tip: 'Zoom out|Ctrl −', run: () => zoom(-1) },
+    { id: 'zoom100', group: 'View', icon: 'Crosshair', tip: 'Zoom 100%', run: () => zoom(0) },
+    { id: 'groupFrame', group: 'Canvas', icon: 'Group', tip: 'Group in frame|Ctrl J', run: (el) => board.groups(el) },
+    { id: 'customNodes', group: 'Canvas', icon: 'Component', tip: 'Custom nodes|Ctrl G', run: (el) => custom.menu(el) },
+    { id: 'markers', group: 'Canvas', icon: 'BookmarkPlus', tip: 'Graph markers|Shift M', run: (el) => board.markers(el) },
+    { id: 'notes', group: 'Canvas', icon: 'StickyNote', tip: 'Annotations|Shift N', run: (el) => board.annotations(el) },
+    { id: 'release', group: 'Canvas', icon: 'Ungroup', tip: 'Release selected from frames|Alt J', disabled: !selected.length, run: () => board.releaseSelected() },
+    { id: 'wrangler', group: 'Wrangler', icon: 'WandSparkles', tip: 'Node Wrangler|Shift W', run: (el) => wrangle.menu(el) },
+    { id: 'wrLink', group: 'Wrangler', icon: 'Cable', tip: 'Link active to selected|K', disabled: selected.length < 2, run: () => wrangle.link() },
+    { id: 'wrLinkNames', group: 'Wrangler', icon: 'Link2', tip: 'Link by socket name|Shift K', disabled: selected.length < 2, run: () => wrangle.link('names') },
+    { id: 'wrLinkAll', group: 'Wrangler', icon: 'GitBranch', tip: 'Link matching types', disabled: selected.length < 2, run: () => wrangle.link('all') },
+    { id: 'wrLinkReplace', group: 'Wrangler', icon: 'Repeat', tip: 'Replace existing links|Alt K', disabled: selected.length < 2, run: () => wrangle.link('best', true) },
+    { id: 'wrChain', group: 'Wrangler', icon: 'Route', tip: 'Chain left to right', disabled: selected.length < 2, run: () => wrangle.link('chain') },
+    { id: 'wrReroute', group: 'Wrangler', icon: 'SplinePointer', tip: 'Insert reroutes on outputs', disabled: !selected.length, run: () => wrangle.reroute('Connected') },
+    { id: 'wrMix', group: 'Wrangler', icon: 'Blend', tip: 'Mix selected|Ctrl 0', disabled: selected.length < 2, run: () => wrangle.mix() },
+    { id: 'wrPreview', group: 'Wrangler', icon: 'Eye', tip: 'Preview / cycle socket|Ctrl Shift click', disabled: !selected.length, run: () => wrangle.preview() },
+    { id: 'wrSwitch', group: 'Wrangler', icon: 'ReplaceAll', tip: 'Switch node type…', disabled: !selected.length, run: (el) => wrangle.switchNode(el) },
+    { id: 'wrCycle', group: 'Wrangler', icon: 'ChevronRight', tip: 'Next operation|Alt →', disabled: !selected.length, run: () => wrangle.cycle(1) },
+    { id: 'wrCyclePrev', group: 'Wrangler', icon: 'ChevronLeft', tip: 'Previous operation|Alt ←', disabled: !selected.length, run: () => wrangle.cycle(-1) },
+    { id: 'wrFactor', group: 'Wrangler', icon: 'SlidersHorizontal', tip: 'Change factor…', disabled: !selected.length, run: () => wrangle.factor() },
+    { id: 'wrLabels', group: 'Wrangler', icon: 'Pencil', tip: 'Batch labels…', disabled: !selected.length, run: () => wrangle.labels() },
+    { id: 'wrCopySettings', group: 'Wrangler', icon: 'ClipboardCopy', tip: 'Copy settings from active', disabled: selected.length < 2, run: () => wrangle.useSettings() },
+    { id: 'wrReset', group: 'Wrangler', icon: 'RotateCcw', tip: 'Reset node settings', disabled: !selected.length, run: () => wrangle.reset() },
+    { id: 'wrRow', group: 'Wrangler', icon: 'ArrowRightLeft', tip: 'Arrange in row', disabled: !selected.length, run: () => wrangle.layout('Row') },
+    { id: 'wrColumn', group: 'Wrangler', icon: 'ArrowUpDown', tip: 'Arrange in column', disabled: !selected.length, run: () => wrangle.layout('Column') },
+    { id: 'wrSelIn', group: 'Wrangler', icon: 'CornerUpLeft', tip: 'Select immediate inputs', disabled: !selected.length, run: () => wrangle.linked(true, false) },
+    { id: 'wrSelOut', group: 'Wrangler', icon: 'CornerDownRight', tip: 'Select immediate outputs', disabled: !selected.length, run: () => wrangle.linked(false, false) },
+    { id: 'wrUnused', group: 'Wrangler', icon: 'ScanSearch', tip: 'Select unused nodes', run: () => wrangle.unused() },
+    { id: 'wrSelAllIn', group: 'Wrangler', icon: 'Waypoints', tip: 'Select all inputs', disabled: !selected.length, run: () => wrangle.linked(true) },
+    { id: 'wrSelAllOut', group: 'Wrangler', icon: 'ListTree', tip: 'Select all outputs', disabled: !selected.length, run: () => wrangle.linked(false) },
+    { id: 'wrSameType', group: 'Wrangler', icon: 'Component', tip: 'Select same type', disabled: !selected.length, run: () => wrangle.selectSameType() },
+    { id: 'wrDelUnused', group: 'Wrangler', icon: 'Trash2', tip: 'Delete unused nodes…', disabled: !!group.lock, run: () => wrangle.unused(true) },
+    { id: 'wrMixMenu', group: 'Wrangler', icon: 'Combine', tip: 'Merge with…', disabled: selected.length < 2, run: (el) => wrangle.mixMenu(el) },
+    { id: 'wrRerouteUnused', group: 'Wrangler', icon: 'SplinePointer', tip: 'Insert reroutes on unused outputs', disabled: !selected.length, run: () => wrangle.reroute('Unused') },
+    { id: 'wrRerouteAll', group: 'Wrangler', icon: 'Spline', tip: 'Insert reroutes on all outputs', disabled: !selected.length, run: () => wrangle.reroute('All') },
+    { id: 'wrCutStroke', group: 'Wrangler', icon: 'Scissors', tip: 'Cut cables with a stroke|Ctrl RMB', pressed: tool === 'Cut', disabled: !!group.lock, run: () => wrangle.setTool('Cut') },
+    { id: 'wrRerouteStroke', group: 'Wrangler', icon: 'SplinePointer', tip: 'Reroute with a stroke', pressed: tool === 'Reroute', disabled: !!group.lock, run: () => wrangle.setTool('Reroute') },
+    { id: 'wrTextures', group: 'Wrangler', icon: 'Grid2x2', tip: 'Texture setup|Ctrl T', disabled: !!group.lock, run: () => wrangle.textures() },
+    { id: 'wrTextureFiles', group: 'Wrangler', icon: 'Images', tip: 'Import PBR textures…|Ctrl Shift T', disabled: !!group.lock, run: () => wrangle.textureFiles() },
+    { id: 'wrDuplicate', group: 'Wrangler', icon: 'CopyPlus', tip: 'Duplicate with inputs|Alt D', disabled: !selected.length, run: () => wrangle.duplicate() },
+    { id: 'wrSwap', group: 'Wrangler', icon: 'ArrowLeftRight', tip: 'Swap links|Alt S', disabled: selected.length !== 2, run: () => wrangle.swapLinks() },
+    { id: 'wrArrange', group: 'Wrangler', icon: 'Workflow', tip: 'Arrange by flow|Shift L', disabled: !selected.length, run: () => wrangle.layout() },
+    { id: 'wrAlign', group: 'Wrangler', icon: 'AlignHorizontalJustifyCenter', tip: 'Align nodes|Shift =', disabled: !selected.length, run: () => wrangle.layout('Align') },
+    { id: 'wrOutput', group: 'Wrangler', icon: 'ArrowUpRight', tip: 'Connect to output|O', disabled: !selected.length, run: () => wrangle.output() },
+    { id: 'wrReconnect', group: 'Wrangler', icon: 'Unplug', tip: 'Delete & reconnect|Ctrl Backspace', disabled: !selected.length, run: () => wrangle.reconnect() },
+    { id: 'studio', group: 'Panels', icon: 'SwatchBook', tip: 'Material Studio', show: lens === 'Material', run: () => openStudio() },
+    { id: 'membersToggle', group: 'Panels', icon: 'BookOpenText', tip: 'Members panel', pressed: panel, run: () => setPanel(!panel) },
+    { id: 'inspectorToggle', group: 'Panels', icon: 'SlidersHorizontal', tip: 'Inspector panel', pressed: properties, run: () => setProperties(!properties) },
   ];
   function customizeRail() {
     modal(
       'Customize node rail',
-      <>
-        {help('Choose which quick tools stay pinned to the rail at the left edge of the graph.')}
-        {railCatalog.map((t) => toggleField(t.tip.split('|')[0], t.id, railToolsOn.includes(t.id)))}
-      </>,
-      {
-        icon: 'Settings2',
-        ok: 'Done',
-        nocancel: true,
-        submit: (v) => {
-          const vals = v as unknown as Record<string, unknown>;
-          const on = railCatalog.map((t) => t.id).filter((id) => vals[id]);
-          setRailToolsOn(on);
-          storeLocal(RAIL_TOOLS_KEY, on);
-        },
-      }
+      <RailCustomizer
+        catalog={railCatalog}
+        on={railToolsOn}
+        gaps={railGaps}
+        defaults={[...RAIL_TOOL_IDS]}
+        defaultGaps={[...RAIL_DEFAULT_GAPS]}
+        apply={applyRail}
+        applyGaps={applyRailGaps}
+      />,
+      { icon: 'Settings2', ok: 'Done', nocancel: true, width: 620, minWidth: 470 }
     );
   }
+  const railById = new Map(railCatalog.map((t) => [t.id, t]));
   const railEls = [];
   let seenTool = false;
-  for (const t of railCatalog) {
-    if (t.show === false || !railToolsOn.includes(t.id)) continue;
-    if (t.gap && seenTool) railEls.push(<i key={'gap-' + t.id} />);
+  let prevGroup = '';
+  for (const id of railToolsOn) {
+    const t = railById.get(id);
+    if (!t || t.show === false) continue;
+    const grp = t.group ?? 'Tools';
+    if (seenTool && (railGaps.includes(t.id) || grp !== prevGroup))
+      railEls.push(<i key={'gap-' + t.id} />);
     seenTool = true;
+    prevGroup = grp;
     railEls.push(
       <button
         key={t.id}
         type="button"
+        className={cx('btn', t.pressed && 'active')}
         {...tip(t.tip)}
         disabled={t.disabled}
         aria-pressed={t.pressed}
         onClick={(e) => t.run(e.currentTarget)}
       >
-        <Icon name={t.icon} size={15} />
+        <Icon name={t.icon} size={17} />
       </button>
     );
   }
   railEls.push(<i key="gap-gear" />);
   railEls.push(
-    <button key="customize" type="button" {...tip('Customize rail tools')} onClick={customizeRail}>
-      <Icon name="Settings2" size={15} />
+    <button key="customize" type="button" className={cx('btn', s.railGear)} {...tip('Customize rail tools')} onClick={customizeRail}>
+      <Icon name="Settings2" size={17} />
     </button>
   );
   const railTools = <>{railEls}</>;
+  const openSnapMenu = (el: HTMLElement) =>
+    pop(
+      el,
+      <SnapMenu
+        algos={snapSelRef.current.algos}
+        grid={Number(settings().nodeGridSize ?? 20) || 20}
+        toggle={(id) => applySnapSel(toggleSnapAlgo(snapSelRef.current, id))}
+        setGrid={(n) => setSetting({ nodeGridSize: n })}
+      />,
+      252
+    );
+  /** Master switch: turning snapping on restores the remembered
+   * algorithm selection when none is currently chosen, so an off/on
+   * cycle never loses the user's algorithms. */
+  const toggleSnapping = () => {
+    const next = !snapOn;
+    if (next) {
+      const restored = snapAlgosForMasterOn(snapSelRef.current);
+      const cur = snapSelRef.current.algos;
+      if (restored.length !== cur.length || restored.some((x, i) => x !== cur[i]))
+        applySnapSel({ ...snapSelRef.current, algos: restored });
+    }
+    setSetting({ snapping: next });
+  };
   const tools = (
     <NetworkToolbar
       lens={lens}
       setLens={setLens}
       tool={tool}
       cancel={() => setTool('Navigate')}
-      groups={board.groups}
-      custom={custom.menu}
-      markers={board.markers}
-      notes={board.annotations}
-      wrangle={wrangle.menu}
-      menu={networkMenu}
-      studio={lens === 'Material' ? openStudio : undefined}
+      snap={{
+        on: !!snapOn,
+        onToggle: toggleSnapping,
+        openMenu: openSnapMenu,
+      }}
     />
   );
   function packageCreative() {
@@ -1475,18 +2127,99 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
           ? [...selection, n.id]
           : [n.id];
     single(ids);
-    const offset = (dx: number, dy: number, snap: boolean) => {
-      const grid = snap ? 20 : 1;
-      return { x: Math.round(dx / view.zoom / grid) * grid, y: Math.round(dy / view.zoom / grid) * grid };
-    };
+    const home = ids
+      .map((id) => byId.get(id))
+      .filter((b): b is GraphNode => !!b)
+      .map((b) => ({ x: b.x, y: b.y, w: cardWidth(b), h: cardHeight(b, pages) }));
+    const box = home.length
+      ? {
+          x: Math.min(...home.map((b) => b.x)),
+          y: Math.min(...home.map((b) => b.y)),
+          w: Math.max(...home.map((b) => b.x + b.w)) - Math.min(...home.map((b) => b.x)),
+          h: Math.max(...home.map((b) => b.y + b.h)) - Math.min(...home.map((b) => b.y)),
+        }
+      : { x: 0, y: 0, w: 0, h: 0 };
+    const cfg = settings();
+    const master = !!cfg.snapping;
+    const algos = new Set(snapSelRef.current.algos);
+    const gridSize = Number(cfg.nodeGridSize ?? 20) || 20;
+    const candX: number[] = [],
+      candY: number[] = [];
+    const rowOffsetsY: number[] = [];
+    if (!frame && master) {
+      const others = nodes.filter((b) => !ids.includes(b.id));
+      if (algos.has('edges'))
+        for (const b of others) {
+          const w = cardWidth(b),
+            h = cardHeight(b, pages);
+          candX.push(b.x, b.x + w / 2, b.x + w);
+          candY.push(b.y, b.y + h / 2, b.y + h);
+        }
+      if (algos.has('frames')) {
+        for (const { rect } of frames.groups) {
+          candX.push(rect.x, rect.x + rect.width / 2, rect.x + rect.width);
+          candY.push(rect.y, rect.y + rect.height / 2, rect.y + rect.height);
+        }
+        for (const z of nodes)
+          if (zoneLeftKind(z.kind)) {
+            const r = zoneRect(g, z);
+            candX.push(r.x, r.x + r.w / 2, r.x + r.w);
+            candY.push(r.y, r.y + r.h / 2, r.y + r.h);
+          }
+      }
+      if (algos.has('origin')) {
+        candX.push(0);
+        candY.push(0);
+      }
+      if (algos.has('spacing')) {
+        // Midpoints between neighbouring cards (sorted neighbours):
+        // snapping a centre line there equalizes the gaps.
+        const byX = [...others].sort((a, b) => a.x - b.x);
+        for (let i = 1; i < byX.length; i++)
+          candX.push((byX[i - 1]!.x + cardWidth(byX[i - 1]!) + byX[i]!.x) / 2);
+        const byY = [...others].sort((a, b) => a.y - b.y);
+        for (let i = 1; i < byY.length; i++)
+          candY.push((byY[i - 1]!.y + cardHeight(byY[i - 1]!, pages) + byY[i]!.y) / 2);
+      }
+      if (algos.has('rows')) {
+        // Candidate lines: every other card's socket-row centres.
+        // Moving lines: the selection's own row offsets from the box top.
+        const rowY = (b: GraphNode, port: string, side: 'in' | 'out') =>
+          portAt(b, { id: b.id, port, side }, pages).y;
+        for (const b of others) {
+          const sp = specFor(b);
+          for (const p of sp.inputs) candY.push(rowY(b, p.id, 'in'));
+          for (const p of sp.outputs) candY.push(rowY(b, p.id, 'out'));
+        }
+        const seen = new Set<number>();
+        for (const b of nodes) {
+          if (!ids.includes(b.id)) continue;
+          const sp = specFor(b);
+          for (const p of sp.inputs) seen.add(Math.round((rowY(b, p.id, 'in') - box.y) * 2) / 2);
+          for (const p of sp.outputs) seen.add(Math.round((rowY(b, p.id, 'out') - box.y) * 2) / 2);
+        }
+        rowOffsetsY.push(...[...seen].slice(0, 64));
+      }
+    }
+    const snapMove = (dx: number, dy: number, ev: { ctrlKey?: boolean }) =>
+      snapMoveDelta(box, candX, candY, { x: Math.round(dx / view.zoom), y: Math.round(dy / view.zoom) }, {
+        grid: master && (algos.has('grid') || ev.ctrlKey) ? gridSize : 0,
+        align:
+          master &&
+          (algos.has('edges') || algos.has('frames') || algos.has('rows') || algos.has('spacing') || algos.has('origin')),
+        boxLines: algos.has('edges') || algos.has('spacing') || algos.has('frames') || algos.has('origin'),
+        offsetsY: rowOffsetsY.length ? rowOffsetsY : undefined,
+        thresh: Math.min(10, Math.max(3, 6 / view.zoom)),
+      });
     const start = { x: e.clientX, y: e.clientY };
     const altDetach = e.altKey && !frame;
     gesture(
       e.nativeEvent,
       (dx, dy, ev) => {
         setFocused(undefined);
-        const delta = offset(dx, dy, !!settings().nodeSnap || ev.ctrlKey);
+        const { delta, guides } = snapMove(dx, dy, ev);
         setMove({ ids, delta });
+        setSnapGuides(guides.x.length || guides.y.length ? guides : undefined);
         if (altDetach) return;
         const livePos = (id: string) => {
           const b = byId.get(id);
@@ -1502,7 +2235,7 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
               links: g.links,
               movedIds: new Set(ids),
               node,
-              pos,
+              point: point(ev.clientX, ev.clientY),
               nodeOf: (q) => byId.get(q),
               pages,
             });
@@ -1526,12 +2259,9 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       (did, ev) => {
         setMove(undefined);
         setDrop(undefined);
+        setSnapGuides(undefined);
         if (did && ev.type !== 'pointercancel') {
-          const delta = offset(
-            ev.clientX - start.x,
-            ev.clientY - start.y,
-            !!settings().nodeSnap || ev.ctrlKey
-          );
+          const { delta } = snapMove(ev.clientX - start.x, ev.clientY - start.y, ev);
           edit((next) => {
             const moved = new Map<string, { x: number; y: number }>();
             for (const item of next.nodes)
@@ -1575,17 +2305,18 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                   }
               }
             } else if (!frame) {
-              // Drop-on-wire: dropping a node over a wire splices it in when
-              // it has a compatible input and output for that wire's types.
-              // (Same targeting as the live drag highlight via spliceForNode.)
-              for (const [id, pos] of moved) {
+              // Drop-on-wire: dropping a node with the cursor exactly over
+              // a wire splices it in when it has a compatible input and
+              // output for that wire's types. (Same targeting as the live
+              // drag highlight via spliceForNode.)
+              for (const [id] of moved) {
                 const target = nodeOf(id);
                 if (!target) continue;
                 const hit = spliceForNode({
                   links: next.links,
                   movedIds: new Set(moved.keys()),
                   node: target,
-                  pos,
+                  point: point(ev.clientX, ev.clientY),
                   nodeOf,
                   pages,
                 });
@@ -1615,6 +2346,11 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                   }
                 }
               }
+            // Moves can strand zone-boundary wires (a node dragged out
+            // of its zone leaves result wires expansion would drop);
+            // prune them so nothing hangs. Chain-connected nodes keep
+            // their membership and wires wherever they land.
+            pruneZoneWires(next);
           }, false);
         } else if (!frame && e.shiftKey && selection.includes(n.id))
           single(selection.filter((i) => i !== n.id));
@@ -1630,6 +2366,57 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     }
     const [from, to] = a.side === 'out' ? [a, b] : [b, a];
     if (!from.port || !to.port) {
+      // Dropping on a dynamic node's open dotted socket grows a real
+      // socket that adopts the wire's type and shape, wired in the same
+      // gesture; a fresh open socket appears below it. Bundle Output is
+      // excluded (its outputs are generated) and boundary slots keep
+      // their own path below.
+      const phantom = !from.port && to.port ? from : !to.port && from.port ? to : undefined;
+      const pKind = phantom && byId.get(phantom.id)?.kind;
+      const pMeta = pKind && dynamicInputs[pKind];
+      if (
+        phantom &&
+        pKind &&
+        pMeta &&
+        pKind !== 'bundleOut' &&
+        !!pMeta.outputs === (phantom.side === 'out')
+      ) {
+        const real = phantom === from ? to : from;
+        const src = byId.get(real.id);
+        const port = src && findPort(src, real);
+        if (src && port) {
+          let issue: string | undefined;
+          edit((next) => {
+            const grown = growDynamicSocket(
+              next,
+              phantom.id,
+              phantom.side,
+              port.type,
+              socketShapeOf(port),
+              port.title
+            );
+            if (!grown) return;
+            const link =
+              phantom.side === 'out'
+                ? { from: phantom.id, output: grown, to: real.id, input: real.port! }
+                : { from: real.id, output: real.port!, to: phantom.id, input: grown };
+            issue = connect(next, link);
+            if (issue) {
+              // The wire was refused — roll the growth back.
+              const t = next.nodes.find((x) => x.id === phantom.id)!;
+              t.dyn = (t.dyn ?? 1) - 1;
+              if (!t.dyn) delete t.dyn;
+              if (t.dynTypes?.length) t.dynTypes.length -= 1;
+              if (t.dynTypes && !t.dynTypes.length) delete t.dynTypes;
+              if (t.dynShapes?.length) t.dynShapes.length -= 1;
+              if (t.dynShapes && !t.dynShapes.length) delete t.dynShapes;
+            }
+          });
+          if (issue) say(issue, 'CircleAlert');
+          else single([phantom.id]);
+          return;
+        }
+      }
       if (!slots || (!from.port && !to.port))
         return say('Choose an existing socket for one end of the wire', 'Info');
       if (!from.port && byId.get(from.id)?.kind === 'groupInput')
@@ -1645,7 +2432,14 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
       return;
     }
     if (g.links.some((l) => sameWire(l, link))) return;
-    edit((next) => connect(next, link));
+    const fromPort = findPort(byId.get(from.id)!, from);
+    const toPort = findPort(byId.get(to.id)!, to);
+    edit((next) => {
+      connect(next, link);
+      // Dynamic extras take the connected socket's name (once).
+      adoptExtraTitle(next, to.id, 'in', to.port!, fromPort.title);
+      adoptExtraTitle(next, from.id, 'out', from.port!, toPort.title);
+    });
     if (byId.get(to.id)?.kind === 'pbrSurface') {
       const page = finishPages.find((q) => q.keys.includes(to.port));
       if (page) setPages((prev) => new Map(prev).set(to.id, page.name));
@@ -1665,14 +2459,11 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     if (t.kind === 'closureIn' && socket.side === 'in') {
       if (zoneOfNode(g, srcNode)?.id !== t.id) return false;
       if (g.links.some((l) => l.to === socket.id && l.input === socket.port)) return false;
+      const srcPort = findPort(srcNode, socket);
       edit((next) => {
-        next.nodes.find((x) => x.id === t.id)!.dyn = count + 1;
-        connect(next, {
-          from: t.id,
-          output: `out${count + 1}`,
-          to: socket.id,
-          input: socket.port!,
-        });
+        const grown = growDynamicSocket(next, t.id, 'out', srcPort.type, socketShapeOf(srcPort), srcPort.title);
+        if (grown)
+          connect(next, { from: t.id, output: grown, to: socket.id, input: socket.port! });
       });
       single([t.id]);
       return true;
@@ -1680,14 +2471,11 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
     if (t.kind === 'closureOut' && socket.side === 'out') {
       if (zoneOfNode(g, srcNode)?.id !== t.id) return false;
       if (g.links.some((l) => l.from === socket.id && l.output === socket.port)) return false;
+      const srcPort = findPort(srcNode, socket);
       edit((next) => {
-        next.nodes.find((x) => x.id === t.id)!.dyn = count + 1;
-        connect(next, {
-          from: socket.id,
-          output: socket.port!,
-          to: t.id,
-          input: `in${count + 1}`,
-        });
+        const grown = growDynamicSocket(next, t.id, 'in', srcPort.type, socketShapeOf(srcPort), srcPort.title);
+        if (grown)
+          connect(next, { from: socket.id, output: socket.port!, to: t.id, input: grown });
       });
       single([t.id]);
       return true;
@@ -1738,7 +2526,8 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
         const relayEl = target?.closest<HTMLElement>('[data-relay-dot]');
         const el =
           target?.closest<HTMLElement>('[data-socket]') ??
-          target?.closest('[data-slot-drop]')?.querySelector<HTMLElement>('[data-slot-new]');
+          target?.closest('[data-slot-drop]')?.querySelector<HTMLElement>('[data-slot-new]') ??
+          target?.closest('[data-dyn-drop]')?.querySelector<HTMLElement>('[data-dyn-new]');
         if (relayEl)
           // A reroute dot accepts a wire from either side: the end that
           // fits the dragged socket becomes the connection.
@@ -2443,6 +3232,28 @@ function Network({ dir, sc, ...bar }: BarProps & { dir: Directory; sc: Scene }) 
                   strokeDasharray="5 3"
                 />
               )}
+              {snapGuides?.x.map((x) => (
+                <line
+                  key={'gx' + x}
+                  x1={x}
+                  x2={x}
+                  y1={-100000}
+                  y2={100000}
+                  className={s.snapGuide}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+              {snapGuides?.y.map((y) => (
+                <line
+                  key={'gy' + y}
+                  y1={y}
+                  y2={y}
+                  x1={-100000}
+                  x2={100000}
+                  className={s.snapGuide}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
             </svg>
             {pending && (
               <div

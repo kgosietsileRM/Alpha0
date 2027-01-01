@@ -4,7 +4,7 @@ import { graphDocument } from '@/commands/nodes';
 import { draftForm } from '@/commands/forms';
 import type { Anchor } from '@/commands/registry';
 import { field, confirmDialog, help, two, numField } from '@/components/Fields';
-import { Icon, tip, cx } from '@/components/controls';
+import { Icon, tip } from '@/components/controls';
 import { importFiles } from '@/engine/io';
 import { clamp, copy } from '@/model/math';
 import { action, branch, type BoardTool, type GraphEdit } from './Board';
@@ -369,6 +369,13 @@ export function wrangler({
       if (!count) throw Error('No blend or operation to cycle');
     });
   }
+  function selectSameType() {
+    single(
+      g.nodes
+        .filter((t) => t.kind === active?.kind && t.component?.id === active?.component?.id)
+        .map((n) => n.id)
+    );
+  }
   function unused(remove = false) {
     const spares = spareNodes(g);
     if (!spares.length) return say('No unused nodes', 'Info');
@@ -506,18 +513,7 @@ export function wrangler({
             action('Select immediate ' + k.toLowerCase(), 'GitBranch', () => linked(!j, false), '', !active),
             action('Select all ' + k.toLowerCase(), 'Workflow', () => linked(!j), '', !active),
           ]),
-          action(
-            'Select same type',
-            'Component',
-            () =>
-              single(
-                g.nodes
-                  .filter((t) => t.kind === active?.kind && t.component?.id === active?.component?.id)
-                  .map((n) => n.id)
-              ),
-            '',
-            !active
-          ),
+          action('Select same type', 'Component', () => selectSameType(), '', !active),
           action('Select unused', 'ScanSearch', () => unused()),
           action('Delete unused…', 'Trash2', () => unused(true), '', locked),
         ],
@@ -596,6 +592,16 @@ export function wrangler({
     output,
     duplicate,
     swapLinks,
+    cycle,
+    factor,
+    labels,
+    useSettings,
+    reset,
+    unused,
+    linked,
+    setTool,
+    mixMenu,
+    selectSameType,
   };
 }
 function gestures() {
@@ -633,13 +639,14 @@ interface ToolProps {
   setLens: (m: GraphMode) => void;
   tool: BoardTool;
   cancel: () => void;
-  groups: (a: HTMLElement) => void;
-  custom: (a: HTMLElement) => void;
-  markers: (a: HTMLElement) => void;
-  notes: (a: HTMLElement) => void;
-  wrangle: (a: HTMLElement) => void;
-  menu: (a: HTMLElement) => void;
-  studio?: () => void;
+  /** Snapping cluster: master toggle + algorithms dropdown (the rail
+   * carries the graph actions; the header only keeps view modes and
+   * snapping, so nothing is duplicated between the two). */
+  snap?: {
+    on: boolean;
+    onToggle: () => void;
+    openMenu: (el: HTMLElement) => void;
+  };
 }
 export function NetworkToolbar(p: ToolProps) {
   const { lens, setLens } = p;
@@ -679,53 +686,27 @@ export function NetworkToolbar(p: ToolProps) {
         </button>
         {p.tool === 'Navigate' ? (
           <div className={s.tools}>
-            {(
-              [
-                ['Group in frame|Ctrl J', 'Group', p.groups],
-                ['Custom nodes|Ctrl G', 'Component', p.custom],
-                ['Graph markers|Shift M', 'BookmarkPlus', p.markers],
-                ['Annotations|Shift N', 'StickyNote', p.notes],
-              ] as const
-            ).map(([name, icon, handler]) => (
-              <button
-                key={icon}
-                type="button"
-                className={s.aux}
-                {...tip(name)}
-                data-switch-menu=""
-                onClick={(e) => handler(e.currentTarget)}
-              >
-                <Icon name={icon} size={15} />
-              </button>
-            ))}
-            <button
-              type="button"
-              className={s.more}
-              {...tip('Network tools')}
-              data-switch-menu=""
-              onClick={(e) => p.menu(e.currentTarget)}
-            >
-              <Icon name="Waypoints" size={15} />
-            </button>
-            <button
-              type="button"
-              className={s.wand}
-              {...tip('Node Wrangler|Shift W')}
-              data-switch-menu=""
-              onClick={(e) => p.wrangle(e.currentTarget)}
-            >
-              <Icon name="WandSparkles" size={15} />
-              <span>Wrangler</span>
-            </button>
-            {p.studio && (
-              <button
-                type="button"
-                className={cx(s.aux, s.studio)}
-                {...tip('Material Studio')}
-                onClick={p.studio}
-              >
-                <Icon name="SwatchBook" size={15} />
-              </button>
+            {p.snap && (
+              <>
+                <button
+                  type="button"
+                  className={s.aux}
+                  aria-pressed={p.snap.on}
+                  {...tip('Snapping|Toggle all snapping algorithms')}
+                  onClick={p.snap.onToggle}
+                >
+                  <Icon name="Magnet" size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={s.aux}
+                  {...tip('Snapping algorithms|Grid, edges, frames, rows, spacing, origin')}
+                  data-switch-menu=""
+                  onClick={(e) => p.snap!.openMenu(e.currentTarget)}
+                >
+                  <Icon name="Settings2" size={15} />
+                </button>
+              </>
             )}
           </div>
         ) : (

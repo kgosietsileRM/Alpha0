@@ -94,6 +94,15 @@
 .topbar .status[data-state='failed']:global(.btn) {
   color: var(--accent-light);
 }
+.topbar .status[data-state='saving']:global(.btn) svg,
+.topbar .status[data-state='loading']:global(.btn) svg {
+  animation: a0-spin 0.9s linear infinite;
+}
+@keyframes a0-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .saveBadge {
   width: 8px;
   height: 8px;
@@ -834,5 +843,37 @@
   }
   .profileChip {
     height: 34px;
+  }
+}
+
+.busyBar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.15s;
+  pointer-events: none;
+}
+.busyBar.on {
+  opacity: 1;
+}
+.busyBar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 35%;
+  background: var(--hot, #ff8d56);
+  animation: a0-busy-slide 1.1s ease-in-out infinite;
+}
+@keyframes a0-busy-slide {
+  0% {
+    left: -35%;
+  }
+  100% {
+    left: 100%;
   }
 }

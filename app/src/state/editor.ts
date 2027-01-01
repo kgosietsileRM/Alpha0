@@ -25,6 +25,8 @@ export interface EditorState {
   dirty: boolean;
   /** When the document was last persisted (project-file save or autosave). */
   savedAt?: number;
+  /** A project file write/read is in flight; drives the header spinner. */
+  fileBusy?: 'save' | 'load';
   revision: number;
   /** A new document even when reopening the same saved file. Not history. */
   documentVersion: number;
@@ -199,6 +201,7 @@ export function createEditorStore(initial: Project = newProject()) {
       direction: 1,
       dirty: false,
       savedAt: undefined,
+      fileBusy: undefined,
       revision: 0,
       documentVersion: 0,
       ready: false,

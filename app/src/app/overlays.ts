@@ -51,6 +51,8 @@ export interface MobileFileSaveRequest {
   download: () => void;
   keepInApp?: () => Promise<void>;
   keepInAppLabel?: string;
+  /** Extra guidance appended to the sheet's help text (e.g. iOS new-tab flow). */
+  hint?: string;
   resolve: (result: MobileFileSaveResult) => void;
 }
 interface OverlayState {

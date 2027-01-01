@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { readFile, writeFile } from '@tauri-apps/plugin-fs';
+import { BaseDirectory, mkdir, readFile, writeFile } from '@tauri-apps/plugin-fs';
 import { requireBlob } from './blobGuard';
 import { openMobileFileSaveSheet, type MobileFileSaveResult } from '@/app/overlays';
 
@@ -22,7 +22,11 @@ type SavePicker = (options: {
 export type Destination =
   | { kind: 'desktop'; path: string }
   | { kind: 'browser'; handle: BrowserHandle }
-  | { kind: 'download'; name: string };
+  | { kind: 'download'; name: string }
+  /** Tauri mobile shells: the destination was chosen by the Rust-side
+   * native picker (SAF create-document on Android, document picker on
+   * iOS) and is written from Rust — never a webview download. */
+  | { kind: 'native'; destination: string; name: string };
 export type DestinationWriteResult = 'saved' | MobileFileSaveResult;
 export interface DestinationWriteOptions {
   /** Optional app-local copy action, shown in the mobile save sheet. */
@@ -35,6 +39,22 @@ type ShareNavigator = Navigator & {
   userAgentData?: { mobile?: boolean };
 };
 
+/** The Tauri mobile shells save through Rust commands (native picker +
+ * cache-staged copy) instead of webview downloads. Probed per pick so
+ * older binaries without the commands fall back to the desktop dialog. */
+async function isNativeMobile(): Promise<boolean> {
+  if (!isTauri()) return false;
+  try {
+    const os = await invoke<string>('save_platform');
+    return os === 'android' || os === 'ios';
+  } catch {
+    return false;
+  }
+}
+function saveFileName(name: string) {
+  return name.split(/[\\/]/).pop() || 'file';
+}
+
 export async function chooseDestination(
   name: string,
   extension: string,
@@ -42,6 +62,10 @@ export async function chooseDestination(
   description: string
 ): Promise<Destination | null> {
   if (isTauri()) {
+    if (await isNativeMobile()) {
+      const destination = await invoke<string | null>('pick_save_destination', { name });
+      return destination ? { kind: 'native', destination, name } : null;
+    }
     const path = await save({
       title: `Save ${description}`,
       defaultPath: name,
@@ -69,6 +93,8 @@ function isMobileBrowser() {
   const nav = navigator as ShareNavigator;
   if (nav.userAgentData?.mobile === true) return true;
   if (/Android|iPhone|iPad|iPod|Mobile/i.test(nav.userAgent || '')) return true;
+  // iPadOS Safari sends a desktop (Macintosh) user agent.
+  if (/Macintosh/i.test(nav.userAgent || '') && nav.maxTouchPoints > 1) return true;
   if (nav.maxTouchPoints <= 1) return false;
   if (!window.matchMedia) return true;
   return window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(any-pointer: coarse)').matches;
@@ -85,16 +111,31 @@ function shareableFile(blob: Blob, name: string) {
   }
 }
 
+function iosBrowser() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+}
+
 function browserDownload(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
   link.rel = 'noopener';
+  // iOS Safari ignores the download attribute and opens the file in a
+  // tab instead; make that explicit so its Share button can save it.
+  if (iosBrowser()) link.target = '_blank';
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  // Keep the blob alive long enough for a slow trip through the new
+  // tab's Share menu on iOS (and while that tab sits hidden).
+  const release = () => {
+    if (document.visibilityState === 'hidden') setTimeout(release, 30000);
+    else URL.revokeObjectURL(url);
+  };
+  setTimeout(release, iosBrowser() ? 600000 : 60000);
 }
 
 export async function writeDestination(
@@ -119,11 +160,31 @@ export async function writeDestination(
     return 'saved';
   }
 
+  if (target.kind === 'native') {
+    // Stage the bytes in the app cache; Rust copies them to the
+    // destination its picker chose (SAF document on Android).
+    const stage = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    await mkdir(`alpha0-save-out/${stage}`, { baseDir: BaseDirectory.AppCache, recursive: true });
+    await writeFile(`alpha0-save-out/${stage}/${saveFileName(target.name)}`, new Uint8Array(await blob.arrayBuffer()), {
+      baseDir: BaseDirectory.AppCache,
+    });
+    await invoke('write_save_destination', {
+      destination: target.destination,
+      name: target.name,
+      stage,
+    });
+    return 'saved';
+  }
+
   const shareTarget = shareableFile(blob, target.name);
   if (isMobileBrowser()) {
     return openMobileFileSaveSheet({
       name: target.name,
       size: blob.size,
+      hint:
+        !shareTarget && iosBrowser()
+          ? ' On iPhone and iPad the download opens in a new tab — tap its Share button, then Save to Files.'
+          : undefined,
       share: shareTarget
         ? () =>
             shareTarget.nav.share!.call(shareTarget.nav, { files: [shareTarget.file], title: target.name })
@@ -158,17 +219,27 @@ export function destinationResultMessage(
       : 'Saved in Alpha0 on this device. Find it under Recent projects.';
   }
   if (result === 'shared') return `Shared ${name} · choose Save to Files or another app on your phone.`;
-  if (result === 'downloaded') return `Download started: ${name} · check Downloads or Files on your device.`;
+  if (result === 'downloaded')
+    return iosBrowser()
+      ? `Opened ${name} in a new tab — use its Share button to save to Files.`
+      : `Download started: ${name} · check Downloads or Files on your device.`;
   return `${savedLabel}: ${destinationMessage(target)}`;
 }
 
 export async function readProjectAt(
   path: string
 ): Promise<{ name: string; data: Uint8Array; target: Destination }> {
+  const segment = path.split(/[\\/]/).pop() || path;
+  let name = segment;
+  try {
+    name = decodeURIComponent(segment);
+  } catch {}
   return {
-    name: path.split(/[\\/]/).pop() || path,
+    name,
     data: await readFile(path),
-    target: { kind: 'desktop', path },
+    // On mobile shells an opened document is re-saved through the same
+    // Rust native writer instead of the desktop atomic path writer.
+    target: (await isNativeMobile()) ? { kind: 'native', destination: path, name } : { kind: 'desktop', path },
   };
 }
 

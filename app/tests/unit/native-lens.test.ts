@@ -71,7 +71,7 @@ describe('native lens pixels', () => {
     expect(view.getUint32(24, true)).toBe(2); // avSharpen
     expect(view.getFloat64(28 + 2 * 8, true)).toBe(26); // amount
     expect(view.getFloat64(28 + 43 * 8, true)).toBe(50); // mix
-    expect(Array.from(new Uint8Array(input.buffer, 28 + 44 * 8))).toEqual(Array.from(data));
+    expect(Array.from(new Uint8Array(input.buffer, 28 + 52 * 8))).toEqual(Array.from(data));
   });
   it('falls back to undefined when the command fails', async () => {
     native.invoke.mockRejectedValueOnce(new Error('offline'));

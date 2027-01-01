@@ -6,6 +6,7 @@ import { SketchEditor } from './draw/SketchEditor';
 import { Icon, cx, styleVars, tip } from '@/components/controls';
 import { Select, TextInput } from '@/components/FormControls';
 import { LiveNumber } from '@/components/LiveFields';
+import { useEditor } from '@/state/editor';
 import { surface } from '@/engine/fieldImages';
 import type { Layer } from '@/model/types';
 import { memo, useLayoutEffect, useRef, type PointerEvent, type MouseEvent } from 'react';
@@ -16,7 +17,7 @@ import { categories, isBoundary, portColors, specFor } from './catalog';
 import { socketShapeOf } from './schema';
 import { asPicture } from './evaluate';
 import { objectSignal, type Raster } from './fields';
-import { compatible, resolvedPortType, type GraphLayer } from './graph';
+import { compatible, relayDominantType, resolvedPortType, type GraphLayer } from './graph';
 import {
   cardHeight,
   cardRows,
@@ -118,7 +119,6 @@ function NodeCardView(props: CardProps) {
     dynCount,
     dynMax,
     isDynamicExtra,
-    addDynamicInput,
     removeDynamicInput,
     dynMeta,
     fieldOps,
@@ -132,20 +132,29 @@ function NodeCardView(props: CardProps) {
   const face = boundarySide(n),
     entry = face === 'inputs',
     name = entry ? 'input' : 'output';
+  // Resolve the tint from the live definition, not only the face snapshot
+  // copied onto the instance: editing the definition color must repaint
+  // existing headers even though their cards are memoized.
+  const defColor = useEditor(
+    (st) => st.project.nodeTypes?.find((t) => t.id === n.component?.id)?.color,
+  );
   const header = boundary
     ? entry
       ? '#306759'
       : '#65508d'
-    : n.component?.color || categories[spec.category as keyof typeof categories][1];
-  function socket(p: Port, side: 'in' | 'out') {
+    : defColor || n.component?.color || categories[spec.category as keyof typeof categories][1];
+  function socket(p: Port, side: 'in' | 'out', phantom = false) {
     const address = { id: n.id, port: p.id, side };
     const empty = boundary && !p.id;
+    // Open sockets (boundary slots and dynamic phantoms) accept any
+    // dragged wire: dropping one grows the real socket to match it.
+    const open = empty || phantom;
     const wired = side === 'in' ? connected(p.id) : links.some((l) => l.from === n.id && l.output === p.id);
     const match =
       active &&
       active.socket.side !== side &&
       active.socket.id !== n.id &&
-      (empty
+      (open
         ? !!active.socket.port
         : !active.type ||
           (side === 'out' ? compatible(p.type, active.type) : compatible(active.type, p.type)));
@@ -173,6 +182,7 @@ function NodeCardView(props: CardProps) {
         data-id={n.id}
         data-signal={empty ? undefined : p.type}
         data-slot-new={empty ? face : undefined}
+        data-dyn-new={phantom ? side : undefined}
         data-wired={wired || undefined}
         className={cx(
           s.socket,
@@ -182,22 +192,30 @@ function NodeCardView(props: CardProps) {
           !!active && !match && active.socket.id !== n.id && s.unavailable
         )}
         style={styleVars({
-          '--socket': empty
+          '--socket': open
             ? active?.type
               ? portColors[active.type]
               : '#bbc0cf'
-            : portColors[
-                p.type === 'any' || p.type === 'bundle'
-                  ? resolvedPortType(group.nodeGraph, n.id, p.id, side)
-                  : p.type
+            : // The bundle socket is always the bundle type — gold,
+              // whatever the bundle happens to carry this frame.
+              portColors[
+                p.type === 'bundle'
+                  ? 'bundle'
+                  : p.type === 'any'
+                    ? n.kind === 'relay'
+                      ? relayDominantType(group.nodeGraph, n)
+                      : resolvedPortType(group.nodeGraph, n.id, p.id, side)
+                    : p.type
               ],
         })}
         {...tip(
-          empty
-            ? `Drag a wire here to add a group ${name}`
-            : `${text} · ${accepts}${p.description ? ' · ' + p.description : ''}${wired && side === 'in' ? ' · Click to disconnect' : ' · Drag or click to connect'}`
+          phantom
+            ? `Drag a wire here to add an ${side === 'in' ? 'input' : 'output'} — it takes the wire's type and shape`
+            : empty
+              ? `Drag a wire here to add a group ${name}`
+              : `${text} · ${accepts}${p.description ? ' · ' + p.description : ''}${wired && side === 'in' ? ' · Click to disconnect' : ' · Drag or click to connect'}`
         )}
-        aria-label={empty ? `${spec.title} · Empty socket` : `${spec.title} · ${text}`}
+        aria-label={open ? `${spec.title} · Empty socket` : `${spec.title} · ${text}`}
         disabled={group.lock || (empty && (n.slots?.length ?? 0) >= portLimit)}
         onPointerDown={(e) => props.onSocket(e, address)}
         onContextMenu={(e) => {
@@ -231,6 +249,7 @@ function NodeCardView(props: CardProps) {
       width: props.wHint ?? cardWidth(n),
       height,
       '--heading': header,
+      '--node-color': n.component ? header : '#42464d',
       '--row': ROW + 'px',
       '--header': HEADER + 'px',
       '--pad': PAD + 'px',
@@ -255,7 +274,12 @@ function NodeCardView(props: CardProps) {
       <article
         {...card}
         data-junction=""
-        {...tip((n.label || 'Reroute') + ' · ' + spec.outputs[0].type + ' · Double-click to expand')}
+        {...tip(
+          (n.label || 'Reroute') +
+            ' · ' +
+            relayDominantType(group.nodeGraph, n) +
+            ' · Double-click to expand'
+        )}
         onPointerDown={(e) => props.onMove(e, n)}
         onDoubleClick={() =>
           edit((t) => {
@@ -423,20 +447,26 @@ function NodeCardView(props: CardProps) {
                 </button>
               );
             }
-            if (row.part === 'dynamic')
+            if (row.part === 'dynamic') {
+              // Open dotted socket: dropping a wire here grows a real
+              // socket in its place, typed and shaped by that wire, and
+              // this open socket reappears below it. (Bundle Output has
+              // no such row — its outputs are generated.)
+              if (!dynMeta || n.kind === 'bundleOut' || dynCount >= dynMax) return null;
+              const side = dynMeta.outputs ? 'out' : 'in';
               return (
-                <div key="dyn-add" className={cx(s.row, s.append)}>
-                  <button
-                    type="button"
-                    disabled={group.lock || dynCount >= dynMax}
-                    onClick={() => addDynamicInput()}
-                    {...tip(dynMeta?.outputs ? 'Add another output' : 'Add another input')}
-                  >
-                    <Icon name="Plus" size={14} />
-                    {dynMeta?.outputs ? 'Add output' : 'Add input'}
-                  </button>
+                <div
+                  key="dyn-add"
+                  className={cx(s.row, s.append)}
+                  data-dyn-drop={side}
+                  data-match={
+                    (!!active?.socket.port && active.socket.side !== side) || undefined
+                  }
+                >
+                  {socket({ id: '', title: 'Empty', type: 'value' }, side, true)}
                 </div>
               );
+            }
             if (row.part === 'sketch')
               return (
                 <div key="sketch" className={cx(s.row, s.rowAuto)}>
@@ -683,8 +713,7 @@ export interface RelayDotProps {
 export function RelayDot({ n, group, selected, dim, active, pages, onMove, onSocket }: RelayDotProps) {
   const spec = specFor(n),
     inPort = spec.inputs[0];
-  const dominant =
-    inPort.type === 'any' ? resolvedPortType(group.nodeGraph, n.id, 'in', 'in') : inPort.type;
+  const dominant = relayDominantType(group.nodeGraph, n);
   const shape = socketShapeOf({ ...inPort, type: dominant });
   const shapeClass =
     shape === 'diamond'

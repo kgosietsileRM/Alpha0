@@ -335,10 +335,11 @@ export const pictureTools = {
     'Cinematic',
     'Directional blur',
     'MoveUpRight',
-    'Streak pixels along an angle in composition space.',
+    'Streak pixels along an angle in composition space, fading out at the ends.',
     {
       length: ['Distance', 0, 200, 28, 'px'],
       angle,
+      falloff: ['Falloff', 0, 100, 50, '%'],
     },
     { 'Speed lines': { length: 72, angle: 0 }, 'Falling rain': { length: 39, angle: 104, mix: 73 } }
   ),
@@ -350,9 +351,210 @@ export const pictureTools = {
     'Draw motion trails radiating out from an adjustable vanishing point.',
     {
       amount: ['Zoom', 0, 100, 26, '%'],
+      falloff: ['Falloff', 0, 100, 50, '%'],
       ...pivot,
     },
     { 'Push in': { amount: 14, centerY: 44 }, 'Warp speed': { amount: 76, centerY: 62 } }
+  ),
+  avGaussianBlur: picture(
+    'gaussianBlur',
+    'Cinematic',
+    'Gaussian blur',
+    'Blend',
+    'Soften the picture with a true gaussian falloff: three box passes approximate the bell curve in associated alpha.',
+    {
+      radius: ['Radius', 0, 120, 10, 'px'],
+      stretch: ['Stretch', -90, 90, 0, '%'],
+    },
+    {
+      'Gentle soften': { radius: 4 },
+      'Soft glow': { radius: 26 },
+      'Deep bokeh': { radius: 64 },
+    }
+  ),
+  avFrostGlass: picture(
+    'frostGlass',
+    'Cinematic',
+    'Frosted glass',
+    'Layers',
+    'Blur what is behind the pane, lift its colour, milk it toward a pale tint and light the inner edges like thick glass. The pane itself always stays solid — the effect only changes what shows through it.',
+    {
+      radius: ['Frost', 0, 120, 16, 'px'],
+      milk: ['Milk', 0, 100, 26, '%'],
+      saturation: ['Saturation', -100, 100, 16, '%'],
+      edge: ['Edge light', 0, 100, 40, '%'],
+      angle,
+      glassHue: ['Tint hue', 0, 360, 212, '°'],
+      glassSat: ['Tint saturation', 0, 100, 22, '%'],
+      glassLight: ['Tint lightness', 0, 100, 86, '%'],
+      fillMix: ['Fill mix', 0, 100, 0, '%'],
+      edgeFade: ['Edge fade', 0, 100, 50, '%'],
+    },
+    {
+      'Frosted pane': { radius: 24, milk: 30, saturation: 20, edge: 46 },
+      'Clear glaze': { radius: 7, milk: 10, saturation: 8, edge: 20 },
+      'Deep frost': { radius: 52, milk: 44, saturation: 10, edge: 60 },
+      'Full fill': { radius: 24, milk: 30, saturation: 20, edge: 46, fillMix: 100 },
+    }
+  ),
+  avBackdropBlur: picture(
+    'backdropBlur',
+    'Cinematic',
+    'Background blur',
+    'Droplets',
+    'Blur the composite behind this layer, seen through the layer shape itself: a backdrop filter rather than a blur of the layer pixels. Give a rectangle or shape this effect and everything behind it frosts through it. Fill mix blends the fill colour over the refraction and never thins the object itself — over an empty backdrop there is nothing to refract, so the object stays exactly as drawn. Edge fade fades the blur strength itself out at the silhouette edge — the object edge stays crisp while the blurred background settles back to sharp.',
+    {
+      radius: ['Blur radius', 0, 120, 16, 'px'],
+      stretch: ['Stretch', -90, 90, 0, '%'],
+      fillMix: ['Fill mix', 0, 100, 0, '%'],
+      edgeFade: ['Edge fade', 0, 100, 50, '%'],
+    },
+    {
+      'Soft backdrop': { radius: 10, edgeFade: 45 },
+      'Deep frost': { radius: 36, edgeFade: 60 },
+      'Studio bokeh': { radius: 64, edgeFade: 75 },
+      'Fill shows through': { radius: 24, fillMix: 100 },
+      'Silky falloff': { radius: 28, edgeFade: 90 },
+    }
+  ),
+  avBackdropSoften: picture(
+    'backdropSoftFocus',
+    'Cinematic',
+    'Backdrop soft focus',
+    'Sparkles',
+    'Soften the composite behind the shape without flattening it: the backdrop is mixed toward a blurred copy so detail survives at large radii instead of turning to mud, and the treatment strength fades out at the shape edge instead of ending in a hard cut.',
+    {
+      radius: ['Blur radius', 0, 120, 28, 'px'],
+      soften: ['Soften', 0, 100, 75, '%'],
+      softDetail: ['Detail', 0, 100, 0, '%'],
+      stretch: ['Stretch', -90, 90, 0, '%'],
+      edgeFade: ['Edge fade', 0, 100, 50, '%'],
+      fillMix: ['Fill mix', 0, 100, 0, '%'],
+    },
+    {
+      'Gentle haze': { radius: 16, soften: 55 },
+      'Soft focus': { radius: 30, soften: 75 },
+      'Dreamy backdrop': { radius: 52, soften: 90, edgeFade: 75 },
+      'Detail soft focus': { radius: 44, soften: 85, softDetail: 35, edgeFade: 70 },
+    }
+  ),
+  avGlassPane: picture(
+    'glassPane',
+    'Cinematic',
+    'Glass pane',
+    'Layers',
+    'A frosted pane over the backdrop: blur and milk whatever is behind the shape, lift its colour, then light the shape edges so the pane reads as thick glass. The pane itself always stays solid — the effect only changes what shows through it.',
+    {
+      radius: ['Frost', 0, 120, 20, 'px'],
+      paneMilk: ['Milk', 0, 100, 34, '%'],
+      paneSat: ['Saturation', -100, 100, 18, '%'],
+      paneEdge: ['Edge light', 0, 100, 55, '%'],
+      angle,
+      paneHue: ['Tint hue', 0, 360, 205, '°'],
+      paneTintSat: ['Tint saturation', 0, 100, 26, '%'],
+      paneTintLight: ['Tint lightness', 0, 100, 84, '%'],
+      fillMix: ['Fill mix', 0, 100, 0, '%'],
+      edgeFade: ['Edge fade', 0, 100, 50, '%'],
+    },
+    {
+      'Frosted pane': { radius: 26, paneMilk: 38, paneSat: 22, paneEdge: 60 },
+      'Clear glaze': { radius: 8, paneMilk: 12, paneSat: 10, paneEdge: 24 },
+      'Deep frost': { radius: 56, paneMilk: 48, paneSat: 12, paneEdge: 70 },
+      'Full fill': { radius: 26, paneMilk: 38, paneSat: 22, paneEdge: 60, fillMix: 100 },
+    }
+  ),
+  avBackdropTint: picture(
+    'backdropTint',
+    'Cinematic',
+    'Backdrop tint',
+    'PaintBucket',
+    'Grade only what is behind the shape: soften, saturate and hue-shift the backdrop, then wash it toward a tint colour, all contained by the layer alpha.',
+    {
+      amount: ['Tint', 0, 100, 45, '%'],
+      tintSaturation: ['Saturation', -100, 100, 0, '%'],
+      tintHueShift: ['Hue shift', -180, 180, 0, '°'],
+      washHue: ['Wash hue', 0, 360, 24, '°'],
+      washSat: ['Wash saturation', 0, 100, 70, '%'],
+      washLight: ['Wash lightness', 0, 100, 62, '%'],
+      tintRadius: ['Soften', 0, 80, 0, 'px'],
+      fillMix: ['Fill mix', 0, 100, 0, '%'],
+    },
+    {
+      'Warm wash': { amount: 40, washHue: 24, washSat: 70, washLight: 62, tintSaturation: 10 },
+      'Cool grade': { amount: 35, washHue: 210, washSat: 45, washLight: 55, tintHueShift: -18 },
+      'Neon backdrop': { amount: 55, washHue: 300, washSat: 85, washLight: 58, tintSaturation: 35 },
+    }
+  ),
+  avBackdropPixel: picture(
+    'backdropPixel',
+    'Cinematic',
+    'Backdrop pixelate',
+    'Grid2X2',
+    'Pixelate the backdrop behind the shape while the shape itself stays crisp: coarse cells sampled from the composite beneath.',
+    {
+      cells: ['Cell size', 2, 120, 16, 'px'],
+      pixelSoften: ['Soften', 0, 40, 0, 'px'],
+      fillMix: ['Fill mix', 0, 100, 0, '%'],
+    },
+    {
+      Coarse: { cells: 28 },
+      'Fine mosaic': { cells: 10 },
+      'Soft mosaic': { cells: 18, pixelSoften: 8 },
+    }
+  ),
+  avBackdropMono: picture(
+    'backdropMono',
+    'Cinematic',
+    'Backdrop mono',
+    'CircleDashed',
+    'Turn the backdrop behind the shape black and white, with optional softening and contrast, while the shape colour stays untouched.',
+    {
+      amount: ['Amount', 0, 100, 100, '%'],
+      monoRadius: ['Soften', 0, 80, 0, 'px'],
+      monoContrast: ['Contrast', -100, 100, 0, '%'],
+      fillMix: ['Fill mix', 0, 100, 0, '%'],
+    },
+    {
+      'Mono backdrop': { amount: 100, monoContrast: 24 },
+      'Faded mono': { amount: 70, monoContrast: -18, monoRadius: 6 },
+      'Hard mono': { amount: 100, monoContrast: 32 },
+    }
+  ),
+  avBackdropWave: picture(
+    'backdropWave',
+    'Cinematic',
+    'Backdrop wave',
+    'Waves',
+    'Displace the backdrop behind the shape with a travelling sine wave, like heat shimmer or water seen through glass; speed animates with the frame.',
+    {
+      amount: ['Amplitude', 0, 90, 20, 'px'],
+      wavePeriod: ['Wavelength', 5, 400, 100, '%'],
+      waveFrequency: ['Speed', -300, 300, 60, '%'],
+      waveSoften: ['Soften', 0, 40, 0, 'px'],
+      fillMix: ['Fill mix', 0, 100, 0, '%'],
+    },
+    {
+      'Heat shimmer': { amount: 14, wavePeriod: 60, waveFrequency: 120 },
+      'Water ripple': { amount: 26, wavePeriod: 140, waveFrequency: 55 },
+      'Glass warp': { amount: 44, wavePeriod: 220, waveFrequency: 24, waveSoften: 4 },
+    }
+  ),
+  avBackdropSharpen: picture(
+    'backdropSharpen',
+    'Cinematic',
+    'Backdrop sharpen',
+    'Aperture',
+    'Sharpen the composite behind the shape: unsharp masking applied through the layer alpha, so a soft shape can punch up the background detail.',
+    {
+      amount: ['Amount', 0, 300, 120, '%'],
+      bgDetail: ['Detail radius', 1, 40, 6, 'px'],
+      fillMix: ['Fill mix', 0, 100, 0, '%'],
+    },
+    {
+      'Background clarity': { amount: 110, bgDetail: 6 },
+      'Punchy backdrop': { amount: 190, bgDetail: 9 },
+      'Gentle lift': { amount: 65, bgDetail: 4 },
+    }
   ),
   avSharpen: picture(
     'sharpen',
@@ -428,6 +630,7 @@ export const pictureTools = {
       distance: ['Distance', 0, 80, 9, 'px'],
       angle,
       feather: ['Feather', 0, 48, 6, 'px'],
+      spread: ['Spread', -24, 24, 0, 'px'],
       ...ink,
     },
     {

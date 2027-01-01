@@ -1,4 +1,4 @@
-import type { Pass } from '@/reel/types';
+import type { Pass, Settings } from '@/reel/types';
 import { maximized } from '@/timeline/maximized';
 import { surfacePaint } from '@/surface/shade';
 import type { Maps3 } from '@/surface/model';
@@ -9,6 +9,7 @@ import { asPicture } from '@/nodes/evaluate';
 import { pathPaint } from '@/nodes/appearance';
 import { previewSample } from '@/reel/players';
 import { lensFor, pictureTools } from '@/fx/catalog';
+import { applyBackdrop, isBackdropKind, type BackdropKind } from '@/fx/pixels';
 import { chain, pass } from '@/reel/specs';
 import { mediaActive, cutsFor } from '@/reel/timing';
 import { colorPass, reveal, processPixels } from '@/reel/grade';
@@ -59,7 +60,7 @@ import {
   paintDraft,
   sceneFrame,
 } from '@/nodes/runtime';
-import type { Picture } from '@/nodes/types';
+import type { ImageOperation, Picture } from '@/nodes/types';
 import { $, makeCanvas } from '@/app/dom';
 import { say } from '@/app/overlays';
 import { fillMonitor } from '@/engine/audio';
@@ -889,12 +890,208 @@ function motionPasses(passes: Pass[], layer: Layer, sc: Scene, f: number): Pass[
 function hasWetEffect(l: Layer, f: number, sc: Scene) {
   return !l.bypass && l.fx.some((fx) => !fx.off && val(l, fxKey(fx.id, 'mix'), f, sc) > 0);
 }
-function filterCanvas(src: HTMLCanvasElement, fx: Effect, l: Layer, f: number, sc: Scene) {
+function filterCanvas(
+  src: HTMLCanvasElement,
+  fx: Effect,
+  l: Layer,
+  f: number,
+  sc: Scene,
+  skipBackdrop = false
+) {
+  // Backdrop kinds refract the composite beneath the layer in the caller
+  // (refractBackdrop). Rendering them here would blur the layer against
+  // itself: invisible on solid shapes, and a wasted full-frame pass.
+  if (skipBackdrop && backdropKindOf(fx)) return src;
   const param = (k: string) => val(l, fxKey(fx.id, k), f, sc),
     amount = clamp(param('mix') / 100, 0, 1);
   if (!amount) return src;
   const wet = renderEffect(src, fx, l, f, sc, param);
   return combineEffect(src, wet, amount, fx.blend);
+}
+/** Values for a backdrop-capable picture tool, whether it came from a layer
+ * FX stack (tracked channels via `get`) or a graph operation (socket values
+ * already carry catalog defaults, so `get` may return undefined). */
+function backdropValues(kind: string, get: (k: string) => number | undefined): Settings {
+  const spec = pictureTools[kind as keyof typeof pictureTools],
+    v: Settings = {};
+  if (!spec) return v;
+  for (const [k, dial] of Object.entries(spec.params)) {
+    if (k === 'mix') continue;
+    v[k] = get(k) ?? dial[3];
+  }
+  return v;
+}
+function backdropKindOf(fx: Effect): BackdropKind | undefined {
+  const kind = lensFor(fx.type) ?? fx.type;
+  return isBackdropKind(kind) ? kind : undefined;
+}
+function backdropFxActive(l: Layer, f: number, sc: Scene) {
+  return (
+    !l.bypass &&
+    l.fx.some((fx) => !fx.off && backdropKindOf(fx) && val(l, fxKey(fx.id, 'mix'), f, sc) > 0)
+  );
+}
+interface BackdropOp {
+  kind: BackdropKind;
+  v: Settings;
+  mix: number;
+  blend?: string;
+}
+/** Backdrop effects pending on one picture part, in paint order: the source
+ * layer's own FX stack first, then graph operations / rack passes. */
+function pendingBackdropOps(
+  part: { operations?: readonly ImageOperation[]; rack?: readonly Pass[] },
+  src: Layer | undefined,
+  f: number,
+  sc: Scene
+): BackdropOp[] {
+  const ops: BackdropOp[] = src ? fxStackBackdropOps(src, f, sc) : [];
+  const passes: Pass[] = [];
+  if (part.operations?.length) {
+    for (const op of part.operations) if (op.kind === 'processor') passes.push(op.pass);
+  } else if (part.rack) passes.push(...part.rack);
+  ops.push(...rackBackdropOps(passes));
+  if (part.operations?.length)
+    for (const op of part.operations) {
+      if (op.kind !== 'layerEffect') continue;
+      const kind = backdropKindOf(op.effect);
+      if (!kind) continue;
+      ops.push({
+        kind,
+        v: backdropValues(kind, (k) =>
+          k === pictureTools[kind].primary ? op.amount : op.details[k]
+        ),
+        mix: op.mix,
+      });
+    }
+  return ops;
+}
+/** Active backdrop effects from a layer's own FX stack, in stack order. */
+function fxStackBackdropOps(l: Layer, f: number, sc: Scene): BackdropOp[] {
+  const ops: BackdropOp[] = [];
+  if (l.bypass) return ops;
+  for (const fx of l.fx) {
+    if (fx.off) continue;
+    const kind = backdropKindOf(fx);
+    if (!kind) continue;
+    const param = (k: string) => val(l, fxKey(fx.id, k), f, sc),
+      mixAmt = clamp(param('mix') / 100, 0, 1);
+    if (!mixAmt) continue;
+    ops.push({
+      kind,
+      v: backdropValues(kind, (k) =>
+        k === pictureTools[kind].primary ? val(l, fx.id, f, sc) : param(k)
+      ),
+      mix: mixAmt,
+      blend: fx.blend,
+    });
+  }
+  return ops;
+}
+function rackBackdropOps(passes: readonly Pass[]): BackdropOp[] {
+  const ops: BackdropOp[] = [];
+  for (const pass of passes) {
+    if (!isBackdropKind(pass.kind)) continue;
+    ops.push({
+      kind: pass.kind,
+      v: pass.values,
+      mix: clamp((pass.values.mix ?? 100) / 100, 0, 1),
+    });
+  }
+  return ops;
+}
+function canvasOf(data: Uint8ClampedArray, w: number, h: number): HTMLCanvasElement {
+  const c = makeCanvas(w, h),
+    ctx = c.getContext('2d')!,
+    img = ctx.createImageData(w, h);
+  img.data.set(data);
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+/** Pixels of backdrop needed around the shape so blur/displacement at its
+ * edge reads real background instead of the crop boundary. */
+function backdropPad(kind: BackdropKind, v: Settings, scale: number): number {
+  const r = (x: number) => Math.max(0, (x || 0) * scale);
+  switch (kind) {
+    case 'avBackdropBlur':
+    case 'avBackdropSoften':
+    case 'avGlassPane':
+    case 'avFrostGlass':
+      return Math.ceil(r(v.radius) * 2 + 2);
+    case 'avBackdropTint':
+      return Math.ceil(r(v.tintRadius) * 2 + 2);
+    case 'avBackdropPixel':
+      return Math.ceil(Math.max(r(v.pixelSoften) * 2, r(v.cells)) + 2);
+    case 'avBackdropMono':
+      return Math.ceil(r(v.monoRadius) * 2 + 2);
+    case 'avBackdropWave':
+      return Math.ceil(r(v.amount) + r(v.waveSoften) * 2 + 2);
+    case 'avBackdropSharpen':
+      return Math.ceil(r(v.bgDetail) * 2 + 2);
+  }
+}
+/** Refract the destination's current content (everything beneath the layer)
+ * through `layerC`'s alpha, in place, for each pending backdrop op. The
+ * snapshot and every kernel run cropped to the shape's alpha bounds plus
+ * the blur pad, so a small rectangle on a large canvas stays cheap. */
+function refractBackdrop(
+  dest: HTMLCanvasElement,
+  layerC: HTMLCanvasElement,
+  ops: readonly BackdropOp[],
+  f: number,
+  scale: number
+) {
+  if (!ops.length) return;
+  const w = Math.min(dest.width, layerC.width),
+    h = Math.min(dest.height, layerC.height),
+    lctx = layerC.getContext('2d')!,
+    full = lctx.getImageData(0, 0, layerC.width, layerC.height).data;
+  let x0 = layerC.width,
+    y0 = layerC.height,
+    x1 = -1,
+    y1 = -1;
+  for (let i = 3; i < full.length; i += 4) {
+    if (!full[i]) continue;
+    const px = (i >> 2) % layerC.width,
+      py = ((i >> 2) / layerC.width) | 0;
+    if (px < x0) x0 = px;
+    if (px > x1) x1 = px;
+    if (py < y0) y0 = py;
+    if (py > y1) y1 = py;
+  }
+  if (x1 < 0) return;
+  const pad = Math.max(2, ...ops.map((op) => backdropPad(op.kind, op.v, scale))),
+    rx = Math.max(0, x0 - pad),
+    ry = Math.max(0, y0 - pad),
+    rw = Math.min(w, x1 + 1 + pad) - rx,
+    rh = Math.min(h, y1 + 1 + pad) - ry;
+  if (rw <= 0 || rh <= 0) return;
+  const back = dest.getContext('2d')!.getImageData(rx, ry, rw, rh).data;
+  let shape: Uint8ClampedArray = new Uint8ClampedArray(rw * rh * 4);
+  for (let y = 0; y < rh; y++)
+    shape.set(
+      full.subarray(
+        ((ry + y) * layerC.width + rx) * 4,
+        ((ry + y) * layerC.width + rx + rw) * 4
+      ),
+      y * rw * 4
+    );
+  for (const op of ops) {
+    const wet = applyBackdrop(op.kind, back, shape, rw, rh, op.v, f, scale);
+    shape =
+      op.mix >= 1 && (!op.blend || op.blend === 'Normal')
+        ? wet
+        : combineEffect(canvasOf(shape, rw, rh), canvasOf(wet, rw, rh), op.mix, op.blend)
+            .getContext('2d')!
+            .getImageData(0, 0, rw, rh).data;
+  }
+  // Replace (not composite over) the cropped rect: feathered masks lower
+  // the alpha near the silhouette edge, which source-over would undo.
+  lctx.save();
+  lctx.resetTransform();
+  lctx.clearRect(rx, ry, rw, rh);
+  lctx.drawImage(canvasOf(shape, rw, rh), rx, ry);
+  lctx.restore();
 }
 export function combineEffect(
   src: HTMLCanvasElement,
@@ -931,6 +1128,19 @@ function renderEffect(
     a = overrideAmount ?? val(l, fx.id, f, sc),
     s = w / sc.w;
   const kind = lensFor(fx.type);
+  const backdrop = kind && isBackdropKind(kind) ? kind : backdropKindOf(fx);
+  if (backdrop) {
+    // No composite beneath this buffer on this path (rack, thumbnail, local
+    // group): the picture stands in for the backdrop. The main composite
+    // re-runs the effect against the layers below in paintParts.
+    const image = src.getContext('2d')!.getImageData(0, 0, w, he);
+    const v = backdropValues(backdrop, (k) =>
+      k === pictureTools[backdrop].primary ? a : param(k)
+    );
+    image.data.set(applyBackdrop(backdrop, image.data, image.data, w, he, v, f, s));
+    ctx.putImageData(image, 0, 0);
+    return c;
+  }
   if (kind) {
     const image = src.getContext('2d')!.getImageData(0, 0, w, he);
     const unit = pass(fx.id, kind, (k) =>
@@ -1219,7 +1429,8 @@ function paintLayer(
   opt: PaintOptions = {},
   matte = false,
   local?: Layer,
-  dry = false
+  dry = false,
+  backdropByCaller = false
 ) {
   let ctx = dest.getContext('2d')!,
     w = dest.width,
@@ -1343,7 +1554,7 @@ function paintLayer(
       rack = [];
       break;
     }
-    if (!fx.off && !l.bypass) layer = filterCanvas(layer, fx, l, f, sc);
+    if (!fx.off && !l.bypass) layer = filterCanvas(layer, fx, l, f, sc, true);
   }
   if (inputStage) {
     const units = l.reel?.rack ?? [],
@@ -1363,7 +1574,17 @@ function paintLayer(
     ctx.drawImage(layer, 0, 0);
     return;
   }
-  colorPass(layer, motionPasses(rack, l, sc, f), f, s);
+  colorPass(
+    layer,
+    motionPasses(
+      rack.filter((p) => !isBackdropKind(p.kind)),
+      l,
+      sc,
+      f
+    ),
+    f,
+    s
+  );
   if (crosses.length) reveal(layer, crosses, l.id, f);
   if (dof > 0) {
     let b = makeCanvas(w, ht),
@@ -1410,6 +1631,12 @@ function paintLayer(
     lc.globalCompositeOperation =
       !adjust && effectiveMode.includes('Inverted') ? 'destination-out' : 'destination-in';
     lc.drawImage(b, 0, 0);
+  }
+  if (!backdropByCaller && !matte && !input) {
+    // Everything already on dest is beneath this layer: refract it
+    // through the finished layer buffer, then composite as usual.
+    const ops = [...fxStackBackdropOps(l, f, sc), ...rackBackdropOps(rack)];
+    if (ops.length) refractBackdrop(dest, layer, ops, f, s);
   }
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -1493,7 +1720,8 @@ function paintParts(
       !part.y &&
       !part.rotation &&
       (part.scale ?? 1) === 1 &&
-      (!part.blend || part.blend === 'Normal');
+      (!part.blend || part.blend === 'Normal') &&
+      !(src && backdropFxActive(src, f, sc));
     if (src && direct && src.type !== 'adjust' && layerAt(src, sc, f).blend === 'Normal') {
       paintLayer(dest, src, sc, f, layerOptions, false, local ? group : undefined, part.dry);
       continue;
@@ -1513,7 +1741,8 @@ function paintParts(
       g.globalAlpha = groupOpacity();
       g.drawImage(b, -sc.w / 2, -sc.h / 2, sc.w, sc.h);
       g.restore();
-    } else if (src) paintLayer(frame, src, sc, f, layerOptions, false, local ? group : undefined, part.dry);
+    } else if (src)
+      paintLayer(frame, src, sc, f, layerOptions, false, local ? group : undefined, part.dry, true);
     else if (part.geometry || part.raster || part.drawing) {
       const c = frame.getContext('2d')!,
         m = matrix();
@@ -1548,8 +1777,10 @@ function paintParts(
     if (part.operations?.length) {
       for (const op of part.operations) {
         if (op.kind === 'processor') {
-          if (!compare) colorPass(frame, motionPasses([op.pass], src ?? group, sc, f), f, w / sc.w);
+          if (!compare && !isBackdropKind(op.pass.kind))
+            colorPass(frame, motionPasses([op.pass], src ?? group, sc, f), f, w / sc.w);
         } else if (op.kind === 'layerEffect') {
+          if (backdropKindOf(op.effect)) continue;
           const wet = renderEffect(
             frame,
             op.effect,
@@ -1568,12 +1799,36 @@ function paintParts(
           frame = surface;
         }
       }
-    } else if (part.rack?.length && !compare)
-      colorPass(frame, motionPasses(part.rack, src ?? group, sc, f), f, w / sc.w);
+    } else if (part.rack?.length && !compare) {
+      const rack = part.rack.filter((p) => !isBackdropKind(p.kind));
+      if (rack.length) colorPass(frame, motionPasses(rack, src ?? group, sc, f), f, w / sc.w);
+    }
     if (!src && skin) bendGroup(frame, group, sc, f);
     if (part.warps) {
       const warpMatrix = new DOMMatrix().scale(w / sc.w, h / sc.h).multiply(matrix());
       for (const warp of part.warps) displace(frame, warp, warpMatrix);
+    }
+    const backdropOps = pendingBackdropOps(part, src, f, sc);
+    if (backdropOps.length && !compare) {
+      // Refract the composite painted so far through the part, like CSS
+      // backdrop-filter. The draw below applies a translate/rotate/scale,
+      // so snapshot the destination through the inverse transform to keep
+      // the backdrop aligned with the part buffer.
+      const k0 = clamp(part.scale ?? 1, -1e4, 1e4);
+      let backCanvas = dest;
+      if (k0 && (part.x || part.y || part.rotation || k0 !== 1)) {
+        backCanvas = makeCanvas(w, h);
+        const bc = backCanvas.getContext('2d')!;
+        bc.translate(w * 0.5, h * 0.5);
+        bc.scale(1 / k0, 1 / k0);
+        bc.rotate(-(((part.rotation || 0) * Math.PI) / 180));
+        bc.translate(
+          -(w * 0.5 + (part.x || 0) * scale),
+          -(h * 0.5 + ((part.y || 0) * h) / sc.h)
+        );
+        bc.drawImage(dest, 0, 0);
+      }
+      if (k0) refractBackdrop(backCanvas, frame, backdropOps, f, scale);
     }
     ctx.save();
     ctx.globalAlpha = opacity;
@@ -1696,7 +1951,7 @@ function cardTexture(e: Entry, sc: Scene, f: number, opt: PaintOptions) {
   ctx.resetTransform();
   const local = { ...sc, w, h };
   if (l.masks.length) applyMasks(c, l, mat(-x, -y), f, local);
-  for (const fx of l.fx) if (!fx.off && !l.bypass) c = filterCanvas(c, fx, l, f, local);
+  for (const fx of l.fx) if (!fx.off && !l.bypass) c = filterCanvas(c, fx, l, f, local, true);
   if (l.reel?.rack)
     colorPass(
       c,
@@ -1963,7 +2218,8 @@ export function renderScene(c: HTMLCanvasElement, sc: Scene, f: number, opt: Pai
         // order as a layer's own masks-then-effects.
         if (owner.masks.length) applyMasks(buffer, owner, objectMatrix(owner, f, sc), f, sc);
         for (const fx of owner.fx)
-          if (!fx.off && !owner.bypass) buffer = filterCanvas(buffer, fx, owner, f, sc);
+          if (!fx.off && !owner.bypass) buffer = filterCanvas(buffer, fx, owner, f, sc, true);
+        refractBackdrop(c, buffer, fxStackBackdropOps(owner, f, sc), f, c.width / sc.w);
         ctx.save();
         ctx.globalAlpha = layerOpacity(owner, sc, f, L(opt.groupOpacityStop, sc));
         ctx.globalCompositeOperation = blends[owner.blend] || 'source-over';
@@ -2063,7 +2319,7 @@ export function paintEffectInput(
     let buffer = dest;
     for (const fx of target.fx) {
       if (fx.id === source.unit) break;
-      if (!fx.off && !target.bypass) buffer = filterCanvas(buffer, fx, target, f, sc);
+      if (!fx.off && !target.bypass) buffer = filterCanvas(buffer, fx, target, f, sc, true);
     }
     if (buffer !== dest) {
       const ctx = dest.getContext('2d')!;

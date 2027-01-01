@@ -1,7 +1,7 @@
 import { usePanes, layout } from '@/studio/arrangement';
 import { InkRail } from '@/ink/Rail';
 import { rigTools, rigLabels } from '@/flat/tools';
-import { createContext, useLayoutEffect, useRef } from 'react';
+import { createContext, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { assets } from '@/space/assets';
 import { canCard } from '@/space/data';
 import { useSpace, TransformTools } from '@/space/Viewports';
@@ -186,6 +186,38 @@ export function InspectorRail() {
           />
         );
       })}
+    </nav>
+  );
+}
+/**
+ * A standalone icon rail on the shared rail shell — same sizing, spacing,
+ * separators and scrollbar treatment as the canvas rails. With `strip`
+ * it sizes to the configured rail strip width, so the node-graph quick
+ * tools match every other rail in the app.
+ */
+export function IconRail({
+  label,
+  strip,
+  className,
+  nodeRailId,
+  children,
+}: {
+  label: string;
+  strip?: boolean;
+  className?: string;
+  nodeRailId?: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  useRailScrollbar(ref, ref);
+  return (
+    <nav
+      ref={ref}
+      className={cx(s.rail, s.scroll, strip && s.strip, className)}
+      aria-label={label}
+      data-node-rail={nodeRailId}
+    >
+      {children}
     </nav>
   );
 }

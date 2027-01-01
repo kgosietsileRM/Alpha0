@@ -111,6 +111,504 @@ function trails(
   }
   if (src !== input) input.set(src);
 }
+// Bilinear sample in associated alpha: writes [r*a, g*a, b*a, a] with a
+// in 0..255, coordinates clamped to the edge (like read()).
+function samplePremult(src: Pixels, w: number, h: number, x: number, y: number, out: Float32Array) {
+  x = clamp(x, 0, w - 1);
+  y = clamp(y, 0, h - 1);
+  const u = Math.floor(x),
+    v = Math.floor(y),
+    dx = x - u,
+    dy = y - v;
+  const a = 4 * (u + v * w),
+    b = a + (u + 1 < w ? 4 : 0),
+    c = a + (v + 1 < h ? w * 4 : 0),
+    d = c + b - a;
+  let r = 0,
+    g = 0,
+    bl = 0,
+    al = 0;
+  const wa = (1 - dx) * (1 - dy),
+    wb = dx * (1 - dy),
+    wc = (1 - dx) * dy,
+    wd = dx * dy;
+  if (wa) {
+    const alpha = src[a + 3] * wa;
+    r += src[a] * alpha;
+    g += src[a + 1] * alpha;
+    bl += src[a + 2] * alpha;
+    al += alpha;
+  }
+  if (wb) {
+    const alpha = src[b + 3] * wb;
+    r += src[b] * alpha;
+    g += src[b + 1] * alpha;
+    bl += src[b + 2] * alpha;
+    al += alpha;
+  }
+  if (wc) {
+    const alpha = src[c + 3] * wc;
+    r += src[c] * alpha;
+    g += src[c + 1] * alpha;
+    bl += src[c + 2] * alpha;
+    al += alpha;
+  }
+  if (wd) {
+    const alpha = src[d + 3] * wd;
+    r += src[d] * alpha;
+    g += src[d + 1] * alpha;
+    bl += src[d + 2] * alpha;
+    al += alpha;
+  }
+  out[0] = r;
+  out[1] = g;
+  out[2] = bl;
+  out[3] = al;
+}
+/** Weighted-tap streak blur: directional blur samples along a line,
+ * zoom blur along the ray toward the centre. Falloff (0..100) shapes
+ * the tap weights — 0 is the old uniform box streak with hard ends,
+ * 50 a triangular taper, 100 a stronger gaussian-like falloff — so
+ * streaks fade out instead of ending in a clipped edge. Sampling is
+ * in associated alpha, so hidden RGB never bleeds into the streak. */
+function streakBlur(
+  input: Pixels,
+  w: number,
+  h: number,
+  length: number,
+  angle: number,
+  cx: number,
+  cy: number,
+  zoom: boolean,
+  falloff: number
+) {
+  if (!length) return;
+  const exp = clamp(falloff, 0, 100) / 50,
+    distance = zoom ? length * Math.max(w, h) : length,
+    taps = Math.max(3, Math.min(21, Math.round(Math.abs(distance) * 0.75))),
+    src: Pixels = new Uint8ClampedArray(input),
+    cos = Math.cos(angle),
+    sin = Math.sin(angle),
+    base = 1 - clamp(length, 0, 0.95),
+    sample = new Float32Array(4);
+  for (let y = 0, i = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, i += 4) {
+      let r = 0,
+        g = 0,
+        b = 0,
+        a = 0,
+        wsum = 0;
+      for (let j = 0; j < taps; j++) {
+        const u = -1 + (2 * j) / (taps - 1);
+        let sx: number, sy: number, wt: number;
+        if (zoom) {
+          const f = (u + 1) / 2,
+            s = Math.pow(base, f);
+          sx = cx + (x - cx) * s;
+          sy = cy + (y - cy) * s;
+          wt = exp ? Math.pow(1 - f, exp) : 1;
+        } else {
+          sx = x + cos * length * 0.5 * u;
+          sy = y + sin * length * 0.5 * u;
+          wt = exp ? Math.pow(Math.max(0, 1 - Math.abs(u)), exp) : 1;
+        }
+        samplePremult(src, w, h, sx, sy, sample);
+        r += sample[0] * wt;
+        g += sample[1] * wt;
+        b += sample[2] * wt;
+        a += sample[3] * wt;
+        wsum += wt;
+      }
+      if (a < 0.5 * wsum) {
+        input[i] = input[i + 1] = input[i + 2] = input[i + 3] = 0;
+        continue;
+      }
+      input[i] = r / a;
+      input[i + 1] = g / a;
+      input[i + 2] = b / a;
+      input[i + 3] = a / wsum;
+    }
+  }
+}
+/** Separable box blur over associated-alpha float pixels, edges
+ * replicated. One interchange direction per call set. */
+function boxBlurF(src: Float32Array, dst: Float32Array, w: number, h: number, rb: number, horizontal: boolean) {
+  const span = 2 * rb + 1;
+  if (horizontal) {
+    for (let y = 0; y < h; y++) {
+      const row = y * w * 4;
+      for (let ch = 0; ch < 4; ch++) {
+        let acc = 0;
+        for (let k = -rb; k <= rb; k++) acc += src[row + clamp(k, 0, w - 1) * 4 + ch];
+        for (let x = 0; x < w; x++) {
+          dst[row + x * 4 + ch] = acc / span;
+          acc += src[row + clamp(x + rb + 1, 0, w - 1) * 4 + ch] - src[row + clamp(x - rb, 0, w - 1) * 4 + ch];
+        }
+      }
+    }
+  } else {
+    for (let x = 0; x < w; x++) {
+      for (let ch = 0; ch < 4; ch++) {
+        let acc = 0;
+        for (let k = -rb; k <= rb; k++) acc += src[(clamp(k, 0, h - 1) * w + x) * 4 + ch];
+        for (let y = 0; y < h; y++) {
+          dst[(y * w + x) * 4 + ch] = acc / span;
+          acc +=
+            src[(clamp(y + rb + 1, 0, h - 1) * w + x) * 4 + ch] - src[(clamp(y - rb, 0, h - 1) * w + x) * 4 + ch];
+        }
+      }
+    }
+  }
+}
+/** Gaussian blur approximating a bell kernel with three box passes
+ * (σ ≈ radius). Works in associated alpha; pixels whose blurred alpha
+ * falls under half a unit become fully transparent. */
+export function gaussianBlur(
+  data: Pixels,
+  w: number,
+  h: number,
+  radius: number,
+  stretch = 0,
+  passes = 3
+) {
+  const r = Math.round(radius);
+  if (r < 1 || !w || !h) return;
+  // More box passes approximate the bell more closely; shrink the box so
+  // the total variance (and therefore the visible blur) stays constant.
+  const rb = clamp(Math.round(r * 0.58 * Math.sqrt(3 / passes)), 1, 64),
+    // Stretch (-90..90%) widens the kernel one way and narrows it the
+    // other, giving an elliptical blur; 0 is the round gaussian.
+    st = clamp(stretch, -90, 90) / 100,
+    rbX = clamp(Math.round(rb * (1 + st)), 0, 96),
+    rbY = clamp(Math.round(rb * (1 - st)), 0, 96);
+  let cur = new Float32Array(data.length),
+    nxt = new Float32Array(data.length);
+  for (let i = 0; i < data.length; i += 4) {
+    const a = data[i + 3];
+    cur[i] = data[i] * a;
+    cur[i + 1] = data[i + 1] * a;
+    cur[i + 2] = data[i + 2] * a;
+    cur[i + 3] = a;
+  }
+  for (let pass = 0; pass < passes; pass++) {
+    boxBlurF(cur, nxt, w, h, rbX, true);
+    boxBlurF(nxt, cur, w, h, rbY, false);
+  }
+  for (let i = 0; i < data.length; i += 4) {
+    const a = cur[i + 3];
+    if (a < 0.5) {
+      data[i] = data[i + 1] = data[i + 2] = data[i + 3] = 0;
+      continue;
+    }
+    data[i] = cur[i] / a;
+    data[i + 1] = cur[i + 1] / a;
+    data[i + 2] = cur[i + 2] / a;
+    data[i + 3] = a;
+  }
+}
+/** Frosted glass for pictures: gaussian-blur what is behind the pane,
+ * lift its saturation, milk it toward a pale tint, then light the
+ * inner edges with a bevel relief so the pane reads as thick glass. */
+function frostGlass(data: Pixels, w: number, h: number, v: Settings, scale: number) {
+  gaussianBlur(data, w, h, v.radius * scale, 0, 5);
+  const tint = color(v.glassHue, v.glassSat / 100, v.glassLight / 100),
+    milkT = clamp(v.milk, 0, 100) / 100,
+    satF = 1 + clamp(v.saturation, -100, 100) / 100;
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue;
+    const lum = luma(data, i);
+    for (let j = 0; j < 3; j++) data[i + j] = mix(mix(data[i + j], lum + (data[i + j] - lum) * satF, 1), tint[j], milkT);
+  }
+  if (v.edge > 0)
+    relief(data, w, h, { width: 6, depth: clamp(v.edge * 2.2, 0, 200), angle: v.angle ?? 45, gloss: 70, feather: 0 }, scale, true, []);
+}
+/** Picture tools that sample the composite *behind* the layer (a CSS
+ * backdrop-filter) instead of the layer's own pixels. `applyBackdrop`
+ * refracts the backdrop through the shape's alpha. In single-buffer
+ * contexts (rack modules, thumbnails) the backdrop is the buffer itself,
+ * so the effect degrades to processing the shape's own picture. */
+export const backdropKinds = [
+  'avFrostGlass',
+  'avBackdropBlur',
+  'avBackdropSoften',
+  'avGlassPane',
+  'avBackdropTint',
+  'avBackdropPixel',
+  'avBackdropMono',
+  'avBackdropWave',
+  'avBackdropSharpen',
+] as const;
+export type BackdropKind = (typeof backdropKinds)[number];
+export const isBackdropKind = (k: string): k is BackdropKind =>
+  (backdropKinds as readonly string[]).includes(k);
+/** Composite a treated backdrop under the layer's own pixels — the CSS
+ * `backdrop-filter` model: filter the backdrop, then paint the layer over
+ * it. `filtered` is the treated backdrop (already edge-faded by
+ * fadeTreatment where applicable); this is the only place treatment and
+ * shape meet.
+ *
+ * Fill mix crossfades the colour between the layer standing over the
+ * treatment (100, the plain CSS composite) and the pure treatment (0);
+ * the default 0 makes the shape a window of treated backdrop, which is
+ * the background-blur look. The alpha is always the
+ * layer-over-treatment silhouette alpha: where no backdrop stands behind
+ * the shape there is no treatment alpha to show, so the layer's own
+ * pixels are left exactly as drawn — the effect can soften what shows
+ * through the layer, never make the layer itself transparent. */
+function compositeBackdrop(filtered: Pixels, shape: Pixels, fillMix = 0): Pixels {
+  const f = clamp(fillMix, 0, 100) / 100,
+    out = new Uint8ClampedArray(filtered.length);
+  for (let i = 0; i < filtered.length; i += 4) {
+    const sa = shape[i + 3] / 255,
+      fa = filtered[i + 3] / 255,
+      ga = fa * sa, // treatment gated by the silhouette
+      oa = sa + ga * (1 - sa); // layer-over-treatment alpha
+    if (oa <= 0) continue;
+    for (let j = 0; j < 3; j++) {
+      const gated = filtered[i + j] * ga, // premultiplied treatment
+        over = shape[i + j] * sa + gated * (1 - sa); // CSS: layer over treatment
+      // Pure treatment rescaled to the silhouette alpha, so the colour
+      // crossfade cannot thin the layer where the backdrop is faint.
+      out[i + j] = ga > 0 ? (f * over + (1 - f) * gated * (oa / ga)) / oa : over / oa;
+    }
+    out[i + 3] = oa * 255;
+  }
+  return out;
+}
+/** The shape's alpha blurred by `radius` px: a soft-edged version of the
+ * silhouette, used as the falloff mask for blur-like backdrop effects. */
+function featheredAlpha(shape: Pixels, w: number, h: number, radius: number): Pixels {
+  const a = new Uint8ClampedArray(shape.length);
+  for (let i = 3; i < shape.length; i += 4) a[i] = shape[i];
+  if (radius > 0) gaussianBlur(a, w, h, radius, 0, 5);
+  return a;
+}
+/** Fade a treated backdrop back toward the sharp original near the shape
+ * edge, by a feathered silhouette mask. Only the treatment strength falls
+ * off — the object's own alpha/silhouette is left exactly as drawn, so the
+ * blurred background settles into the surrounding sharp backdrop while the
+ * object edge stays crisp. */
+function fadeTreatment(
+  fx: Pixels,
+  back: Pixels,
+  shape: Pixels,
+  w: number,
+  h: number,
+  radius: number
+): Pixels {
+  if (radius <= 0) return fx;
+  const mask = featheredAlpha(shape, w, h, radius);
+  for (let i = 0; i < fx.length; i += 4) {
+    const f = mask[i + 3] / 255;
+    if (f >= 1) continue;
+    for (let j = 0; j < 4; j++) fx[i + j] = back[i + j] * (1 - f) + fx[i + j] * f;
+  }
+  return fx;
+}
+function backdropCopy(src: Pixels, w: number, h: number, radius: number, stretch = 0): Pixels {
+  const c = new Uint8ClampedArray(src);
+  if (radius > 0) gaussianBlur(c, w, h, radius, stretch, 5);
+  return c;
+}
+function saturateBy(data: Pixels, pct: number) {
+  const f = 1 + clamp(pct, -100, 100) / 100;
+  if (f === 1) return;
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue;
+    const lum = luma(data, i);
+    for (let j = 0; j < 3; j++) data[i + j] = lum + (data[i + j] - lum) * f;
+  }
+}
+function hueRotate(data: Pixels, deg: number) {
+  if (!deg) return;
+  const a = deg * rad,
+    c = Math.cos(a),
+    s = Math.sin(a);
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue;
+    const r = data[i],
+      g = data[i + 1],
+      b = data[i + 2];
+    data[i] =
+      r * (0.213 + c * 0.787 - s * 0.213) +
+      g * (0.715 - c * 0.715 - s * 0.715) +
+      b * (0.072 - c * 0.072 + s * 0.928);
+    data[i + 1] =
+      r * (0.213 - c * 0.213 + s * 0.143) +
+      g * (0.715 + c * 0.285 + s * 0.14) +
+      b * (0.072 - c * 0.072 - s * 0.283);
+    data[i + 2] =
+      r * (0.213 - c * 0.213 - s * 0.787) +
+      g * (0.715 - c * 0.715 + s * 0.715) +
+      b * (0.072 + c * 0.928 + s * 0.072);
+  }
+}
+function glassPane(
+  back: Pixels,
+  shape: Pixels,
+  w: number,
+  h: number,
+  v: Settings,
+  scale: number
+): Pixels {
+  const fx = backdropCopy(back, w, h, v.radius * scale);
+  saturateBy(fx, v.paneSat);
+  const tint = color(v.paneHue, v.paneTintSat / 100, v.paneTintLight / 100),
+    milkT = clamp(v.paneMilk, 0, 100) / 100;
+  for (let i = 0; i < fx.length; i += 4) {
+    if (!fx[i + 3]) continue;
+    for (let j = 0; j < 3; j++) fx[i + j] = mix(fx[i + j], tint[j], milkT);
+  }
+  const edgeAmt = clamp(v.paneEdge, 0, 100) / 100;
+  if (edgeAmt) {
+    const alphaAt = (x: number, y: number) =>
+      shape[(clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)) * 4 + 3];
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const grad =
+          (Math.abs(alphaAt(x + 1, y) - alphaAt(x - 1, y)) +
+            Math.abs(alphaAt(x, y + 1) - alphaAt(x, y - 1))) /
+          510;
+        if (!grad) continue;
+        const i = (y * w + x) * 4,
+          boost = grad * edgeAmt * 110;
+        for (let j = 0; j < 3; j++) fx[i + j] += boost;
+      }
+  }
+  const fr = v.radius * scale * (clamp(v.edgeFade ?? 0, 0, 100) / 100);
+  return compositeBackdrop(fadeTreatment(fx, back, shape, w, h, fr), shape, v.fillMix);
+}
+/** Refract `back` (the composite beneath a layer) through `shape` (the
+ * layer's own RGBA) with a backdrop picture tool. The result carries the
+ * shape's alpha: outside the shape nothing shows. Neither input is mutated. */
+export function applyBackdrop(
+  kind: BackdropKind,
+  back: Pixels,
+  shape: Pixels,
+  w: number,
+  h: number,
+  v: Settings,
+  frame = 0,
+  scale = 1
+): Pixels {
+  const fm = clamp(v.fillMix ?? 0, 0, 100),
+    ef = clamp(v.edgeFade ?? 0, 0, 100) / 100,
+    fadeR = (rPx: number) => (rPx > 0 && ef > 0 ? rPx * ef : 0);
+  switch (kind) {
+    case 'avFrostGlass': {
+      const fx = new Uint8ClampedArray(back);
+      frostGlass(fx, w, h, v, scale);
+      return compositeBackdrop(fadeTreatment(fx, back, shape, w, h, fadeR(v.radius * scale)), shape, fm);
+    }
+    case 'avBackdropBlur':
+      return compositeBackdrop(
+        fadeTreatment(
+          backdropCopy(back, w, h, v.radius * scale, v.stretch),
+          back,
+          shape,
+          w,
+          h,
+          fadeR(v.radius * scale)
+        ),
+        shape,
+        fm
+      );
+    case 'avBackdropSoften': {
+      // Soft focus rather than a straight blur: mix the backdrop toward its
+      // blurred self by `soften`, so detail survives at large radii instead
+      // of flattening into mud, and fade the treatment out across a
+      // feathered silhouette edge instead of ending it in a hard cut.
+      const soft = backdropCopy(back, w, h, v.radius * scale, v.stretch),
+        t = clamp(v.soften ?? 75, 0, 100) / 100,
+        detail = clamp(v.softDetail ?? 0, 0, 100) / 100,
+        fx = new Uint8ClampedArray(back.length);
+      // Blend in associated alpha: straight blending would let RGB hidden
+      // under transparent backdrop pixels bleed into the result. `detail`
+      // adds back a share of the original-vs-blurred residual, so texture
+      // can be retained even at full Soften.
+      for (let i = 0; i < back.length; i += 4) {
+        const ba = back[i + 3] / 255,
+          sa = soft[i + 3] / 255,
+          a = ba * (1 - t) + sa * t;
+        for (let j = 0; j < 3; j++) {
+          const bp = back[i + j] * ba,
+            sp = soft[i + j] * sa;
+          fx[i + j] = a > 0 ? (bp * (1 - t) + sp * t + (bp - sp) * detail) / a : 0;
+        }
+        fx[i + 3] = a * 255;
+      }
+      return compositeBackdrop(fadeTreatment(fx, back, shape, w, h, fadeR(v.radius * scale)), shape, fm);
+    }
+    case 'avGlassPane':
+      return glassPane(back, shape, w, h, v, scale);
+    case 'avBackdropTint': {
+      const fx = backdropCopy(back, w, h, v.tintRadius * scale);
+      saturateBy(fx, v.tintSaturation);
+      hueRotate(fx, v.tintHueShift);
+      const tint = color(v.washHue, v.washSat / 100, v.washLight / 100),
+        t = clamp(v.amount, 0, 100) / 100;
+      if (t)
+        for (let i = 0; i < fx.length; i += 4) {
+          if (!fx[i + 3]) continue;
+          for (let j = 0; j < 3; j++) fx[i + j] = mix(fx[i + j], tint[j], t);
+        }
+      return compositeBackdrop(fx, shape, fm);
+    }
+    case 'avBackdropPixel': {
+      const src = backdropCopy(back, w, h, v.pixelSoften * scale),
+        cell = Math.max(1, Math.round(v.cells * scale)),
+        fx = new Uint8ClampedArray(src.length);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const sx = clamp(Math.floor(x / cell) * cell + (cell >> 1), 0, w - 1),
+            sy = clamp(Math.floor(y / cell) * cell + (cell >> 1), 0, h - 1),
+            s24 = (sy * w + sx) * 4,
+            d = (y * w + x) * 4;
+          fx[d] = src[s24];
+          fx[d + 1] = src[s24 + 1];
+          fx[d + 2] = src[s24 + 2];
+          fx[d + 3] = src[s24 + 3];
+        }
+      return compositeBackdrop(fx, shape, fm);
+    }
+    case 'avBackdropMono': {
+      const fx = backdropCopy(back, w, h, v.monoRadius * scale),
+        t = clamp(v.amount, 0, 100) / 100,
+        cf = 1 + clamp(v.monoContrast, -100, 100) / 100;
+      for (let i = 0; i < fx.length; i += 4) {
+        if (!fx[i + 3]) continue;
+        const g = clamp((luma(fx, i) - 127.5) * cf + 127.5, 0, 255);
+        for (let j = 0; j < 3; j++) fx[i + j] = mix(fx[i + j], g, t);
+      }
+      return compositeBackdrop(fx, shape, fm);
+    }
+    case 'avBackdropWave': {
+      const src = backdropCopy(back, w, h, v.waveSoften * scale),
+        fx = new Uint8ClampedArray(src.length),
+        amp = clamp(v.amount, 0, 90) * scale,
+        periodPx = Math.max(4, (clamp(v.wavePeriod, 5, 400) / 100) * h),
+        t0 = frame * 0.02 * (v.waveFrequency / 100);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4,
+            dx = Math.sin((y / periodPx) * Math.PI * 2 + t0) * amp,
+            dy = Math.cos((x / periodPx) * Math.PI * 2 - t0 * 0.7) * amp * 0.6;
+          // Plain displacement sampling (like warp): average=true would
+          // accumulate into fx and halve its alpha every sample.
+          read(src, w, h, fx, i, x + dx, y + dy, false);
+        }
+      return compositeBackdrop(fx, shape, fm);
+    }
+    case 'avBackdropSharpen': {
+      const soft = backdropCopy(back, w, h, v.bgDetail * scale),
+        fx = new Uint8ClampedArray(back.length),
+        t = clamp(v.amount, 0, 300) / 100;
+      for (let i = 0; i < back.length; i++)
+        fx[i] = i % 4 === 3 ? back[i] : back[i] + (back[i] - soft[i]) * t;
+      return compositeBackdrop(fx, shape, fm);
+    }
+  }
+}
 /** One-sided, associated-alpha trail behind the unmodified current silhouette. */
 function smartSmear(input: Pixels, w: number, h: number, v: Settings, scale: number) {
   const angle = v.smearAngle * rad;
@@ -317,11 +815,9 @@ function outline(data: Pixels, w: number, h: number, radius: number, ink: number
       data[i + 3] = (a + b) * 255;
     }
 }
-function matte(data: Pixels, w: number, h: number, r: number) {
-  const a = new Uint8ClampedArray(w * h);
-  for (let i = 0; i < a.length; i++) a[i] = data[i * 4 + 3];
-  if (!r) return a;
-  const b = new Uint8ClampedArray(w * h),
+function boxMatte(aIn: Uint8ClampedArray, w: number, h: number, r: number) {
+  const a = aIn,
+    b = new Uint8ClampedArray(w * h),
     span = 2 * r + 1;
   // Separable running sums on alpha, treating samples outside the image as air.
   for (let y = 0; y < h; y++) {
@@ -342,6 +838,44 @@ function matte(data: Pixels, w: number, h: number, r: number) {
   }
   return a;
 }
+/** Blurred alpha matte. Three smaller box passes approximate a gaussian
+ * bell (σ matched to the old single box), so inner-shadow and bevel
+ * feathers fall off smoothly instead of ending in a visible box edge. */
+function matte(data: Pixels, w: number, h: number, r: number) {
+  const a = new Uint8ClampedArray(w * h);
+  for (let i = 0; i < a.length; i++) a[i] = data[i * 4 + 3];
+  if (!r) return a;
+  if (r < 2) return boxMatte(a, w, h, r);
+  const rb = Math.max(1, Math.round(r * 0.58));
+  return boxMatte(boxMatte(boxMatte(a, w, h, rb), w, h, rb), w, h, rb);
+}
+/** Dilate (spread > 0) or erode (spread < 0) an alpha matte by up to a
+ * dozen 3x3 passes, treating samples outside the image as air. */
+export function spreadMatte<T extends ArrayBufferLike>(aIn: Uint8ClampedArray<T>, w: number, h: number, spread: number) {
+  const rounds = Math.min(12, Math.abs(Math.round(spread)));
+  if (!rounds) return aIn;
+  const grow = spread > 0;
+  let cur: Uint8ClampedArray<T> = aIn;
+  for (let i = 0; i < rounds; i++) {
+    const next = new Uint8ClampedArray(w * h) as Uint8ClampedArray<T>;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let v = grow ? 0 : 255;
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = y + dy;
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx,
+              s = nx < 0 || ny < 0 || nx >= w || ny >= h ? 0 : cur[ny * w + nx];
+            v = grow ? Math.max(v, s) : Math.min(v, s);
+          }
+        }
+        next[y * w + x] = v;
+      }
+    }
+    cur = next;
+  }
+  return cur;
+}
 function relief(
   data: Pixels,
   w: number,
@@ -353,8 +887,11 @@ function relief(
 ) {
   const distance = (bevel ? v.width : v.distance) * scale,
     angle = v.angle * rad;
-  const r = Math.round(bevel ? distance * 0.52 : v.feather * scale),
-    a = matte(data, w, h, r);
+  const r = Math.round(bevel ? distance * 0.52 : v.feather * scale);
+  // Spread chokes (+) or erodes (−) the blurred matte before the shift,
+  // tightening or loosening how far the shadow reaches into the shape.
+  let a = matte(data, w, h, r);
+  if (!bevel) a = spreadMatte(a, w, h, (v.spread || 0) * scale);
   let dx = Math.round(Math.cos(angle) * distance),
     dy = Math.round(Math.sin(angle) * distance);
   if (!dx && !dy && distance > 0) {
@@ -532,10 +1069,10 @@ export function processLens(
       radialSmear(data, w, h, v, scale);
       break;
     case 'avDirectionalBlur':
-      trails(data, w, h, v.length * scale, v.angle * rad, 0, 0, false);
+      streakBlur(data, w, h, v.length * scale, v.angle * rad, 0, 0, false, v.falloff ?? 50);
       break;
     case 'avZoomBlur':
-      trails(
+      streakBlur(
         data,
         w,
         h,
@@ -543,8 +1080,26 @@ export function processLens(
         0,
         (v.centerX * (w - 1)) / 100,
         (v.centerY * (h - 1)) / 100,
-        true
+        true,
+        v.falloff ?? 50
       );
+      break;
+    case 'avGaussianBlur':
+      gaussianBlur(data, w, h, v.radius * scale, v.stretch);
+      break;
+    case 'avFrostGlass':
+      frostGlass(data, w, h, v, scale);
+      break;
+    case 'avBackdropBlur':
+    case 'avBackdropSoften':
+    case 'avGlassPane':
+    case 'avBackdropTint':
+    case 'avBackdropPixel':
+    case 'avBackdropMono':
+    case 'avBackdropWave':
+    case 'avBackdropSharpen':
+      // Single-buffer context: the backdrop is the picture itself.
+      data.set(applyBackdrop(k as BackdropKind, data, data, w, h, v, frame, scale));
       break;
     case 'avSharpen':
       sharpen(data, w, h, v, scale);

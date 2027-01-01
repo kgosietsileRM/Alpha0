@@ -7,6 +7,7 @@ import app from '@/app/App.module.css';
 import { Scrollbar } from '@/app/Dividers';
 import { syncVertical } from '@/app/workspace';
 import { insertAsset } from '@/commands/edit';
+import { run } from '@/commands/registry';
 import { sources } from '@/engine/compositor';
 import { miniAsset } from '@/engine/thumbnails';
 import { FX, types } from '@/model/constants';
@@ -33,12 +34,27 @@ import {
 import { uses as graphDocuments } from '@/nodes/modules';
 import { exportType } from '@/nodes/CustomNodes';
 import { modelPreview, videoPosterForAsset } from '@/engine/preview';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import AssetPreview, { useAssetPreview, type PreviewTarget } from './AssetPreview';
 import { AudioFileRow, MediaSoundRow, SoundsBrowser, SoundDesignFloat } from '@/reel/Sounds';
 import s from './Library.module.css';
 import { Btn, Icon, Spacer, cmd, cx, tip } from './controls';
 import { TextInput } from '@/components/FormControls';
+
+/** Ids multi-selected in the asset browser (Ctrl/Cmd-click toggles,
+ * Shift-click selects the range). The single ui.asset selection stays
+ * the primary item for previews and commands. */
+const AssetManyContext = createContext<ReadonlySet<string>>(new Set());
 
 export function assetDescription(item: MediaItem) {
   if (!item.scene && !item.builtin && !sources[item.id]) return 'Missing · Relink file';
@@ -160,6 +176,7 @@ function AssetRow({
   card?: boolean;
   itemScenes: Record<string, { character?: { controls: unknown[] } }>;
 }) {
+  const many = useContext(AssetManyContext);
   // Audio items use the shared sound row design (Audio tab), keeping the
   // Library Eye preview and asset menu as trailing actions.
   if (item.type === 'audio')
@@ -169,7 +186,7 @@ function AssetRow({
         picked={picked}
         used={used}
         card={card}
-        className={!used ? s.unused : undefined}
+        className={cx(!used && s.unused, many.has(item.id) && s.manyPicked)}
         onInsert={() => insertAsset(item.id)}
       >
         <PreviewBtn target={{ type: 'media', id: item.id }} name={item.name} />
@@ -178,7 +195,7 @@ function AssetRow({
     );
   return (
     <div
-      className={cx(s.asset, picked && 'picked', !used && s.unused)}
+      className={cx(s.asset, picked && 'picked', many.has(item.id) && s.manyPicked, !used && s.unused)}
       draggable
       data-asset={item.id}
       data-used={used || undefined}
@@ -268,6 +285,7 @@ function ProjectAssets({ search, grid }: { search: string; grid: boolean }) {
   );
 }
 function ProjectFiles({ search }: { search: string }) {
+  const many = useContext(AssetManyContext);
   const project = useEditor((s) => s.project);
   const selected = useEditor((s) => s.ui.asset);
   const used = useMemo(() => usedMediaIds(project), [project]);
@@ -305,6 +323,7 @@ function ProjectFiles({ search }: { search: string }) {
               key={item.id}
               item={item}
               file
+              className={many.has(item.id) ? s.manyPicked : undefined}
               picked={item.id === selected}
               used={isUsed}
               sub={`${ext} · ${assetDescription(item)} · ${
@@ -324,7 +343,7 @@ function ProjectFiles({ search }: { search: string }) {
         return (
           <div
             key={item.id}
-            className={cx(s.extRow, s.fileRow, item.id === selected && 'picked')}
+            className={cx(s.extRow, s.fileRow, item.id === selected && 'picked', many.has(item.id) && s.manyPicked)}
             draggable
             data-asset={item.id}
             data-file={item.id}
@@ -943,6 +962,59 @@ export function Library({ embedded = false }: { embedded?: boolean }) {
   const fx = lib === 'fx',
     grid = layout === 'grid',
     search = assetQ.trim().toLowerCase();
+  const manyList = useEditor((s) => s.ui.assetMany);
+  const many = useMemo(() => new Set(manyList ?? []), [manyList]);
+  const setMany = (next: Iterable<string>) => patchUI({ assetMany: [...next] });
+  const anchor = useRef<string | null>(null);
+  const media = useEditor((st) => st.project.media);
+  const projectIds = useMemo(() => new Set(media.map((m) => m.id)), [media]);
+  const effective = useMemo(() => [...many].filter((id) => projectIds.has(id)), [many, projectIds]);
+  const pickMany = (e: ReactMouseEvent) => {
+    const target = e.target as HTMLElement;
+    const row = target.closest<HTMLElement>('[data-asset]');
+    const modifier = e.metaKey || e.ctrlKey || e.shiftKey;
+    if (!row) {
+      // Clicking empty browser space clears the multi-selection.
+      if (!modifier && !target.closest('button')) setMany([]);
+      return;
+    }
+    const id = row.dataset.asset!;
+    if (!modifier) {
+      anchor.current = id;
+      if (many.size) setMany([]);
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.shiftKey && anchor.current) {
+      const ordered = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-asset]')]
+        .map((r) => r.dataset.asset!)
+        .filter(Boolean);
+      const a = ordered.indexOf(anchor.current),
+        b = ordered.indexOf(id);
+      if (a >= 0 && b >= 0) {
+        const [lo, hi] = a < b ? [a, b] : [b, a];
+        setMany(new Set([...many, ...ordered.slice(lo, hi + 1)]));
+        return;
+      }
+    }
+    anchor.current = id;
+    const next = new Set(many);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setMany(next);
+  };
+  const pickKeys = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+      const ids = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-asset]')]
+        .map((r) => r.dataset.asset!)
+        .filter(Boolean);
+      if (ids.length) {
+        e.preventDefault();
+        setMany(ids);
+      }
+    } else if (e.key === 'Escape' && many.size) setMany([]);
+  };
   // 'sounds' was merged into 'audio'; keep stale saved state working.
   const tab: AssetTabId =
     (assetTab as string) === 'sounds'
@@ -1026,7 +1098,28 @@ export function Library({ embedded = false }: { embedded?: boolean }) {
       {objects ? (
         <Outliner search={search} />
       ) : (
-        <div id="assets" className={cx(s.assets, 'scroll', !fx && tab === 'project' && grid && s.grid)}>
+        <AssetManyContext.Provider value={many}>
+        <div id="assets" className={cx(s.assets, 'scroll', !fx && tab === 'project' && grid && s.grid)} onClickCapture={pickMany} onKeyDownCapture={pickKeys}>
+          {effective.length > 1 && (
+            <div className={s.manyBar}>
+              <span>{effective.length} selected</span>
+              <button type="button" onClick={() => effective.forEach((id) => insertAsset(id))}>
+                Insert all
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  effective.forEach((id) => run('asset-remove', id));
+                  setMany([]);
+                }}
+              >
+                Remove
+              </button>
+              <button type="button" onClick={() => setMany([])}>
+                Clear
+              </button>
+            </div>
+          )}
           {fx ? (
             <Effects search={search} />
           ) : tab === 'project' ? (
@@ -1046,6 +1139,7 @@ export function Library({ embedded = false }: { embedded?: boolean }) {
             <ExternalAssets kind={kindForTab[tab]} search={search} />
           )}
         </div>
+        </AssetManyContext.Provider>
       )}
       <Scrollbar panel="asset" />
       <AssetPreview />

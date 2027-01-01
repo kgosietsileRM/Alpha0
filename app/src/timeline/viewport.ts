@@ -259,7 +259,7 @@ export function sliderToZ(a: number) {
   return readUI().mode === 'sheet' ? 0.7 + (a / 100) * 1.6 : maxZoom() ** (a / 100);
 }
 
-function maxZoom(avail = viewport().avail) {
+export function maxZoom(avail = viewport().avail) {
   return Math.max(2, Math.min(48, (scene().n * 96) / Math.max(1, avail)));
 }
 

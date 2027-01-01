@@ -355,6 +355,27 @@ function Identity({ tools }: { tools: GroupTools }) {
               }, false);
           }}
         />
+        <span className={s.swatches}>
+          {['#61549b', '#3f7fbf', '#2f9e6e', '#d97706', '#b0413e', '#0e9594', '#9333a6', '#64748b'].map(
+            (hex) => (
+              <button
+                key={hex}
+                type="button"
+                className={s.swatch}
+                style={{ background: hex }}
+                aria-label={'Node color ' + hex}
+                aria-pressed={(t.color ?? '#61549b') === hex}
+                disabled={frozen}
+                onClick={() => {
+                  if (!frozen)
+                    change((d) => {
+                      d.color = hex;
+                    }, false);
+                }}
+              />
+            ),
+          )}
+        </span>
       </label>
       <label>
         <span>Default width</span>

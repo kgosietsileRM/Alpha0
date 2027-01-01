@@ -220,6 +220,73 @@ export function intersected(canvas: HTMLElement, trail: XY[], g: NodeGraph, star
   }
   return hits;
 }
+export interface SnapBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** Adjust a move delta by snapping: per axis, alignment to the nearest
+ * candidate line (edges/centres of other cards) within the threshold
+ * wins; failing that, the selection box snaps onto the 20-unit grid by
+ * absolute position. Returns the adjusted delta and the guide lines. */
+export function snapMoveDelta(
+  box: SnapBox,
+  candX: readonly number[],
+  candY: readonly number[],
+  delta: XY,
+  opts: {
+    /** Grid spacing in graph units; 0 disables grid snapping. */
+    grid: number;
+    align: boolean;
+    thresh: number;
+    /** Also try the box's own edge/centre lines (default true). */
+    boxLines?: boolean;
+    /** Extra moving lines as offsets from the box's top-left — e.g.
+     * socket-row offsets for row alignment. */
+    offsetsX?: readonly number[];
+    offsetsY?: readonly number[];
+  }
+) {
+  const guides = { x: [] as number[], y: [] as number[] };
+  const axis = (which: 'x' | 'y', lines: number[], cands: readonly number[]) => {
+    if (opts.align)
+      for (const line of lines) {
+        let best: number | undefined,
+          ad = Infinity;
+        for (const c of cands) {
+          const d = Math.abs(c - line);
+          if (d < ad) {
+            ad = d;
+            best = c;
+          }
+        }
+        if (best !== undefined && ad <= opts.thresh) {
+          delta[which] += best - line;
+          guides[which].push(best);
+          return;
+        }
+      }
+    if (opts.grid > 0) {
+      const anchor = (which === 'x' ? box.x : box.y) + delta[which],
+        snapped = Math.round(anchor / opts.grid) * opts.grid;
+      delta[which] += snapped - anchor;
+      if (snapped !== anchor) guides[which].push(snapped);
+    }
+  };
+  const midX = box.x + box.w / 2,
+    midY = box.y + box.h / 2;
+  const lines = (which: 'x' | 'y', edge: number, mid: number, far: number, offsets?: readonly number[]) => {
+    const base = which === 'x' ? box.x : box.y;
+    return [
+      ...(opts.boxLines === false ? [] : [edge + delta[which], mid + delta[which], far + delta[which]]),
+      ...(offsets ?? []).map((o) => base + delta[which] + o),
+    ];
+  };
+  axis('x', lines('x', box.x, midX, box.x + box.w, opts.offsetsX), candX);
+  axis('y', lines('y', box.y, midY, box.y + box.h, opts.offsetsY), candY);
+  return { delta, guides };
+}
 export function insertRelay(g: NodeGraph, wire: Wire, center: XY) {
   const q = spawn(g, 'relay', { x: center.x - relayWidth / 2, y: center.y - 16 }, false);
   q.pipe = portType(g, wire);
@@ -432,23 +499,26 @@ export interface SpliceHit {
   output: string;
 }
 /**
- * Drop-on-wire targeting: given a node dropped at `pos` (its final top-left),
- * find the nearest wire its centre lands on (within 30 graph units) that it
- * can splice into — it needs an input compatible with the wire source's
- * output type and an output compatible with the wire target's input type,
- * preferring exact type matches, then the most desirable main type. Wires
- * touching any moved node are excluded. Returns undefined when nothing fits,
- * in which case the node simply lands unconnected.
+ * Drop-on-wire targeting: given the node's graph position and the exact
+ * cursor point it was dropped with, find the wire passing under the
+ * cursor (within 10 graph units of the curve) that the node can splice
+ * into — it needs an input compatible with the wire source's output type
+ * and an output compatible with the wire target's input type, preferring
+ * exact type matches, then the most desirable main type. The node's own
+ * centre never triggers a splice: only the cursor over the wire counts.
+ * Wires touching any moved node are excluded. Returns undefined when
+ * nothing fits, in which case the node simply lands unconnected.
  */
 export function spliceForNode(args: {
   links: Wire[];
   movedIds: ReadonlySet<string>;
   node: GraphNode;
-  pos: XY;
+  /** Cursor position in graph coordinates at drop time. */
+  point: XY;
   nodeOf: (id: string) => GraphNode | undefined;
   pages: PageMap;
 }): SpliceHit | undefined {
-  const { links, movedIds, node, pos, nodeOf, pages } = args;
+  const { links, movedIds, node, point, nodeOf, pages } = args;
   const id = node.id;
   const portType = (nid: string, port: string, side: 'in' | 'out') => {
     const t = nodeOf(nid);
@@ -464,8 +534,8 @@ export function spliceForNode(args: {
       b = portAt(B, { id: B.id, port: wire.input, side: 'in' } satisfies Socket, pages);
     const [p0, c1, c2, p1] = cablePoints(a, b, A.kind === 'relay', B.kind === 'relay');
     let best = Infinity;
-    for (let i = 0; i <= 10; i++) {
-      const u = i / 10,
+    for (let i = 0; i <= 24; i++) {
+      const u = i / 24,
         v = 1 - u,
         x = v ** 3 * p0.x + 3 * v * v * u * c1.x + 3 * v * u * u * c2.x + u ** 3 * p1.x,
         y = v ** 3 * p0.y + 3 * v * v * u * c1.y + 3 * v * u * u * c2.y + u ** 3 * p1.y;
@@ -474,13 +544,11 @@ export function spliceForNode(args: {
     return best;
   };
   const spec = specFor(node);
-  const cx = pos.x + WIDTH / 2,
-    cy = pos.y + 44;
   let bestWire: Wire | undefined,
-    bestDist = 30;
+    bestDist = 10;
   for (const wire of links) {
     if (wire.from === id || wire.to === id || movedIds.has(wire.from) || movedIds.has(wire.to)) continue;
-    const dd = distToWire(wire, cx, cy);
+    const dd = distToWire(wire, point.x, point.y);
     if (dd < bestDist) {
       bestDist = dd;
       bestWire = wire;

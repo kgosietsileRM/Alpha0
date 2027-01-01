@@ -346,7 +346,8 @@ const nodesPage = page('nodes', 'Nodes', 'Workflow', 'Mouse controls, grid and c
   flag('nodeGrid', 'Show dot grid', true),
   pick('cables', 'Wire style', ['Curved', 'Straight']),
   num('wireSize', 'Connection width', 2.6, 1, 6, 0.2),
-  flag('nodeSnap', 'Snap nodes to grid', false),
+  flag('snapping', 'Snapping', true, 'Master switch; the snapping algorithms are chosen from the graph header magnet menu.'),
+  num('nodeGridSize', 'Snap grid spacing', 20, 5, 100),
   flag('nodePreviews', 'Show node previews', true),
 ]);
 const shortcutsPage = page(
@@ -526,7 +527,14 @@ export function resolvePageId(page: string): string {
   );
 }
 export const fields = sections.flatMap((t) => t.fields);
-export const factory: Settings = Object.fromEntries(fields.map((f) => [f.id, f.init]));
+export const factory: Settings = {
+  ...Object.fromEntries(fields.map((f) => [f.id, f.init])),
+  // Legacy snapping-algorithm seed (comma-separated ids). The live
+  // selection is owned by the graph header's dedicated store
+  // (nodes/snapSelection.ts) so settings save round-trips cannot reset
+  // it; this value only seeds that store on first load.
+  snapAlgos: 'grid,edges,frames,rows,spacing,origin',
+};
 export const palette: Record<string, string> = {
   Ember: '#ff8052',
   Sky: '#72bdff',
@@ -554,6 +562,17 @@ export function normalize(input: unknown) {
           Math.max(f.min ?? -Infinity, f.step !== undefined && f.step >= 1 ? Math.round(a) : a)
         );
     } else v[f.id] = typeof a === 'string' ? a.slice(0, 256) : a;
+  }
+  const raw = input as Settings;
+  if (typeof raw.snapAlgos === 'string') v.snapAlgos = raw.snapAlgos.slice(0, 256);
+  else if ('nodeSnap' in raw || 'nodeAlign' in raw) {
+    // Migrate the old grid/alignment toggles: alignment used to cover
+    // edges, frames and the origin as one switch.
+    const algos: string[] = [];
+    if (raw.nodeSnap) algos.push('grid');
+    if (raw.nodeAlign) algos.push('edges', 'frames', 'origin');
+    v.snapAlgos = algos.join(',');
+    v.snapping = algos.length > 0;
   }
   return v;
 }

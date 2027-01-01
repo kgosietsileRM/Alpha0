@@ -6,11 +6,15 @@ import {
   specFor,
   isBoundary,
   dynamicInputs,
+  dynamicExtraId,
+  operationVisibleInputs,
   MAX_DYNAMIC_INPUTS,
   type NodeKind,
 } from './catalog';
-import type { GraphNode, NodeGraph, PortType, Wire } from './types';
+import { socketShapeOf } from './schema';
+import type { GraphNode, NodeGraph, PortType, SocketShape, Wire } from './types';
 import { inferredUnit } from './units';
+import { cardHeight, cardWidth } from './layout';
 
 export const MAX_NODES = 768;
 const maxInputs = Math.max(32, ...Object.values(catalog).map((spec) => spec.inputs.length));
@@ -158,6 +162,70 @@ export function moveLayers(sc: Scene, ids: string[], target: Layer, inside = tar
   }
   return true;
 }
+export type LayerDropZone = 'before' | 'after' | 'into';
+export interface LayerDropIntent {
+  kind: LayerDropZone;
+  id: string;
+}
+
+/** Pointer position over a row -> drop intent. On a group row the middle
+ * drops into the group (landing as its topmost member), the top edge is
+ * before the group and the bottom edge is after its whole subtree; on any
+ * other row the top half is before and the bottom half after. */
+export function layerDropZone(frac: number, isGroup: boolean): LayerDropZone {
+  if (isGroup) return frac <= 0.25 ? 'before' : frac >= 0.75 ? 'after' : 'into';
+  return frac < 0.5 ? 'before' : 'after';
+}
+
+/** Move picked subtrees to a drop intent: before a row, after a row's whole
+ * subtree, or into a group. The new folder follows the pointed-at row, so
+ * dropping below a group's last child stays in the group (its bottom),
+ * dropping below the group row itself exits it, and dropping above its
+ * first child lands at its top -- the pointer position is the position. */
+export function dropLayers(sc: Scene, ids: string[], intent: LayerDropIntent) {
+  const target = sc.layers.find((l) => l.id === intent.id);
+  if (!target) return false;
+  const picked = sc.layers.filter(
+    (l) => ids.includes(l.id) && !ancestors(l, sc).some((a) => ids.includes(a.id))
+  );
+  const moving = withDescendants(sc, ids);
+  if (!picked.length || moving.includes(target)) return false;
+  if (intent.kind === 'into' && target.type !== 'group') return false;
+  const dest = intent.kind === 'into' ? target.id : target.folder;
+  const rest = sc.layers.filter((l) => !moving.includes(l));
+  let index = -1;
+  if (intent.kind === 'into') {
+    index = rest.indexOf(target) + 1;
+    target.open = true;
+  } else if (intent.kind === 'before') {
+    index = rest.indexOf(target);
+  } else {
+    const subtree = new Set(
+      withDescendants(sc, [target.id])
+        .filter((l) => !moving.includes(l))
+        .map((l) => l.id)
+    );
+    for (let i = rest.length - 1; i >= 0; i--) {
+      if (subtree.has(rest[i]!.id)) {
+        index = i + 1;
+        break;
+      }
+    }
+  }
+  if (index < 0) return false;
+  for (const l of picked) {
+    if (dest) l.folder = dest;
+    else delete l.folder;
+  }
+  rest.splice(index, 0, ...moving);
+  sc.layers = rest;
+  const owner = ownerOf(sc, dest);
+  if (owner) {
+    bindFirstMember(sc, owner);
+    for (const parent of ancestors(owner, sc)) if (isGraph(parent)) bindFirstMember(sc, parent);
+  }
+  return true;
+}
 export function bindFirstMember(sc: Scene, owner: GraphLayer) {
   const g = owner.nodeGraph;
   const first = g.nodes.find((n) => n.kind === 'ref');
@@ -222,10 +290,15 @@ export const compatible = (a: PortType, b: PortType) =>
   (b === 'collider' && barriers.includes(a)) ||
   (['value', 'boolean'].includes(a) && ['value', 'boolean'].includes(b));
 /** Encapsule boundary pairs: left-hand nodes own the zone, their partner
- * (linked by values.partner) is the right-hand boundary. Enclosed nodes
- * are those whose top-left corner falls inside the rectangle spanning the
- * pair (height from the left node's Height setting). Deleting either
- * boundary deletes both. Card width 210 mirrors layout WIDTH. */
+ * (linked by values.partner) is the right-hand boundary. A node belongs
+ * to a zone when its card overlaps the rectangle spanning the pair
+ * (height from the left node's Height setting) — so a card half inside
+ * still counts — or when it sits in the zone's wire tree: downstream of
+ * the Input half (Input -> node -> node -> ...) or upstream of the
+ * Output half, no matter how far it has been moved. Chain membership
+ * stops at every boundary node, so results flowing out of the Output
+ * half never pull external consumers in. Deleting either boundary
+ * deletes both. */
 export const zoneLeftKind = (k: GraphNode['kind']) =>
   k === 'closureIn' || k === 'repeatIn' || k === 'forEachIn';
 export const zoneRightKind = (k: NodeKind) =>
@@ -248,8 +321,8 @@ export const zoneRect = (g: NodeGraph, zone: GraphNode) => {
     h: Math.max(60, Number(zone.values.zoneH ?? 260) || 260),
   };
 };
-export const inZone = (g: NodeGraph, zone: GraphNode, n: GraphNode) => {
-  if (
+const zoneEligible = (zone: GraphNode, n: GraphNode) =>
+  !(
     n.id === zone.id ||
     zoneLeftKind(n.kind) ||
     zoneRightKind(n.kind) ||
@@ -258,13 +331,54 @@ export const inZone = (g: NodeGraph, zone: GraphNode, n: GraphNode) => {
     n.kind === 'groupOutput' ||
     n.kind === 'assetInput' ||
     n.kind === 'assetOutput'
-  )
-    return false;
+  );
+/** Any-overlap test: the card counts as inside while any part of it
+ * crosses the zone rectangle, not only its top-left corner. */
+const overlapsZone = (g: NodeGraph, zone: GraphNode, n: GraphNode) => {
   const r = zoneRect(g, zone);
-  return n.x >= r.x && n.y >= r.y && n.x <= r.x + r.w && n.y <= r.y + r.h;
+  return n.x < r.x + r.w && n.x + cardWidth(n) > r.x && n.y < r.y + r.h && n.y + cardHeight(n) > r.y;
 };
-export const zoneMembers = (g: NodeGraph, zone: GraphNode) =>
-  g.nodes.filter((n) => inZone(g, zone, n));
+/** Ids in the zone's wire tree: everything downstream of the Input half
+ * plus everything upstream of the Output half, stopping at boundaries. */
+const zoneChain = (g: NodeGraph, zone: GraphNode) => {
+  const partner = zonePartner(g, zone),
+    byId = new Map(g.nodes.map((n) => [n.id, n])),
+    ids = new Set<string>();
+  const blocked = (n: GraphNode) =>
+    zoneLeftKind(n.kind) || zoneRightKind(n.kind) || n.kind === 'closureEval';
+  // A chain never claims a node that geometrically sits in another
+  // zone: that zone owns it, and wires to it stay boundary crossings.
+  const sitsElsewhere = (node: GraphNode) =>
+    g.nodes.some(
+      (z) => zoneLeftKind(z.kind) && z.id !== zone.id && zoneEligible(z, node) && overlapsZone(g, z, node)
+    );
+  const walk = (start: string | undefined, dir: 'down' | 'up') => {
+    if (!start) return;
+    const seen = new Set([start]),
+      stack = [start];
+    while (stack.length) {
+      const id = stack.pop()!;
+      for (const l of g.links) {
+        const nxt = dir === 'down' ? (l.from === id ? l.to : undefined) : l.to === id ? l.from : undefined;
+        if (!nxt || seen.has(nxt)) continue;
+        seen.add(nxt);
+        const node = byId.get(nxt);
+        if (!node || blocked(node) || sitsElsewhere(node)) continue;
+        ids.add(nxt);
+        stack.push(nxt);
+      }
+    }
+  };
+  walk(zone.id, 'down');
+  if (partner) walk(partner.id, 'up');
+  return ids;
+};
+export const inZone = (g: NodeGraph, zone: GraphNode, n: GraphNode) =>
+  zoneEligible(zone, n) && (overlapsZone(g, zone, n) || zoneChain(g, zone).has(n.id));
+export const zoneMembers = (g: NodeGraph, zone: GraphNode) => {
+  const chain = zoneChain(g, zone);
+  return g.nodes.filter((n) => zoneEligible(zone, n) && (chain.has(n.id) || overlapsZone(g, zone, n)));
+};
 /** The first zone (in graph order) enclosing a node, if any. */
 export const zoneOfNode = (g: NodeGraph, node: GraphNode) =>
   g.nodes.find((z) => zoneLeftKind(z.kind) && inZone(g, z, node));
@@ -282,10 +396,138 @@ export const syncClosureEvals = (g: NodeGraph) => {
     const params = Math.max(0, Math.floor(zone.dyn ?? 0) || 0);
     if (params) ev.dyn = params;
     else delete ev.dyn;
+    // Adopted types/shapes ride along with the counts, so the mirror
+    // sockets look like the closure's own.
+    if (zone.dynTypes) ev.dynTypes = [...zone.dynTypes];
+    else delete ev.dynTypes;
+    if (zone.dynShapes) ev.dynShapes = [...zone.dynShapes];
+    else delete ev.dynShapes;
+    if (zone.dynTitles) ev.dynTitles = [...zone.dynTitles];
+    else delete ev.dynTitles;
     const partner = zonePartner(g, zone);
     ev.values.results = partner ? Math.max(0, Math.floor(partner.dyn ?? 0) || 0) : 0;
+    if (partner?.dynTypes) ev.resTypes = [...partner.dynTypes];
+    else delete ev.resTypes;
+    if (partner?.dynShapes) ev.resShapes = [...partner.dynShapes];
+    else delete ev.resShapes;
+    if (partner?.dynTitles) ev.resTitles = [...partner.dynTitles];
+    else delete ev.resTitles;
   }
 };
+/** The type a reroute presents: 'bundle' when either end wires to a
+ * bundle port (the carrier keeps its own type through the pass-through),
+ * otherwise the resolved wire type. */
+export function relayDominantType(g: NodeGraph, n: GraphNode): PortType {
+  for (const l of g.links) {
+    const into = l.to === n.id;
+    if (!into && l.from !== n.id) continue;
+    const other = g.nodes.find((q) => q.id === (into ? l.from : l.to));
+    const p =
+      other &&
+      specFor(other)[into ? 'outputs' : 'inputs'].find(
+        (q) => q.id === (into ? l.output : l.input)
+      );
+    if (p?.type === 'bundle') return 'bundle';
+  }
+  return resolvedPortType(g, n.id, 'in', 'in');
+}
+/** Grow a real socket from a dynamic node's open dotted socket: the new
+ * port adopts the type and shape of the wire being connected, so dynamic
+ * inputs (and bundle contents) take the look of what they carry.
+ * Returns the new port id, or undefined when the node cannot grow on
+ * that side — Bundle Output included: its outputs are generated from
+ * the bundle (see syncBundleOuts), never added by hand. */
+export function growDynamicSocket(
+  g: NodeGraph,
+  nodeId: string,
+  side: 'in' | 'out',
+  type: PortType,
+  shape?: SocketShape,
+  title?: string
+) {
+  const n = g.nodes.find((x) => x.id === nodeId);
+  const meta = n && dynamicInputs[n.kind];
+  if (!n || !meta || n.kind === 'bundleOut') return undefined;
+  if (!!meta.outputs !== (side === 'out')) return undefined;
+  const count = Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Math.floor(n.dyn ?? 0) || 0));
+  if (count >= MAX_DYNAMIC_INPUTS) return undefined;
+  n.dyn = count + 1;
+  (n.dynTypes ??= [])[count] = type;
+  if (shape) (n.dynShapes ??= [])[count] = shape;
+  if (title) (n.dynTitles ??= [])[count] = title;
+  return dynamicExtraId(meta, count);
+}
+/** A plain wire onto an existing dynamic extra takes the connected
+ * socket's name too — until a name is set (by adoption or the user via
+ * Field names), after which it sticks. */
+export function adoptExtraTitle(
+  g: NodeGraph,
+  nodeId: string,
+  side: 'in' | 'out',
+  portId: string,
+  title: string
+) {
+  const n = g.nodes.find((x) => x.id === nodeId);
+  const meta = n && dynamicInputs[n.kind];
+  if (!n || !meta || !!meta.outputs !== (side === 'out') || !title) return;
+  const count = Math.max(0, Math.min(MAX_DYNAMIC_INPUTS, Math.floor(n.dyn ?? 0) || 0));
+  const at = Array.from({ length: count }, (_, i) => dynamicExtraId(meta, i)).indexOf(portId);
+  if (at < 0) return;
+  (n.dynTitles ??= []);
+  if (n.dynTitles[at] == null) n.dynTitles[at] = title;
+}
+/** Bundle Output generates its outputs from the connected Bundle
+ * Input's inputs — one output per packed slot, with that slot's type
+ * and shape — mirrored here after every edit. Unwired, the generated
+ * set stays behind as plain legacy wildcard outputs so existing wires
+ * keep their sockets. */
+export function syncBundleOuts(g: NodeGraph) {
+  for (const out of g.nodes) {
+    if (out.kind !== 'bundleOut') continue;
+    const wire = g.links.find((l) => l.to === out.id && l.input === 'bundle');
+    const src = wire && g.nodes.find((n) => n.id === wire.from);
+    if (src?.kind === 'bundleIn') {
+      const ports = specFor(src).inputs;
+      out.dynTypes = ports.map((p) => p.type);
+      out.dynShapes = ports.map((p) => socketShapeOf(p));
+      out.dynTitles = ports.map((p) => p.title);
+      // A shrunk bundle retires its last outputs; drop wires that
+      // pointed at them rather than leaving them hanging.
+      g.links = g.links.filter((l) => {
+        if (l.from !== out.id) return true;
+        const m = /^out(\d+)$/.exec(l.output);
+        return !m || Number(m[1]) <= ports.length;
+      });
+    } else if (out.dynTypes) {
+      out.dyn = Math.min(MAX_DYNAMIC_INPUTS, out.dynTypes.length);
+      if (!out.dyn) delete out.dyn;
+      delete out.dynTypes;
+      delete out.dynShapes;
+      delete out.dynTitles;
+    }
+  }
+}
+/** Drop wires into inputs the selected operation hides (see
+ * operationVisibleInputs): the sockets are gone from the spec, so their
+ * wires would dangle. Stored values and keyframes are kept. Runs after
+ * every edit and at load, so projects saved with a wired B under Sine
+ * open clean. */
+export function syncOperationInputs(g: NodeGraph) {
+  const hidden = new Map<string, Set<string>>();
+  for (const n of g.nodes) {
+    const visible = operationVisibleInputs(n);
+    if (!visible) continue;
+    // allInputs = the kind's full catalog input list
+    const keep = new Set(visible);
+    for (const p of catalog[n.kind]?.inputs ?? [])
+      if (!keep.has(p.id)) {
+        if (!hidden.has(n.id)) hidden.set(n.id, new Set());
+        hidden.get(n.id)!.add(p.id);
+      }
+  }
+  if (!hidden.size) return;
+  g.links = g.links.filter((l) => !hidden.get(l.to)?.has(l.input));
+}
 /** The effective type of a wildcard/bundle socket for display: follow the
  * wire (through bundle carriers if needed) to the first concrete port
  * type. Unconnected wildcards report their own type. */
@@ -362,8 +604,16 @@ export function connectionIssue(graph: NodeGraph, wire: Wire) {
     }
   const za = memberZone.get(a.id),
     zb = memberZone.get(b.id);
-  if (za && zoneEnds.get(b.id) !== za && zb !== za) return crossZone;
-  if (zb && zoneEnds.get(a.id) !== zb && za !== zb) return crossZone;
+  // Wires between a zone member and the outside world are welcome —
+  // expansion supplies/consumes them directly, and a node wired into
+  // the zone's tree joins the zone (see zoneChain). What still crosses
+  // a boundary is member-to-member between two zones, and member to
+  // another zone's boundary ends: leave through your own Output half
+  // and enter through the other's Input half instead. (The reverse —
+  // a boundary end feeding a member — is fine: copies are supplied
+  // straight from the boundary node, which always survives expansion.)
+  if (za && zb && za !== zb) return crossZone;
+  if (za && zoneEnds.get(b.id) && zoneEnds.get(b.id) !== za) return crossZone;
   const boundary = (l: Wire) =>
     (memberZone.has(l.from) && zoneEnds.get(l.to) === memberZone.get(l.from)) ||
     (memberZone.has(l.to) && zoneEnds.get(l.from) === memberZone.get(l.to));
@@ -382,6 +632,44 @@ export function connect(graph: NodeGraph, wire: Wire) {
   if (problem) return problem;
   graph.links = graph.links.filter((l) => l.to !== wire.to || l.input !== wire.input);
   graph.links.push(wire);
+}
+/** Drop wires a move left hanging: result wires into an Output half from
+ * nodes that are no longer members (expansion would silently drop
+ * them), member-to-member wires between two zones, and member wires to
+ * another zone's boundary ends. Chain members keep their wires no
+ * matter how far they moved. Runs after every node move commit. */
+export function pruneZoneWires(graph: NodeGraph) {
+  const memberZone = new Map<string, string>();
+  for (const n of graph.nodes) {
+    const z = zoneOfNode(graph, n);
+    if (z) memberZone.set(n.id, z.id);
+  }
+  const zoneEnds = new Map<string, string>();
+  for (const n of graph.nodes)
+    if (zoneLeftKind(n.kind)) {
+      zoneEnds.set(n.id, n.id);
+      const partner = zonePartner(graph, n);
+      if (partner) zoneEnds.set(partner.id, n.id);
+    }
+  const sinkRe = (kind: GraphNode['kind']) =>
+    kind === 'closureOut'
+      ? /^in\d+$/
+      : kind === 'repeatOut'
+        ? /^to\d+$/
+        : kind === 'forEachOut'
+          ? /^generated$/
+          : null;
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  graph.links = graph.links.filter((l) => {
+    const fromZone = memberZone.get(l.from),
+      toZone = memberZone.get(l.to);
+    if (fromZone && toZone && fromZone !== toZone) return false;
+    if (fromZone && zoneEnds.get(l.to) && zoneEnds.get(l.to) !== fromZone) return false;
+    const tgt = byId.get(l.to),
+      re = tgt && zoneRightKind(tgt.kind) ? sinkRe(tgt.kind) : null;
+    if (re && re.test(l.input) && memberZone.get(l.from) !== zoneEnds.get(l.to)) return false;
+    return true;
+  });
 }
 export function removeNodes(graph: NodeGraph, ids: string[]) {
   const protectedIds = new Set(graph.nodes.filter(isBoundary).map((n) => n.id));
@@ -513,9 +801,13 @@ export function validateGraph(g: NodeGraph) {
     )
       fail();
     const spec = specFor(n);
-    const allowed = new Set<string>([...spec.controls, ...spec.inputs].map((c) => c.id));
+    // Operations hide the inputs they do not read; their stored values
+    // and keyframes remain legal (only their wires are pruned).
+    const allInputs =
+      operationVisibleInputs(n) && catalog[n.kind] ? catalog[n.kind].inputs : spec.inputs;
+    const allowed = new Set<string>([...spec.controls, ...allInputs].map((c) => c.id));
     const unitKeys = new Set<string>();
-    for (const p of spec.inputs) {
+    for (const p of allInputs) {
       if (p.type === 'vec2' || p.type === 'vec3')
         for (const axis of ['X', 'Y', 'Z']) allowed.add(p.id + axis);
       // Per-node display-unit choices (<id>Unit) for numeric ports that carry
@@ -537,7 +829,7 @@ export function validateGraph(g: NodeGraph) {
     if (n.keys !== undefined) {
       if (!n.keys || typeof n.keys !== 'object' || Array.isArray(n.keys)) fail();
       for (const [k, list] of Object.entries(n.keys)) {
-        const port = spec.inputs.find((p) => p.id === k);
+        const port = allInputs.find((p) => p.id === k);
         if (
           !port ||
           !['value', 'boolean', 'field'].includes(port.type) ||
@@ -557,7 +849,7 @@ export function validateGraph(g: NodeGraph) {
           fail();
       }
     }
-    for (const input of spec.inputs) {
+    for (const input of allInputs) {
       const v = n.values[input.id];
       if (input.type === 'vec2' || input.type === 'vec3') {
         for (const axis of input.type === 'vec2' ? ['X', 'Y'] : ['X', 'Y', 'Z']) {
@@ -665,6 +957,7 @@ export function loadGraph(g: NodeGraph) {
     g.nodes.push(rect);
     g.links.push({ from: rect.id, output: 'geometry', to: cloth.id, input: 'geometry' });
   }
+  syncOperationInputs(g);
   validateGraph(g);
 }
 

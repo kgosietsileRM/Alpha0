@@ -151,6 +151,7 @@ export function MobileFileSaveSheet() {
             ? 'Choose where this file goes. Share can hand it to Files or another app; Download saves it through your browser.'
             : 'Download saves this file through your browser. Open it later from Downloads or Files.'}
           {request.keepInApp ? ' You can also keep a copy in Alpha0 on this device.' : ''}
+          {request.hint ?? ''}
         </p>
 
         <div className={s.actions}>

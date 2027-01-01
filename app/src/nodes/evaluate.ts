@@ -1817,15 +1817,17 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       case 'pointsToPath':
         return { geometry: pointsToPath(path()) };
       case 'softenPaths':
-        return { geometry: softenGeometry(path(), x('amount')) };
+        return { geometry: softenGeometry(path(), x('amount'), x('tension') / 100, x('corners') / 100) };
       case 'dropShadow':
-        return { geometry: dropShadowGeometry(path(), x('x'), x('y'), x('blur'), x('opacity')) };
+        return { geometry: dropShadowGeometry(path(), x('x'), x('y'), x('blur'), x('opacity'), color('color'), x('spread')) };
       case 'glassFx':
-        return { geometry: glassGeometry(path(), x('size'), x('offset')) };
+        return {
+          geometry: glassGeometry(path(), x('size'), x('offset'), x('angle'), x('strength'), x('softness'), color('tint'), x('face'), x('rim')),
+        };
       case 'glowPaths':
-        return { geometry: glowGeometry(path(), x('spread'), x('strength')) };
+        return { geometry: glowGeometry(path(), x('spread'), x('strength'), color('color'), x('mix'), x('soften')) };
       case 'contourPaths':
-        return { geometry: contourGeometry(path(), x('count'), x('spacing')) };
+        return { geometry: contourGeometry(path(), x('count'), x('spacing'), x('fade')) };
       case 'snapGrid':
         return { geometry: pixelateGeometry(path(), x('grid')) };
       case 'gradientScale':
@@ -1833,17 +1835,17 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       case 'variableStroke':
         return { geometry: variableStrokeGeometry(path(), x('from'), x('to'), x('segments')) };
       case 'echoPaths':
-        return { geometry: echoGeometry(path(), x('copies'), x('x'), x('y'), x('fade')) };
+        return { geometry: echoGeometry(path(), x('copies'), x('x'), x('y'), x('fade'), x('size'), x('blur')) };
       case 'bevelFx':
-        return { geometry: bevelGeometry(path(), x('depth'), x('strength')) };
+        return { geometry: bevelGeometry(path(), x('depth'), x('strength'), x('angle')) };
       case 'gradientTrail':
         return {
-          geometry: gradientTrailGeometry(path(), x('copies'), x('x'), x('y'), color('from'), color('to')),
+          geometry: gradientTrailGeometry(path(), x('copies'), x('x'), x('y'), color('from'), color('to'), x('fade'), x('blur')),
         };
       case 'motionBlur':
-        return { geometry: motionBlurGeometry(path(), x('angle'), x('distance'), x('copies'), x('blur')) };
+        return { geometry: motionBlurGeometry(path(), x('angle'), x('distance'), x('copies'), x('blur'), x('fade')) };
       case 'zoomBurst':
-        return { geometry: zoomBurstGeometry(path(), x('copies'), x('growth'), x('fade'), x('x'), x('y')) };
+        return { geometry: zoomBurstGeometry(path(), x('copies'), x('growth'), x('fade'), x('x'), x('y'), x('blur')) };
       case 'strokeToFill':
         return { geometry: strokeToFillGeometry(path(), x('width')) };
       case 'bulge':
@@ -1857,7 +1859,7 @@ export function evaluateGraph(program: Program, f: number, sampler: Sampler): Gr
       case 'gradientStroke':
         return { geometry: gradientStrokeGeometry(path(), color('from'), color('to'), x('segments')) };
       case 'longShadow':
-        return { geometry: longShadowGeometry(path(), x('x'), x('y'), x('steps'), x('opacity')) };
+        return { geometry: longShadowGeometry(path(), x('x'), x('y'), x('steps'), x('opacity'), color('color'), x('fade'), x('blur')) };
       case 'convexHull':
         return { geometry: convexHullGeometry(path(), config.scope === 'Each path') };
       case 'surfaceFill':

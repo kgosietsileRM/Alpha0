@@ -7,15 +7,15 @@
 //!   u32  height
 //!   f64  frame
 //!   f64  scale
-//!   u32  kind (0..=14)
-//!   43 x f64 settings (slots below)
+//!   u32  kind (0..=16)
+//!   52 x f64 settings (slots below)
 //! Output: width*height*4 RGBA bytes.
 
 const MAX_REQUEST: usize = 64 * 1024 * 1024;
 const PI: f64 = std::f64::consts::PI;
 const RAD: f64 = PI / 180.0;
 const HEADER: usize = 28;
-const SETTINGS: usize = 44;
+const SETTINGS: usize = 52;
 
 // Setting slot indices into the f64 trailer.
 const S_LENGTH: usize = 0;
@@ -62,6 +62,14 @@ const S_SEED: usize = 40;
 const S_HOLD: usize = 41;
 const S_STRENGTH: usize = 42;
 const S_MIX: usize = 43;
+const S_RADIUS: usize = 44;
+const S_FALLOFF: usize = 45;
+const S_MILK: usize = 46;
+const S_SATURATION: usize = 47;
+const S_EDGE: usize = 48;
+const S_GLASSHUE: usize = 49;
+const S_GLASSSAT: usize = 50;
+const S_GLASSLIGHT: usize = 51;
 
 const K_DIRBLUR: u32 = 0;
 const K_ZOOMBLUR: u32 = 1;
@@ -78,6 +86,8 @@ const K_BULGE: u32 = 11;
 const K_KALEIDOSCOPE: u32 = 12;
 const K_SCANLINES: u32 = 13;
 const K_GLITCH: u32 = 14;
+const K_GAUSSBLUR: u32 = 15;
+const K_FROSTGLASS: u32 = 16;
 
 fn clamp01(v: f64) -> f64 {
     v.clamp(0.0, 1.0)
@@ -262,6 +272,215 @@ fn trails(out: &mut [u8], w: usize, h: usize, length: f64, angle: f64, cx: f64, 
     out.copy_from_slice(&buf_a);
 }
 
+/** Bilinear associated-alpha sample: [r*a, g*a, b*a, a], a in 0..255. */
+fn sample_premult(src: &[u8], w: usize, h: usize, x: f64, y: f64) -> [f64; 4] {
+    let x = x.clamp(0.0, w as f64 - 1.0);
+    let y = y.clamp(0.0, h as f64 - 1.0);
+    let u = x.floor() as usize;
+    let v = y.floor() as usize;
+    let dx = x - u as f64;
+    let dy = y - v as f64;
+    let a = 4 * (u + v * w);
+    let b = a + if u + 1 < w { 4 } else { 0 };
+    let c = a + if v + 1 < h { w * 4 } else { 0 };
+    let d = c + b - a;
+    let mut out = [0.0f64; 4];
+    for (p, wt) in [
+        (a, (1.0 - dx) * (1.0 - dy)),
+        (b, dx * (1.0 - dy)),
+        (c, (1.0 - dx) * dy),
+        (d, dx * dy),
+    ] {
+        if wt == 0.0 {
+            continue;
+        }
+        let alpha = src[p + 3] as f64 * wt;
+        out[0] += src[p] as f64 * alpha;
+        out[1] += src[p + 1] as f64 * alpha;
+        out[2] += src[p + 2] as f64 * alpha;
+        out[3] += alpha;
+    }
+    out
+}
+
+/** Weighted-tap streak blur. Mirrors @/fx/pixels streakBlur. */
+fn streak_blur(
+    input: &mut [u8],
+    w: usize,
+    h: usize,
+    length: f64,
+    angle: f64,
+    cx: f64,
+    cy: f64,
+    zoom: bool,
+    falloff: f64,
+) {
+    if length == 0.0 {
+        return;
+    }
+    let exp = falloff.clamp(0.0, 100.0) / 50.0;
+    let distance = if zoom {
+        length * w.max(h) as f64
+    } else {
+        length
+    };
+    let taps = ((distance.abs() * 0.75).round() as usize).clamp(3, 21);
+    let src = input.to_vec();
+    let (cos, sin) = (angle.cos(), angle.sin());
+    let base = 1.0 - length.clamp(0.0, 0.95);
+    for y in 0..h {
+        for x in 0..w {
+            let i = (y * w + x) * 4;
+            let (mut r, mut g, mut b, mut a, mut wsum) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
+            for j in 0..taps {
+                let u = -1.0 + 2.0 * j as f64 / (taps - 1) as f64;
+                let (sx, sy, wt) = if zoom {
+                    let f = (u + 1.0) / 2.0;
+                    let s = base.powf(f);
+                    (
+                        cx + (x as f64 - cx) * s,
+                        cy + (y as f64 - cy) * s,
+                        if exp > 0.0 { (1.0 - f).powf(exp) } else { 1.0 },
+                    )
+                } else {
+                    (
+                        x as f64 + cos * length * 0.5 * u,
+                        y as f64 + sin * length * 0.5 * u,
+                        if exp > 0.0 {
+                            (1.0 - u.abs()).max(0.0).powf(exp)
+                        } else {
+                            1.0
+                        },
+                    )
+                };
+                let s = sample_premult(&src, w, h, sx, sy);
+                r += s[0] * wt;
+                g += s[1] * wt;
+                b += s[2] * wt;
+                a += s[3] * wt;
+                wsum += wt;
+            }
+            if a < 0.5 * wsum {
+                input[i] = 0;
+                input[i + 1] = 0;
+                input[i + 2] = 0;
+                input[i + 3] = 0;
+                continue;
+            }
+            input[i] = clamp_byte(r / a);
+            input[i + 1] = clamp_byte(g / a);
+            input[i + 2] = clamp_byte(b / a);
+            input[i + 3] = clamp_byte(a / wsum);
+        }
+    }
+}
+
+fn box_blur_f(src: &[f64], dst: &mut [f64], w: usize, h: usize, rb: usize, horizontal: bool) {
+    let span = (2 * rb + 1) as f64;
+    let rbi = rb as isize;
+    if horizontal {
+        for y in 0..h {
+            let row = y * w * 4;
+            for ch in 0..4 {
+                let mut acc = 0.0f64;
+                for k in -rbi..=rbi {
+                    acc += src[row + k.clamp(0, w as isize - 1) as usize * 4 + ch];
+                }
+                for x in 0..w {
+                    dst[row + x * 4 + ch] = acc / span;
+                    acc += src[row + ((x as isize + rbi + 1).clamp(0, w as isize - 1) as usize) * 4 + ch]
+                        - src[row + ((x as isize - rbi).clamp(0, w as isize - 1) as usize) * 4 + ch];
+                }
+            }
+        }
+    } else {
+        for x in 0..w {
+            for ch in 0..4 {
+                let mut acc = 0.0f64;
+                for k in -rbi..=rbi {
+                    acc += src[(k.clamp(0, h as isize - 1) as usize * w + x) * 4 + ch];
+                }
+                for y in 0..h {
+                    dst[(y * w + x) * 4 + ch] = acc / span;
+                    acc += src[(((y as isize + rbi + 1).clamp(0, h as isize - 1) as usize) * w + x) * 4 + ch]
+                        - src[(((y as isize - rbi).clamp(0, h as isize - 1) as usize) * w + x) * 4 + ch];
+                }
+            }
+        }
+    }
+}
+
+/** Gaussian blur via three box passes in associated alpha. Mirrors @/fx/pixels. */
+fn gaussian_blur(data: &mut [u8], w: usize, h: usize, radius: f64, stretch: f64) {
+    let r = radius.round();
+    if r < 1.0 || w == 0 || h == 0 {
+        return;
+    }
+    let rb = ((r * 0.58).round() as usize).clamp(1, 64);
+    let st = stretch.clamp(-90.0, 90.0) / 100.0;
+    let rbx = ((rb as f64 * (1.0 + st)).round() as usize).clamp(0, 96);
+    let rby = ((rb as f64 * (1.0 - st)).round() as usize).clamp(0, 96);
+    let mut cur = vec![0.0f64; data.len()];
+    let mut nxt = vec![0.0f64; data.len()];
+    for i in (0..data.len()).step_by(4) {
+        let a = data[i + 3] as f64;
+        cur[i] = data[i] as f64 * a;
+        cur[i + 1] = data[i + 1] as f64 * a;
+        cur[i + 2] = data[i + 2] as f64 * a;
+        cur[i + 3] = a;
+    }
+    for _ in 0..3 {
+        box_blur_f(&cur, &mut nxt, w, h, rbx, true);
+        box_blur_f(&nxt, &mut cur, w, h, rby, false);
+    }
+    for i in (0..data.len()).step_by(4) {
+        let a = cur[i + 3];
+        if a < 0.5 {
+            data[i] = 0;
+            data[i + 1] = 0;
+            data[i + 2] = 0;
+            data[i + 3] = 0;
+            continue;
+        }
+        data[i] = clamp_byte(cur[i] / a);
+        data[i + 1] = clamp_byte(cur[i + 1] / a);
+        data[i + 2] = clamp_byte(cur[i + 2] / a);
+        data[i + 3] = clamp_byte(a);
+    }
+}
+
+/** Frosted glass: gaussian blur + saturation lift + milk toward tint +
+ * bevel-lit inner edges. Mirrors @/fx/pixels frostGlass. */
+fn frost_glass(data: &mut [u8], w: usize, h: usize, s: &[f64], scale: f64) {
+    gaussian_blur(data, w, h, get(s, S_RADIUS) * scale, 0.0);
+    let tint = color(
+        get(s, S_GLASSHUE),
+        get(s, S_GLASSSAT) / 100.0,
+        get(s, S_GLASSLIGHT) / 100.0,
+    );
+    let milk_t = get(s, S_MILK).clamp(0.0, 100.0) / 100.0;
+    let sat_f = 1.0 + get(s, S_SATURATION).clamp(-100.0, 100.0) / 100.0;
+    for i in (0..data.len()).step_by(4) {
+        if data[i + 3] == 0 {
+            continue;
+        }
+        let lum = luma3(data[i] as f64, data[i + 1] as f64, data[i + 2] as f64);
+        for j in 0..3 {
+            let c = data[i + j] as f64;
+            data[i + j] = clamp_byte(mix(mix(c, lum + (c - lum) * sat_f, 1.0), tint[j], milk_t));
+        }
+    }
+    let edge = get(s, S_EDGE);
+    if edge > 0.0 {
+        let mut synth = [0.0f64; SETTINGS];
+        synth.copy_from_slice(s);
+        synth[S_WIDTH] = 6.0;
+        synth[S_DEPTH] = (edge * 2.2).clamp(0.0, 200.0);
+        synth[S_GLOSS] = 70.0;
+        relief(data, w, h, &synth, scale, true, &[]);
+    }
+}
+
 fn rays(data: &mut [u8], w: usize, h: usize, s: &[f64]) {
     if get(s, S_INTENSITY) == 0.0 {
         return;
@@ -434,14 +653,8 @@ fn outline(data: &mut [u8], w: usize, h: usize, radius: f64, ink: &[f64]) {
 }
 
 /** Separable running-sum alpha matte; r is an integer radius. */
-fn matte(data: &[u8], w: usize, h: usize, r: usize) -> Vec<u8> {
-    let mut a = vec![0u8; w * h];
-    for p in 0..(w * h) {
-        a[p] = data[p * 4 + 3];
-    }
-    if r == 0 {
-        return a;
-    }
+fn box_matte(a_in: &[u8], w: usize, h: usize, r: usize) -> Vec<u8> {
+    let mut a = a_in.to_vec();
     let span = 2 * r + 1;
     let mut b = vec![0u8; w * h];
     for y in 0..h {
@@ -473,6 +686,23 @@ fn matte(data: &[u8], w: usize, h: usize, r: usize) -> Vec<u8> {
         }
     }
     a
+}
+
+/** Blurred alpha matte. Three smaller box passes approximate a gaussian
+ * bell (σ matched to the old single box), mirroring @/fx/pixels matte. */
+fn matte(data: &[u8], w: usize, h: usize, r: usize) -> Vec<u8> {
+    let mut a = vec![0u8; w * h];
+    for p in 0..(w * h) {
+        a[p] = data[p * 4 + 3];
+    }
+    if r == 0 {
+        return a;
+    }
+    if r < 2 {
+        return box_matte(&a, w, h, r);
+    }
+    let rb = ((r as f64 * 0.58).round() as usize).max(1);
+    box_matte(&box_matte(&box_matte(&a, w, h, rb), w, h, rb), w, h, rb)
 }
 
 fn relief(data: &mut [u8], w: usize, h: usize, s: &[f64], scale: f64, bevel: bool, ink: &[f64]) {
@@ -739,7 +969,7 @@ pub fn process_lens_pixels(input: &[u8]) -> Result<Vec<u8>, String> {
     let ink = || color(get(&settings, S_INKHUE), get(&settings, S_INKSAT) / 100.0, get(&settings, S_INKLIGHT) / 100.0);
 
     match kind {
-        K_DIRBLUR => trails(
+        K_DIRBLUR => streak_blur(
             &mut out,
             width,
             height,
@@ -748,17 +978,27 @@ pub fn process_lens_pixels(input: &[u8]) -> Result<Vec<u8>, String> {
             0.0,
             0.0,
             false,
+            get(&settings, S_FALLOFF),
         ),
-        K_ZOOMBLUR => trails(
+        K_ZOOMBLUR => streak_blur(
             &mut out,
             width,
             height,
-            get(&settings, S_AMOUNT) * 0.0082 * scale,
+            get(&settings, S_AMOUNT) * 0.0082,
             0.0,
             get(&settings, S_CENTERX) * (width - 1) as f64 / 100.0,
             get(&settings, S_CENTERY) * (height - 1) as f64 / 100.0,
             true,
+            get(&settings, S_FALLOFF),
         ),
+        K_GAUSSBLUR => gaussian_blur(
+            &mut out,
+            width,
+            height,
+            get(&settings, S_RADIUS) * scale,
+            get(&settings, S_FALLOFF), // stretch rides the falloff slot for this kind
+        ),
+        K_FROSTGLASS => frost_glass(&mut out, width, height, &settings, scale),
         K_SHARPEN => sharpen(&mut out, width, height, &settings, scale),
         K_RAYS => rays(&mut out, width, height, &settings),
         K_FLARE => flare(&mut out, width, height, &settings),
@@ -860,6 +1100,31 @@ mod tests {
         let bytes = request_payload(1, 1, 0.0, 1.0, K_RAYS, &s, pixels);
         let out = process_lens_pixels(&bytes).unwrap();
         assert_eq!(out, pixels);
+    }
+
+    #[test]
+    fn gaussian_blur_zero_radius_is_identity() {
+        let mut s = [0.0f64; SETTINGS];
+        s[S_RADIUS] = 0.0;
+        s[S_MIX] = 100.0;
+        let pixels = &[100, 150, 200, 255];
+        let bytes = request_payload(1, 1, 0.0, 1.0, K_GAUSSBLUR, &s, pixels);
+        let out = process_lens_pixels(&bytes).unwrap();
+        assert_eq!(out, pixels);
+    }
+
+    #[test]
+    fn frost_glass_zero_effects_keep_silhouette() {
+        let mut s = [0.0f64; SETTINGS];
+        s[S_RADIUS] = 4.0;
+        s[S_MILK] = 0.0;
+        s[S_SATURATION] = 0.0;
+        s[S_EDGE] = 0.0;
+        s[S_MIX] = 100.0;
+        let pixels = &[100, 150, 200, 255];
+        let bytes = request_payload(1, 1, 0.0, 1.0, K_FROSTGLASS, &s, pixels);
+        let out = process_lens_pixels(&bytes).unwrap();
+        assert_eq!(out[3], 255);
     }
 
     #[test]
