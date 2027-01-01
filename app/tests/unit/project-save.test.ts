@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/engine/saveFile', () => ({
   chooseDestination: mocks.choose,
   chooseProjectToOpen: mocks.open,
+  downloadDestination: async (name: string) => ({ kind: 'download', name }),
   writeDestination: mocks.write,
   writeProjectDestination: mocks.write,
   destinationMessage: (target: { path?: string; name?: string }) => target.path ?? target.name,

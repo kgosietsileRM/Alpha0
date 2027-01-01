@@ -4,6 +4,7 @@ import { confirmProjectTransition } from './projectGuard';
 import {
   chooseDestination,
   chooseProjectToOpen,
+  downloadDestination,
   readProjectAt,
   writeProjectDestination,
   writeDestination,
@@ -680,17 +681,19 @@ export function safeName(str: string) {
 }
 
 export function download(blob: Blob, name: string) {
-  const target = { kind: 'download' as const, name };
-  void writeDestination(target, blob)
-    .then((result) => {
+  void (async () => {
+    try {
+      const target = await downloadDestination(name);
+      if (!target) return;
+      const result = await writeDestination(target, blob);
       if (result !== 'cancelled') say(destinationResultMessage(target, result), 'FileDown');
-    })
-    .catch((error) =>
+    } catch (error) {
       say(
-        'Could not download file: ' + (error instanceof Error ? error.message : String(error)),
+        'Could not save file: ' + (error instanceof Error ? error.message : String(error)),
         'CircleAlert'
-      )
-    );
+      );
+    }
+  })();
 }
 
 let projectSavePending = false;
@@ -921,7 +924,8 @@ export async function exportStoredTemplate(id: string): Promise<boolean> {
       return false;
     }
     const name = safeName(snapshot.data.project.name || 'Template') + '.a0t';
-    const target = { kind: 'download' as const, name };
+    const target = await downloadDestination(name);
+    if (!target) return false;
     const result = await writeProjectDestination(
       target,
       new Blob([await encodeProjectContainer(snapshot.data, 'template')], { type: 'application/zip' })

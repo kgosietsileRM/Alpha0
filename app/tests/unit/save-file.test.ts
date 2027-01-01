@@ -22,6 +22,8 @@ import {
   chooseDestination,
   chooseProjectToOpen,
   destinationMessage,
+  downloadDestination,
+  readProjectAt,
   writeDestination,
 } from '@/engine/saveFile';
 
@@ -89,6 +91,35 @@ describe('choosing and writing output files', () => {
       stage: expect.any(String),
     });
     expect(destinationMessage(target!)).toBe('scene.webm');
+  });
+  it('routes direct download flows through the Rust picker on mobile shells', async () => {
+    native.enabled = true;
+    native.invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'save_platform') return 'android';
+      if (cmd === 'pick_save_destination') return 'content://media/external/file/99';
+      return undefined;
+    });
+
+    expect(await downloadDestination('script.txt')).toEqual({
+      kind: 'native',
+      destination: 'content://media/external/file/99',
+      name: 'script.txt',
+    });
+    expect(native.mobileSave).not.toHaveBeenCalled();
+    expect(native.save).not.toHaveBeenCalled();
+  });
+  it('does not reuse a read-only mobile open grant as a save destination', async () => {
+    native.enabled = true;
+    native.invoke.mockImplementation(async (cmd: string) =>
+      cmd === 'save_platform' ? 'android' : undefined
+    );
+    native.open.mockResolvedValue('content://media/external/file/7');
+    native.read.mockResolvedValue(new Uint8Array([1, 2, 3]));
+
+    expect(await readProjectAt('content://media/external/file/7')).toEqual({
+      name: '7',
+      data: new Uint8Array([1, 2, 3]),
+    });
   });
   it('treats a cancelled Rust native pick as cancellation', async () => {
     native.enabled = true;

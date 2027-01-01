@@ -48,7 +48,9 @@ async function isNativeMobile(): Promise<boolean> {
     const os = await invoke<string>('save_platform');
     return os === 'android' || os === 'ios';
   } catch {
-    return false;
+    // Older mobile binaries lack the Rust save commands. Still treat the
+    // touch shell as native so it can never fall through to a web download.
+    return isMobileBrowser();
   }
 }
 function saveFileName(name: string) {
@@ -86,6 +88,17 @@ export async function chooseDestination(
     if (isMobileBrowser()) return { kind: 'download', name };
     throw error;
   }
+}
+
+/** Resolve a save that used to be a direct download. Tauri mobile shells
+ * always receive a real native destination from Rust; only browsers keep
+ * the web download fallback. */
+export async function downloadDestination(name: string): Promise<Destination | null> {
+  if (await isNativeMobile()) {
+    const destination = await invoke<string | null>('pick_save_destination', { name });
+    return destination ? { kind: 'native', destination, name } : null;
+  }
+  return { kind: 'download', name };
 }
 
 function isMobileBrowser() {
@@ -228,25 +241,27 @@ export function destinationResultMessage(
 
 export async function readProjectAt(
   path: string
-): Promise<{ name: string; data: Uint8Array; target: Destination }> {
+): Promise<{ name: string; data: Uint8Array; target?: Destination }> {
   const segment = path.split(/[\\/]/).pop() || path;
   let name = segment;
   try {
     name = decodeURIComponent(segment);
   } catch {}
+  const mobile = await isNativeMobile();
   return {
     name,
     data: await readFile(path),
-    // On mobile shells an opened document is re-saved through the same
-    // Rust native writer instead of the desktop atomic path writer.
-    target: (await isNativeMobile()) ? { kind: 'native', destination: path, name } : { kind: 'desktop', path },
+    // Opened mobile documents come from read-only picker grants or a cache
+    // copy; never reuse that location for writes. Save prompts for a new
+    // Rust-picked destination instead.
+    target: mobile ? undefined : { kind: 'desktop', path },
   };
 }
 
 /** Desktop and supported browsers retain the chosen file for subsequent saves.
  * The fallback input cannot expose a writable path, so its first save is Save As. */
 export async function chooseProjectToOpen(): Promise<
-  { name: string; data: Uint8Array; target: Destination } | null | 'fallback'
+  { name: string; data: Uint8Array; target?: Destination } | null | 'fallback'
 > {
   if (isTauri()) {
     const path = await open({

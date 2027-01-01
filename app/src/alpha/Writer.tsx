@@ -17,7 +17,7 @@ import { uid } from '@/model/math';
 import type { StoryComment, StoryDocument } from '@/model/types';
 import { useEditor, workingProject } from '@/state/editor';
 import { say } from '@/app/overlays';
-import { writeDestination, destinationResultMessage } from '@/engine/saveFile';
+import { downloadDestination, writeDestination, destinationResultMessage } from '@/engine/saveFile';
 import { mutate, ParameterEdit, historyStep } from '@/state/history';
 import { ScenePreview } from '@/space/StudioDialogs';
 import { useUserProfiles } from '@/state/userProfiles';
@@ -2685,8 +2685,9 @@ export function Writer() {
   }
 
   async function downloadText(filename: string, text: string) {
-    const target = { kind: 'download' as const, name: filename };
     try {
+      const target = await downloadDestination(filename);
+      if (!target) return;
       const result = await writeDestination(target, new Blob([text], { type: 'text/plain;charset=utf-8' }));
       if (result !== 'cancelled') say(destinationResultMessage(target, result), 'FileDown');
     } catch (error) {

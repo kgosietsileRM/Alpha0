@@ -103,17 +103,11 @@ fn copy_to_destination(app: &AppHandle, destination: &str, source: &Path) -> Res
             // it takes security-scoped access to the picked file URL.
             #[cfg(desktop)]
             let _ = app.fs_scope().allow_file(Path::new(destination));
+            let mut options = OpenOptions::new();
+            options.write(true).create(true).truncate(true);
             let mut file = app
                 .fs()
-                .open(
-                    FilePath::Url(url),
-                    OpenOptions {
-                        write: true,
-                        create: true,
-                        truncate: true,
-                        ..Default::default()
-                    },
-                )
+                .open(FilePath::Url(url), options)
                 .map_err(|error| error.to_string())?;
             let mut staged = std::fs::File::open(source).map_err(|error| error.to_string())?;
             std::io::copy(&mut staged, &mut file)
