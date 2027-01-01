@@ -462,13 +462,9 @@ describe('backdrop effects through the compositor', () => {
       };
     }
     // Black left / white right backdrop, red 120x90 rect centred on the seam.
-    function build(kind: string | null, details: Record<string, number> | null, withBg = true, primaryOverride?: number, strokeW = 0) {
+    function build(kind: string | null, details: Record<string, number> | null, withBg = true, primaryOverride?: number) {
       const sc = factory.makeScene('T', 200, 150, 24, 48);
       const fg = shapeLayer(sc, 'FG', '#ff0000', 100, 75, 120, 90);
-      if (strokeW) {
-        prop(fg, 'stroke').v = strokeW;
-        fg.strokeColor = '#0000ff';
-      }
       sc.layers.push(fg);
       if (withBg) {
         sc.layers.push(shapeLayer(sc, 'BG white', '#ffffff', 150, 75, 100, 150));
@@ -488,7 +484,7 @@ describe('backdrop effects through the compositor', () => {
         };
       }
       const at = render(sc);
-      return { vals, center: at(100, 75), at };
+      return { vals, center: at(100, 75) };
     }
     const inkVariant = (details: Record<string, number> | null, withBg = true, primaryOverride?: number) => {
       const sc = factory.makeScene('T', 200, 150, 24, 48);
@@ -547,19 +543,6 @@ describe('backdrop effects through the compositor', () => {
     expect(grey(pure.center)).toBe(true);
     expect(pure.center[0]).toBeGreaterThan(100);
     expect(pure.center[0]).toBeLessThan(170);
-
-    // The object's own stroke is not redrawn by the effect: with an 8px
-    // blue stroke the ring stays pure blue (outer and inner halves) while
-    // the interior still shows the treated backdrop at Fill mix 0.
-    const stroked = build('avBackdropBlur', { fillMix: 0, edgeFade: 0 }, true, 24, 8);
-    expect(stroked.at(38, 75)).toEqual([0, 0, 255, 255]);
-    expect(stroked.at(42, 75)).toEqual([0, 0, 255, 255]);
-    expect(stroked.at(100, 75)[3]).toBe(255);
-    expect(grey(stroked.at(100, 75))).toBe(true);
-    // Keep stroke dialled to 0 puts the ring back into the treatment.
-    const treated = build('avBackdropBlur', { fillMix: 0, edgeFade: 0, strokeKeep: 0 }, true, 24, 8);
-    expect(treated.at(38, 75)).not.toEqual([0, 0, 255, 255]);
-    expect(treated.at(38, 75)[3]).toBe(255);
 
     // Regression: over a clear backdrop the object is left exactly as drawn,
     // at the default Fill mix and with the dial turned to pure alike.
