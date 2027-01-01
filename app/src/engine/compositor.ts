@@ -937,39 +937,16 @@ interface BackdropOp {
   mix: number;
   blend?: string;
 }
-/** The widest stroke the layer itself paints at this frame, in scene px:
- * the `stroke` channel for shapes and text, and for ink/drawing layers the
- * widest visible stroke of the current drawing (their widths live on the
- * strokes, mirroring paintSource's drawing selection). Zero when the layer
- * paints no stroke. */
-function layerStrokeWidth(l: Layer, f: number, sc: Scene): number {
-  let w = Math.max(0, val(l, 'stroke', f, sc));
-  const t = localTime(l, f, sc),
-    index = l.cels ? (liveNumber(l, 'nodeDrawing', f, sc) ?? celAt(l, l.in + t)?.d) : undefined,
-    drawing = index ? l.drawings?.[index] : undefined;
-  if (drawing?.strokes)
-    for (const s of drawing.strokes) if (!s.eraser) w = Math.max(w, s.w || 0);
-  return w;
-}
 /** The layer's stroke width travels with each op's settings (transport,
  * not a dial): backdrop effects keep the object's own outline out of the
  * treatment. Ops are copied rather than mutated — rack ops share the
  * node's values object. */
-function withStrokeWidthValue(ops: BackdropOp[], strokeWidth: number): BackdropOp[] {
+function withStrokeWidth(ops: BackdropOp[], l: Layer, f: number, sc: Scene): BackdropOp[] {
+  const strokeWidth = Math.max(0, val(l, 'stroke', f, sc));
   if (!strokeWidth) return ops;
   return ops.map((op) =>
     op.v.strokeWidth === undefined ? { ...op, v: { ...op.v, strokeWidth } } : op
   );
-}
-function withStrokeWidth(ops: BackdropOp[], l: Layer, f: number, sc: Scene): BackdropOp[] {
-  return withStrokeWidthValue(ops, layerStrokeWidth(l, f, sc));
-}
-/** Widest stroke anywhere in a subtree: group-level backdrop effects keep
- * every member's outline out of the treatment at the union silhouette. */
-function subtreeStrokeWidth(owner: Layer, sc: Scene, f: number): number {
-  let w = layerStrokeWidth(owner, f, sc);
-  for (const m of members(sc, owner.id)) w = Math.max(w, layerStrokeWidth(m, f, sc));
-  return w;
 }
 /** Backdrop effects pending on one picture part, in paint order: the source
  * layer's own FX stack first, then graph operations / rack passes. */
@@ -1171,7 +1148,6 @@ function renderEffect(
     const v = backdropValues(backdrop, (k) =>
       k === pictureTools[backdrop].primary ? a : param(k)
     );
-    v.strokeWidth = layerStrokeWidth(l, f, sc);
     image.data.set(applyBackdrop(backdrop, image.data, image.data, w, he, v, f, s));
     ctx.putImageData(image, 0, 0);
     return c;
@@ -2254,13 +2230,7 @@ export function renderScene(c: HTMLCanvasElement, sc: Scene, f: number, opt: Pai
         if (owner.masks.length) applyMasks(buffer, owner, objectMatrix(owner, f, sc), f, sc);
         for (const fx of owner.fx)
           if (!fx.off && !owner.bypass) buffer = filterCanvas(buffer, fx, owner, f, sc, true);
-        refractBackdrop(
-          c,
-          buffer,
-          withStrokeWidthValue(fxStackBackdropOps(owner, f, sc), subtreeStrokeWidth(owner, sc, f)),
-          f,
-          c.width / sc.w
-        );
+        refractBackdrop(c, buffer, fxStackBackdropOps(owner, f, sc), f, c.width / sc.w);
         ctx.save();
         ctx.globalAlpha = layerOpacity(owner, sc, f, L(opt.groupOpacityStop, sc));
         ctx.globalCompositeOperation = blends[owner.blend] || 'source-over';
